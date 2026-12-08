@@ -1433,3 +1433,71 @@ fn events_stay_when_one_of_two_accounts_with_one_number_shows_the_folder() {
     s.mailbox.repair();
     assert!(s.mailbox.events.values().any(|e| e.title == "Kept"), "{:?}", s.mailbox.events);
 }
+
+#[test]
+fn undoing_a_close_on_a_full_table_does_not_give_up_the_reopened_calendar_for_another() {
+    let (mut s, account) = session();
+    let public = |id: u64, remote: &str| Calendar {
+        id,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: remote.into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        ["pf-a", "pf-b"].map(|id| PublicFolder { id: id.into(), name: id.into(), kind: PublicFolderKind::Calendar }).into();
+    let mut then = s.mailbox.clone();
+    then.calendars.push(public(5_000, "pf-a"));
+    while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut now = s.mailbox.clone();
+    now.calendars.push(public(5_001, "pf-b"));
+    assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
+    crate::cmd::public_folders::run_public_stay(&mut then, &now);
+    assert!(then.calendars.iter().any(|c| c.origin.id == "pf-a"));
+}
+
+#[test]
+fn events_stay_when_the_pick_stands_after_many_copies_of_another() {
+    let (mut s, account) = session();
+    let pick = |id: &str| PublicFolder { id: id.into(), name: id.into(), kind: PublicFolderKind::Calendar };
+    let mut picks = vec![pick("pf-copy"); 25];
+    picks.push(pick("pf-late"));
+    s.mailbox.account_mut(account).unwrap().opened_public = picks;
+    let bad: u64 = (1 << 53) + 17;
+    for id in ["pf-late", "pf-old"] {
+        s.mailbox.calendars.push(Calendar {
+            id: bad,
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            origin: Origin { account, id: id.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.mailbox.events.insert(882, std::sync::Arc::new(mailcraft_model::Event { id: 882, calendar: bad, title: "Kept".into(), ..Default::default() }));
+    s.mailbox.repair();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Kept"), "{:?}", s.mailbox.events);
+}
+
+#[test]
+fn a_subscription_the_undo_keeps_is_counted_against_the_calendar_limit() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut then = s.mailbox.clone();
+    while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS - 1 {
+        let id = 1_000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut now = s.mailbox.clone();
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    assert_eq!(crate::cmd::public_folders::staying_calendars(&then, &now).len(), 1);
+    let subscribed = Calendar { id: 5_001, subscription: Some(Default::default()), ..Default::default() };
+    assert!(subscribed.is_subscribed());
+    now.calendars.push(subscribed);
+    assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
+}

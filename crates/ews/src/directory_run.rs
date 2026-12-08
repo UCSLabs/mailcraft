@@ -100,6 +100,21 @@ impl ContactsRoom {
         (self.contacts.checked_div(books).unwrap_or(0), self.bytes.checked_div(books).unwrap_or(0))
     }
 
+    /// The room of contacts about to be read again, in a newer version.
+    pub(crate) fn give_back(&mut self, replaced: &std::collections::HashMap<String, usize>) {
+        self.contacts = self.contacts.saturating_add(replaced.len());
+        self.bytes = replaced.values().fold(self.bytes, |sum, bytes| sum.saturating_add(*bytes));
+    }
+
+    /// Take it again for those that didn't come: their old copy stays.
+    pub(crate) fn take_back(&mut self, replaced: &std::collections::HashMap<String, usize>, fresh: &[RemoteContact]) {
+        let came: std::collections::HashSet<&str> = fresh.iter().map(|c| c.id.as_str()).collect();
+        for (_, bytes) in replaced.iter().filter(|(id, _)| !came.contains(id.as_str())) {
+            self.contacts = self.contacts.saturating_sub(1);
+            self.bytes = self.bytes.saturating_sub(*bytes);
+        }
+    }
+
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
@@ -121,7 +136,7 @@ impl ContactsRoom {
     }
 }
 /// The bytes a contact holds: every string kept of it, each with what a string itself takes.
-fn kept_bytes(c: &RemoteContact) -> usize {
+pub(crate) fn kept_bytes(c: &RemoteContact) -> usize {
     let names = [&c.id, &c.change_key, &c.display_name, &c.first, &c.middle, &c.last, &c.nickname, &c.company, &c.title, &c.department, &c.notes];
     let labeled = c.emails.iter().chain(&c.phones).flat_map(|e| [&e.label, &e.value]);
     let addresses = c.addresses.iter().flat_map(|a| [&a.label, &a.street, &a.city, &a.region, &a.postal_code, &a.country]);
@@ -740,7 +755,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 Some(_) => continue,
                 None => out.events.push(download),
             }
-            *room = again;
+            // (What is left goes on; that this read stopped is its own.)
+            *room = EventsRoom { full: false, ..again };
         }
         Ok(())
     }
@@ -851,18 +867,25 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             let have: std::collections::HashMap<String, String> = download.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect();
             // (Not read again only in the version the first pass has.)
-            let rest: Vec<(String, String)> = ids.iter().filter(|(id, key)| have.get(id) != Some(key)).cloned().collect();
+            let rest: Vec<(String, String)> = ids.iter().filter(|(id, key)| key.is_empty() || have.get(id) != Some(key)).cloned().collect();
             let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
             // (A contact the first pass brought that the second listing no longer names: the
             // download may carry it, but can't claim to be the book whole.)
             let first_still_listed = have.keys().all(|id| listed_ids.contains(id));
+            let replaced: std::collections::HashMap<String, usize> =
+                download.contacts.iter().filter(|c| rest.iter().any(|(id, _)| *id == c.id)).map(|c| (c.id.clone(), kept_bytes(c))).collect();
+            room.give_back(&replaced);
             let read_again = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await;
             let (contacts, whole, _capped, _hole) = match read_again {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                Err(_) => continue,
+                Err(_) => {
+                    room.take_back(&replaced, &[]);
+                    continue;
+                }
             };
-            take_versions(&mut download.contacts, contacts);
+            room.take_back(&replaced, &contacts);
+            take_versions(&mut download.contacts, &replaced, contacts, whole);
             download.complete = whole_books && list_whole && whole && first_still_listed;
         }
         Ok(())
@@ -1592,8 +1615,13 @@ fn took(
     whole
 }
 
-/// Add `fresh` to `kept`: one already there is replaced by what was read of it now.
-pub(crate) fn take_versions(kept: &mut Vec<RemoteContact>, fresh: Vec<RemoteContact>) {
+/// Add `fresh` to `kept`: one already there is replaced by what was read of it now. `asked`: the
+/// ones read again; with the read `whole`, one of those that didn't come is gone from the server.
+pub(crate) fn take_versions(kept: &mut Vec<RemoteContact>, asked: &std::collections::HashMap<String, usize>, fresh: Vec<RemoteContact>, whole: bool) {
+    if whole {
+        let came: std::collections::HashSet<&str> = fresh.iter().map(|c| c.id.as_str()).collect();
+        kept.retain(|c| !asked.contains_key(&c.id) || came.contains(c.id.as_str()));
+    }
     let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
     for contact in fresh {
         match at.get(&contact.id).and_then(|i| kept.get_mut(*i)) {

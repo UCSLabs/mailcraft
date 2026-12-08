@@ -75,9 +75,9 @@ pub(crate) struct EwsCalendar {
     job: Option<Job>,
     read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
     failures: HashMap<Id, (u32, f64)>,
-    /// The stretch of each account's last read that came in part, how often in a row, and when:
-    /// only that stretch waits before it is read again.
-    partial: HashMap<Id, ((Timestamp, Timestamp), u32, f64)>,
+    /// The stretches of each account's reads that came in part (at most [`MAX_READ`]), how often
+    /// in a row, and when: only those wait before they are read again.
+    partial: HashMap<Id, Vec<((Timestamp, Timestamp), u32, f64)>>,
 }
 
 impl MailApp {
@@ -139,11 +139,13 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
-            if let Some(((from, to), times, at)) = self.ews_calendar.partial.get(&account).copied()
-                && from <= window.0
-                && window.1 <= to
-                && now - at < (FIRST_RETRY_MS * f64::from(1u32 << times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
-            {
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| {
+                parts.iter().any(|((from, to), times, at)| {
+                    *from <= window.0
+                        && window.1 <= *to
+                        && now - at < (FIRST_RETRY_MS * f64::from(1u32 << times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
+                })
+            }) {
                 continue;
             }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
@@ -274,11 +276,18 @@ impl MailApp {
         }
         if came_whole && part {
             self.ews_calendar.failures.remove(&account);
-            let times = self.ews_calendar.partial.get(&account).filter(|(stretch, ..)| *stretch == job.stretch).map_or(0, |(_, n, _)| *n);
-            self.ews_calendar.partial.insert(account, (job.stretch, times.saturating_add(1), now));
+            let parts = self.ews_calendar.partial.entry(account).or_default();
+            let times = parts.iter().find(|(stretch, ..)| *stretch == job.stretch).map_or(0, |(_, n, _)| *n);
+            parts.retain(|(stretch, ..)| *stretch != job.stretch);
+            parts.push((job.stretch, times.saturating_add(1), now));
+            if parts.len() > MAX_READ {
+                parts.remove(0);
+            }
         } else if came_whole {
             self.ews_calendar.failures.remove(&account);
-            self.ews_calendar.partial.remove(&account);
+            if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+                parts.retain(|((from, to), ..)| !(job.stretch.0 <= *from && *to <= job.stretch.1));
+            }
             self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
         } else {
             self.ews_calendar_failed(account, now);

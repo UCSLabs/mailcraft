@@ -3478,8 +3478,9 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     merged.checked = mailbox.event_checks != before_checks;
     // And beside the server's calendar, the mailbox's own says where it lives, or goes.
     let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
-    // (A public folder's events say nothing of the mailbox's own calendars.)
-    if download.group != mailcraft_model::PUBLIC_GROUP {
+    // (A public folder's events say nothing of the mailbox's own calendars, whether or not the
+    // download names the group.)
+    if !super::public_folders::is_mirror(mailbox, calendar) {
         settle_calendars(mailbox);
     }
     merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);

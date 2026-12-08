@@ -279,8 +279,12 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
-                    // (Nothing more may be sent: the caller keeps what it has.)
+                    // (Nothing more may be sent of this: the caller keeps what it has. What it
+                    // asks next still waits as long as the server said.)
                     if self.sends >= self.send_cap {
+                        if !(self.wait)(back_off_ms) {
+                            return Err(Asked::Stop(Stop::Cancelled));
+                        }
                         return Err(Asked::Bad);
                     }
                     if tries > BUSY_TRIES {

@@ -226,6 +226,8 @@ impl HttpExchange for PublicServer {
                 crate::soap::SOAP,
                 crate::soap::ERRORS
             ))
+        } else if find_folder && self.busy_at_cap && body.contains("publicfoldersroot") && self.listed_public() == 1 {
+            Some(folders_raw(&folder("pf-early", "Early", "IPF.Appointment", 0), 999_999, false))
         } else if find_folder && self.busy_at_cap && body.contains("publicfoldersroot") && (197..=200).contains(&self.listed_public()) {
             Some(refused("FindFolder", "ErrorServerBusy"))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
@@ -1228,6 +1230,7 @@ fn a_server_busy_for_the_last_time_at_the_cap_still_leaves_what_was_found() {
     request.browse_public = true;
     let result = run(&server, &request);
     assert_eq!(server.listed_public(), 200);
-    assert!(result.public_listing.is_some() && result.public_partial, "{:?}", result.errors);
+    assert!(result.public_partial, "{:?}", result.errors);
+    assert_eq!(result.public_listing.unwrap().iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["pf-early"]);
     assert_eq!(result.busy_for, None);
 }

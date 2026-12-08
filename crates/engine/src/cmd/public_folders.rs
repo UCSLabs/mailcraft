@@ -434,17 +434,27 @@ pub(crate) fn is_mirror(mb: &Mailbox, id: Id) -> bool {
     })
 }
 
-/// A server's calendar a sync has removed since the snapshot was taken.
-fn removed_since(c: &Calendar, now: &Mailbox) -> bool {
-    c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
+/// How many calendars going back to `then` ends with before any public one is added: the
+/// subscribed ones are always those of `now`.
+fn settled_count(then: &Mailbox, now: &Mailbox) -> usize {
+    let own = then.calendars.iter().filter(|c| !c.is_subscribed()).count();
+    own.saturating_add(now.calendars.iter().filter(|c| c.is_subscribed()).count())
+}
+
+/// A server's calendar a sync has removed since the snapshot `then` was taken. A public folder
+/// `then` shows is none: the step being undone closed it, and the undo brings it back.
+fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
+    let shown = c.group == mailcraft_model::PUBLIC_GROUP
+        && then.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id));
+    !shown && c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
 }
 
 /// The shown public folders' calendars of `now` that going back to `then` keeps, as far as the
 /// calendar table has room: one removed since gives up its place, and without one the public
 /// calendar waits for the next run. The undo and its preview both go by this.
 pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a Calendar> {
-    let freed = then.calendars.iter().filter(|c| removed_since(c, now)).count();
-    let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(then.calendars.len());
+    let freed = then.calendars.iter().filter(|c| removed_since(then, c, now)).count();
+    let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(settled_count(then, now));
     let shown = then.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.as_str())));
     shown
         .filter_map(|(account, id)| {
@@ -463,8 +473,8 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a
 pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox) {
     let adding: Vec<Calendar> = staying_calendars(out, now).into_iter().cloned().collect();
     for calendar in adding {
-        if out.calendars.len() >= super::remote::MAX_CALENDARS
-            && let Some(gone) = out.calendars.iter().find(|c| removed_since(c, now)).map(|c| c.id)
+        if settled_count(out, now) >= super::remote::MAX_CALENDARS
+            && let Some(gone) = out.calendars.iter().find(|c| removed_since(out, c, now)).map(|c| c.id)
         {
             super::remote::forget_calendars(out, &[gone]);
         }

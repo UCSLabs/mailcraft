@@ -349,4 +349,10 @@ fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
         a.session.run("view.next", &serde_json::json!({})).unwrap();
     }
     assert!(a.ews_calendar_tick_at(3.0));
+    a.poll_ews_calendar(4.0);
+    // Both came in part, and going back finds the first still waiting.
+    for _ in 0..8 {
+        a.session.run("view.previous", &serde_json::json!({})).unwrap();
+    }
+    assert!(!a.ews_calendar_tick_at(5.0));
 }

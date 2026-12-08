@@ -987,9 +987,27 @@ fn the_own_reads_stop_at_the_byte_reserve_too() {
 fn a_contact_that_changed_between_two_reads_is_kept_in_its_newer_version() {
     let contact = |id: &str, key: &str| RemoteContact { id: id.into(), change_key: key.into(), ..Default::default() };
     let mut kept = vec![contact("a", "k1"), contact("b", "k1")];
-    take_versions(&mut kept, vec![contact("a", "k2"), contact("c", "k1")]);
+    let asked: std::collections::HashMap<String, usize> = [("a".to_owned(), 1)].into();
+    take_versions(&mut kept, &asked, vec![contact("a", "k2"), contact("c", "k1")], true);
     let got: Vec<(&str, &str)> = kept.iter().map(|c| (c.id.as_str(), c.change_key.as_str())).collect();
     assert_eq!(got, [("a", "k2"), ("b", "k1"), ("c", "k1")]);
+    // One asked for again that a whole read didn't bring is gone; a read with a hole says nothing.
+    take_versions(&mut kept, &asked, Vec::new(), false);
+    assert_eq!(kept.len(), 3);
+    take_versions(&mut kept, &asked, Vec::new(), true);
+    assert_eq!(kept.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+}
+
+/// A contact read again takes its old copy's place in the room, not one more.
+#[test]
+fn a_replaced_contact_takes_no_further_place() {
+    let small = RemoteContact { id: "a".into(), ..Default::default() };
+    let replaced: std::collections::HashMap<String, usize> = [("a".to_owned(), kept_bytes(&small))].into();
+    let mut room = ContactsRoom { contacts: 0, bytes: 0, ..ContactsRoom::new(0) };
+    room.give_back(&replaced);
+    assert!(room.spend(&small, false));
+    room.take_back(&replaced, std::slice::from_ref(&small));
+    assert_eq!((room.contacts, room.bytes), (0, 0));
 }
 
 /// Each picked public calendar gets its share, and what one didn't use is still there.
