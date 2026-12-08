@@ -571,6 +571,12 @@ pub struct CellText {
 }
 
 impl PastedTable {
+    /// What this table costs against [`MAX_CHARS`] when rich text keeps it: its grid and the
+    /// bytes of its cells.
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
     pub fn new(columns: u16, mut rows: Vec<Vec<TableCell>>) -> Option<Self> {
         let width = usize::from(columns);
         let height = rows.len();
@@ -1374,6 +1380,18 @@ impl RichText {
             }
         }
         Ok(at + added)
+    }
+
+    /// Put another document's paragraphs after the last one, as paragraphs of their own: none
+    /// joins the paragraph there, and none is part of a signature. Nothing when it has none.
+    pub fn append(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        if self.storage_len().saturating_add(fragment.storage_len()).saturating_add(1) > MAX_CHARS
+            || self.paragraphs.len().saturating_add(fragment.paragraphs.len()) > MAX_PARAGRAPHS
+        {
+            return Err(ModelError::Invalid("the message can't hold that much text".into()));
+        }
+        self.paragraphs.extend(fragment.paragraphs.iter().map(|p| Paragraph { signature: false, ..p.clone() }));
+        Ok(())
     }
 
     /// Text plus the data held by table objects, for storage and history limits.

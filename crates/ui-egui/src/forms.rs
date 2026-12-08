@@ -5575,6 +5575,17 @@ pub(crate) mod rules {
             rule.account != 0 && !unread && Self::parts_of(rule).is_some()
         }
 
+        /// What the Rules window's Run Rules Now runs the rules of `account` over: the folder in
+        /// view when they are its account's rules (an online archive's are its owner's, #2276),
+        /// else their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
+        fn run_rules_now_over(mb: &Mailbox, account: Id, in_view: Id) -> Option<Id> {
+            if mb.folder(in_view).is_some_and(|f| mb.rules_owner(f.account) == account) {
+                Some(in_view)
+            } else {
+                mb.folder_of_kind(account, FolderKind::Inbox)
+            }
+        }
+
         /// The name Always Move Messages From This Sender gives a rule.
         fn always_move_name(sender: &str, folder: &str) -> String {
             crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]).chars().take(mailcraft_model::MAX_NAME).collect()
@@ -5590,7 +5601,8 @@ pub(crate) mod rules {
             let Some(m) = id.and_then(|id| mb.message(id)) else { return };
             let Some(target) = mb.folder(folder).filter(|_| !mb.is_send_queue(folder)) else { return };
             let sender = m.from.email.trim();
-            let account = m.account;
+            // (An online archive's message: its owner's rule, #2276.)
+            let account = mb.rules_owner(m.account);
             if sender.is_empty() || !rule_accounts(mb).iter().any(|(id, _)| *id == account) {
                 return;
             }
@@ -5636,8 +5648,9 @@ pub(crate) mod rules {
                 self.name = Self::always_move_name(sender, &to.name);
                 given.clone_from(&self.name);
             }
-            // The mail already there that the new rule may run over is the account's own.
-            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| f.account != account)) {
+            // The mail already there that the new rule may run over is the account's own (an
+            // online archive's is its owner's, #2276).
+            if self.run_in.as_ref().is_some_and(|(f, _)| mb.folder(*f).is_none_or(|f| mb.rules_owner(f.account) != account)) {
                 self.run_in = None;
                 self.then_run = false;
             }
@@ -5791,11 +5804,7 @@ pub(crate) mod rules {
             let (there, here): (Vec<Rule>, Vec<Rule>) = rules.into_iter().partition(|r| r.account == account && r.keep == Keep::Server);
             let servers = rule_accounts(mb).into_iter().filter(|(id, _)| mb.keeps_rules(*id)).collect::<Vec<_>>();
             let categories: Vec<String> = mb.every_category().into_iter().map(|c| c.name).collect();
-            // Run Rules Now runs the rules shown, over the folder in view when it is their account's,
-            // else over their account's Inbox: Outlook's Run in Folder, set to that account's Inbox.
-            let in_view = app.session.view.folder;
-            let over =
-                if mb.folder(in_view).is_some_and(|f| f.account == account) { Some(in_view) } else { mb.folder_of_kind(account, FolderKind::Inbox) };
+            let over = Self::run_rules_now_over(mb, account, app.session.view.folder);
             let folder_over = over.map(|f| crate::nav::folder_path(mb, f)).unwrap_or_default();
             // (Never a shared mailbox's folder: the dialog shows the rules of the owner's own
             // accounts, and the rules leave a shared mailbox's mail alone.)
