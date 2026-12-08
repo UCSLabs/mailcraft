@@ -906,6 +906,14 @@ pub struct SyncResult {
     /// `None` retains legacy host/provider token-expiry classification.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server refused the sign-in it was given (#1089): when that is the
+    /// password of its own, the window forgets that one rather than the account's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server took the sign-in it was given (#1089): the window keeps that
+    /// password, even when bringing mail down afterwards failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_signed_in: Option<bool>,
     /// The same problems as texts the window says in its language, for those a host said that
     /// way ([`SyncResult::problem`]); [`SyncResult::problems`] pairs them with `errors`. Never
     /// sent anywhere: an answer that crosses as JSON has the English only.
@@ -1012,6 +1020,8 @@ impl SyncResult {
             gmail_unsent: _,
             errors: _,
             auth_refused: _,
+            smtp_auth_refused: _,
+            smtp_signed_in: _,
             said: _,
             partial: _,
             progress: _,
@@ -1027,6 +1037,8 @@ impl SyncResult {
         } else {
             self.auth_refused.or(later.auth_refused)
         };
+        self.smtp_auth_refused = self.smtp_auth_refused.or(later.smtp_auth_refused);
+        self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
         (self.account, self.email) = (later.account, later.email);
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);

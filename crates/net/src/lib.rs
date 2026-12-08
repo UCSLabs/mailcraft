@@ -321,6 +321,13 @@ mod native {
     /// `secret` is the account's password, or the access token of an account that signs in with
     /// OAuth ([`Account::oauth`]).
     pub fn test_account(account: &Account, secret: &str) -> Result<(), NetError> {
+        test_account_with(account, secret, None)
+    }
+
+    /// [`test_account`], with the password the outgoing server signs in with when it has one of
+    /// its own ([`Account::outgoing_own_sign_in`], #1089). `None` is the account's password only
+    /// when the outgoing server has no sign-in of its own; one that has requires its password.
+    pub fn test_account_with(account: &Account, secret: &str, outgoing_secret: Option<&str>) -> Result<(), NetError> {
         if account.incoming.is_none() && account.outgoing.is_none() {
             return Err(NetError::Config(said!("the account has no mail servers to check")));
         }
@@ -329,7 +336,15 @@ mod native {
             let _ = imap.logout();
         }
         if account.outgoing.is_some() {
-            let smtp = crate::send::open_smtp(account, secret).map_err(|e| e.without(secret))?;
+            // A sign-in of the outgoing server's own is never given the account's password: it is
+            // asked for, rather than sent to a server it was not kept for (#1089).
+            if account.outgoing_own_sign_in && outgoing_secret.is_none() {
+                return Err(NetError::Config(said!("enter a password to sign in")));
+            }
+            let smtp_secret = outgoing_secret.unwrap_or(secret);
+            let smtp =
+                crate::send::open_smtp_configured(account, smtp_secret, &crate::transport::Patience::default(), None, outgoing_secret.is_some())
+                    .map_err(|e| e.without_all(&[secret, smtp_secret]))?;
             let _ = smtp.quit();
         }
         Ok(())

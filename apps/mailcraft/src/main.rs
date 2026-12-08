@@ -1413,9 +1413,11 @@ fn services(
         lookup_autodiscover: Some(Box::new(move |domain| {
             background(&autodiscover_ctx, "autodiscover records", move || mailcraft_net::autodiscover_hosts(&domain).map_err(|e| e.to_string()))
         })),
-        test_account: Some(Box::new(move |account, secret| {
+        test_account: Some(Box::new(move |account, secret, outgoing| {
             // The window says why in its own language (#872).
-            background(&test_ctx, "account check", move || mailcraft_net::test_account(&account, &secret).map_err(|e| e.said()))
+            background(&test_ctx, "account check", move || {
+                mailcraft_net::test_account_with(&account, &secret, outgoing.as_deref()).map_err(|e| e.said())
+            })
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).

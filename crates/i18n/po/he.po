@@ -7184,6 +7184,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "עבור שרת ממסר (relay) שמקבל דואר ללא סיסמה: הסיסמה לעולם אינה נשלחת אליו."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "לשרת שדורש שם משתמש וסיסמה משלו, כמו ממסר של ספק אחר."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7490,12 +7496,6 @@ msgstr "חשבונות GNOME מקוונים אינם זמינים. אתה עדי
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "בקשת חשבון GNOME בוטלה."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME דורש אימות SMTP, אך שרת זה אינו מציע כניסה נתמכת."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -10082,6 +10082,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "דואר בארכיון מקוון מועתק בתוך הארכיון: יש להעביר אותו החוצה במקום זאת"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "הודעות בדואר היוצא ממתינות: נדרשת הסיסמה של שרת הדואר היוצא. יש להשתמש בשלח/קבל."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -11582,6 +11588,12 @@ msgstr "הארגון שלי צריך לאשר את MailCraft תחילה: מה ל
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "שרת הדואר היוצא שלי אינו דורש התחברות"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "שרת הדואר היוצא שלי משתמש בפרטי כניסה אחרים"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -14079,6 +14091,18 @@ msgstr "דואר יוצא"
 msgid "Outgoing mail (SMTP)"
 msgstr "דואר יוצא (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "סיסמה לדואר יוצא"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "שם משתמש לדואר יוצא"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14258,6 +14282,12 @@ msgstr "חלק מתיבת הדואר פגום"
 #, fuzzy
 msgid "Password"
 msgstr "סיסמה"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "סיסמה לשרת הדואר היוצא של {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20766,6 +20796,12 @@ msgstr "השם שהנמענים רואים; השם האישי כאשר השדה 
 msgid "The name the calendar gives itself"
 msgstr "השם שלוח השנה נותן לעצמו"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "השם שבו שרת הדואר היוצא מכיר אותך"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -21715,6 +21751,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "מאגר פרטי ההתחברות של המערכת נעול, או שבקשת הפתיחה שלו נדחתה"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "מאגר האישורים של המערכת שומר אותה לפעם הבאה כשמאפשרים ל-MailCraft לזכור כניסות. היא אף פעם לא נכתבת לתיבת הדואר."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -22117,6 +22159,12 @@ msgstr "חשבון זה זקוק להגדרה נפרדת בגרסה זו של Ma
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "חשבון זה אינו משתמש עוד בסיסמה לאפליקציה"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "חשבון זה נכנס לשרת הדואר היוצא שלו, אך השרת אינו מציע כניסה ש-MailCraft תומכת בה."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23543,6 +23591,12 @@ msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשי�
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "יש להקליד את שם שרת הדואר הנכנס"
+
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "הקלידו את הסיסמה של שרת הדואר היוצא"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25866,7 +25920,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "כל נמען בעותק מוסתר מקבל הודעה משלו"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "יש להזין סיסמה כדי להיכנס"
@@ -31578,6 +31632,10 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME דורש אימות SMTP, אך שרת זה אינו מציע כניסה נתמכת."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

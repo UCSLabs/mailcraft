@@ -6772,6 +6772,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Pour un relais qui accepte le courrier sans mot de passe : le vôtre ne lui est jamais envoyé."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Pour un serveur qui demande son propre nom d'utilisateur et son propre mot de passe, comme le relais d'un autre fournisseur."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7070,12 +7076,6 @@ msgstr "Les comptes en ligne GNOME ne sont pas disponibles. Vous pouvez toujours
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "Demande de compte GNOME annulée."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME nécessite une authentification SMTP, mais ce serveur n'offre pas de connexion prise en charge."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -9622,6 +9622,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Le courrier d'une archive en ligne est copié à l'intérieur de l'archive : déplacez-le plutôt hors de l'archive"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "Le courrier de la Boîte d'envoi est en attente : le mot de passe du serveur sortant est nécessaire. Utilisez Envoyer/Recevoir."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -11101,6 +11107,12 @@ msgstr "Mon organisation doit d'abord approuver MailCraft : que faire"
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Mon serveur sortant ne demande pas de connexion"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "Mon serveur sortant utilise d'autres informations de connexion"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13569,6 +13581,18 @@ msgstr "Boîte d'envoi"
 msgid "Outgoing mail (SMTP)"
 msgstr "Courrier sortant (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Mot de passe sortant"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Nom d'utilisateur sortant"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -13746,6 +13770,12 @@ msgstr "Une partie de votre boîte aux lettres est endommagée"
 #, fuzzy
 msgid "Password"
 msgstr "Mot de passe"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "Mot de passe du serveur sortant de {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20162,6 +20192,12 @@ msgstr "Le nom que voient les destinataires ; le vôtre s’il est vide"
 msgid "The name the calendar gives itself"
 msgstr "Le nom que le calendrier se donne"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "Le nom sous lequel le serveur sortant vous connaît"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -21110,6 +21146,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Le magasin d'identifiants du système est verrouillé, ou son déverrouillage a été refusé"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "Le magasin d'identifiants du système le conserve pour la prochaine fois si vous laissez MailCraft mémoriser les connexions. Il n'est jamais écrit dans la boîte aux lettres."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -21509,6 +21551,12 @@ msgstr "Ce compte nécessite une configuration distincte dans cette version de M
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Ce compte n'utilise plus de mot de passe d'application"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Ce compte se connecte à son serveur sortant, mais ce serveur n'offre aucune connexion prise en charge par MailCraft."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22927,6 +22975,12 @@ msgstr "Tapez un nom dans la zone de recherche pour rechercher dans la liste d'a
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "Saisissez le nom du serveur de courrier entrant"
+
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Saisissez le mot de passe du serveur sortant"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25206,7 +25260,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "chaque destinataire Cci reçoit son propre message"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "saisissez un mot de passe pour vous connecter"
@@ -30894,6 +30948,10 @@ msgstr "−Lignes"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "le serveur ne permet pas de déplacer la règle voisine"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME nécessite une authentification SMTP, mais ce serveur n'offre pas de connexion prise en charge."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

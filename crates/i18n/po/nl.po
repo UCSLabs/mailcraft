@@ -6940,6 +6940,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Voor een relay die e-mail zonder wachtwoord aanneemt: uw wachtwoord wordt er nooit naartoe gestuurd."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Voor een server die een eigen gebruikersnaam en wachtwoord wil, zoals de relay van een andere provider."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7232,12 +7238,6 @@ msgstr "GNOME Online-accounts zijn niet beschikbaar. U kunt nog steeds Account t
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "GNOME-accountverzoek geannuleerd."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME vereist SMTP-authenticatie, maar deze server biedt geen ondersteunde aanmelding."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -9754,6 +9754,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "E-mail in een onlinearchief wordt binnen het archief gekopieerd: verplaats het in plaats daarvan naar buiten"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "E-mail in het Postvak UIT wacht: het wachtwoord van de uitgaande server is nodig. Gebruik Verzenden/ontvangen."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -11212,6 +11218,12 @@ msgstr "Mijn organisatie moet MailCraft eerst goedkeuren: wat u moet doen"
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Mijn server voor uitgaande e-mail vraagt niet om aanmelden"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "Mijn uitgaande server gebruikt andere aanmeldgegevens"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13659,6 +13671,18 @@ msgstr "Postvak UIT"
 msgid "Outgoing mail (SMTP)"
 msgstr "Uitgaande e-mail (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Uitgaand wachtwoord"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Uitgaande gebruikersnaam"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Outlook's Favorites"
@@ -13833,6 +13857,12 @@ msgstr "Een deel van uw postvak is beschadigd"
 #, fuzzy
 msgid "Password"
 msgstr "Wachtwoord"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "Wachtwoord voor de uitgaande server van {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -20169,6 +20199,12 @@ msgstr "De naam die ontvangers zien; leeg uw eigen naam"
 msgid "The name the calendar gives itself"
 msgstr "De naam die de agenda zichzelf geeft"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "De naam waaronder de uitgaande server u kent"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -21116,6 +21152,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "De referentieopslag van het systeem is vergrendeld, of het ontgrendelen ervan is geweigerd"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "De referentieopslag van het systeem bewaart het voor de volgende keer als u MailCraft aanmeldingen laat onthouden. Het wordt nooit in het postvak geschreven."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -21514,6 +21556,12 @@ msgstr "Dit account heeft een aparte configuratie nodig in deze versie van MailC
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Dit account gebruikt geen app-wachtwoord meer"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Dit account meldt zich aan bij de uitgaande server, maar die server biedt geen aanmelding die MailCraft ondersteunt."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22922,6 +22970,12 @@ msgstr "Typ een naam in het zoekvak om de adreslijst van de organisatie te doorz
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "Typ de naam van de inkomende e-mailserver"
+
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Typ het wachtwoord van de uitgaande server"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25210,7 +25264,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "elke BCC-ontvanger krijgt een eigen bericht"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "voer een wachtwoord in om u aan te melden"
@@ -30908,6 +30962,10 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "de server staat niet toe dat de regel ernaast wordt verplaatst"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME vereist SMTP-authenticatie, maar deze server biedt geen ondersteunde aanmelding."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"
