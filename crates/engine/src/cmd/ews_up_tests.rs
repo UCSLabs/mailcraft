@@ -248,6 +248,8 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
     s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "Second"})).unwrap();
     s.run("compose.send", &json!({})).unwrap();
     let request = ews_mail_request(&s, account, false).unwrap();
+    // (Recorded as the run asked for records how each goes.)
+    crate::cmd::graph_send::note_sends(&mut s, &request.sends);
     assert_eq!(request.sends.len(), 2);
     // The answer to one was lost: held, said so, not sent again by itself.
     let lost = request.sends[1].message;
@@ -264,11 +266,13 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
     assert!(said["errors"].to_string().contains("may have been sent"), "{said}");
     let next = ews_mail_request(&s, account, false).unwrap();
     assert!(next.sends.iter().all(|send| send.message != lost), "a held message is not offered again");
-    // The other went: it leaves the Outbox, the server files the copy.
+    // The other went: it leaves the Outbox for Sent Items here, where the server's copy is taken
+    // for it when it comes down.
     let went = request.sends[0].message;
     let sent = SendDone { message: went, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], ..piece(account) });
-    assert!(s.mailbox.message(went).is_none() && said["errors"].as_array().is_some());
+    let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    assert!(s.mailbox.message(went).is_some_and(|m| m.folder == sent_items) && said["errors"].as_array().is_some());
     // Send Again puts the held one back.
     s.run("mail.sendAgain", &json!({"id": lost})).unwrap();
     assert!(ews_mail_request(&s, account, false).unwrap().sends.iter().any(|send| send.message == lost));
@@ -292,6 +296,7 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { drafts: vec![done], partial: true, ..piece(account) });
     s.run("compose.send", &json!({})).unwrap();
     let request = ews_mail_request(&s, account, false).unwrap();
+    crate::cmd::graph_send::note_sends(&mut s, &request.sends);
     // The message goes as its MIME, and names the draft the run takes away after a clear send.
     let [send] = request.sends.as_slice() else { panic!("{:?}", request.sends) };
     let queued = send.message;
@@ -301,7 +306,8 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
     // takeaway is an ordinary delete of the next run.
     let sent = SendDone { message: queued, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), blind_sent: Vec::new() };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
-    assert!(s.mailbox.message(queued).is_none());
+    let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    assert!(s.mailbox.message(queued).is_some_and(|m| m.folder == sent_items && m.server.is_none()), "kept in Sent Items, not the draft's server id");
     let next = ews_mail_request(&s, account, false).unwrap();
     assert!(next.sends.is_empty());
     assert!(next.messages.contains(&MessageChange::Delete { id: "D1".into() }), "{:?}", next.messages);

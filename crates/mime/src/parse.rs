@@ -115,8 +115,12 @@ fn read_headers(headers: &Headers, m: &mut Message) {
     let mut kept_auth_as = 0usize;
     let mut kept_direction = 0usize;
     let mut complete = false;
+    // Whether the field before was an `Authentication-Results` kept in `headers`.
+    let mut after_results = false;
     for field in &headers.0 {
         let name = field.name.to_ascii_lowercase();
+        let results = name == "authentication-results";
+        let kept_before = m.headers.len();
         let value = field.value.as_str();
         // What is read into the message, or kept only decoded, is kept as it came too
         // ([`Message::read_header`]): with the fields kept, the header as it came.
@@ -224,6 +228,9 @@ fn read_headers(headers: &Headers, m: &mut Message) {
                 }
             }
         }
+        let kept = m.headers.len() > kept_before;
+        m.results_end_dropped |= after_results && !kept;
+        after_results = results && kept;
     }
     if complete {
         m.flag = FlagStatus::Complete;
