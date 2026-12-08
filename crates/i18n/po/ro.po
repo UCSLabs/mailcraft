@@ -26723,254 +26723,254 @@ msgstr "la fiecare"
 msgid "on"
 msgstr "pe"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Friday"
 msgstr "în a cincea vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Monday"
 msgstr "în a cincea luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Saturday"
 msgstr "în a cincea sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Sunday"
 msgstr "în a cincea duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Thursday"
 msgstr "în a cincea joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Tuesday"
 msgstr "în a cincea marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Wednesday"
 msgstr "în a cincea miercuri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Friday"
 msgstr "în prima vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Monday"
 msgstr "în prima luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Saturday"
 msgstr "în prima sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Sunday"
 msgstr "în prima duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Thursday"
 msgstr "în prima joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Tuesday"
 msgstr "în prima marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Wednesday"
 msgstr "în prima miercuri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Friday"
 msgstr "în a patra vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Monday"
 msgstr "în a patra luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Saturday"
 msgstr "în a patra sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Sunday"
 msgstr "în a patra duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Thursday"
 msgstr "în a patra joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Tuesday"
 msgstr "în a patra marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Wednesday"
 msgstr "în a patra miercuri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Friday"
 msgstr "în ultima vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Monday"
 msgstr "în ultima luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Saturday"
 msgstr "în ultima sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Sunday"
 msgstr "în ultima duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Thursday"
 msgstr "în ultima joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Tuesday"
 msgstr "în ultima marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Wednesday"
 msgstr "în ultima miercuri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Friday"
 msgstr "în a doua vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Monday"
 msgstr "în a doua luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Saturday"
 msgstr "în a doua sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Sunday"
 msgstr "în a doua duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Thursday"
 msgstr "în a doua joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Tuesday"
 msgstr "în a doua marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Wednesday"
 msgstr "în a doua miercuri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Friday"
 msgstr "în a treia vineri"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Monday"
 msgstr "în a treia luni"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Saturday"
 msgstr "în a treia sâmbătă"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Sunday"
 msgstr "în a treia duminică"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Thursday"
 msgstr "în a treia joi"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Tuesday"
 msgstr "în a treia marți"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Wednesday"
 msgstr "în a treia miercuri"

@@ -26665,254 +26665,254 @@ msgstr "בכל"
 msgid "on"
 msgstr "בתאריך"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Friday"
 msgstr "ביום שישי החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Monday"
 msgstr "ביום שני החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Saturday"
 msgstr "בשבת החמישית"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Sunday"
 msgstr "ביום ראשון החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Thursday"
 msgstr "ביום חמישי החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Tuesday"
 msgstr "ביום שלישי החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Wednesday"
 msgstr "ביום רביעי החמישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Friday"
 msgstr "ביום שישי הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Monday"
 msgstr "ביום שני הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Saturday"
 msgstr "בשבת הראשונה"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Sunday"
 msgstr "ביום ראשון הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Thursday"
 msgstr "ביום חמישי הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Tuesday"
 msgstr "ביום שלישי הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Wednesday"
 msgstr "ביום רביעי הראשון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Friday"
 msgstr "ביום שישי הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Monday"
 msgstr "ביום שני הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Saturday"
 msgstr "בשבת הרביעית"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Sunday"
 msgstr "ביום ראשון הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Thursday"
 msgstr "ביום חמישי הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Tuesday"
 msgstr "ביום שלישי הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Wednesday"
 msgstr "ביום רביעי הרביעי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Friday"
 msgstr "ביום שישי האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Monday"
 msgstr "ביום שני האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Saturday"
 msgstr "בשבת האחרונה"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Sunday"
 msgstr "ביום ראשון האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Thursday"
 msgstr "ביום חמישי האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Tuesday"
 msgstr "ביום שלישי האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Wednesday"
 msgstr "ביום רביעי האחרון"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Friday"
 msgstr "ביום שישי השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Monday"
 msgstr "ביום שני השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Saturday"
 msgstr "בשבת השנייה"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Sunday"
 msgstr "ביום ראשון השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Thursday"
 msgstr "ביום חמישי השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Tuesday"
 msgstr "ביום שלישי השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Wednesday"
 msgstr "ביום רביעי השני"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Friday"
 msgstr "ביום שישי השלישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Monday"
 msgstr "ביום שני השלישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Saturday"
 msgstr "בשבת השלישית"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Sunday"
 msgstr "ביום ראשון השלישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Thursday"
 msgstr "ביום חמישי השלישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Tuesday"
 msgstr "ביום שלישי השלישי"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Wednesday"
 msgstr "ביום רביעי השלישי"

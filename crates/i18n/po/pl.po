@@ -26730,254 +26730,254 @@ msgstr "co"
 msgid "on"
 msgstr "w"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Friday"
 msgstr "w piąty piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Monday"
 msgstr "w piąty poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Saturday"
 msgstr "w piątą sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Sunday"
 msgstr "w piątą niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Thursday"
 msgstr "w piąty czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Tuesday"
 msgstr "w piąty wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Wednesday"
 msgstr "w piątą środę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Friday"
 msgstr "w pierwszy piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Monday"
 msgstr "w pierwszy poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Saturday"
 msgstr "w pierwszą sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Sunday"
 msgstr "w pierwszą niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Thursday"
 msgstr "w pierwszy czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Tuesday"
 msgstr "w pierwszy wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Wednesday"
 msgstr "w pierwszą środę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Friday"
 msgstr "w czwarty piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Monday"
 msgstr "w czwarty poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Saturday"
 msgstr "w czwartą sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Sunday"
 msgstr "w czwartą niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Thursday"
 msgstr "w czwarty czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Tuesday"
 msgstr "w czwarty wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Wednesday"
 msgstr "w czwartą środę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Friday"
 msgstr "w ostatni piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Monday"
 msgstr "w ostatni poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Saturday"
 msgstr "w ostatnią sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Sunday"
 msgstr "w ostatnią niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Thursday"
 msgstr "w ostatni czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Tuesday"
 msgstr "w ostatni wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Wednesday"
 msgstr "w ostatnią środę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Friday"
 msgstr "w drugi piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Monday"
 msgstr "w drugi poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Saturday"
 msgstr "w drugą sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Sunday"
 msgstr "w drugą niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Thursday"
 msgstr "w drugi czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Tuesday"
 msgstr "w drugi wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Wednesday"
 msgstr "w drugą środę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Friday"
 msgstr "w trzeci piątek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Monday"
 msgstr "w trzeci poniedziałek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Saturday"
 msgstr "w trzecią sobotę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Sunday"
 msgstr "w trzecią niedzielę"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Thursday"
 msgstr "w trzeci czwartek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Tuesday"
 msgstr "w trzeci wtorek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Wednesday"
 msgstr "w trzecią środę"

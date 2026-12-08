@@ -26728,254 +26728,254 @@ msgstr "s intervalem"
 msgid "on"
 msgstr "v"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Friday"
 msgstr "pátý pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Monday"
 msgstr "páté pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Saturday"
 msgstr "pátou sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Sunday"
 msgstr "pátou neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Thursday"
 msgstr "pátý čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Tuesday"
 msgstr "páté úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Wednesday"
 msgstr "pátou středu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Friday"
 msgstr "první pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Monday"
 msgstr "první pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Saturday"
 msgstr "první sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Sunday"
 msgstr "první neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Thursday"
 msgstr "první čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Tuesday"
 msgstr "první úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Wednesday"
 msgstr "první středu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Friday"
 msgstr "čtvrtý pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Monday"
 msgstr "čtvrté pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Saturday"
 msgstr "čtvrtou sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Sunday"
 msgstr "čtvrtou neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Thursday"
 msgstr "čtvrtý čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Tuesday"
 msgstr "čtvrté úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Wednesday"
 msgstr "čtvrtou středu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Friday"
 msgstr "poslední pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Monday"
 msgstr "poslední pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Saturday"
 msgstr "poslední sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Sunday"
 msgstr "poslední neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Thursday"
 msgstr "poslední čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Tuesday"
 msgstr "poslední úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Wednesday"
 msgstr "poslední středu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Friday"
 msgstr "druhý pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Monday"
 msgstr "druhé pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Saturday"
 msgstr "druhou sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Sunday"
 msgstr "druhou neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Thursday"
 msgstr "druhý čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Tuesday"
 msgstr "druhé úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Wednesday"
 msgstr "druhou středu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Friday"
 msgstr "třetí pátek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Monday"
 msgstr "třetí pondělí"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Saturday"
 msgstr "třetí sobotu"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Sunday"
 msgstr "třetí neděli"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Thursday"
 msgstr "třetí čtvrtek"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Tuesday"
 msgstr "třetí úterý"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Wednesday"
 msgstr "třetí středu"

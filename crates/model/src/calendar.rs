@@ -677,7 +677,7 @@ impl Recurrence {
         list.dedup();
         let days = list.iter().map(|d| on_weekdays(lang, *d)).collect::<Vec<_>>().join(", ");
         let nth = |n: i8| match list.as_slice() {
-            [one] => on_nth(lang, n, *one).to_string(),
+            [one] => mailcraft_i18n::date::on_nth(&lang, n, one.index()),
             several => mailcraft_i18n::fmt(
                 lang.tc("repeat rule: on the nth of several weekdays", "on the {nth} {days}"),
                 &[("nth", ordinal(lang, n)), ("days", &several.iter().map(|d| lang.t(d.name())).collect::<Vec<_>>().join(", "))],
@@ -779,56 +779,6 @@ fn on_weekdays(lang: Lang, day: Weekday) -> &'static str {
         Weekday::Fri => lang.tc(REPEAT_WEEKDAYS, "Friday"),
         Weekday::Sat => lang.tc(REPEAT_WEEKDAYS, "Saturday"),
         Weekday::Sun => lang.tc(REPEAT_WEEKDAYS, "Sunday"),
-    }
-}
-
-/// `on the second Tuesday`, whole: the ordinal agrees with its weekday and the preposition with
-/// both (Russian `во второй вторник`, `во вторую среду`).
-fn on_nth(lang: Lang, n: i8, day: Weekday) -> &'static str {
-    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
-    match (n, day) {
-        (1, Mon) => lang.t("on the first Monday"),
-        (1, Tue) => lang.t("on the first Tuesday"),
-        (1, Wed) => lang.t("on the first Wednesday"),
-        (1, Thu) => lang.t("on the first Thursday"),
-        (1, Fri) => lang.t("on the first Friday"),
-        (1, Sat) => lang.t("on the first Saturday"),
-        (1, Sun) => lang.t("on the first Sunday"),
-        (2, Mon) => lang.t("on the second Monday"),
-        (2, Tue) => lang.t("on the second Tuesday"),
-        (2, Wed) => lang.t("on the second Wednesday"),
-        (2, Thu) => lang.t("on the second Thursday"),
-        (2, Fri) => lang.t("on the second Friday"),
-        (2, Sat) => lang.t("on the second Saturday"),
-        (2, Sun) => lang.t("on the second Sunday"),
-        (3, Mon) => lang.t("on the third Monday"),
-        (3, Tue) => lang.t("on the third Tuesday"),
-        (3, Wed) => lang.t("on the third Wednesday"),
-        (3, Thu) => lang.t("on the third Thursday"),
-        (3, Fri) => lang.t("on the third Friday"),
-        (3, Sat) => lang.t("on the third Saturday"),
-        (3, Sun) => lang.t("on the third Sunday"),
-        (4, Mon) => lang.t("on the fourth Monday"),
-        (4, Tue) => lang.t("on the fourth Tuesday"),
-        (4, Wed) => lang.t("on the fourth Wednesday"),
-        (4, Thu) => lang.t("on the fourth Thursday"),
-        (4, Fri) => lang.t("on the fourth Friday"),
-        (4, Sat) => lang.t("on the fourth Saturday"),
-        (4, Sun) => lang.t("on the fourth Sunday"),
-        (5, Mon) => lang.t("on the fifth Monday"),
-        (5, Tue) => lang.t("on the fifth Tuesday"),
-        (5, Wed) => lang.t("on the fifth Wednesday"),
-        (5, Thu) => lang.t("on the fifth Thursday"),
-        (5, Fri) => lang.t("on the fifth Friday"),
-        (5, Sat) => lang.t("on the fifth Saturday"),
-        (5, Sun) => lang.t("on the fifth Sunday"),
-        (_, Mon) => lang.t("on the last Monday"),
-        (_, Tue) => lang.t("on the last Tuesday"),
-        (_, Wed) => lang.t("on the last Wednesday"),
-        (_, Thu) => lang.t("on the last Thursday"),
-        (_, Fri) => lang.t("on the last Friday"),
-        (_, Sat) => lang.t("on the last Saturday"),
-        (_, Sun) => lang.t("on the last Sunday"),
     }
 }
 

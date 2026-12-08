@@ -52,6 +52,10 @@ const WEEKDAYS_NARROW: [(&str, &str); 7] = [
     ("weekday, one or two letters", "Sat"),
     ("weekday, one or two letters", "Sun"),
 ];
+/// The ordinals of a weekday in its month, the last one last. Each with each of [`WEEKDAYS`] is a
+/// whole text, `on the second Tuesday`, so that a language can make them agree (Russian
+/// `во второй вторник`, `во вторую среду`).
+const ON_NTH: [&str; 6] = ["first", "second", "third", "fourth", "fifth", "last"];
 
 /// `Sunday, October 11, 2026`: full names.
 const LONG: &str = "{weekday}, {month} {day}, {year}";
@@ -291,6 +295,15 @@ pub fn weekday_name<W: Words + ?Sized>(w: &W, weekday: u8) -> &str {
 /// `Wed`.
 pub fn weekday_short<W: Words + ?Sized>(w: &W, weekday: u8) -> &str {
     name(w, &WEEKDAYS_SHORT, usize::from(weekday))
+}
+
+/// `on the second Tuesday`: the `n`th weekday (0 Monday … 6 Sunday) of a month, any `n` but 1 to
+/// 5 the last one, as one text; empty for any other weekday.
+pub fn on_nth<W: Words + ?Sized>(w: &W, n: i8, weekday: u8) -> String {
+    let Some(day) = WEEKDAYS.get(usize::from(weekday)) else { return String::new() };
+    let row = usize::try_from(n).ok().filter(|n| (1..=5).contains(n)).map_or(5, |n| n - 1);
+    let english = format!("on the {} {day}", ON_NTH.get(row).copied().unwrap_or("last"));
+    w.t(&english).to_string()
 }
 
 /// `M`: a weekday (0 Monday … 6 Sunday) as a narrow column heads it; empty for any other number.

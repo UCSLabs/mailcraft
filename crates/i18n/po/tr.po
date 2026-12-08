@@ -26666,254 +26666,254 @@ msgstr "her"
 msgid "on"
 msgstr "açık"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Friday"
 msgstr "beşinci Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Monday"
 msgstr "beşinci Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Saturday"
 msgstr "beşinci Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Sunday"
 msgstr "beşinci Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Thursday"
 msgstr "beşinci Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Tuesday"
 msgstr "beşinci Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fifth Wednesday"
 msgstr "beşinci Çarşamba günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Friday"
 msgstr "ilk Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Monday"
 msgstr "ilk Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Saturday"
 msgstr "ilk Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Sunday"
 msgstr "ilk Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Thursday"
 msgstr "ilk Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Tuesday"
 msgstr "ilk Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the first Wednesday"
 msgstr "ilk Çarşamba günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Friday"
 msgstr "dördüncü Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Monday"
 msgstr "dördüncü Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Saturday"
 msgstr "dördüncü Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Sunday"
 msgstr "dördüncü Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Thursday"
 msgstr "dördüncü Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Tuesday"
 msgstr "dördüncü Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the fourth Wednesday"
 msgstr "dördüncü Çarşamba günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Friday"
 msgstr "son Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Monday"
 msgstr "son Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Saturday"
 msgstr "son Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Sunday"
 msgstr "son Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Thursday"
 msgstr "son Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Tuesday"
 msgstr "son Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the last Wednesday"
 msgstr "son Çarşamba günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Friday"
 msgstr "ikinci Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Monday"
 msgstr "ikinci Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Saturday"
 msgstr "ikinci Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Sunday"
 msgstr "ikinci Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Thursday"
 msgstr "ikinci Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Tuesday"
 msgstr "ikinci Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the second Wednesday"
 msgstr "ikinci Çarşamba günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Friday"
 msgstr "üçüncü Cuma günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Monday"
 msgstr "üçüncü Pazartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Saturday"
 msgstr "üçüncü Cumartesi günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Sunday"
 msgstr "üçüncü Pazar günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Thursday"
 msgstr "üçüncü Perşembe günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Tuesday"
 msgstr "üçüncü Salı günü"
 
-#. what a command says
-#: crates/model/src/calendar.rs
+#. date and time
+#: crates/i18n/src/date.rs
 #, fuzzy
 msgid "on the third Wednesday"
 msgstr "üçüncü Çarşamba günü"

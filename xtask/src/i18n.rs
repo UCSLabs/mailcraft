@@ -924,13 +924,27 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
 /// The literals of every `const` of the dates' file: names, patterns, and the plurals as
 /// `("{n} day", "{n} days")`.
 fn dates(toks: &[Tok], file: &str, texts: &mut Texts) {
+    let strings = |value: &[Tok]| value.iter().filter_map(|t| if let Tok::Str(s) = t { Some(s.clone()) } else { None }).collect::<Vec<_>>();
+    let mut consts = Vec::new();
     for i in 0..toks.len() {
         if !is(toks, i, &["const"]) {
             continue;
         }
         let Some(eq) = (i..toks.len()).find(|k| toks.get(*k) == Some(&Tok::Punct('='))) else { continue };
         let end = (eq..toks.len()).find(|k| toks.get(*k) == Some(&Tok::Punct(';'))).unwrap_or(toks.len());
-        let value = toks.get(eq + 1..end).unwrap_or_default();
+        consts.push((toks.get(i + 1), toks.get(eq + 1..end).unwrap_or_default()));
+    }
+    let weekdays = consts.iter().find(|(name, _)| *name == Some(&Tok::Ident("WEEKDAYS".into()))).map(|(_, v)| strings(v)).unwrap_or_default();
+    for (name, value) in consts {
+        // The ordinals of `on the second Tuesday`: each with each weekday is a text of its own.
+        if name == Some(&Tok::Ident("ON_NTH".into())) {
+            for ordinal in strings(value) {
+                for day in &weekdays {
+                    add(texts, &format!("on the {ordinal} {day}"), None, file, "date and time");
+                }
+            }
+            continue;
+        }
         match value {
             [Tok::Punct('('), Tok::Str(one), Tok::Punct(','), Tok::Str(many), Tok::Punct(')')] => {
                 add(texts, one, Some(many), file, "date and time");
@@ -1152,6 +1166,8 @@ mod tests {
             const MEDIUM: &str = "{month} {day}, {year}";
             const DAYS: (&str, &str) = ("{n} day", "{n} days");
             const ALONE: [(&str, &str); 2] = [("month, standing alone", "January"), ("month, standing alone", "May")];
+            const WEEKDAYS: [&str; 1] = ["Monday"];
+            const ON_NTH: [&str; 2] = ["first", "last"];
         "#;
         let toks = lex(src);
         let mut texts = Texts::new();
@@ -1165,11 +1181,14 @@ mod tests {
                 "Home",
                 "January",
                 "May",
+                "Monday",
                 "Reply",
                 "Respond",
                 "month, standing alone\u{4}January",
                 "month, standing alone\u{4}May",
                 "nothing to undo",
+                "on the first Monday",
+                "on the last Monday",
                 "select a message",
                 "{month} {day}, {year}",
                 "{n} day"
