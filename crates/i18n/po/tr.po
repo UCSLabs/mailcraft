@@ -11948,12 +11948,6 @@ msgstr "Yeni iletiler"
 msgid "New person"
 msgstr "Yeni kişi"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "New rule"
-msgstr "Yeni kural"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 #, fuzzy
@@ -31541,6 +31535,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "New rule"
+#~ msgstr "Yeni kural"
 
 #, fuzzy
 #~ msgid "+ action"

@@ -11945,11 +11945,6 @@ msgstr "הודעות חדשות"
 msgid "New person"
 msgstr "איש קשר חדש"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "New rule"
-msgstr "כלל חדש"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 #, fuzzy
@@ -31540,6 +31535,9 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#~ msgid "New rule"
+#~ msgstr "כלל חדש"
 
 #, fuzzy
 #~ msgid "+ action"

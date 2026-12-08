@@ -9899,11 +9899,6 @@ msgstr ""
 msgid "New person"
 msgstr ""
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "New rule"
-msgstr ""
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 msgid "New task"

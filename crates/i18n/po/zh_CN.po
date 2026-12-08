@@ -11919,11 +11919,6 @@ msgstr "新邮件"
 msgid "New person"
 msgstr "新联系人"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "New rule"
-msgstr "新规则"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 #, fuzzy
@@ -31327,6 +31322,9 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "New rule"
+#~ msgstr "新规则"
 
 #, fuzzy
 #~ msgid "+ action"

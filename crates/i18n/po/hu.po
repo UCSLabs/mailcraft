@@ -11923,12 +11923,6 @@ msgstr "Új üzenetek"
 msgid "New person"
 msgstr "Új személy"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "New rule"
-msgstr "Új szabály"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 #, fuzzy
@@ -31501,6 +31495,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "New rule"
+#~ msgstr "Új szabály"
 
 #, fuzzy
 #~ msgid "+ action"

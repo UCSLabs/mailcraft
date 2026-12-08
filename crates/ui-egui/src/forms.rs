@@ -6357,7 +6357,7 @@ pub(crate) mod rules {
                 ui.horizontal(|ui| {
                     let tip = if editing { tl!("Back to the rules: the rule isn't changed") } else { tl!("Back to the rules: this rule isn't made") };
                     back = icon_button(ui, "back", tip, 14.0, true).clicked();
-                    let title = if editing { tl!("Edit Rule") } else { tl!("New rule") };
+                    let title = if editing { tl!("Edit Rule") } else { tl!("New Rule") };
                     ui.label(egui::RichText::new(title).font(semibold(13.0)).color(t.text));
                     if let Some(whose) = &whose {
                         let said = crate::i18n::fmt(tl!("for the mail of {account}"), &[("account", &shown(whose, 80))]);

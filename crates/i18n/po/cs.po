@@ -11968,12 +11968,6 @@ msgstr "Nové zprávy"
 msgid "New person"
 msgstr "Nová osoba"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "New rule"
-msgstr "Nové pravidlo"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
 #, fuzzy
@@ -31743,6 +31737,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "New rule"
+#~ msgstr "Nové pravidlo"
 
 #, fuzzy
 #~ msgid "+ action"

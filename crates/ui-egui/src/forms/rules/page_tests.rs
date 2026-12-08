@@ -102,7 +102,9 @@ fn new_rule_takes_the_lists_place_and_cancel_makes_nothing() {
     for said in ["Conditions", "Exceptions", "Actions", "Add Rule", "Cancel"] {
         assert!(h.query_by_label(said).is_some(), "{said}");
     }
-    assert!(h.query_by_label("Alpha").is_none() && h.query_by_label("New Rule").is_none());
+    // (The page's title is New Rule too: the lists' button is what is gone.)
+    let new_rule = || By::new().role(egui::accesskit::Role::Button).label("New Rule");
+    assert!(h.query_by_label("Alpha").is_none() && h.query(new_rule()).is_none());
     h.get_by_label("Cancel").click();
     h.run_steps(3);
     assert!(h.query_by_label("Alpha").is_some() && h.query_by_label("Add Rule").is_none());
