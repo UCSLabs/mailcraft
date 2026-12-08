@@ -357,7 +357,13 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
     }
     let opened: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
     for calendar in &mut s.mailbox.calendars {
-        if calendar.origin.account == account && opened.contains(&calendar.origin.id) && !before.contains(&calendar.id) {
+        // (The public folder's calendar only: one of the account's own that happens to go by the
+        // same id is shown as it came.)
+        if calendar.group == mailcraft_model::PUBLIC_GROUP
+            && calendar.origin.account == account
+            && opened.contains(&calendar.origin.id)
+            && !before.contains(&calendar.id)
+        {
             calendar.visible = true;
         }
     }

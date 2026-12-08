@@ -927,17 +927,50 @@ fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
     assert!(out.events[0].complete);
 }
 
-/// A server that names no versions: an event read to know what it is isn't read a second time.
+/// A server that names no versions: an event read to know what it is is read again for the
+/// stretch, as it may have changed, and still takes one place.
 #[test]
-fn an_event_without_a_version_is_read_and_counted_once() {
-    let single = r#"<t:CalendarItem><t:ItemId Id="a"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+fn an_event_without_a_version_is_read_again_and_counted_once() {
+    let single = |hour: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="a"/><t:Start>2026-10-14T{hour}:00:00Z</t:Start><t:End>2026-10-14T12:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
     let named = r#"<t:CalendarItem><t:ItemId Id="a"/></t:CalendarItem>"#;
-    let server = Script::new(&[view(named), whole(&[Some(single.to_owned())]), view(named)]);
+    let server = Script::new(&[view(named), whole(&[Some(single("09"))]), view(named), whole(&[Some(single("10"))])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
     let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
         panic!("not read")
     };
     assert_eq!(read.events.len(), 1);
+    assert!(read.complete);
+    assert_eq!(read.events[0].start % 86_400, 10 * 3600);
+    assert_eq!(room.events, 1);
+}
+
+/// One read to know what it is that the stretch no longer lists leaves its place to the others.
+#[test]
+fn an_event_the_stretch_no_longer_lists_takes_no_place() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[
+        view(&named("a")),
+        whole(&[Some(single("a"))]),
+        view(&format!("{}{}", named("b"), named("c"))),
+        whole(&[Some(single("b")), Some(single("c"))]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+    assert!(read.complete);
 }

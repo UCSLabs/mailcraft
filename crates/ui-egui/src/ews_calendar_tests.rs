@@ -355,6 +355,8 @@ fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
         a.session.run("view.previous", &serde_json::json!({})).unwrap();
     }
     assert!(!a.ews_calendar_tick_at(5.0));
+    // Its wait over, they are read again.
+    assert!(a.ews_calendar_tick_at(MINUTE + 2.0));
 }
 
 /// A Send/Receive that read the days whole ends their wait too.
@@ -387,4 +389,37 @@ fn days_read_whole_inside_a_partial_stretch_no_longer_wait() {
     let parts = &a.ews_calendar.partial[&account];
     assert!(!parts.iter().any(|part| part.holds((window.0 + 1, window.1 - 1), 3.0)));
     assert!(parts.iter().any(|part| part.holds(window, 3.0)), "the rest still waits");
+}
+
+/// Two reads that overlap have a window read whole between them; a gap keeps it waiting.
+#[test]
+fn days_two_reads_have_between_them_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    let middle = window.0.midpoint(window.1);
+    a.ews_calendar_was_read(account, window.0 - 10, middle, 2.0);
+    a.ews_calendar_was_read(account, middle + 1, window.1 + 10, 3.0);
+    assert!(a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 4.0)), "a gap");
+    a.ews_calendar_was_read(account, middle, middle + 1, 4.0);
+    assert!(!a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 5.0)));
+}
+
+/// A list of calendars the merge doesn't take whole is not taken for read.
+#[test]
+fn calendars_the_merge_does_not_take_are_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.calendars.iter_mut().for_each(|list| list.calendars.clear());
+        result.events.clear();
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.read.contains_key(&account));
 }

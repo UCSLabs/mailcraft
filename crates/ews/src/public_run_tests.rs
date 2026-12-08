@@ -870,17 +870,16 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
 }
 
 #[test]
-fn a_public_calendar_left_out_at_the_calendar_cap_is_said() {
+fn a_picked_public_calendar_has_its_place_among_many_own_ones() {
     let server = PublicServer { full: true, ..PublicServer::new() };
     let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
     let result = run(&server, &EwsDirectoryRequest { public, ..request() });
     let list = result.calendars.unwrap();
-    // (The account's own calendars fill the list: the picked public one waits — and the owner
-    // hears why, as a failed read is told (#1365 review).)
-    assert!(list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS, "{}", list.calendars.len());
-    assert!(!list.calendars.iter().any(|c| c.id == "pf-holidays"));
+    // (The account has as many calendars as a list holds: one of them waits, not the picked
+    // public one, and the list says it isn't whole so the one left out is not taken for gone.)
+    assert_eq!(list.calendars.len(), mailcraft_model::remote::MAX_REMOTE_CALENDARS);
+    assert!(list.calendars.iter().any(|c| c.id == "pf-holidays"));
     assert!(!list.complete);
-    assert!(result.errors.iter().any(|e| e.contains("as many calendars as one run reads")), "{:?}", result.errors);
     nothing_written(&server);
 }
 

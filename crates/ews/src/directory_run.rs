@@ -436,8 +436,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (What one run may hold of events, shared by the account's own calendars and the picked
         // public ones: two budgets would let one run hold twice what one run may (#1270 review).)
-        let public_calendars =
-            request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Calendar).count();
+        let public_calendars = picked_calendars(request);
         let mut events_room = EventsRoom::keeping_back(public_calendars);
         let mut cut_calendars: Vec<CutCalendar> = Vec::new();
         // (Whether nothing but the room left the calendar list short of whole.)
@@ -634,10 +633,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // Answers whether nothing but the room left the list short of whole.
     ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
+        // (The picked public calendars go into the same list after these: their places are kept,
+        // or an account with as many calendars of its own would never show them.)
+        let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS.saturating_sub(picked_calendars(request));
         let mut list = CalendarsDownload {
             account: request.account,
             email: request.email.clone(),
-            complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
+            complete: complete && folders.len() <= places,
             ..Default::default()
         };
         let mut room_alone = list.complete;
@@ -645,7 +647,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
         let plain = mailbox.is_some();
         let short = |folder: &FolderInfo, calendar: String| CutCalendar { folder: folder.clone(), calendar, group: String::new(), from, to, plain };
-        for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        for folder in folders.iter().take(places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
             // the list names it by its real id, and `apply_calendars` makes its origin empty.)
@@ -1215,15 +1217,22 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.complete = false;
                     break 'pages;
                 }
-                // (One a server names no version of, neither then nor now, is the one just read:
-                // reading it again would count it twice against the run's room.)
-                match read_already.iter().position(|event| event.id == item.id && event.change_key == item.change_key) {
+                // (Only by a version: without one, there is no telling that it is still as it
+                // was a moment ago, so it is read again.)
+                match read_already.iter().position(|event| event.id == item.id && !item.change_key.is_empty() && event.change_key == item.change_key)
+                {
                     Some(at) => reused.push(read_already.swap_remove(at)),
                     None => listed.push(item.id),
                 }
             }
         }
         download.complete &= windows.is_empty();
+        // (A copy read to know what it is that isn't taken over, because the stretch doesn't list
+        // it or it is read again, gives its room back first: nothing counts twice, and nothing
+        // that isn't kept takes the place of what is.)
+        if !read_already.is_empty() {
+            room.give_back(&read_already);
+        }
         let (mut events, all_read, _) = self.read_whole(&listed, room, &|_| true).await?;
         events.append(&mut reused);
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
@@ -1642,6 +1651,11 @@ struct Pushing<'a> {
     before: std::collections::HashMap<String, String>,
     /// The version this run's latest change to a series left it (empty: not read).
     after: std::collections::HashMap<String, String>,
+}
+
+/// How many of the picked public folders are calendars, as far as a run reads them.
+fn picked_calendars(request: &mailcraft_model::sync::EwsDirectoryRequest) -> usize {
+    request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Calendar).count()
 }
 
 /// Take in what one `GetItem` answer brought for `ids`, as far as `room` lets: whether every one

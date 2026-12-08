@@ -68,8 +68,8 @@ struct Job {
     rx: Receiver<EwsDirectoryResult>,
 }
 
-/// A read that came in part: its stretch, how often in a row, when, and the stretches inside it
-/// read whole since.
+/// A read that came in part: its stretch, how often in a row, when, and the stretches that
+/// overlap it and were read whole since.
 #[derive(Debug, Default)]
 struct PartialRead {
     stretch: (Timestamp, Timestamp),
@@ -81,9 +81,13 @@ struct PartialRead {
 impl PartialRead {
     /// Whether `window` still waits for this read's retry at `now`.
     fn holds(&self, window: (Timestamp, Timestamp), now: f64) -> bool {
-        let covers = |(from, to): (Timestamp, Timestamp)| from <= window.0 && window.1 <= to;
-        covers(self.stretch)
-            && !self.whole_since.iter().any(|read| covers(*read))
+        // (Together: two reads that overlap may have the window whole between them.)
+        let mut since = self.whole_since.clone();
+        since.sort_unstable();
+        let read_to = since.into_iter().fold(window.0, |to, read| if read.0 <= to { to.max(read.1) } else { to });
+        self.stretch.0 <= window.0
+            && window.1 <= self.stretch.1
+            && read_to < window.1
             && now - self.at < (FIRST_RETRY_MS * f64::from(1u32 << self.times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
     }
 }
@@ -190,7 +194,7 @@ impl MailApp {
         // (Whoever read them: days now read whole wait for nothing any more.)
         if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
             parts.retain(|part| !(from <= part.stretch.0 && part.stretch.1 <= to));
-            for part in parts.iter_mut() {
+            for part in parts.iter_mut().filter(|part| from < part.stretch.1 && part.stretch.0 < to) {
                 part.whole_since.push((from, to));
                 if part.whole_since.len() > MAX_READ {
                     part.whole_since.remove(0);
@@ -280,12 +284,14 @@ impl MailApp {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
         // (A list or a calendar that came in part leaves the days to be read again.)
-        let part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
+        let mut part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
         let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)
                 came_whole &= said["refused"].as_u64() == Some(0);
+                // (Calendars the merge didn't take whole are read again, as after a part.)
+                part |= said["calendarsTaken"].as_bool() != Some(true);
                 let first = said["errors"].as_array().and_then(|all| all.iter().find_map(serde_json::Value::as_str)).map(str::to_string);
                 if let Some(first) = first {
                     log::warn!("ews calendar: the read of the days on screen said {} problem(s)", result.errors.len().max(1));

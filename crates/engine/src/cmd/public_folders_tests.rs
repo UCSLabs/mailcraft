@@ -397,6 +397,14 @@ fn repair_keeps_everything_that_only_shares_a_stale_rows_damaged_id() {
         origin: Origin { account, id: "second-1".into(), ..Default::default() },
         ..Default::default()
     });
+    // (A calendar at the largest id a file may hold: the new ids start low again, so one of the
+    // renamed is given the id the other came with.)
+    s.mailbox.calendars.push(Calendar {
+        id: 1 << 53,
+        name: "Last".into(),
+        origin: Origin { account, id: "last-1".into(), ..Default::default() },
+        ..Default::default()
+    });
     s.mailbox.events.insert(882, std::sync::Arc::new(Event { id: 882, calendar: bad_a, title: "From first".into(), ..Default::default() }));
     s.mailbox.events.insert(883, std::sync::Arc::new(Event { id: 883, calendar: bad_b, title: "From second".into(), ..Default::default() }));
     s.mailbox.repair();
@@ -641,6 +649,12 @@ fn public_events_are_left_out_while_no_calendar_records_their_public_folder() {
     if let Some(list) = &mut whole.calendars {
         list.calendars.retain(|c| !c.main);
     }
+    // Events alone, before any descriptor of their calendar: left out.
+    let mut alone = whole.clone();
+    alone.calendars = None;
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &alone).unwrap();
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "{:?}", s.mailbox.calendars);
+    assert!(!s.mailbox.events.values().any(|e| e.title == "Summer break"), "{:?}", s.mailbox.events);
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &whole).unwrap();
     let row = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays");
     assert!(row.is_some_and(|c| c.rights == Rights::Read), "{:?}", s.mailbox.calendars);
@@ -1516,4 +1530,22 @@ fn a_slash_in_a_parent_folders_own_name_stays_with_it() {
     let ops = asked(&mut s, "Ops");
     assert!(ops.contains("Ops/Team"), "{ops}");
     assert_ne!(ops, asked(&mut s, "Lab"));
+}
+
+#[test]
+fn an_own_calendar_that_shares_a_picks_id_is_not_shown_for_it() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.mailbox.calendars.retain(|c| c.origin.id != "pf-holidays");
+    s.mailbox.calendars.push(Calendar {
+        id: 602,
+        group: "My Calendars".into(),
+        visible: false,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    crate::cmd::public_folders::after_run(&mut s, &result(account, None, false), &[]);
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 602 && !c.visible));
 }
