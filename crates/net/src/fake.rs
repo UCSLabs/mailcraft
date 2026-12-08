@@ -442,13 +442,12 @@ pub(crate) struct SmtpWorld {
     pub(crate) auth_optional: bool,
     /// The access token that signs `user` in (XOAUTH2, insisted on likewise); empty for a server that takes none.
     pub(crate) token: String,
-    /// Say STARTTLS is on offer. Without `starttls_upgrade` what follows the go-ahead is no
-    /// handshake (the existing broken-peer behaviour); with it, a real TLS server takes over.
+    /// Say STARTTLS is on offer (without `starttls_upgrade` it isn't: what follows the go-ahead is no handshake).
     pub(crate) offer_starttls: bool,
-    /// A real TLS server for STARTTLS tests; none keeps the existing broken-handshake peer.
+    /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
-    /// A real TLS server that wraps the connection from its first byte (an implicit-TLS port).
-    pub(crate) implicit_tls: Option<StartTls>,
+    /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
+    pub(crate) tls: Option<StartTls>,
     /// Recipients to answer 550 for.
     pub(crate) refuse: Vec<String>,
     /// With `auth` and `auth_optional`: take MAIL FROM, then refuse every recipient of a connection that hasn't
@@ -608,13 +607,13 @@ impl Drop for SessionEnd {
 
 fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
     let socket = stream.try_clone().ok();
+    // Big enough to hold a whole pipelined batch the client wrote at once (see the STATUS count below).
     // An implicit-TLS port is TLS from the first byte; the greeting then goes over TLS.
     let implicit = shared.lock().unwrap().implicit_tls.clone();
     let base: Box<dyn MailIo> = match &implicit {
         Some(wrap) => wrap(Box::new(stream)),
         None => Box::new(stream),
     };
-    // Big enough to hold a whole pipelined batch the client wrote at once (see the STATUS count below).
     let mut reader: BufReader<Box<dyn MailIo>> = BufReader::with_capacity(1 << 20, base);
     let mut secured = implicit.is_some();
     let (greeting, barrier) = {
@@ -1186,14 +1185,18 @@ fn read_data<S: Read>(reader: &mut BufReader<S>) -> Option<String> {
 }
 
 fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
-    // An implicit-TLS port is TLS from the first byte; one handle, so TLS works (no try_clone).
-    let implicit = shared.lock().unwrap().implicit_tls.clone();
-    let base: Box<dyn MailIo> = match &implicit {
-        Some(wrap) => wrap(Box::new(stream)),
-        None => Box::new(stream),
+    let tls = {
+        let mut world = shared.lock().unwrap();
+        world.connections += 1;
+        world.tls.clone()
     };
-    let mut reader: BufReader<Box<dyn MailIo>> = BufReader::new(base);
-    shared.lock().unwrap().connections += 1;
+    // Encrypted from the first byte, or (with STARTTLS) once the client asks.
+    let mut secured = tls.is_some();
+    let stream: Box<dyn MailIo> = Box::new(stream);
+    let mut reader = BufReader::new(match tls {
+        Some(wrap) => wrap(stream),
+        None => stream,
+    });
     let _ = reader.get_mut().write_all(b"220 fake.example.org ESMTP\r\n");
     let mut signed_in = false;
     let (mut from, mut recipients) = (String::new(), Vec::new());
@@ -1208,24 +1211,24 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 (false, true) => "250-AUTH XOAUTH2\r\n",
                 (false, false) => "",
             };
-            let starttls = if world.offer_starttls { "250-STARTTLS\r\n" } else { "" };
+            let starttls = if world.offer_starttls && !secured { "250-STARTTLS\r\n" } else { "" };
             format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}250 HELP")
-        } else if upper == "STARTTLS" && world.offer_starttls {
+        } else if upper == "STARTTLS" && world.offer_starttls && !secured {
             let upgrade = world.starttls_upgrade.clone();
             drop(world);
             let _ = reader.get_mut().write_all(b"220 go ahead\r\n");
-            match upgrade {
-                Some(wrap) => {
-                    reader = BufReader::new(wrap(reader.into_inner()));
-                    continue;
-                }
-                None => {
-                    // The existing broken-peer behaviour: what follows the go-ahead is no handshake.
-                    let _ = reader.fill_buf();
-                    let _ = reader.get_mut().write_all(b"this is no handshake\r\n");
-                    return;
-                }
-            }
+            let Some(upgrade) = upgrade else {
+                // Agree, then answer the client's handshake with something that isn't one.
+                let _ = reader.fill_buf();
+                let _ = reader.get_mut().write_all(b"this is no handshake\r\n");
+                return;
+            };
+            reader = BufReader::new(upgrade(reader.into_inner()));
+            secured = true;
+            // The client starts over with EHLO, and nothing said before counts (RFC 3207 §4.2).
+            (signed_in, from) = (false, String::new());
+            recipients.clear();
+            continue;
         } else if let Some(payload) = line.strip_prefix("AUTH PLAIN ") {
             let decoded = mailcraft_charset::base64::STANDARD.decode(payload).unwrap_or_default();
             let decoded = String::from_utf8_lossy(&decoded).into_owned();

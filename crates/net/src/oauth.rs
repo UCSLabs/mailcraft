@@ -193,6 +193,14 @@ const MICROSOFT_GRAPH_CONTACTS: &str = "https://graph.microsoft.com/Contacts.Rea
 /// and, where he may, changed. Put to the owner on the one page beside the other shared ones, for
 /// an account that isn't a personal one (Microsoft has no such thing for those).
 const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Contacts.ReadWrite.Shared";
+/// What reading the calendar of a Microsoft 365 group the owner opened by its address takes
+/// (#2353): reading groups (`Group.Read.All`; Graph has no permission for a group's calendar
+/// alone, and `Calendars.ReadWrite.Shared` doesn't reach one). Microsoft lists it as one an
+/// organisation's administrator consents to, so it is **not** on the page of a sign-in, which must
+/// never wait on an administrator: a calendar job with a group's calendar to read asks for a token
+/// with it by itself ([`refresh_graph_group_calendars`]), and nothing of the group is read without
+/// one. Never written with it.
+const MICROSOFT_GRAPH_GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -591,6 +599,7 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_SETTINGS_WRITE,
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
+        MICROSOFT_GRAPH_GROUPS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -919,6 +928,28 @@ pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, r
     let endpoints = Endpoints { scope: opened_calendars_scope(), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
     let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED_CALENDARS)?;
+    Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
+}
+
+/// What the tokens for reading the calendars of Microsoft 365 groups are asked for (#2353):
+/// reading groups, and who signs in. Nothing else.
+fn group_calendars_scope() -> String {
+    format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+}
+
+/// A token for reading the calendars of the Microsoft 365 groups the owner opened by address
+/// (#2353): asked for with `Group.Read.All`, and for nothing less. A sign-in that doesn't cover it
+/// (the organisation's administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the
+/// groups' calendars aren't read, and the job goes on with the rest.
+pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token)
+}
+
+/// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
+pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: group_calendars_scope(), ..endpoints.clone() };
+    let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
+    let tokens = granted(tokens, MICROSOFT_GRAPH_GROUPS)?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
@@ -1696,9 +1727,8 @@ fn identity(id_token: &str) -> Tokens {
         let shaped = text.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'));
         (shaped && text.len() <= MAX_IDENTITY && !text.chars().any(|c| c.is_whitespace() || unprintable(c))).then(|| text.to_string())
     };
-    // A name is one line, of a length a name has.
-    let words: Vec<&str> = claim("name").split(|c: char| c.is_whitespace() || unprintable(c)).filter(|word| !word.is_empty()).collect();
-    let name: String = words.join(" ").chars().take(MAX_IDENTITY).collect();
+    // A name is kept as names are (#454), of a length a name has.
+    let name = mailcraft_names::incoming(claim("name"), MAX_IDENTITY).unwrap_or_default();
     // The directory that signed them in (`tid`: a GUID), which is how an organisation's account
     // is told from a personal one. Anything that isn't shaped like one says nothing.
     let tenant = claim("tid").trim();

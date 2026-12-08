@@ -41,6 +41,9 @@ pub(crate) struct OpenShared {
     /// The accounts whose owner said no to the permission since the window opened: a job that
     /// starts by itself doesn't ask again.
     pub(crate) declined: HashSet<Id>,
+    /// The addresses (account, lower case) of Microsoft 365 groups whose calendar waits for the
+    /// permission to read groups (#2353): a no to reading other people's calendars isn't about them.
+    pub(crate) group_waits: HashSet<(Id, String)>,
 }
 
 /// Why a calendar couldn't be opened, in words for the owner.
@@ -51,8 +54,15 @@ pub(crate) fn why_words(why: OpenedWhy, address: &str) -> String {
         }
         OpenedWhy::NoSuchPerson => tl!("There's no mailbox at {address}, or its calendar can't be reached through Microsoft."),
         OpenedWhy::NoPermission => tl!("MailCraft isn't allowed to read other people's calendars yet."),
-        OpenedWhy::Unreachable => tl!("Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."),
-        OpenedWhy::IsGroup => tl!("{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
+        OpenedWhy::Unreachable => {
+            tl!("Couldn't reach Microsoft to open the calendar of {address}. MailCraft keeps the address and tries again by itself.")
+        }
+        OpenedWhy::IsGroup => tl!(
+            "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+        ),
+        OpenedWhy::GroupPermission => tl!(
+            "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); MailCraft keeps the address until then."
+        ),
     };
     crate::i18n::fmt(words, &[("address", address)])
 }
@@ -89,6 +99,13 @@ impl MailApp {
         for one in refused.iter().take(20) {
             let address = one.get("address").and_then(Value::as_str).unwrap_or_default();
             let why = serde_json::from_value::<OpenedWhy>(one.get("why").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let key = (account, address.to_ascii_lowercase());
+            // (A passing failure leaves a group that waits for the permission waiting.)
+            if why == OpenedWhy::GroupPermission {
+                self.open_shared.group_waits.insert(key);
+            } else if why != OpenedWhy::Unreachable {
+                self.open_shared.group_waits.remove(&key);
+            }
             let said = why_words(why, address);
             if waiting.as_ref().is_some_and(|(_, wanted)| wanted.eq_ignore_ascii_case(address)) {
                 self.open_shared.outcome = Some(Err(said.clone()));
@@ -231,12 +248,15 @@ impl MailApp {
         }
     }
 
-    /// Take off the list the calendars of `account` that were opened by address and never read.
+    /// Take off the list the calendars of `account` that were opened by address and never read,
+    /// and that a no to reading other people's calendars is about: not a Microsoft 365 group's,
+    /// which waits for a permission of its own (#2353).
     fn drop_unread_opened(&mut self, account: Id) {
         let Some(owner) = self.session.mailbox.account(account) else { return };
         let unread: Vec<String> = owner
             .opened_calendars
             .iter()
+            .filter(|opened| opened.group.is_empty() && !self.open_shared.group_waits.contains(&(account, opened.address.to_ascii_lowercase())))
             .filter(|opened| {
                 let id = opened_id(&opened.address);
                 !self.session.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.eq_ignore_ascii_case(&id))

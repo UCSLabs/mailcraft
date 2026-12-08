@@ -28,6 +28,8 @@ pub mod categories_remote;
 mod categories_remote_tests;
 pub mod category;
 #[cfg(test)]
+mod category_spelling_tests;
+#[cfg(test)]
 mod category_sweep_tests;
 #[cfg(test)]
 mod category_tests;
@@ -38,6 +40,8 @@ pub mod compose;
 mod compose_send_counts_tests;
 #[cfg(test)]
 mod compose_subject_tests;
+#[cfg(test)]
+mod compose_suggest_names_tests;
 #[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
@@ -50,6 +54,8 @@ mod dav_account_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
+#[cfg(test)]
+mod default_account_tests;
 pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
@@ -139,6 +145,8 @@ mod keys_tests;
 mod leave_compose_tests;
 pub mod mail;
 #[cfg(test)]
+mod message_summary_tests;
+#[cfg(test)]
 mod moves_between_accounts_tests;
 #[cfg(test)]
 mod navigation_bar_tests;
@@ -162,6 +170,9 @@ pub mod picture;
 mod picture_tests;
 #[cfg(test)]
 mod protected_moves_tests;
+pub mod quote_edit;
+#[cfg(test)]
+mod quote_edit_tests;
 #[cfg(test)]
 mod quote_tests;
 #[cfg(test)]
@@ -181,6 +192,8 @@ mod reply_to_first_tests;
 #[cfg(test)]
 mod resend_reply_to_tests;
 pub mod rules;
+#[cfg(test)]
+mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
@@ -269,6 +282,7 @@ pub fn registry() -> Registry {
     v.extend(compose::specs());
     v.extend(format::specs());
     v.extend(picture::specs());
+    v.extend(quote_edit::specs());
     v.extend(writing_tools::specs());
     v.extend(folder::specs());
     v.extend(view::specs());
@@ -567,7 +581,7 @@ pub fn message_summary_within(s: &Session, m: &Message, budget: &mut mailcraft_m
         "to": mailcraft_model::format_list(&m.to),
         "subject": m.subject,
         "date": mailcraft_time::format_iso_utc(m.date),
-        "received": s.local(crate::list::when(m)).iso(),
+        "received": mailcraft_time::format_iso_utc(crate::list::when(m)),
         "read": m.read,
         "flag": m.flag,
         "importance": m.importance,

@@ -51,6 +51,9 @@ const MIN_WIDTH: f32 = 120.0;
 const PAD: f32 = 6.0;
 const CAPTION: f32 = 32.0;
 
+/// The height of a picture's tile: its picture's room, with its name and size under it.
+pub const TILE_H: f32 = PAD + BOX.y + CAPTION;
+
 /// Whether an attachment may be a picture that is shown, by what the message says of it: its
 /// declared type, or for a file of no particular type its name. Only to choose which files kept
 /// on disk are brought in: whether one is shown is told by its bytes.
@@ -209,7 +212,7 @@ pub(super) fn tile(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a:
     let shown = mailcraft_engine::opening::file_name(&a.name);
     let picture = fit(size, BOX);
     let inner = picture.x.max(MIN_WIDTH);
-    let tile = vec2(inner + 2.0 * PAD + crate::ribbon::DROP_W, PAD + BOX.y + CAPTION);
+    let tile = vec2(inner + 2.0 * PAD + crate::ribbon::DROP_W, TILE_H);
     // The texture is made for the size it is shown at, in pixels.
     let ppp = ui.ctx().pixels_per_point().clamp(1.0, 4.0);
     let max_side = u32::try_from(ui.ctx().input(|i| i.max_texture_side)).unwrap_or(images::MAX_TEXTURE_SIDE).min(images::MAX_TEXTURE_SIDE);

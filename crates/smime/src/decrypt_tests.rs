@@ -9,8 +9,9 @@ use std::cell::Cell;
 
 use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockModeEncrypt, KeyIvInit};
+use aes_gcm::aead::array::Array;
 use aes_gcm::aead::consts::{U12, U13, U16};
-use aes_gcm::aead::{AeadInPlace, KeyInit, generic_array::GenericArray};
+use aes_gcm::aead::{AeadInOut, KeyInit};
 use const_oid::ObjectIdentifier;
 use der::{Decode, Encode};
 use proptest::prelude::*;
@@ -155,12 +156,12 @@ fn auth_enveloped(recipients: &[Vec<u8>], cek: &[u8], tag_len: usize, attributes
     let mut tag: Vec<u8> = match (cek.len(), tag_len) {
         (16, 12) => aes_gcm::AesGcm::<aes_gcm::aes::Aes128, U12, U12>::new_from_slice(cek)
             .unwrap()
-            .encrypt_in_place_detached(GenericArray::from_slice(&nonce), &aad_set, &mut buffer)
+            .encrypt_inout_detached(&Array::<u8, U12>::try_from(&nonce[..]).unwrap(), &aad_set, (&mut buffer[..]).into())
             .unwrap()
             .to_vec(),
         (32, 16) => aes_gcm::AesGcm::<aes_gcm::aes::Aes256, U12, U16>::new_from_slice(cek)
             .unwrap()
-            .encrypt_in_place_detached(GenericArray::from_slice(&nonce), &aad_set, &mut buffer)
+            .encrypt_inout_detached(&Array::<u8, U12>::try_from(&nonce[..]).unwrap(), &aad_set, (&mut buffer[..]).into())
             .unwrap()
             .to_vec(),
         // Other lengths: the 16-octet tag cut to `tag_len` (NIST SP 800-38D §5.2.1.2), or made
@@ -168,7 +169,7 @@ fn auth_enveloped(recipients: &[Vec<u8>], cek: &[u8], tag_len: usize, attributes
         (16, n) => {
             let mut tag = aes_gcm::AesGcm::<aes_gcm::aes::Aes128, U12, U16>::new_from_slice(cek)
                 .unwrap()
-                .encrypt_in_place_detached(GenericArray::from_slice(&nonce), &aad_set, &mut buffer)
+                .encrypt_inout_detached(&Array::<u8, U12>::try_from(&nonce[..]).unwrap(), &aad_set, (&mut buffer[..]).into())
                 .unwrap()
                 .to_vec();
             tag.resize(n, 0);
@@ -290,7 +291,7 @@ fn aes_gcm_tags_of_12_to_16_octets_open_and_no_others() {
     let mut buffer = CONTENT.to_vec();
     let tag13 = aes_gcm::AesGcm::<aes_gcm::aes::Aes128, U12, U13>::new_from_slice(&cek)
         .unwrap()
-        .encrypt_in_place_detached(GenericArray::from_slice(&nonce), &[], &mut buffer)
+        .encrypt_inout_detached(&Array::<u8, U12>::try_from(&nonce[..]).unwrap(), &[], (&mut buffer[..]).into())
         .unwrap();
     let message = auth_enveloped(std::slice::from_ref(&recipient), &cek, 13, None, false);
     assert!(message.windows(13).any(|w| w == tag13.as_slice()));

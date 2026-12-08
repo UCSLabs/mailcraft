@@ -176,7 +176,13 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
-    let name = clean_name(p::req_str(v, "name")?).ok_or_else(|| bad("`name` is empty"))?;
+    let given = p::req_str(v, "name")?;
+    // (One saved by an earlier version under a name the cleaning would change now, or leave
+    // nothing of, is found by the name as it is written, and keeps it, #454.)
+    let name = match s.mailbox.signature(given) {
+        Some(had) => had.name.clone(),
+        None => clean_name(given).ok_or_else(|| bad("`name` is empty"))?,
+    };
     let body = match (v.get("body"), p::str(v, "html"), p::str(v, "text")) {
         (Some(body), _, _) => serde_json::from_value::<RichText>(body.clone()).map_err(|e| bad(format!("`body` is not rich text: {e}")))?,
         (None, Some(html), _) => {

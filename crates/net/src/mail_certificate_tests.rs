@@ -226,7 +226,7 @@ fn smtp_tls(cfg: Arc<ServerConfig>, implicit: bool) -> Fake<crate::fake::SmtpWor
         auth: true,
         offer_starttls: !implicit,
         starttls_upgrade: (!implicit).then(|| wrap.clone()),
-        implicit_tls: implicit.then_some(wrap),
+        tls: implicit.then_some(wrap),
         ..Default::default()
     })
 }

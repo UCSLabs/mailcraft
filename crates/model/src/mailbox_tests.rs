@@ -1203,7 +1203,7 @@ fn repair_cleans_names_and_caps_categories() {
     mb.folders.push(Folder { id: 900, account, name: "  Bad\u{7}\nname  ".into(), ..Default::default() });
     mb.categories = (0..MAX_CATEGORIES + 50).map(|i| Category { name: format!("c{i}"), ..Default::default() }).collect();
     mb.repair();
-    assert_eq!(mb.folder(900).map(|f| f.name.as_str()), Some("Badname"));
+    assert_eq!(mb.folder(900).map(|f| f.name.as_str()), Some("Bad name"));
     assert_eq!(mb.categories.len(), MAX_CATEGORIES);
 }
 

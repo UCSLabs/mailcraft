@@ -160,12 +160,21 @@ impl Rgb {
     }
 }
 
-/// A name the user typed: trimmed, without control characters, at most [`MAX_NAME`] characters;
-/// `None` when nothing is left.
+/// A name as it is kept, of a folder, calendar, rule or signature, typed here, read from a file
+/// or listed by a server that knows it by its id: [`mailcraft_names::incoming`] at [`MAX_NAME`]
+/// (one line, without control characters or characters that show nothing, trimmed); `None` when
+/// nothing is left. A category's name keeps its server's spelling instead
+/// ([`remote::category_name`]).
 pub fn clean_name(s: &str) -> Option<String> {
-    let s: String = s.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-    let s = s.trim().to_string();
-    (!s.is_empty()).then_some(s)
+    mailcraft_names::incoming(s, MAX_NAME)
+}
+
+/// A name a server gives a folder it knows by its id, as it is kept: [`clean_name`]'s, or
+/// `Folder` when nothing of it shows (a folder its owner named with characters that show nothing
+/// is still one, and the server's list is whole with it). `None` when it was nothing but white
+/// space and control characters.
+pub fn listed_folder_name(name: &str) -> Option<String> {
+    clean_name(name).or_else(|| name.chars().any(|c| !c.is_whitespace() && !c.is_control()).then(|| FolderKind::Custom.default_name().to_string()))
 }
 
 /// For leaving an id out of what is written when there is none.
@@ -213,9 +222,13 @@ mod auto_replies_tests;
 #[cfg(test)]
 mod calendar_rights_tests;
 #[cfg(test)]
+mod clean_name_tests;
+#[cfg(test)]
 mod clear_markers_tests;
 #[cfg(test)]
 mod contact_key_tests;
+#[cfg(test)]
+mod default_account_tests;
 #[cfg(test)]
 mod folder_order_tests;
 #[cfg(test)]

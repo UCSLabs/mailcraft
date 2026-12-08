@@ -40,7 +40,7 @@ use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderChangeDone, FolderListing, GraphFolder, GraphMailRequest, GraphMailResult, MAX_FOLDER_CHANGES,
     MAX_LISTED_FOLDERS, OWN_FOLDER_CODES, SyncPhase,
 };
-use mailcraft_model::{FolderKind, clean_name};
+use mailcraft_model::{FolderKind, clean_name, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::pace::{Gate, Kind, Priority, Retry};
@@ -56,9 +56,8 @@ const FOLDER_FIELDS: &str = "id,displayName,parentFolderId,childFolderCount,isHi
 const FOLDER_PAGE: &str = "100";
 /// Deepest a folder is followed (the mailbox's own limit).
 const MAX_DEPTH: usize = 32;
-/// Longest id taken from the server, and longest name sent to it.
+/// Longest id taken from the server.
 const MAX_ID: usize = 1_024;
-const MAX_NAME: usize = 255;
 /// The folders asked for by their well-known names, with what each is here. `msgfolderroot` is
 /// the top of the mailbox: what lies in it directly is at the top here.
 ///
@@ -692,12 +691,16 @@ pub(crate) struct Entry {
     pub unread: u32,
     /// Both counts were given (#276).
     pub counted: bool,
+    /// The server's own name for it isn't `name` ([`GraphFolder::name_cleaned`]).
+    pub name_cleaned: bool,
 }
 
 /// [`Entry`] of one JSON value of a list, or of the answer to a change.
 pub(crate) fn entry_of(value: &Value) -> Option<Entry> {
     let id = id_of(text(value, "id"))?;
-    let name = clean_name(&text(value, "displayName").chars().take(MAX_NAME).collect::<String>())?;
+    let own = text(value, "displayName");
+    let name = listed_folder_name(own)?;
+    let name_cleaned = name != own;
     // A count that isn't given is read as "maybe": the folder is looked into.
     let children = value.get("childFolderCount").map_or(Some(1), Value::as_u64)?;
     let hidden = value.get("isHidden").and_then(Value::as_bool).unwrap_or(false);
@@ -705,7 +708,7 @@ pub(crate) fn entry_of(value: &Value) -> Option<Entry> {
     let count = |name: &str| value.get(name).and_then(Value::as_u64).map(|n| u32::try_from(n).unwrap_or(u32::MAX));
     let (total, unread) = (count("totalItemCount"), count("unreadItemCount"));
     let counted = total.is_some() && unread.is_some();
-    Some(Entry { id, name, children, unseen: hidden || search, total: total.unwrap_or(0), unread: unread.unwrap_or(0), counted })
+    Some(Entry { id, name, children, unseen: hidden || search, total: total.unwrap_or(0), unread: unread.unwrap_or(0), counted, name_cleaned })
 }
 
 /// Every folder of the mailbox, parents first, a level of the tree at a time. A listing that was
@@ -778,6 +781,7 @@ fn listing(graph: &Graph<'_>, known: &Known) -> Result<FolderListing, (FolderLis
                         unread: entry.unread,
                         counted: entry.counted,
                         well_known,
+                        name_cleaned: entry.name_cleaned,
                     });
                 }
             }
@@ -903,10 +907,9 @@ fn children_of(graph: &Graph<'_>, parents: &[String], query: &str, most: usize) 
 fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, change: &FolderChange) -> Result<Option<ChangeOutcome>, NetError> {
     // The server's id of a folder it is asked about: one it wrote, and nothing else.
     let checked = |id: &str| id_of(id).ok_or_else(|| NetError::Config("a folder change names a folder the server can't have".into()));
-    let name_of = |name: &str| clean_name(&name.chars().take(MAX_NAME).collect::<String>());
     match change {
         FolderChange::Create { folder: _, name, parent, parent_folder } => {
-            let Some(name) = name_of(name) else { return Ok(Some(refused("a folder needs a name"))) };
+            let Some(name) = clean_name(name) else { return Ok(Some(refused("a folder needs a name"))) };
             let parent = match (parent.is_empty(), parent_folder) {
                 (false, _) => checked(parent)?,
                 (true, Some(local)) => match made.get(local) {
@@ -933,7 +936,7 @@ fn make_change(graph: &Graph<'_>, known: &Known, made: &HashMap<u64, String>, ch
             }
         }
         FolderChange::Rename { folder: _, id, name } => {
-            let Some(name) = name_of(name) else { return Ok(Some(refused("a folder needs a name"))) };
+            let Some(name) = clean_name(name) else { return Ok(Some(refused("a folder needs a name"))) };
             let id = checked(id)?;
             let body = json!({"displayName": name}).to_string();
             let url = graph.url(&format!("{}/{}", folders(graph), http::encode(&id)));
@@ -1052,7 +1055,8 @@ fn own_folder() -> ChangeOutcome {
     ChangeOutcome::OwnFolder { why: "the server keeps this folder and doesn't let it be moved or deleted".to_string() }
 }
 
-/// The folder called `name` (in any case) in `parent` (a server id; empty: the top).
+/// The folder called `name` (in any case) in `parent` (a server id; empty: the top), by the
+/// server's own name: the one it has of the name it was sent.
 fn child_named(graph: &Graph<'_>, known: &Known, parent: &str, name: &str) -> Result<Option<GraphFolder>, NetError> {
     let query = http::form(&[("$top", FOLDER_PAGE), ("$select", FOLDER_FIELDS)]);
     let path = if parent.is_empty() {
@@ -1063,7 +1067,10 @@ fn child_named(graph: &Graph<'_>, known: &Known, parent: &str, name: &str) -> Re
     let mut found = None;
     let wanted = name.to_lowercase();
     graph.list(Doing::Folders, graph.url(&path), &[], MAX_LISTED_FOLDERS, &mut |value| {
-        if let Some(entry) = entry_of(value).filter(|entry| found.is_none() && entry.name.to_lowercase() == wanted) {
+        // (Not by the name it is listed by here: `Team  Projects` is listed as `Team Projects`,
+        // and one of nothing that shows as "Folder", #454.)
+        let named = text(value, "displayName").to_lowercase() == wanted;
+        if let Some(entry) = entry_of(value).filter(|_| found.is_none() && named) {
             let kind = known.kinds.get(&entry.id).copied().unwrap_or_default();
             found = Some(GraphFolder { id: entry.id, parent: parent.to_string(), name: entry.name, kind, ..Default::default() });
         }
