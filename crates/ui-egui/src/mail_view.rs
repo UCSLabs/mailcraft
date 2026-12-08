@@ -1716,6 +1716,8 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
                 });
             });
         });
+        // Create Rule… and Always Move for this row's message, as Home › Rules has them (#2257).
+        ui.menu_button(tl!("Rules"), |ui| crate::ribbon::rules_menu(ui, app, Some(id)));
         // Gmail's categories, for mail of a Gmail Inbox, where moves between them are on (#911).
         crate::gmail_move::menu(app, ui);
         mi(ui, app, "Archive", "mail.archive", json!({}));

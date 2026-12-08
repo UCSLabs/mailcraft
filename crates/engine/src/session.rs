@@ -359,6 +359,10 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
+    /// (`view.todoList`, #2369).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tasks_only: bool,
     /// Whose contacts People shows.
     pub people_account: AccountChoice,
     /// The contacts folder of that account People shows alone (`view.peopleFolder`, #1917); none:
@@ -414,6 +418,7 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
             people_book: None,
@@ -834,6 +839,10 @@ pub struct Compose {
     /// Request a Read Receipt: the message asks for one, to its sender (`compose.readReceipt`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_receipt: bool,
+    /// Request a Delivery Receipt: the message asks to be told when it reaches the recipient's
+    /// mailbox (`compose.deliveryReceipt`). Off until the owner asks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub delivery_receipt: bool,
     /// Sign (`compose.sign`, #30 R16a): `None` while the owner hasn't set it for this message,
     /// and the account's Always add a Digital signature holds, as it stands at Send.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1439,6 +1448,13 @@ pub struct Session {
     pub(crate) saved_whole: std::collections::HashSet<Id>,
     /// What the server refused in the Graph run under way, for the status at its end (S20).
     pub(crate) graph_said: Vec<String>,
+    /// Lines a JMAP run still has to say, by account. An Exchange push that finishes during the
+    /// run drains [`graph_said`] and must not take these with it. Never saved.
+    pub(crate) jmap_said: std::collections::HashMap<Id, Vec<String>>,
+    /// How many lines of [`jmap_said`] for that account are a notice rather than a refusal (a
+    /// message that went without a delivery receipt). The count a run was refused by leaves them
+    /// out, so what is still queued goes at once. Never saved.
+    pub(crate) jmap_noted: std::collections::HashMap<Id, usize>,
     /// When each Microsoft account last had every folder read in a Graph run, none passed over
     /// for having the counts it had (#276): the next full sweep is due an hour later. Empty when
     /// a mailbox is opened, so the first run reads everything. Never saved.
@@ -1815,6 +1831,8 @@ impl Session {
             restored: 0,
             saved_whole: Default::default(),
             graph_said: Vec::new(),
+            jmap_said: std::collections::HashMap::new(),
+            jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
             graph_listed_short: Default::default(),
             jmap_read: Default::default(),

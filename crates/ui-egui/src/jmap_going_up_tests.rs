@@ -251,6 +251,36 @@ fn a_run_that_sent_as_many_as_a_run_sends_is_followed_at_once_by_one_for_the_res
 }
 
 #[test]
+fn a_delivery_receipt_notice_does_not_hold_back_what_is_still_queued() {
+    let (mut app, accounts, jobs) = window(&["ada@example.org"]);
+    let ada = accounts[0];
+    with_mail(&mut app, ada, &jobs);
+    let most = mailcraft_model::sync::MAX_SENDS;
+    let _all: Vec<Id> = (0..=most).map(|n| written(&mut app, ada, &format!("Note {n}"))).collect();
+    app.session.driver.set_auto_sync(true);
+    app.session.prefs.sync_minutes = 0;
+    app.auto_sync();
+    app.auto_sync();
+    let [(job, tx)]: [_; 1] = taken(&jobs).try_into().ok().unwrap();
+    assert_eq!(job.request.sends.len(), most);
+    // The send went. The notice is not a refusal, so the one still queued goes at once.
+    if let Some(id) = job.request.sends.first().map(|up| up.message) {
+        app.session.mailbox.message_mut(id).unwrap().delivery_receipt = true;
+    }
+    let sent = |message: Id| SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+    let sent: Vec<SendDone> = job.request.sends.iter().map(|up| sent(up.message)).collect();
+    tx.send(last(&job, JmapMailResult { whole: true, sent, ..Default::default() })).unwrap();
+    app.poll_sync();
+    assert!(!app.syncing());
+    assert!(app.session.sync_status.contains("without a delivery receipt"), "{}", app.session.sync_status);
+    app.session.driver.round.push_checked = 0.0;
+    app.auto_sync();
+    app.auto_sync();
+    let [(job, _tx)]: [_; 1] = taken(&jobs).try_into().ok().unwrap();
+    assert_eq!(job.request.sends.len(), 1);
+}
+
+#[test]
 fn emptying_a_folder_says_the_server_is_told_only_when_the_server_has_some_of_it() {
     let (mut app, accounts, jobs) = window(&["ada@example.org"]);
     let ada = accounts[0];

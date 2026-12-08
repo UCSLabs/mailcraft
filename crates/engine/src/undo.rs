@@ -486,6 +486,49 @@ impl Said {
     }
 }
 
+/// `account`'s messages, by Message-ID, that `mb` keeps as sent, waiting for their server's copy to
+/// be listed ([`mailcraft_model::Message::sent_clear`]).
+fn kept_as_sent(mb: &Mailbox) -> HashSet<(Id, &str)> {
+    mb.messages.values().filter(|m| m.sent_clear && m.server.is_none()).map(|m| (m.account, m.message_id.as_str())).collect()
+}
+
+/// The sent copies to delete when listed (#2211) after an undo or redo to `out` from `now`. They are
+/// what the server has yet to list, not the owner's change: an undo never brings back one a listing
+/// has used up (that copy is gone, and the entry would delete a later item of that Message-ID in
+/// Sent Items for good), so `now`'s are kept, but for one whose message the undo brings back (it
+/// takes its copy again). A redo that deletes such a message again, its copy still to be listed,
+/// puts its entry back. A message the undo brings back as kept whose copy a listing has already
+/// deleted is kept no longer: it waits for no copy, and takes no later item for one.
+fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
+    let target = std::mem::take(&mut out.sent_copies_unwanted);
+    let (kept_out, kept_now) = (kept_as_sent(out), kept_as_sent(now));
+    let mut list: Vec<_> = now.sent_copies_unwanted.iter().filter(|(a, id, _)| !kept_out.contains(&(*a, id.as_str()))).cloned().collect();
+    for entry in target {
+        let key = (entry.0, entry.1.as_str());
+        if !list.iter().any(|(a, id, _)| *a == key.0 && id == key.1) && kept_now.contains(&key) && !kept_out.contains(&key) {
+            list.push(entry);
+        }
+    }
+    let over = list.len().saturating_sub(mailcraft_model::MAX_SENT_COPIES_UNWANTED);
+    list.drain(..over);
+    // (A copy still waited for now is one the message brought back takes; any other was used up.)
+    let waiting: HashSet<(Id, &str)> = now.sent_copies_unwanted.iter().map(|(a, id, _)| (*a, id.as_str())).collect();
+    let used_up: Vec<Id> = out
+        .messages
+        .values()
+        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
+        .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
+        .map(|m| m.id)
+        .collect();
+    for id in used_up {
+        if let Ok(m) = out.message_mut(id) {
+            m.sent_clear = false;
+        }
+    }
+    out.sent_copies_unwanted = list;
+}
+
 /// `target`, the mailbox an undo (or redo) goes back to, with the Microsoft accounts' mail kept in
 /// step with `now`; `touched` is what the change being undone did. Answers the mailbox and what
 /// couldn't be undone, in words.
@@ -517,6 +560,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         // that came since the change, #566).
         queue(&mut out, now, &g);
         waiting_as_now(&mut out, touched, now);
+        sent_copies_in_step(&mut out, now);
         return (out, said.lines(lang));
     }
     let dropped = folders(&mut out, touched, now, &g, &mut said);
@@ -540,6 +584,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     server_lists(&mut out, touched, now, &g, &mut said);
     out.favorites_from_server = now.favorites_from_server.clone();
     waiting_as_now(&mut out, touched, now);
+    // Last, once every step above has said which messages the undo brings back (#2211 review).
+    sent_copies_in_step(&mut out, now);
     (out, said.lines(lang))
 }
 
@@ -1220,6 +1266,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (true, Some(c)) => {
                 let mut f = t;
                 (f.remote, f.uid_validity, f.uid_seen, f.uid_from) = (c.remote.clone(), c.uid_validity, c.uid_seen, c.uid_from);
+                f.uid_gaps.clone_from(&c.uid_gaps);
                 (f.whole, f.server, f.awaiting_listing) = (c.whole, c.server.clone(), c.awaiting_listing);
                 f.imap_status = c.imap_status;
                 kept.push(f);

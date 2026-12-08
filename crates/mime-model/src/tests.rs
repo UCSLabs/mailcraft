@@ -530,6 +530,8 @@ fn message() -> impl Strategy<Value = Message> {
             flag,
             importance,
             read_receipt: false,
+            // Not a header: a delivery receipt asked for here must not come back from the bytes.
+            delivery_receipt: true,
             reaction: false,
             categories,
             answered,
@@ -538,6 +540,7 @@ fn message() -> impl Strategy<Value = Message> {
             read_header: "X-Priority: 9 (not carried)\n".into(),
             read_header_cut: false,
             fresh_stamps: false,
+            sent_clear: false,
             hops_kept: false,
             id: 7,
             account: 3,

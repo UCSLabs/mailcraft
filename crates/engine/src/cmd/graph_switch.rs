@@ -285,6 +285,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
         f.uid_validity = 0;
         f.uid_seen = 0;
         f.uid_from = 0;
+        f.uid_gaps.clear();
         f.server = None;
         f.awaiting_listing = f.kind == FolderKind::Custom && was_on_server;
     }
@@ -320,26 +321,48 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
 }
 
 /// Where the local folder for what only was here of `of` is.
-struct Kept {
-    account: Id,
-    folder: Id,
+pub(super) struct Kept {
+    pub(super) account: Id,
+    pub(super) folder: Id,
 }
 
 /// The local folder `Kept from <address>` at the top of the first account on this computer (one
-/// called "On this computer" is made when the mailbox has none), made for the switch.
-fn kept_folder(mb: &mut Mailbox, of: &Account) -> Result<Kept, CmdError> {
+/// called "On this computer" is made when the mailbox has none), made for the switch, and for what
+/// only is here in an Exchange server account's folder that its list leaves out (#747).
+pub(super) fn kept_folder(mb: &mut Mailbox, of: &Account) -> Result<Kept, CmdError> {
     let local = mb.local_account();
-    let base = clean_name(&format!("Kept from {}", if of.email.trim().is_empty() { of.name.as_str() } else { of.email.trim() }))
-        .unwrap_or_else(|| "Kept from the switch".into());
-    // (A slash parts names of a folder on this computer; an address has none, a name may.)
-    let base = base.replace('/', "-");
-    let taken = |mb: &Mailbox, name: &str| mb.folders.iter().any(|f| f.account == local && f.parent.is_none() && f.name.eq_ignore_ascii_case(name));
+    let base = kept_name(of);
+    let taken = |mb: &Mailbox, name: &str| mb.folders.iter().any(|f| f.account == local && f.parent.is_none() && same_name(&f.name, name));
     let name = (1..=100)
         .map(|n| if n == 1 { base.clone() } else { format!("{base} ({n})") })
         .find(|name| !taken(mb, name))
         .ok_or_else(|| fail("there is no free name for a local folder"))?;
     let folder = mb.add_folder(local, None, &name).map_err(|e| fail(e.to_string()))?;
     Ok(Kept { account: local, folder })
+}
+
+/// [`kept_folder`], but one already at the top of the local account under that name is used again
+/// (#747: an Exchange server account's Outbox may be left out of its list more than once).
+pub(super) fn kept_folder_again(mb: &mut Mailbox, of: &Account) -> Result<Kept, CmdError> {
+    let local = mb.local_account();
+    let base = kept_name(of);
+    match mb.folders.iter().find(|f| f.account == local && f.parent.is_none() && same_name(&f.name, &base)) {
+        Some(f) => Ok(Kept { account: local, folder: f.id }),
+        None => kept_folder(mb, of),
+    }
+}
+
+/// Two folder names that are one to the mailbox: Unicode case aside, as `Mailbox::name_taken` has it.
+fn same_name(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b) || a.to_lowercase() == b.to_lowercase()
+}
+
+/// `Kept from <address>` (or the account's name), as a folder on this computer may be called.
+fn kept_name(of: &Account) -> String {
+    let base = clean_name(&format!("Kept from {}", if of.email.trim().is_empty() { of.name.as_str() } else { of.email.trim() }))
+        .unwrap_or_else(|| "Kept from the switch".into());
+    // (A slash parts names of a folder on this computer; an address has none, a name may.)
+    base.replace('/', "-")
 }
 
 /// After a complete listing of `account`: a folder that was on its IMAP server and that the
