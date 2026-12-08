@@ -3449,8 +3449,9 @@ msgstr "Automatische antwoorden wijzigen"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Change Picture"
-msgstr ""
+msgstr "Afbeelding vervangen"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15089,8 +15090,9 @@ msgstr "Vervangen"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Replace Picture"
-msgstr ""
+msgstr "Afbeelding vervangen"
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
