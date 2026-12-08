@@ -18,8 +18,6 @@ const MAX_COMPOUND_CHARS: usize = 128;
 const COMPOUND_STEPS: u32 = 20_000;
 /// Second suffixes tried on one word.
 const MAX_SECOND: usize = 20_000;
-/// Prefixes of one word that are tried together with suffixes.
-const MAX_CROSS: usize = 256;
 
 struct Stem {
     text: String,
@@ -259,7 +257,7 @@ impl Dictionary {
 
     fn finish(&mut self) {
         let mut seen = [0usize; 4];
-        for c in self.stems.iter().take(1_000).filter_map(|stem| stem.text.chars().find(|c| c.is_alphabetic())) {
+        for c in self.stems.iter().filter_map(|stem| stem.text.chars().find(|c| c.is_alphabetic())) {
             if let Some(count) = seen.get_mut(Script::of(c) as usize) {
                 *count = count.saturating_add(1);
             }
@@ -578,10 +576,17 @@ impl Dictionary {
     }
 
     fn note_cross(&self, original: &str, folded: &str, lower: &str, correct: &mut bool, suggestable: &mut bool) {
-        let matching = self.prefixes.iter().filter(|prefix| prefix.cross).filter_map(|prefix| Some((prefix, lower.strip_prefix(&prefix.add)?)));
-        for (prefix, after) in matching.take(MAX_CROSS) {
-            let unprefixed = prefixed(&prefix.strip, after);
-            for chain in self.chains(&unprefixed) {
+        // Many prefix rules leave the same word: its suffixes are taken off once, and only the
+        // readings whose stem is listed are kept.
+        let mut seen: HashMap<String, Vec<Chain<'_>>> = HashMap::new();
+        for prefix in self.prefixes.iter().filter(|prefix| prefix.cross) {
+            let Some(after) = lower.strip_prefix(&prefix.add) else { continue };
+            let chains = seen.entry(prefixed(&prefix.strip, after)).or_insert_with_key(|word| {
+                let mut chains = self.chains(word);
+                chains.retain(|chain| self.by_lower.contains_key(&to_lower(&fold_accents(&chain.stem))));
+                chains
+            });
+            for chain in chains.iter() {
                 if chain.has(|rule| !rule.cross) || !prefix.condition.matches_start(&chain.stem) {
                     continue;
                 }
