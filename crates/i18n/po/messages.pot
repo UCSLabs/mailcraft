@@ -23728,6 +23728,11 @@ msgstr ""
 msgid "this series has too many changed days"
 msgstr ""
 
+#. what a command says
+#: crates/model/src/signature.rs
+msgid "this signature can't take another picture: make it again to add one"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "time"

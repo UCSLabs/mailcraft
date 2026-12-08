@@ -27128,6 +27128,12 @@ msgstr "diese Serie hat zu viele abgesagte Tage"
 msgid "this series has too many changed days"
 msgstr "diese Serie hat zu viele geänderte Tage"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "diese Signatur kann kein weiteres Bild aufnehmen: Erstellen Sie sie neu, um eines hinzuzufügen"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

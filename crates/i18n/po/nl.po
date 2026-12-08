@@ -27937,6 +27937,12 @@ msgstr "deze reeks heeft te veel geannuleerde dagen"
 msgid "this series has too many changed days"
 msgstr "deze reeks heeft te veel gewijzigde dagen"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "deze handtekening kan geen afbeelding meer bevatten: maak haar opnieuw om er een toe te voegen"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

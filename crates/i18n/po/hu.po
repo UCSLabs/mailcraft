@@ -28563,6 +28563,12 @@ msgstr "Ez a sorozat túl sok törölt nap"
 msgid "this series has too many changed days"
 msgstr "Ez a sorozat túl sok változás nap"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "ehhez az aláíráshoz nem adható több kép: hozza létre újra, ha képet szeretne hozzáadni"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

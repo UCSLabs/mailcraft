@@ -28540,6 +28540,12 @@ msgstr "この定期的なアイテムは、キャンセルされた日が多す
 msgid "this series has too many changed days"
 msgstr "この定期的なアイテムは、変更された日が多すぎます"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "この署名にはこれ以上画像を追加できません。追加するには署名を作り直してください"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

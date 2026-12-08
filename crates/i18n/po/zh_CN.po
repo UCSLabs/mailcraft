@@ -28535,6 +28535,12 @@ msgstr "此重复日程中取消的日期过多"
 msgid "this series has too many changed days"
 msgstr "此重复日程中更改的日期过多"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "此签名无法再添加图片：请重新创建签名后再添加"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

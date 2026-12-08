@@ -28604,6 +28604,12 @@ msgstr "bu seride çok fazla iptal edilen gün var"
 msgid "this series has too many changed days"
 msgstr "bu seride çok fazla değiştirilen gün var"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "bu imzaya başka bir resim eklenemez: resim eklemek için imzayı yeniden oluşturun"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

@@ -28603,6 +28603,12 @@ msgstr "ამ სერიას ზედმეტად ბევრი გ�
 msgid "this series has too many changed days"
 msgstr "ამ სერიას ზედმეტად ბევრი შეცვლილი დღე აქვს"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "ამ ხელმოწერას სხვა სურათს ვეღარ დაამატებთ: სურათის დასამატებლად ხელახლა შექმენით იგი"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

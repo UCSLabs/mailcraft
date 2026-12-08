@@ -28603,6 +28603,12 @@ msgstr "לסדרה זו יש יותר מדי ימים מבוטלים"
 msgid "this series has too many changed days"
 msgstr "לסדרה זו יש יותר מדי ימים שעברו שינוי"
 
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "לא ניתן להוסיף תמונה נוספת לחתימה זו: צרו אותה מחדש כדי להוסיף תמונה"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy

@@ -216,6 +216,17 @@ fn keyboard_capitalizes_first_words_and_undo_restores_the_original_case() {
     assert_eq!(plain(&h), "È chiaro. ora\n");
 }
 
+/// Shift+Enter, a line break inside the paragraph, ends a sentence's first word as Enter does (#2429).
+#[test]
+fn shift_enter_capitalizes_as_enter_does() {
+    let mut h = writing();
+    for text in ["hello.", " ", "world"] {
+        type_in(&mut h, text);
+    }
+    key_with(&mut h, Modifiers::SHIFT, Key::Enter);
+    assert!(plain(&h).starts_with("Hello. World"), "{:?}", plain(&h));
+}
+
 #[test]
 fn moving_about_and_selecting_with_the_keys() {
     let mut h = writing();

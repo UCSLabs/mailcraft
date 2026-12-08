@@ -472,6 +472,17 @@ fn the_outline_while_dragging_keeps_the_opposite_corner_where_it_is() {
     assert_eq!((shown.min, shown.width(), shown.height()), (r.min, 240.0, 80.0));
 }
 
+/// On a right-aligned line the picture keeps its right edge once laid out again, whichever corner
+/// is dragged, so the outline does too (#2429).
+#[test]
+fn the_outline_on_a_right_aligned_line_keeps_the_right_edge() {
+    let r = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(130.0, 60.0));
+    for corner in 0..4 {
+        let shown = super::editor::sized_from(r, corner, 240.0, mailcraft_model::rich::Align::Right);
+        assert_eq!((shown.max.x, shown.width()), (r.max.x, 240.0), "corner {corner}");
+    }
+}
+
 #[test]
 fn escape_while_a_corner_is_held_puts_the_picture_back_and_does_nothing_else() {
     let board = PictureBoard::default();
