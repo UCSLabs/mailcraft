@@ -4727,8 +4727,8 @@ msgstr "サーバー上の「{folder}」に「{subject}」を置けませんで�
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
-msgstr "Microsoft に接続できず、{address}の予定表を開けませんでした。しばらくしてからもう一度お試しください。"
+msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft keeps the address and tries again by itself."
+msgstr "Microsoft に接続できず、{address}の予定表を開けませんでした。MailCraft はアドレスを保持し、自動的に再試行します。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5069,6 +5069,12 @@ msgstr "もう一度復号"
 #, fuzzy
 msgid "Default"
 msgstr "既定"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default account"
+msgstr "既定のアカウント"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6008,6 +6014,12 @@ msgstr "イベントの編集"
 msgid "Edit Message"
 msgstr "メッセージの編集"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "元のメッセージを編集"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6043,6 +6055,12 @@ msgstr "下書きの編集"
 #, fuzzy
 msgid "Edit event"
 msgstr "イベントの編集"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "元のメッセージを編集"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9504,6 +9522,12 @@ msgstr "未確認のままにする"
 msgid "Leave this account out of this Send/Receive"
 msgstr "このアカウントを今回の送受信から除外する"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "元のメッセージをこのメッセージから除きます。元に戻すと元に戻ります。"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10393,6 +10417,12 @@ msgstr "この詳細から署名を作成する"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "今日から 1 年後の日付でテスト用の予定を 1 件、アカウントの予定表に作成し、変更してから削除して、サーバーの応答を表示します"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "元のメッセージを本文の一部にして、好きな部分を切り取り・コピー・削除できるようにします。元に戻すと元の状態に戻ります。"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10623,7 +10653,7 @@ msgid "Merged PRs"
 msgstr "マージされた PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "メッセージ"
@@ -11724,6 +11754,12 @@ msgstr "新着メール"
 #, fuzzy
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "Gmail が「ソーシャル」「プロモーション」「更新」「フォーラム」に振り分けた新着メールは、ルールで通知を指定していない限り、通知なしで届きます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "ほかのアカウントを表示していないとき、新しいメールはこのアカウントから作成されます"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
@@ -15171,6 +15207,12 @@ msgstr "このコンピューター上の MailCraft のデータの削除…"
 msgid "Remove Older Mail from This Computer"
 msgstr "このコンピューター上の古いメールの削除"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "元のメッセージを削除"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15294,6 +15336,12 @@ msgstr "リンクの削除"
 #, fuzzy
 msgid "Remove local data"
 msgstr "ローカル データを削除"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "元のメッセージを削除"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -17192,6 +17240,18 @@ msgstr "設定…"
 msgid "Set a filter first"
 msgstr "先にフィルターを設定してください"
 
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "既定のアカウントに設定"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "既定に設定"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17775,7 +17835,7 @@ msgid "Sign In"
 msgstr "サインイン"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "再サインイン"
@@ -19897,8 +19957,8 @@ msgstr "下書きはもう開かれていません"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "予定表を開きたい相手のメール アドレス"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "予定表を開きたい相手または Microsoft 365 グループのメール アドレス"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -20942,11 +21002,23 @@ msgstr "サーバーが示した証明書について、確認が必要です。
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "サーバーがこのアカウントのサインインを拒否しました。送受信でもう一度サインインしてください。"
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "サーバーが {account} のサインインを拒否しました。パスワードをもう一度入力してください"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "サーバーが {name}のサインインを拒否しました。もう一度サインインしてください"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "サーバーがサインインを拒否しました。パスワードをもう一度入力してください。正しかった場合は、アカウント設定のユーザー名を確認してください (ファイル › 情報)。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24144,6 +24216,12 @@ msgstr "作成"
 msgid "Write a Note with the Response…"
 msgstr "返答にメモを添える…"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "ほかのアカウントを表示していないとき、新しいメールをこのアカウントから作成します"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -25073,6 +25151,12 @@ msgstr "共有メールボックスのアドレスは変更できません。削
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "共有メールボックスのルールは独自のものです。このバージョンでは作成できません"
+
+#. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "署名が開いています"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26185,7 +26269,7 @@ msgid "no message being written has the id {id}"
 msgstr "ID {id}の作成中のメッセージはありません"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "作成中のメッセージはありません"
@@ -27442,6 +27526,12 @@ msgstr "保存されたメッセージを今は読み取れないため、保留
 msgid "the message can't hold that much text"
 msgstr "メッセージにこれ以上のテキストは入りません"
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "本文の下に HTML 形式の元のメッセージがありません"
+
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
 #, fuzzy
@@ -27531,6 +27621,12 @@ msgstr "オンライン アーカイブにまだサーバーに届いていな�
 #, fuzzy
 msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
 msgstr "オンライン アーカイブにまだサーバーに届いていない変更があります。先に送受信してから、Exchange Online にあると指定してください"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the original is too large to edit as text"
+msgstr "元のメッセージが大きすぎて、テキストとして編集できません"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28868,8 +28964,14 @@ msgstr "{address} は Microsoft 365 グループで、共有メールボック�
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "{address} は Microsoft 365 グループです。MailCraft はまだグループの予定表を開けません。"
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); MailCraft keeps the address until then."
+msgstr "{address} は Microsoft 365 グループです。組織の管理者が MailCraft にグループの読み取り (Group.Read.All) を許可すると予定表が開きます。それまで MailCraft はアドレスを保持します。"
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} は配布リストなど、独自の予定表を持たないグループです。開けるのは Microsoft 365 グループの予定表だけです。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30346,6 +30448,13 @@ msgid_plural "{n} pictures in the message"
 msgstr[0] "メッセージ内の画像 {n} 個"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "元のメッセージの画像 {n} 件を本文に入れられませんでした（Web 上の画像、またはサイズ超過）。"
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "{n} pictures couldn't be downloaded."
@@ -30860,6 +30969,18 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
+#~ msgstr "Microsoft に接続できず、{address}の予定表を開けませんでした。しばらくしてからもう一度お試しください。"
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "予定表を開きたい相手のメール アドレス"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} は Microsoft 365 グループです。MailCraft はまだグループの予定表を開けません。"
+
+#, fuzzy
 #~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
 #~ msgstr[0] "{printer} で {n} ページを印刷しています。最初の{n}ページだけが印刷されます。残りは省かれます"
@@ -30927,4 +31048,8 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Use a 12-hour clock (3:05 PM)"
 #~ msgstr "12 時間制を使用 (3:05 午後)"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+#~ msgstr "{address} は Microsoft 365 グループです。組織の管理者が MailCraft にグループの読み取り (Group.Read.All) を許可すると予定表が開きます。それまではリストで待機します。"
 

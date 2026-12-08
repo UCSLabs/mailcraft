@@ -238,6 +238,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Accounts"), t);
     // (Each shared mailbox right under the account it is opened through, a little in: #70.)
     let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
+    let own_accounts = accounts.iter().filter(|a| !a.is_shared()).count();
     for a in &accounts {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
         let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
@@ -317,6 +318,34 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 .clicked()
         {
             let _ = app.run("account.remove", json!({"id": a.id}));
+        }
+        // Which account new mail is written from, and the way to choose another (#775): with two
+        // accounts of the owner's at least, on each that can be the default.
+        if own_accounts > 1 {
+            let mb = &app.session.mailbox;
+            let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
+                Some(true)
+            } else if mb.default_refusal(a).is_none() {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some(is_default) = line {
+                crate::rtl::line(ui, |ui| {
+                    ui.add_space(36.0);
+                    if is_default {
+                        ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
+                            .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
+                    } else if ui
+                        .link(tl!("Set as default"))
+                        .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
+                        .clicked()
+                    {
+                        let _ = app.run("account.setDefault", json!({"id": a.id}));
+                    }
+                });
+                ui.add_space(4.0);
+            }
         }
         // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
         // again is on the line of the account it is opened through.

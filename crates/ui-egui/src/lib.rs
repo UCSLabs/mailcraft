@@ -152,6 +152,8 @@ mod ews_push_lane;
 #[cfg(test)]
 mod ews_push_lane_tests;
 pub mod ews_setup;
+#[cfg(test)]
+mod ews_sign_in_again_tests;
 pub mod favorites_sync;
 #[cfg(test)]
 mod field_drag_tests;
@@ -2159,6 +2161,10 @@ pub struct MailApp {
     /// JMAP accounts whose server turned their credential down this session: no round that starts
     /// by itself goes back to one until the owner asks for its Send/Receive ([`jmap_mail`]).
     jmap_refused: std::collections::HashSet<Id>,
+    /// Exchange server accounts whose server turned their password down (#971), apart from
+    /// `jmap_refused`, which a run that stopped at a certificate is put in too: only these are
+    /// said to be turned down ([`MailApp::ews_turned_down`]). Cleared with `jmap_refused`.
+    ews_refused: std::collections::HashSet<Id>,
     control_rx: Option<Receiver<ControlRequest>>,
     shot_token: u64,
     queued_shots: Vec<(u64, f64, u32)>,
@@ -2239,6 +2245,10 @@ pub struct MailApp {
     /// JMAP accounts the owner pressed Send in while their secret wasn't at hand: each is asked
     /// for it once, when nothing else is under way ([`MailApp::ask_for_jmap_send`]).
     jmap_send_asks: std::collections::HashSet<Id>,
+    /// An Exchange server account whose server turned down the password a Send/Receive the owner
+    /// asked for went with, while another question was open (Add Account's last page, say): its
+    /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971).
+    ews_ask_again: Option<Id>,
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
@@ -2489,6 +2499,7 @@ impl MailApp {
             ews_run_stopped: false,
             sync_password: None,
             jmap_refused: Default::default(),
+            ews_refused: Default::default(),
             control_rx: None,
             shot_token: 0,
             queued_shots: Vec::new(),
@@ -2525,6 +2536,7 @@ impl MailApp {
             snooze_last: 0,
             follow_up_last: 0,
             jmap_send_asks: Default::default(),
+            ews_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
             unkept_said: None,
@@ -3048,7 +3060,17 @@ impl MailApp {
         // What was done to the text being written leaves the keyboard in it.
         if r.is_ok()
             && (format_body
-                || matches!(id, "compose.link" | "compose.undo" | "compose.redo" | "edit.paste" | "compose.formatHtml" | "compose.formatPlain"))
+                || matches!(
+                    id,
+                    "compose.link"
+                        | "compose.undo"
+                        | "compose.redo"
+                        | "edit.paste"
+                        | "compose.formatHtml"
+                        | "compose.formatPlain"
+                        | "compose.editQuote"
+                        | "compose.removeQuote"
+                ))
         {
             self.want_body_focus();
         }
@@ -3222,6 +3244,7 @@ impl MailApp {
             self.dav_passwords.retain(|(id, _), _| *id != account);
             self.tokens.remove(&account);
             self.jmap_refused.remove(&account);
+            self.ews_refused.remove(&account);
             self.ews_unreadable.remove(&account);
             self.ews_signed_in.remove(&account);
             self.ews_certificate.remove(&account);
@@ -3259,6 +3282,7 @@ impl MailApp {
             self.graph_tokens.remove(&before.id);
             self.forget_favorites(before.id);
             self.jmap_refused.remove(&before.id);
+            self.ews_refused.remove(&before.id);
             self.ews_signed_in.remove(&before.id);
             self.ews_certificate.remove(&before.id);
         }
@@ -3274,6 +3298,7 @@ impl MailApp {
                     self.tokens.remove(&account);
                     self.graph_tokens.remove(&account);
                     self.jmap_refused.remove(&account);
+                    self.ews_refused.remove(&account);
                 }
             }
         }
@@ -4348,6 +4373,7 @@ impl MailApp {
     /// (it is remembered for later runs once the server has let the first one in).
     pub(crate) fn adopt_password(&mut self, account: Id, password: String) {
         self.jmap_refused.remove(&account);
+        self.ews_refused.remove(&account);
         self.passwords.insert(account, password);
     }
 
@@ -4718,7 +4744,9 @@ impl MailApp {
             self.tokens.clear();
             self.graph_tokens.clear();
             self.jmap_refused.clear();
+            self.ews_refused.clear();
             self.jmap_send_asks.clear();
+            self.ews_ask_again = None;
             self.ews_unreadable.clear();
             self.ews_signed_in.clear();
             self.ews_certificate.clear();
@@ -4842,6 +4870,10 @@ impl MailApp {
         }
         // The owner pressed Send in a JMAP account whose secret isn't at hand: asked for now (M6).
         if self.ask_for_jmap_send() {
+            return;
+        }
+        // An Exchange server account turned down while another question was open: asked now (#971).
+        if self.ask_ews_again() {
             return;
         }
         self.settle_progress();
@@ -5509,6 +5541,14 @@ impl MailApp {
     /// the online archive's read, #1834 review).
     pub(crate) fn run_under_way(&self) -> bool {
         self.sync_rx.is_some() || self.graph_rx.is_some()
+    }
+
+    /// Whether a Send/Receive asked for now would be turned away as already running
+    /// (`start_sync`): a run, or a job of Microsoft Graph, under way (one without a stream of
+    /// pieces too; the Inbox checked by itself gives way), a run beside the first, or the send gate
+    /// held. What offers to start one (Sign In Again, #971) isn't offered meanwhile.
+    pub(crate) fn sync_would_wait(&self) -> bool {
+        self.sync_rx.is_some() || (self.graph_rx.is_some() && !self.inbox_check.under_way()) || self.ews_extra_syncing() || self.send_gate.is_some()
     }
 
     /// Whether a job of Microsoft Graph is under way for an account.

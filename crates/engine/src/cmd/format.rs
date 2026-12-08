@@ -8,7 +8,7 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
-use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Paragraph, Run, Style, safe_color};
+use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
 
@@ -326,11 +326,19 @@ fn step_signature(s: &mut Session, redo: bool) -> Result<bool, CmdError> {
 }
 
 /// One step of the message being written. A step can put a picture's width back
-/// (`compose.picture.set`). Whether there was one.
+/// (`compose.picture.set`), or the original Edit Original or Remove Original took out
+/// (`quote_edit.rs`). Whether there was one.
 pub(super) fn step_compose_body(c: &mut Compose, redo: bool) -> bool {
-    let pictures = &mut c.pictures;
-    let swap = |mark| super::picture::swap_width(pictures, mark);
-    let done = if redo { c.body.redo_with(swap) } else { c.body.undo_with(swap) };
+    let Compose { body, pictures, quote, quote_away, attachments, .. } = c;
+    let swap = |mark: Mark| {
+        if mark.picture == super::quote_edit::QUOTE_STEP {
+            super::quote_edit::swap_quote(quote, quote_away, attachments);
+            mark
+        } else {
+            super::picture::swap_width(pictures, mark)
+        }
+    };
+    let done = if redo { body.redo_with(swap) } else { body.undo_with(swap) };
     c.dirty |= done;
     done
 }

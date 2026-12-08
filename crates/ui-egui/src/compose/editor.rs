@@ -1420,6 +1420,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                         ask(command, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"}))
                     })
                 }
+                // The Tab that brought the keyboard here (from the Subject line) is not a tab in the text.
+                Event::Key { key: Key::Tab, pressed: true, .. } if resp.gained_focus() => None,
                 Event::Key { key, pressed: true, modifiers, .. } => {
                     let (asked, vertical) = key_press(&layout, &mut st, sel, plain, key, modifiers, page);
                     if !vertical {

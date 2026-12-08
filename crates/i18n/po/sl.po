@@ -133,13 +133,13 @@ msgstr "„{shown}“ ni e-poštni naslov"
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "\"{title}\" is cancelled, and can't be selected"
-msgstr "»{title}« je preklican in ga ni mogoče izbrati"
+msgstr "„{title}“ je preklican in ga ni mogoče izbrati"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "\"{title}\" is cancelled, so it can't be added to the selection."
-msgstr "»{title}« je preklican, zato ga ni mogoče dodati izboru."
+msgstr "„{title}“ je preklican, zato ga ni mogoče dodati izboru."
 
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
@@ -163,7 +163,7 @@ msgstr "»{subject}« ni premaknjeno na poštnem strežniku, ki ga je medtem pre
 #: crates/engine/src/undo.rs
 #, fuzzy
 msgid "'{subject}' isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it."
-msgstr "»{subject}« ni premaknjeno: poštni strežnik ga je medtem premaknil ali odstranil ali pa mapa, v katero naj bi šlo, ne obstaja več ali ga ne sprejme."
+msgstr "„{subject}“ ni premaknjeno: poštni strežnik ga je medtem premaknil ali odstranil ali pa mapa, v katero naj bi šlo, ne obstaja več ali ga ne sprejme."
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -4742,8 +4742,8 @@ msgstr "„{subject}“ ni bilo mogoče shraniti v „{folder}“ na strežniku"
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
-msgstr "Microsofta ni bilo mogoče doseči za odprtje koledarja {address}. Poskusite znova čez hip."
+msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft keeps the address and tries again by itself."
+msgstr "Microsofta ni bilo mogoče doseči za odprtje koledarja {address}. MailCraft obdrži naslov in sam poskusi znova."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5084,6 +5084,12 @@ msgstr "Znova dešifriraj"
 #, fuzzy
 msgid "Default"
 msgstr "Privzeto"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default account"
+msgstr "Privzeti račun"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6029,6 +6035,12 @@ msgstr "Uredi dogodek"
 msgid "Edit Message"
 msgstr "Uredi sporočilo"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "Uredi izvirnik"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6064,6 +6076,12 @@ msgstr "Uredi osnutek"
 #, fuzzy
 msgid "Edit event"
 msgstr "Uredi dogodek"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "Uredi izvirnik"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -8237,7 +8255,7 @@ msgstr "Če ta stran sporoči, da potrebujete odobritev skrbnika"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "If you choose \"{choice}\", their organizers are told:"
-msgstr "Če izberete »{choice}«, so njihovi organizatorji obveščeni:"
+msgstr "Če izberete „{choice}“, so njihovi organizatorji obveščeni:"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -9567,6 +9585,12 @@ msgstr "Pusti nepreverjeno"
 msgid "Leave this account out of this Send/Receive"
 msgstr "Izpusti ta račun iz tega Pošlji/prejmi"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "Izpusti izvirnik iz vašega sporočila. Razveljavitev ga vrne nazaj."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10459,6 +10483,12 @@ msgstr "Ustvari podpis iz teh podatkov"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Ustvari en preizkusni sestanek leto od danes v koledarju vašega računa, ga spremeni, znova izbriše in pokaže, kaj je strežnik odgovoril"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "Vključi izvirnik v vaše besedilo, da lahko kateri koli del izrežete, kopirate ali izbrišete. Razveljavitev ga vrne, kot je bil."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10692,7 +10722,7 @@ msgid "Merged PRs"
 msgstr "Združene zahteve"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "Sporočilo"
@@ -11177,7 +11207,7 @@ msgstr ""
 #: crates/ui-egui/src/move_contacts.rs
 #, fuzzy
 msgid "Move \"{name}\" to:"
-msgstr "Premakni »{name}« v:"
+msgstr "Premakni „{name}“ v:"
 
 #. command label
 #: crates/engine/src/cmd/account.rs
@@ -11796,6 +11826,12 @@ msgstr "Nova pošta"
 #, fuzzy
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "Nova pošta, ki jo Gmail uvrsti med Družabno, Promocije, Posodobitve ali Forume, prispe brez opozorila, razen če ga zanjo prikaže vaše pravilo."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "Nova sporočila se pišejo iz tega računa, kadar ni prikazan noben drug račun"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
@@ -13384,10 +13420,10 @@ msgstr "Prikazanih je samo prvih {n}: vnesite več imena, da najdete koga drugeg
 #, fuzzy
 msgid "Only the first {n} page is printed: the rest is left out"
 msgid_plural "Only the first {n} pages are printed: the rest is left out"
-msgstr[0] "Natisne se samo prva stran: ostalo je izpuščeno"
+msgstr[0] "Natisnjena je samo {n} stran: ostalo je izpuščeno"
 msgstr[1] "Natisnjeni sta samo prvi {n} strani: ostalo je izpuščeno"
 msgstr[2] "Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
-msgstr[3] "Natisne se samo prvih {n} strani: ostalo je izpuščeno"
+msgstr[3] "Natisnjenih je samo prvih {n} strani: ostalo je izpuščeno"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -14339,7 +14375,7 @@ msgstr "Slike v pošti"
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Pictures in mail from an address in your contacts are downloaded without asking: that address exactly, only when your mail server confirms the message came from that address's domain (it can't confirm the address itself), and never in Junk E-mail. Each such sender's server learns that you opened the message, when, and from which internet address. A contact an agent made or gave an address to doesn't count until you edit it."
-msgstr "Slike v pošti z naslova v vaših stikih se prenesejo brez vprašanja: natanko s tega naslova, samo kadar vaš poštni strežnik potrdi, da je sporočilo prišlo z domene tega naslova (samega naslova ne more potrditi), in nikoli v mapi Neželena e-pošta. Strežnik vsakega takega pošiljatelja izve, da ste sporočilo odprli, kdaj in s katerega internetnega naslova. Stik, ki ga je ustvaril ali mu dodal naslov agent, ne šteje, dokler ga ne uredite."
+msgstr "Slike v pošti z naslova v vaših stikih se prenesejo brez vprašanja: natanko s tega naslova, samo kadar vaš poštni strežnik potrdi, da je sporočilo prišlo z domene tega naslova (samega naslova ne more potrditi), in nikoli v mapi Neželena pošta. Strežnik vsakega takega pošiljatelja izve, da ste sporočilo odprli, kdaj in s katerega internetnega naslova. Stik, ki ga je ustvaril ali mu dodal naslov agent, ne šteje, dokler ga ne uredite."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/reading/remote.rs
@@ -14612,7 +14648,7 @@ msgstr "Tiskanje tukaj ni na voljo: namesto tega uporabite Shrani kot PDF."
 #, fuzzy
 msgid "Printing {n} page on {printer}"
 msgid_plural "Printing {n} pages on {printer}"
-msgstr[0] "Tiskanje {n} strani na {printer}"
+msgstr[0] "Tiskanje {n} stran na {printer}"
 msgstr[1] "Tiskanje {n} strani na {printer}"
 msgstr[2] "Tiskanje {n} strani na {printer}"
 msgstr[3] "Tiskanje {n} strani na {printer}"
@@ -15249,6 +15285,12 @@ msgstr "Odstrani podatke programa MailCraft s tega računalnika…"
 msgid "Remove Older Mail from This Computer"
 msgstr "Odstrani starejšo pošto s tega računalnika"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "Odstrani izvirnik"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15372,6 +15414,12 @@ msgstr "Odstrani povezavo"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Odstrani lokalne podatke"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "Odstrani izvirnik"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -16306,7 +16354,7 @@ msgstr "Shranjeno {name}"
 #, fuzzy
 msgid "Saved {name}: only its first {n} page was written, the rest is left out"
 msgid_plural "Saved {name}: only its first {n} pages were written, the rest is left out"
-msgstr[0] "{name} shranjeno: zapisana je bila le prva {n} stran, ostalo je izpuščeno"
+msgstr[0] "{name} shranjeno: zapisana je bila samo {n}. stran, ostalo je izpuščeno"
 msgstr[1] "{name} shranjeno: zapisani sta bili le prvi {n} strani, ostalo je izpuščeno"
 msgstr[2] "{name} shranjeno: zapisane so bile le prve {n} strani, ostalo je izpuščeno"
 msgstr[3] "{name} shranjeno: zapisanih je bilo le prvih {n} strani, ostalo je izpuščeno"
@@ -17285,6 +17333,18 @@ msgstr "Nastavi…"
 msgid "Set a filter first"
 msgstr "Najprej nastavite filter"
 
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "Nastavi kot privzeti račun"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "Nastavi kot privzeto"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17868,7 +17928,7 @@ msgid "Sign In"
 msgstr "Prijavi se"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Prijavi se znova"
@@ -19563,7 +19623,7 @@ msgstr "Koledar »{name}« je na strežniku JMAP: ta različica ga bere, vendar 
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-msgstr "Koledar »{name}« je na koledarskem strežniku: ta različica ga bere, vendar mu še ne more pošiljati sprememb."
+msgstr "Koledar „{name}“ je na koledarskem strežniku: ta različica ga bere, vendar mu še ne more pošiljati sprememb."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -19895,25 +19955,25 @@ msgstr "Stikov ni bilo mogoče naložiti: {error}"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: a new contact can't be put there."
-msgstr "Mapa stikov »{name}« je samo za branje: novega stika vanjo ni mogoče dati."
+msgstr "Mapa stikov „{name}“ je samo za branje: novega stika vanjo ni mogoče dati."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: its contacts can't be moved out of it."
-msgstr "Mapa stikov »{name}« je samo za branje: njenih stikov ni mogoče premakniti iz nje."
+msgstr "Mapa stikov „{name}“ je samo za branje: njenih stikov ni mogoče premakniti iz nje."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_move.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: nothing can be moved into it."
-msgstr "Mapa stikov »{name}« je samo za branje: vanjo ni mogoče ničesar premakniti."
+msgstr "Mapa stikov „{name}“ je samo za branje: vanjo ni mogoče ničesar premakniti."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "The contacts folder \"{name}\" can only be read: this contact can't be changed or deleted here."
-msgstr "Mapa stikov »{name}« je samo za branje: tega stika tukaj ni mogoče spremeniti ali izbrisati."
+msgstr "Mapa stikov „{name}“ je samo za branje: tega stika tukaj ni mogoče spremeniti ali izbrisati."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -19996,8 +20056,8 @@ msgstr "Osnutek ni več odprt"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "E-poštni naslov osebe, katere koledar želite odpreti"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "E-poštni naslov osebe ali skupine Microsoft 365, katere koledar želite odpreti"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -21053,11 +21113,23 @@ msgstr "Strežnik pokaže potrdilo, o katerem se morate odločiti."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Strežnik je zavrnil prijavo za ta račun. Za ponovno prijavo uporabite Pošlji/prejmi."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Strežnik je zavrnil prijavo za {account}: znova vnesite geslo"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Strežnik je zavrnil prijavo za {name}: prijavite se znova"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Strežnik je zavrnil prijavo. Znova vnesite geslo. Če je bilo pravilno, preverite uporabniško ime v nastavitvah računa (Datoteka › Informacije)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24315,6 +24387,12 @@ msgstr "Piši"
 msgid "Write a Note with the Response…"
 msgstr "Napiši opombo z odgovorom…"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "Piši nova sporočila iz tega računa, kadar ni prikazan noben drug račun"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -25165,7 +25243,7 @@ msgstr "odgovor je lahko dolg največ {most} znakov"
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "a rule can't move or copy mail to an Outbox: that would send it"
-msgstr "pravilo ne more premakniti ali kopirati pošte v Odhodno pošto: s tem bi jo poslalo"
+msgstr "pravilo ne more premakniti ali kopirati pošte v mapo Odpošlji: s tem bi jo poslalo"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -25244,6 +25322,12 @@ msgstr "naslova skupnega poštnega predala ni mogoče spremeniti: odstranite ga 
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "pravila skupnega poštnega predala so njegova: ta različica jih ne ustvarja"
+
+#. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "odprt je podpis"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26365,7 +26449,7 @@ msgid "no message being written has the id {id}"
 msgstr "nobeno sporočilo, ki se piše, nima identifikatorja {id}"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nobeno sporočilo se ne piše"
@@ -27260,13 +27344,13 @@ msgstr "vgrajeni slovar ni na voljo"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "the calendar \"{calendar}\" of {account}"
-msgstr "koledar »{calendar}« računa {account}"
+msgstr "koledar „{calendar}“ računa {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "the calendar \"{calendar}\" on this computer"
-msgstr "koledar »{calendar}« na tem računalniku"
+msgstr "koledar „{calendar}“ na tem računalniku"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -27404,7 +27488,7 @@ msgstr "konec časovnega obsega mora biti za njegovim začetkom"
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "the entire series \"{name}\""
-msgstr "celotna serija »{name}«"
+msgstr "celotna serija „{name}“"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs
@@ -27536,7 +27620,7 @@ msgstr "skupin seznama, razvrščenega po kategorijah, ni mogoče strniti"
 #: crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "the heading \"{group}\" is longer than 254 characters"
-msgstr "naslov »{group}« je daljši od 254 znakov"
+msgstr "naslov „{group}“ je daljši od 254 znakov"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -27621,6 +27705,12 @@ msgstr "sporočila, kot je bilo shranjeno, zdaj ni mogoče prebrati, zato ostane
 #, fuzzy
 msgid "the message can't hold that much text"
 msgstr "sporočilo ne more sprejeti toliko besedila"
+
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "sporočilo pod besedilom nima izvirnika v HTML"
 
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
@@ -27713,6 +27803,12 @@ msgid "the online archive has changes that haven't reached the server yet: Send/
 msgstr "spletni arhiv ima spremembe, ki še niso prišle na strežnik: najprej zaženite Pošlji/prejmi, nato označite, da je v storitvi Exchange Online"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the original is too large to edit as text"
+msgstr "izvirnik je prevelik, da bi ga bilo mogoče urejati kot besedilo"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "the parent folder belongs to another account"
@@ -27800,7 +27896,7 @@ msgstr "rezultat {why}"
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the same calendar item is named twice; nothing was changed"
-msgstr "isti predmet koledarja je poimenovan dvakrat; nič ni bilo spremenjeno"
+msgstr "isti element koledarja je poimenovan dvakrat; nič ni bilo spremenjeno"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -27842,7 +27938,7 @@ msgstr "naslov pošiljatelja je daljši, kot ga pravilo išče ({n} znakov)"
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the series \"{title}\" doesn't happen on {date}"
-msgstr "serija »{title}« ni na {date}"
+msgstr "serija „{title}“ ni na {date}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/selection.rs
@@ -28184,7 +28280,7 @@ msgstr "strežnik ni hotel poslati „{subject}“ v celoti, zato ga ni mogoče 
 #: crates/engine/src/print.rs
 #, fuzzy
 msgid "the server wouldn't send “{subject}” whole, so it can't be printed"
-msgstr "strežnik ni poslal sporočila »{subject}« v celoti, zato ga ni mogoče natisniti"
+msgstr "strežnik ni poslal sporočila „{subject}“ v celoti, zato ga ni mogoče natisniti"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -29057,8 +29153,14 @@ msgstr "{address} je skupina Microsoft 365, ne nabiralnik v skupni rabi. MailCra
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "{address} je skupina Microsoft 365. MailCraft koledarja skupine še ne zna odpreti."
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); MailCraft keeps the address until then."
+msgstr "{address} je skupina Microsoft 365. Njen koledar se odpre, ko skrbnik vaše organizacije dovoli MailCraftu branje skupin (Group.Read.All); do takrat MailCraft obdrži naslov."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "{address} je skupina brez lastnega koledarja, na primer distribucijski seznam. Odpreti je mogoče samo koledar skupine Microsoft 365."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -29841,10 +29943,10 @@ msgstr[3] "{n} teles sporočil ali prilog manjka v mapi vsebine poštnega predal
 #, fuzzy
 msgid "{n} by a message from your account through your Outbox:"
 msgid_plural "{n} by a message each from your account through your Outbox:"
-msgstr[0] "{n} s sporočilom iz vašega računa prek Odhodne pošte:"
-msgstr[1] "{n} z enim sporočilom vsak iz vašega računa prek Odhodne pošte:"
-msgstr[2] "{n} z enim sporočilom vsak iz vašega računa prek Odhodne pošte:"
-msgstr[3] "{n} z enim sporočilom vsak iz vašega računa prek Odhodne pošte:"
+msgstr[0] "{n} s sporočilom iz vašega računa prek mape Odpošlji:"
+msgstr[1] "{n} s po enim sporočilom iz vašega računa prek mape Odpošlji:"
+msgstr[2] "{n} s po enim sporočilom iz vašega računa prek mape Odpošlji:"
+msgstr[3] "{n} s po enim sporočilom iz vašega računa prek mape Odpošlji:"
 
 #. what a command says
 #: crates/model/src/message.rs
@@ -29881,10 +29983,10 @@ msgstr[3] "{n} elementov koledarja"
 #, fuzzy
 msgid "{n} calendar item selected"
 msgid_plural "{n} calendar items selected"
-msgstr[0] "{n} predmet koledarja izbran"
-msgstr[1] "{n} predmeta koledarja izbrana"
-msgstr[2] "{n} predmeti koledarja izbrani"
-msgstr[3] "{n} predmetov koledarja izbranih"
+msgstr[0] "Izbran je {n} element koledarja"
+msgstr[1] "Izbrana sta {n} elementa koledarja"
+msgstr[2] "Izbrani so {n} elementi koledarja"
+msgstr[3] "Izbranih je {n} elementov koledarja"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -30623,10 +30725,10 @@ msgstr[3] "{n} minut prej"
 #, fuzzy
 msgid "{n} more by mail isn't sent now: select fewer messages to see it."
 msgid_plural "{n} more by mail aren't sent now: select fewer messages to see them."
-msgstr[0] "{n} več po pošti ni zdaj poslan: izberite manj sporočil, da ga vidite."
-msgstr[1] "{n} več po pošti ni zdaj poslanih: izberite manj sporočil, da jih vidite."
-msgstr[2] "{n} več po pošti ni zdaj poslanih: izberite manj sporočil, da jih vidite."
-msgstr[3] "{n} več po pošti ni zdaj poslanih: izberite manj sporočil, da jih vidite."
+msgstr[0] "Še {n} odjava po pošti zdaj ni poslana: izberite manj sporočil, da jo vidite."
+msgstr[1] "Še {n} odjavi po pošti zdaj nista poslani: izberite manj sporočil, da ju vidite."
+msgstr[2] "Še {n} odjave po pošti zdaj niso poslane: izberite manj sporočil, da jih vidite."
+msgstr[3] "Še {n} odjav po pošti zdaj ni poslanih: izberite manj sporočil, da jih vidite."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ShareLoad.kt
@@ -30871,6 +30973,16 @@ msgstr[2] "{n} slike v sporočilu"
 msgstr[3] "{n} slik v sporočilu"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "{n} slike izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelika)."
+msgstr[1] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali preveliki)."
+msgstr[2] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
+msgstr[3] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "{n} pictures couldn't be downloaded."
@@ -31080,7 +31192,7 @@ msgid_plural "{n} unsubscribe on their own page: open each of those messages to 
 msgstr[0] "{n} se odjavi na svoji strani: odprite njegovo sporočilo, da to storite tam."
 msgstr[1] "{n} se odjavita na svoji strani: odprite vsako od teh sporočil, da to storite tam."
 msgstr[2] "{n} se odjavijo na svoji strani: odprite vsako od teh sporočil, da to storite tam."
-msgstr[3] "{n} se odjavi na svoji strani: odprite vsako od teh sporočil, da to storite tam."
+msgstr[3] "{n} se jih odjavi na svoji strani: odprite vsako od teh sporočil, da to storite tam."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -31390,7 +31502,7 @@ msgstr "„{subject}“ je prišlo s svojega strežnika, vendar ga na tem račun
 #: crates/engine/src/print.rs
 #, fuzzy
 msgid "“{subject}” came from its server but couldn't be kept on this computer, so it can't be printed"
-msgstr "Sporočilo »{subject}« je prispelo s strežnika, a ga ni bilo mogoče shraniti v ta računalnik, zato ga ni mogoče natisniti"
+msgstr "Sporočilo „{subject}“ je prispelo s strežnika, a ga ni bilo mogoče shraniti v ta računalnik, zato ga ni mogoče natisniti"
 
 #. what a command says
 #: crates/engine/src/print.rs
@@ -31402,7 +31514,7 @@ msgstr "Sporočilo »{subject}« je šifrirano: kar piše v njem, se hrani samo 
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
-msgstr "»{subject}« je shranjeno šifrirano in njegovega šifriranega sporočila ni v tem računalniku, zato ga ni mogoče posredovati kot priponko"
+msgstr "„{subject}“ je shranjeno šifrirano in njegovega šifriranega sporočila ni v tem računalniku, zato ga ni mogoče posredovati kot priponko"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31438,13 +31550,13 @@ msgstr "„{subject}“ ni bilo najdeno na svojem strežniku, zato ga ni mogoče
 #: crates/engine/src/print.rs
 #, fuzzy
 msgid "“{subject}” wasn't found on its server, so it can't be printed"
-msgstr "Sporočila »{subject}« ni bilo na strežniku, zato ga ni mogoče natisniti"
+msgstr "Sporočila „{subject}“ ni bilo na strežniku, zato ga ni mogoče natisniti"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "• to {to}, subject “{subject}”"
-msgstr "• za {to}, zadeva »{subject}«"
+msgstr "• za {to}, zadeva „{subject}“"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -31469,12 +31581,24 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
+#~ msgstr "Microsofta ni bilo mogoče doseči za odprtje koledarja {address}. Poskusite znova čez hip."
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "E-poštni naslov osebe, katere koledar želite odpreti"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "{address} je skupina Microsoft 365. MailCraft koledarja skupine še ne zna odpreti."
+
+#, fuzzy
 #~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-#~ msgstr[0] "Tiskanje {n} strani na {printer}. Natisne se samo prva stran: ostalo je izpuščeno"
+#~ msgstr[0] "Tiskanje {n} stran na {printer}. Natisnjena je samo prva stran: ostalo je izpuščeno"
 #~ msgstr[1] "Tiskanje {n} strani na {printer}. Natisnjeni sta samo prvi {n} strani: ostalo je izpuščeno"
 #~ msgstr[2] "Tiskanje {n} strani na {printer}. Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
-#~ msgstr[3] "Tiskanje {n} strani na {printer}. Natisne se samo prvih {n} strani: ostalo je izpuščeno"
+#~ msgstr[3] "Tiskanje {n} strani na {printer}. Natisnjenih je samo prvih {n} strani: ostalo je izpuščeno"
 
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
@@ -31789,4 +31913,8 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Your organisation's administrator has to approve reading shared mailboxes' calendars once: File › Info"
 #~ msgstr "Skrbnik vaše organizacije mora enkrat odobriti branje koledarjev nabiralnikov v skupni rabi: Datoteka › Informacije"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+#~ msgstr "{address} je skupina Microsoft 365. Njen koledar se odpre, ko skrbnik vaše organizacije dovoli MailCraftu branje skupin (Group.Read.All); do takrat čaka na vašem seznamu."
 

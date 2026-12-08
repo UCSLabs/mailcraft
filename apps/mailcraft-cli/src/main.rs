@@ -104,9 +104,66 @@ fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
     })
 }
 
-/// `a` and `b` name one file (whatever the spelling or link), as `file.saveAs` takes them.
-fn same_file(a: &str, b: &str) -> bool {
-    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+/// The locks a command holds, one per mailbox file it writes (#2432): each taken before the first
+/// write, and two names of one file share one (a second lock of the same file would be refused).
+#[derive(Default)]
+struct Held(Vec<(std::path::PathBuf, Option<std::fs::File>)>);
+
+impl Held {
+    /// Hold the lock of the mailbox file `path`, unless it is held already.
+    fn take(&mut self, path: &str) -> Result<(), String> {
+        let lock = mailcraft_engine::mailbox_lock::lock_path(std::path::Path::new(path));
+        if !self.0.iter().any(|(k, _)| *k == Self::key(&lock)) {
+            let file = hold(path)?;
+            // (Found again now that the lock file is there.)
+            self.0.push((Self::key(&lock), file));
+        }
+        Ok(())
+    }
+
+    /// The lock file `lock` spelled one way, whatever way the path spells it: once it is there,
+    /// as the system spells it (in a folder whose names ignore case, `A.mailcraft.lock` and
+    /// `a.mailcraft.lock` are one file), else the folder it goes in.
+    fn key(lock: &std::path::Path) -> std::path::PathBuf {
+        if let Ok(key) = std::fs::canonicalize(lock) {
+            return key;
+        }
+        let dir = lock.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        match (std::fs::canonicalize(dir), lock.file_name()) {
+            (Ok(dir), Some(name)) => dir.join(name),
+            _ => lock.to_path_buf(),
+        }
+    }
+}
+
+/// The mailbox files `run`'s commands write, in turn, `opened` the file it opened (#2432):
+/// `file.save` and `file.saveAs` write the file they name, and `file.save` without one the file the
+/// mailbox is open from at that point, which `file.open`, `file.new` and saving to a named file
+/// change (as `cmd::file` changes `Session::path`).
+fn written_by(opened: Option<&str>, cmds: &[(String, Value)]) -> Vec<String> {
+    let mut at = opened.map(str::to_string);
+    let mut written = Vec::new();
+    for (id, params) in cmds {
+        let named = params.get("path").and_then(Value::as_str).map(str::to_string);
+        match id.as_str() {
+            "file.open" => at = if params.get("data").is_some() { None } else { named },
+            "file.new" => at = None,
+            "file.save" => {
+                if let Some(path) = named.or_else(|| at.clone()) {
+                    written.push(path.clone());
+                    at = Some(path);
+                }
+            }
+            "file.saveAs" => {
+                if let Some(path) = named {
+                    written.push(path.clone());
+                    at.get_or_insert(path);
+                }
+            }
+            _ => {}
+        }
+    }
+    written
 }
 
 fn sample() -> Session {
@@ -489,6 +546,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
             if pos.len() < 2 {
                 return Err(missing());
             }
+            // Saved over at the end: held from before it is read, as the window holds it (#2432).
+            let _held = hold(mailbox)?;
             let mut s = open_or_new(mailbox)?;
             go_to_folder(&mut s, &rest)?;
             for file in pos.iter().skip(1) {
@@ -503,6 +562,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
             let pos = positionals("import-pst", &rest, &[flag("--dry-run"), value("--under")])?;
             let (mailbox, file) = (pos.first().ok_or_else(missing)?, pos.get(1).ok_or_else(missing)?);
             let dry = rest.iter().any(|a| a == "--dry-run");
+            // Saved over at the end, unless only counted (#2432).
+            let _held = if dry { None } else { hold(mailbox)? };
             let mut s = open_or_new(mailbox)?;
             let mut params = json!({});
             if let Some(under) = arg_value(&rest, "--under") {
@@ -568,28 +629,37 @@ fn run(args: &[String]) -> Result<(), Failure> {
         }
         "run" => {
             positionals("run", &rest, &[value("--file"), flag("--sample"), value("--cmd"), value("--save"), flag("--print")])?;
-            // Saving over the file it opened takes its lock (#2184), as the window does.
-            let _held = match (arg_value(&rest, "--file"), arg_value(&rest, "--save")) {
-                (Some(f), Some(out)) if same_file(&f, &out) => hold(&f)?,
-                _ => None,
-            };
+            let mut cmds = Vec::new();
+            let mut i = 0;
+            while let Some(a) = rest.get(i) {
+                if a == "--cmd" {
+                    cmds.push(parse_cmd(rest.get(i + 1).ok_or_else(missing)?)?);
+                    i += 1;
+                }
+                i += 1;
+            }
+            // Every mailbox file it writes, `--save`'s last, is held from before anything is read,
+            // as the window holds the file it has open (#2184, #2432). (A run that only reads
+            // holds nothing.)
+            let mut writes = cmds.clone();
+            if let Some(out) = arg_value(&rest, "--save") {
+                writes.push(("file.saveAs".to_string(), json!({"path": out})));
+            }
+            let mut held = Held::default();
+            for path in written_by(arg_value(&rest, "--file").as_deref(), &writes) {
+                held.take(&path)?;
+            }
             let mut s = match (arg_value(&rest, "--file"), rest.iter().any(|a| a == "--sample")) {
                 (Some(f), _) => open(&f)?,
                 (None, true) => sample(),
                 (None, false) => trusting(Session::new(Mailbox::with_local_account("", ""))),
             };
             let print = rest.iter().any(|a| a == "--print");
-            let mut i = 0;
-            while let Some(a) = rest.get(i) {
-                if a == "--cmd" {
-                    let (id, params) = parse_cmd(rest.get(i + 1).ok_or_else(missing)?)?;
-                    let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                    if print {
-                        print_json(&json!({"command": id, "result": r}))?;
-                    }
-                    i += 1;
+            for (id, params) in cmds {
+                let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
+                if print {
+                    print_json(&json!({"command": id, "result": r}))?;
                 }
-                i += 1;
             }
             if let Some(out) = arg_value(&rest, "--save") {
                 s.run("file.saveAs", &json!({"path": out}))?;
@@ -600,6 +670,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "sync" => {
             let pos = positionals("sync", &rest, &[value("--account")])?;
             let path = pos.first().ok_or_else(missing)?;
+            // Held through the whole run, the server's answers included, and the save after it: a
+            // window with the file open would send its Outbox again and save over what came (#2432).
+            let _held = hold(path)?;
             let mut s = open(path)?;
             let account = match arg_value(&rest, "--account") {
                 Some(email) => s
@@ -761,8 +834,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "mcp" => {
             positionals("mcp", &rest, &[value("--connect"), value("--file"), flag("--sample"), value("--files"), value("--allow")])?;
             let allow = allow_classes(&rest)?;
-            // Held until the server ends (a client that hangs up included).
-            let _held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
+            // Held from before the file is read, until the server ends (a client that hangs up
+            // included) or the session opens another mailbox (#2432).
+            let held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
                 (None, Some(f)) => hold(&f)?,
                 _ => None,
             };
@@ -782,7 +856,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                         (None, true) => sample(),
                         (None, false) => trusting(Session::empty()),
                     };
-                    Box::new(mailcraft_mcp::Headless::new(session, allow.clone()))
+                    Box::new(mailcraft_mcp::Headless::new(session, allow.clone()).holding(held))
                 }
             };
             let policy = mailcraft_mcp::tools::Policy { files, allow };

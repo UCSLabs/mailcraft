@@ -4727,8 +4727,8 @@ msgstr "Nem tudtam a \"{subject}\"-t a \"{folder}\"-be tenni a szerverre."
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
-msgstr "Nem sikerült elérni a Microsoftot, hogy kinyissa a {address} naptárát."
+msgid "Couldn't reach Microsoft to open the calendar of {address}. MailCraft keeps the address and tries again by itself."
+msgstr "Nem sikerült elérni a Microsoftot, hogy kinyissa a(z) {address} naptárát. A MailCraft megtartja a címet, és magától újra megpróbálja."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
@@ -5067,6 +5067,12 @@ msgstr "Visszafejtés újra"
 #, fuzzy
 msgid "Default"
 msgstr "Alapértelmezett"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default account"
+msgstr "Alapértelmezett fiók"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6006,6 +6012,12 @@ msgstr "Esemény szerkesztése"
 msgid "Edit Message"
 msgstr "Üzenet szerkesztése"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Edit Original"
+msgstr "Eredeti szerkesztése"
+
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -6041,6 +6053,12 @@ msgstr "Piszkozat szerkesztése"
 #, fuzzy
 msgid "Edit event"
 msgstr "Esemény szerkesztése"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Edit original"
+msgstr "Eredeti szerkesztése"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -9506,6 +9524,12 @@ msgstr "Ne ellenőrizd!"
 msgid "Leave this account out of this Send/Receive"
 msgstr "A fiók kihagyása a mostani küldésből és fogadásból"
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Leaves the original out of your message. Undo puts it back."
+msgstr "Kihagyja az eredetit az üzenetedből. A Visszavonás visszaállítja."
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -10396,6 +10420,12 @@ msgstr "Aláírás létrehozása ezekből az adatokból"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "A fiók naptárában a mai naptól számított egy évre létrehoz egy próbaidőpontot, majd módosítja és törli. Megmutatja a kiszolgáló válaszait."
 
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+msgstr "Az eredetit a szöveged részévé teszi, így bármely részét kivághatod, másolhatod vagy törölheted. A Visszavonás visszaállítja az eredeti állapotot."
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -10627,7 +10657,7 @@ msgid "Merged PRs"
 msgstr "Egyesített PR-ek"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Message"
 msgstr "Üzenet"
@@ -11725,6 +11755,12 @@ msgstr "Új levél"
 #, fuzzy
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "A Gmail által a Közösségi, Promóciók, Frissítések vagy Fórumok kategóriába sorolt új levelek értesítés nélkül érkeznek, hacsak valamelyik szabálya nem jelenít meg értesítést róluk."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "Az új levelek ebből a fiókból íródnak, ha nincs más fiók megjelenítve"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
@@ -15170,6 +15206,12 @@ msgstr "Távolítsa el MailCraft adatait erről a számítógépről…"
 msgid "Remove Older Mail from This Computer"
 msgstr "Az idősebb levél eltávolítása ebből a számítógépből"
 
+#. command label
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "Remove Original"
+msgstr "Eredeti eltávolítása"
+
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -15293,6 +15335,12 @@ msgstr "Hivatkozás eltávolítása"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Helyi adatok eltávolítása"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove original"
+msgstr "Eredeti eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -17192,6 +17240,18 @@ msgstr "Beállítás…"
 msgid "Set a filter first"
 msgstr "Először állítson be szűrőt"
 
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "Beállítás alapértelmezett fiókként"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "Beállítás alapértelmezettként"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17773,7 +17833,7 @@ msgid "Sign In"
 msgstr "Bejelentkezés"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Újbóli bejelentkezés"
@@ -19897,8 +19957,8 @@ msgstr "A piszkozat már nincs megnyitva"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The e-mail address of the person whose calendar you want to open"
-msgstr "Annak a személynek az e-mail-címe, akinek a naptárát meg szeretné nyitni"
+msgid "The e-mail address of the person or Microsoft 365 group whose calendar you want to open"
+msgstr "Annak a személynek vagy Microsoft 365-csoportnak az e-mail-címe, amelynek a naptárát meg szeretné nyitni"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarController.kt
@@ -20946,11 +21006,23 @@ msgstr "A szerveren van egy igazolás, amire szükség van."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "A szerver lehalkította a fiók bejelentkezését. A Send/Receive használatával újra bejelentkezhet."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "A szerver elutasította a(z) {account} bejelentkezését: írja be újra a jelszót"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "A szerver lehalkította a {name} bejelentkezését: jelentkezzen be újra"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "A szerver elutasította a bejelentkezést. Írja be újra a jelszót. Ha helyes volt, ellenőrizze a felhasználónevet a fiók beállításaiban (Fájl › Információ)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24164,6 +24236,12 @@ msgstr "Írás"
 msgid "Write a Note with the Response…"
 msgstr "Jegyzet írása a válaszhoz…"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "Új levelek írása ebből a fiókból, ha nincs más fiók megjelenítve"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -25093,6 +25171,12 @@ msgstr "a megosztott postafiók címe nem módosítható: távolítsa el és adj
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "a megosztott postafiók szabályai a sajátjai: ez a verzió nem teszi őket"
+
+#. why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a signature is open"
+msgstr "egy aláírás nyitva van"
 
 #. why a command can't run
 #: crates/engine/src/cmd/picture.rs
@@ -26208,7 +26292,7 @@ msgid "no message being written has the id {id}"
 msgstr "Nincs olyan üzenet, amiben megírnák az azonosító {id}-t."
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
+#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/pasted_pictures.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/writing_tools.rs
 #, fuzzy
 msgid "no message is being written"
 msgstr "nincs megnyitva szerkesztésre üzenet"
@@ -27465,6 +27549,12 @@ msgstr "az üzenet megőrzött formájában most nem olvasható, ezért visszata
 msgid "the message can't hold that much text"
 msgstr "Az üzenet nem tud ennyi szöveget tartani."
 
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message carries no original in HTML below its text"
+msgstr "az üzenet szövege alatt nincs HTML formátumú eredeti"
+
 #. what a command says
 #: crates/mobile/src/attachments.rs crates/mobile/src/message.rs crates/mobile/src/pictures.rs
 #, fuzzy
@@ -27554,6 +27644,12 @@ msgstr "az online archívumban olyan módosítások vannak, amelyek még nem ér
 #, fuzzy
 msgid "the online archive has changes that haven't reached the server yet: Send/Receive first, then say it is kept in Exchange Online"
 msgstr "az online archívumban olyan módosítások vannak, amelyek még nem értek el a kiszolgálóra: előbb futtassa a Küldés/fogadást, aztán adja meg, hogy az Exchange Online-ban van"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the original is too large to edit as text"
+msgstr "az eredeti túl nagy ahhoz, hogy szövegként szerkeszthető legyen"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -28894,8 +28990,14 @@ msgstr "A(z) {address} egy Microsoft 365-csoport, nem megosztott postafiók. A M
 #. interface
 #: crates/ui-egui/src/open_shared.rs
 #, fuzzy
-msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
-msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
+msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); MailCraft keeps the address until then."
+msgstr "A(z) {address} egy Microsoft 365-csoport. A naptára akkor nyílik meg, amikor a szervezet rendszergazdája engedélyezi a MailCraftnak a csoportok olvasását (Group.Read.All); addig a MailCraft megtartja a címet."
+
+#. interface
+#: crates/ui-egui/src/open_shared.rs
+#, fuzzy
+msgid "{address} is a group without a calendar of its own, such as a distribution list. Only a Microsoft 365 group's calendar can be opened."
+msgstr "A(z) {address} egy saját naptár nélküli csoport, például terjesztési lista. Csak Microsoft 365-csoport naptára nyitható meg."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
@@ -30484,6 +30586,14 @@ msgstr[0] "{n} kép az üzenetben"
 msgstr[1] "{n} kép az üzenetben"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
+msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+msgstr[0] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
+msgstr[1] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "{n} pictures couldn't be downloaded."
@@ -31026,6 +31136,18 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
+#~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
+#~ msgstr "Nem sikerült elérni a Microsoftot, hogy kinyissa a {address} naptárát."
+
+#, fuzzy
+#~ msgid "The e-mail address of the person whose calendar you want to open"
+#~ msgstr "Annak a személynek az e-mail-címe, akinek a naptárát meg szeretné nyitni"
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."
+#~ msgstr "A(z) {address} egy Microsoft 365-csoport. A MailCraft még nem tudja megnyitni egy csoport naptárát."
+
+#, fuzzy
 #~ msgid "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
 #~ msgstr[0] "{n} oldal nyomtatása ezen: {printer}. Csak az első oldal kerül nyomtatásra: a többi kimarad"
@@ -31389,4 +31511,8 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "This build has no application id to sign in with."
 #~ msgstr "A MailCraft ezen verziójában nincs alkalmazásazonosító a bejelentkezéshez."
+
+#, fuzzy
+#~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
+#~ msgstr "A(z) {address} egy Microsoft 365-csoport. A naptára akkor nyílik meg, amikor a szervezet rendszergazdája engedélyezi a MailCraftnak a csoportok olvasását (Group.Read.All); addig a listájában vár."
 
