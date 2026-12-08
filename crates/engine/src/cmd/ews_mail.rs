@@ -297,6 +297,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         ews_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?
     };
     request.background = p::bool(v, "background").unwrap_or(false);
+    super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
     // doesn't begin a read).
     if !request.inbox_pass && !request.push_only {
@@ -839,6 +840,10 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_sent_copy_tests.rs"]
+mod sent_copy_tests;
 
 #[cfg(test)]
 #[path = "ews_refused_send_tests.rs"]

@@ -172,6 +172,23 @@ pub fn hold_kept_encrypted(s: &mut Session, account: Id) -> bool {
     changed
 }
 
+/// Record on each message of `sends` whether the run goes with it neither Signed nor Encrypted
+/// ([`mailcraft_model::Message::sent_clear`]), as [`sends`] decided it: its answer is taken in by
+/// that, not by the account's settings as they are by then (#2211).
+pub fn note_sends(s: &mut Session, sends: &[SendUp]) {
+    for send in sends {
+        let clear = send.mime.as_ref().is_some_and(|m| m.sign_with.is_none() && m.encrypt_with.is_none() && m.encrypt != Some(true));
+        // (Not one a run already carries: its answer is taken in by what that run was sent with,
+        // whatever a later request, which the window may yet drop, would decide.)
+        if s.mailbox.message(send.message).is_some_and(|m| !m.sending && m.sent_clear != clear)
+            && let Ok(m) = s.mailbox.message_mut(send.message)
+        {
+            m.sent_clear = clear;
+            s.dirty = true;
+        }
+    }
+}
+
 /// How many messages of `account` wait in its Outbox to be sent (held ones aren't).
 pub fn waiting(s: &Session, account: Id) -> usize {
     waiting_at(&s.mailbox, s.now(), account)
@@ -309,6 +326,28 @@ pub fn send_done_at(
                 && let Ok(m) = mb.message_mut(done.message)
             {
                 (m.folder, m.draft, m.server_draft, m.held, m.sending) = (sent_items, false, None, String::new(), false);
+                m.sent_here = true;
+                return true;
+            }
+            // An Exchange server account's message went as its MIME and the server files a copy in
+            // Sent Items under an id of its own, which only comes down with a later run (or two: its
+            // conversation is asked after that). Until then the message must not be nowhere: it is
+            // kept here, in Sent Items, as what was sent (read, no draft, waiting for no server), and
+            // the server's copy, when it is listed, is taken for it by its Message-ID instead of
+            // being a second one (`graph_down::take_page`). Should the server file no copy at all,
+            // the owner still has what was sent.
+            // (Only one the run was handed to send neither Encrypted nor Signed, as decided when it
+            // was asked for (`sent_clear`, `note_sends`), whatever the account's settings are now:
+            // what is kept here is its clear text, and the server's copy that is matched to it
+            // would be the protected one. Any other, or one not known, is forgotten, as it was
+            // before, and the server's copy comes down as the message sent.)
+            if kind == Some(mailcraft_model::AccountKind::Exchange)
+                && mb.message(done.message).is_some_and(|m| m.sent_clear)
+                && let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent)
+                && let Ok(m) = mb.message_mut(done.message)
+            {
+                m.lies_in(sent_items, account, 0, None);
+                (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
                 m.sent_here = true;
                 return true;
             }

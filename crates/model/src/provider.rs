@@ -94,6 +94,17 @@ pub fn authserv_ids(imap_host: &str) -> &'static [&'static str] {
     match imap_host.trim().trim_end_matches('.').to_ascii_lowercase().as_str() {
         "imap.gmail.com" => &["mx.google.com"],
         "imap.ionos.co.uk" | "imap.ionos.de" | "imap.ionos.com" | "imap.ionos.es" | "imap.ionos.fr" | "imap.ionos.it" => &["kundenserver.de"],
+        // iCloud Mail writes one header per check, each under an id of its own (seen on a
+        // tester's mail, 2026-12-05: `bimi.icloud.com; bimi=none`, `arc.icloud.com; arc=none`,
+        // `dmarc.icloud.com; dmarc=pass header.from=…`, `dkim-verifier.icloud.com; dkim=pass …`,
+        // `spf.icloud.com; spf=pass …`), so no one of them says what the others do; the caller
+        // reads them together (`auth_results::own_block`), in this order and only whole: should
+        // iCloud leave one out (`bimi`, `arc` with no record) or change the order, its mail stops
+        // vouching, which fails closed. It rests on the premise every stamping provider's does
+        // (`auth_results::from_stamping_provider`): iCloud writes its block on every message it
+        // takes in and removes one a sender wrote under its ids (RFC 8601 §5). Were it ever to
+        // deliver a message with none of its own, a sender's five at the top would vouch.
+        "imap.mail.me.com" => &["bimi.icloud.com", "arc.icloud.com", "dmarc.icloud.com", "dkim-verifier.icloud.com", "spf.icloud.com"],
         _ => &[],
     }
 }

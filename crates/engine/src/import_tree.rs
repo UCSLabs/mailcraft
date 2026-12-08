@@ -450,6 +450,7 @@ fn parse_found(mut w: Walk, top: String, count_only: bool, progress: &Progress) 
             ids.push(crate::cmd::imported_dupes::identity(&m));
             // No server of the owner's read it: its hops may all be the file's giver's (#2059).
             m.hops_kept = false;
+            m.results_ends_kept = false;
             if !count_only {
                 messages.push(m);
             }

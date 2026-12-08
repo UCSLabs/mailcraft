@@ -33,3 +33,30 @@ fn the_card_looks_task_details_are_the_designs() {
     w.run_steps(3);
     assert!(w.state().session.mailbox.tasks[&id].is_complete());
 }
+
+/// In the card look a flagged message in the To-Do List is a row as a task's: its subject level
+/// with the ring, and where it is on the line under it.
+#[test]
+fn a_flagged_message_is_a_row_as_a_tasks_in_the_card_look() {
+    let mut w = testing::window("view.tasks");
+    w.state_mut().execute("view.todoList", json!({"value": true})).unwrap();
+    w.run_steps(4);
+    let flagged =
+        w.state().session.mailbox.messages.values().find(|m| m.flag == mailcraft_model::FlagStatus::Flagged).map(|m| (m.id, m.subject.clone()));
+    let (id, subject) = flagged.expect("a flagged message in the sample");
+    let row = w.state().hit.rect("todoMessage", id).expect("its row");
+    let texts: Vec<(String, egui::Rect)> = w
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) if row.contains_rect(c.shape.visual_bounding_rect()) => {
+                Some((t.galley.text().to_string(), c.shape.visual_bounding_rect()))
+            }
+            _ => None,
+        })
+        .collect();
+    let at = |text: &str| texts.iter().find(|(t, _)| t == text).map(|(_, r)| r.center().y).unwrap_or_else(|| panic!("{text} in {texts:?}"));
+    assert!((at(&subject) - (row.min.y + 18.0)).abs() < 2.0, "the subject level with the ring");
+    assert!((at("Inbox") - (row.min.y + 37.0)).abs() < 2.0, "where it is, on the line under it");
+}

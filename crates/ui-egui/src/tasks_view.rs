@@ -2,16 +2,24 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Tasks: the filters, the to-do list and the selected task's details.
 //!
+//! The To-Do List (#2369) lists the flagged messages of every account among the tasks, as
+//! Outlook's does: a message's row says its subject, when its flag is due and the folder it is in;
+//! ticking it off is Mark Complete on the message (`mail.complete`), and a double click opens the
+//! message.
+//!
 //! The lists are sorted once per change of the tasks, the day or the filter (not once per frame),
 //! and only the rows in view are painted.
 
 use std::sync::Arc;
 
 use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Shape, Stroke, Ui, pos2, vec2};
+use std::collections::HashMap;
+
+use mailcraft_engine::cmd::todo::{self, Flagged, Item};
 use mailcraft_engine::cmd::{tasks, tasks_remote};
 use mailcraft_engine::{TaskFilter, TaskSort};
 use mailcraft_model::{AccountChoice, Id, Importance, Task};
-use mailcraft_time::{Date, Weekday};
+use mailcraft_time::{Date, Weekday, Zone};
 use serde_json::json;
 
 use crate::people_view::{
@@ -41,7 +49,7 @@ const PLACE_W: f32 = 200.0;
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let before = lists(app, ui.ctx());
-    keyboard(app, ui, &before.layout);
+    keyboard(app, ui, &before);
     // Space may have ticked a task off: the lists follow in the same frame (nothing is sorted
     // again when nothing changed).
     let lists = lists(app, ui.ctx());
@@ -95,6 +103,7 @@ enum Bucket {
     Today,
     Tomorrow,
     ThisWeek,
+    NextWeek,
     Later,
     NoDate,
     Completed,
@@ -102,17 +111,20 @@ enum Bucket {
 
 impl Bucket {
     /// Where a task goes, from its due date seen from `today`. This week runs to the end of the
-    /// week that starts on `week_start`; a finished task is `Completed` whatever its date.
+    /// week that starts on `week_start`, next week to the end of the one after it; a finished task
+    /// is `Completed` whatever its date.
     fn of(due: Option<Date>, complete: bool, today: Date, week_start: Weekday) -> Bucket {
         if complete {
             return Bucket::Completed;
         }
         let Some(due) = due else { return Bucket::NoDate };
+        let week_end = today.start_of_week(week_start).add_days(6);
         match today.days_until(due) {
             n if n < 0 => Bucket::Overdue,
             0 => Bucket::Today,
             1 => Bucket::Tomorrow,
-            _ if due <= today.start_of_week(week_start).add_days(6) => Bucket::ThisWeek,
+            _ if due <= week_end => Bucket::ThisWeek,
+            _ if due <= week_end.add_days(7) => Bucket::NextWeek,
             _ => Bucket::Later,
         }
     }
@@ -123,6 +135,7 @@ impl Bucket {
             Bucket::Today => "Today",
             Bucket::Tomorrow => "Tomorrow",
             Bucket::ThisWeek => "This Week",
+            Bucket::NextWeek => "Next Week",
             Bucket::Later => "Later",
             Bucket::NoDate => "No Date",
             Bucket::Completed => "Completed",
@@ -204,13 +217,15 @@ fn filter_icon(filter: TaskFilter) -> &'static str {
 /// What the panes show, kept between frames with what it was made from.
 #[derive(Clone)]
 struct Lists {
-    key: (u64, usize, i64, TaskFilter, Weekday, TaskSort, AccountChoice, bool),
+    key: (u64, usize, i64, (Zone, i32), TaskFilter, Weekday, TaskSort, AccountChoice, bool, bool),
     /// How many tasks each filter shows, in `TaskFilter::ALL` order.
     counts: [usize; 5],
     /// The list for the filter in view.
     layout: Arc<Layout<Heading>>,
     /// The names of the categories its headings stand for, arranged by categories.
     names: Arc<Vec<String>>,
+    /// The flagged messages among its rows, by id; every other row is a task.
+    mail: Arc<HashMap<Id, Flagged>>,
 }
 
 /// A heading of the task list: when the tasks under it are due, or, arranged by categories, a
@@ -234,7 +249,9 @@ impl Heading {
 }
 
 /// The counts beside the filters and the list in view. Sorting every task five times is the slow
-/// part, so the result is kept until the mailbox, the day or the filter changes.
+/// part, so the result is kept until the mailbox, the day, the zone or the filter changes. (A
+/// flagged message's due day is read on this computer's clock: another zone can move it to
+/// another day when nothing in the mailbox changes.)
 fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     // The card look's rows have two lines, as the design has them.
     let cards = Tokens::get(ctx).cards;
@@ -244,34 +261,47 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     let filter = app.session.view.task_filter;
     let week_start = app.session.prefs.week_start;
     let sort = app.session.view.task_sort;
-    let key =
-        (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), filter, week_start, sort, tasks::shown_account(&app.session), cards);
+    let account = tasks::shown_account(&app.session);
+    let with_mail = todo::shows_mail(&app.session);
+    // The zone, and its offset now, for a clock that has no zone's name but the system's offset.
+    let zone = (app.session.zone(), app.session.offset_at(app.session.now()));
+    let key = (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), zone, filter, week_start, sort, account, with_mail, cards);
     if let Some(cached) = ctx.data(|d| d.get_temp::<Lists>(slot)).filter(|c| c.key == key) {
         return cached;
     }
     let s = &app.session;
+    // The flagged messages are looked for once, whatever the filter.
+    let flagged: HashMap<Id, Flagged> = if with_mail { todo::flagged(s, account).into_iter().map(|f| (f.id, f)).collect() } else { HashMap::new() };
+    let all: Vec<Flagged> = flagged.values().cloned().collect();
     let mut counts = [0usize; 5];
     let mut layout = Layout::new(row_h, []);
     let mut names: Vec<String> = Vec::new();
     for (count, f) in counts.iter_mut().zip(TaskFilter::ALL) {
-        let ids = tasks::sorted(s, f);
-        *count = ids.len();
+        let items = todo::sorted_with(s, f, account, &all);
+        *count = items.len();
         if f != filter {
             continue;
         }
-        let shown = ids.iter().filter_map(|id| s.mailbox.task(*id));
+        // Each row: its id, when it is due, whether it is done, its account and its categories.
+        let shown = items.iter().filter_map(|item| match *item {
+            Item::Task(id) => s.mailbox.task(id).map(|x| (x.id, x.due, x.is_complete(), x.origin.account, x.categories.as_slice())),
+            Item::Message(id) => {
+                let (f, m) = (flagged.get(&id)?, s.mailbox.message(id)?);
+                Some((id, f.due, f.complete, m.account, m.categories.as_slice()))
+            }
+        });
         layout = match sort {
-            TaskSort::DueDate => Layout::new(row_h, shown.map(|x| (x.id, Heading::Due(Bucket::of(x.due, x.is_complete(), today, week_start))))),
+            TaskSort::DueDate => Layout::new(row_h, shown.map(|(id, due, done, _, _)| (id, Heading::Due(Bucket::of(due, done, today, week_start))))),
             // As Outlook lists them: a task under each of its categories, those with none first,
             // then the categories A to Z, by when each is due under each (the order they come in).
             TaskSort::Categories => {
-                let (rows, filed) = by_category(s, shown.map(|x| (x.id, x.origin.account, x.categories.as_slice())));
+                let (rows, filed) = by_category(s, shown.map(|(id, _, _, account, categories)| (id, account, categories)));
                 names = filed;
                 Layout::new(row_h, rows.into_iter().map(|(id, i)| (id, i.map_or(Heading::NoCategory, Heading::Category))))
             }
         };
     }
-    let lists = Lists { key, counts, layout: Arc::new(layout), names: Arc::new(names) };
+    let lists = Lists { key, counts, layout: Arc::new(layout), names: Arc::new(names), mail: Arc::new(flagged) };
     ctx.data_mut(|d| d.insert_temp(slot, lists.clone()));
     lists
 }
@@ -280,7 +310,8 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
 
 /// Up and Down move the selection, Space ticks the task off and Enter opens it, unless a text
 /// field, a menu or a dialog has the keyboard.
-fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Heading>) {
+fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
+    let layout = &lists.layout;
     if app.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() || egui::Popup::is_any_open(ui.ctx()) || !ui.input(|i| i.modifiers.is_none()) {
         return;
     }
@@ -296,7 +327,7 @@ fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Heading>) {
     let selected = app.session.sel.task;
     let at = chosen_row(ui.ctx(), TASK_ROW, layout, selected);
     if step != 0
-        && let Some((id, copy)) = layout.neighbour_row(at, step)
+        && let Some((id, copy)) = task_row_from(lists, at, step)
         && at != Some((id, copy))
     {
         choose_copy(ui.ctx(), TASK_ROW, id, copy);
@@ -312,6 +343,56 @@ fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Heading>) {
     if app.session.sel.task.is_some() && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
         let _ = app.run("tasks.edit", json!({}));
     }
+}
+
+/// The task's row `step` task rows from `at`, past the rows of flagged messages, which aren't
+/// selected (their tick, menu and double click act on the message straight away): each step goes
+/// to the next task's row, so two presses go two tasks on whatever lies between. Where only
+/// messages lie further that way, it stops at the last task's row; `at` itself when there is none.
+fn task_row_from(lists: &Lists, at: Option<(Id, u16)>, step: i64) -> Option<(Id, u16)> {
+    let mut row = at;
+    // At most one step for each row: there are no more tasks to go to.
+    for _ in 0..step.unsigned_abs().min(lists.layout.rows.len() as u64) {
+        match next_task_row(lists, row, step.signum()) {
+            Some(next) => row = Some(next),
+            None => break,
+        }
+    }
+    row
+}
+
+/// The next task's row from `at` in direction `dir` (1 or -1), past the rows of flagged messages;
+/// `None` when no task lies that way.
+fn next_task_row(lists: &Lists, at: Option<(Id, u16)>, dir: i64) -> Option<(Id, u16)> {
+    let layout = &lists.layout;
+    let mut row = layout.neighbour_row(at, dir)?;
+    // At most once over every row: the list ends where `neighbour_row` stops moving.
+    for _ in 0..layout.rows.len() {
+        if Some(row) == at {
+            // The end of the list.
+            return None;
+        }
+        if !lists.mail.contains_key(&row.0) {
+            return Some(row);
+        }
+        let next = layout.neighbour_row(Some(row), dir)?;
+        if next == row {
+            break;
+        }
+        row = next;
+    }
+    None
+}
+
+/// Ticks a flagged message off, or back on: Mark Complete, or flagged again.
+fn tick_message(app: &mut MailApp, id: Id) {
+    let complete = app.session.mailbox.message(id).is_some_and(|m| m.flag == mailcraft_model::FlagStatus::Complete);
+    let _ = app.run(if complete { "mail.flag" } else { "mail.complete" }, json!({"ids": [id]}));
+}
+
+/// Opens a flagged message in a window of its own, as a double click in the message list does.
+fn open_message(app: &mut MailApp, id: Id) {
+    let _ = app.run("ui.openWindow", json!({"message": id}));
 }
 
 // ---- the filter pane ----
@@ -330,6 +411,14 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
             ui.add_space(6.0);
             widgets::pane_heading(ui, tl!("My Tasks"));
+            // As in Outlook: the To-Do List (the tasks and the flagged messages), or the tasks alone.
+            let with_mail = todo::shows_mail(&app.session);
+            for (label, icon, value) in [(tl_later!("To-Do List"), "flag", true), (tl_later!("Tasks"), "tasks", false)] {
+                if pane_row(ui, &t, icon, tl!(label), with_mail == value, "", false).clicked() {
+                    let _ = app.run("view.todoList", json!({"value": value}));
+                }
+            }
+            ui.add_space(6.0);
             let accounts = tasks_remote::task_accounts(&app.session.mailbox);
             if !accounts.is_empty() {
                 ui.add_space(2.0);
@@ -339,69 +428,56 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
                 }
                 ui.add_space(6.0);
             }
-            // In the card look the rows are the folder pane's: taller, the one in view on the
-            // accent's wash, the counts in pills.
-            let cards = t.cards;
+            widgets::pane_heading(ui, tl!("Current View"));
             for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if cards { 30.0 } else { 28.0 }), Sense::click());
                 let current = app.session.view.task_filter == filter;
-                let row = if cards { r.shrink2(vec2(8.0, 1.0)) } else { r.shrink2(vec2(4.0, 1.0)) };
-                let radius = if cards { f32::from(t.control_radius) } else { 4.0 };
-                if current {
-                    ui.painter().rect_filled(row, radius, if cards { t.accent_soft } else { t.selection });
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(row, radius, t.hover);
-                }
-                let ink = if cards && current { t.accent_soft_text } else { t.text };
-                let (icon_x, name_x) = if cards { (r.min.x + 24.0, r.min.x + 40.0) } else { (r.min.x + 22.0, r.min.x + 38.0) };
-                icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)),
-                    filter_icon(filter),
-                    if cards && current { ink } else { t.icon },
-                    if cards && current { ink } else { t.accent },
-                );
                 // What is late is worth a second look.
                 let warn = filter == TaskFilter::Overdue && count > 0;
                 let number = if count > 0 { count.to_string() } else { String::new() };
-                let number_w = if cards && count > 0 {
-                    let galley = ui.painter().layout_no_wrap(number, semibold(11.5), if warn { t.red } else { t.text_dim });
-                    let w = (galley.size().x + 12.0).max(20.0);
-                    let pill = Rect::from_center_size(pos2(r.max.x - 16.0 - w / 2.0, r.center().y), vec2(w, 20.0));
-                    ui.painter().rect_filled(pill, 10.0, t.pill_quiet);
-                    ui.painter().galley(pill.center() - galley.size() / 2.0, galley, t.text_dim);
-                    w
-                } else {
-                    ui.painter()
-                        .text(
-                            pos2(r.max.x - 14.0, r.center().y),
-                            Align2::RIGHT_CENTER,
-                            &number,
-                            semibold(11.5),
-                            if warn { t.red } else { t.text_dim },
-                        )
-                        .width()
-                };
-                let font = match (cards, current) {
-                    (true, true) => semibold(13.5),
-                    (true, false) => regular(13.5),
-                    (false, true) => semibold(12.5),
-                    (false, false) => regular(12.5),
-                };
-                paint_clipped(
-                    ui.painter(),
-                    pos2(name_x, r.center().y),
-                    (r.max.x - 22.0 - number_w - name_x).max(0.0),
-                    tl!(filter.label()),
-                    font,
-                    ink,
-                );
-                if resp.clicked() {
+                if pane_row(ui, &t, filter_icon(filter), tl!(filter.label()), current, &number, warn).clicked() {
                     let _ = app.run("view.taskFilter", json!({"value": filter}));
                 }
             }
         },
     );
+}
+
+/// A row of the pane on the left: an icon, a name, and a count on the right (red when `warn`). In
+/// the card look the rows are the folder pane's: taller, the one in view on the accent's wash, the
+/// counts in pills.
+fn pane_row(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, current: bool, number: &str, warn: bool) -> egui::Response {
+    let cards = t.cards;
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if cards { 30.0 } else { 28.0 }), Sense::click());
+    let row = if cards { r.shrink2(vec2(8.0, 1.0)) } else { r.shrink2(vec2(4.0, 1.0)) };
+    let radius = if cards { f32::from(t.control_radius) } else { 4.0 };
+    if current {
+        ui.painter().rect_filled(row, radius, if cards { t.accent_soft } else { t.selection });
+    } else if resp.hovered() {
+        ui.painter().rect_filled(row, radius, t.hover);
+    }
+    let ink = if cards && current { t.accent_soft_text } else { t.text };
+    let (icon_x, name_x) = if cards { (r.min.x + 24.0, r.min.x + 40.0) } else { (r.min.x + 22.0, r.min.x + 38.0) };
+    let (icon_ink, icon_accent) = if cards && current { (ink, ink) } else { (t.icon, t.accent) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, icon_ink, icon_accent);
+    let number_color = if warn { t.red } else { t.text_dim };
+    let number_w = if cards && !number.is_empty() {
+        let galley = ui.painter().layout_no_wrap(number.to_owned(), semibold(11.5), number_color);
+        let w = (galley.size().x + 12.0).max(20.0);
+        let pill = Rect::from_center_size(pos2(r.max.x - 16.0 - w / 2.0, r.center().y), vec2(w, 20.0));
+        ui.painter().rect_filled(pill, 10.0, t.pill_quiet);
+        ui.painter().galley(pill.center() - galley.size() / 2.0, galley, number_color);
+        w
+    } else {
+        ui.painter().text(pos2(r.max.x - 14.0, r.center().y), Align2::RIGHT_CENTER, number, semibold(11.5), number_color).width()
+    };
+    let font = match (cards, current) {
+        (true, true) => semibold(13.5),
+        (true, false) => regular(13.5),
+        (false, true) => semibold(12.5),
+        (false, false) => regular(12.5),
+    };
+    paint_clipped(ui.painter(), pos2(name_x, r.center().y), (r.max.x - 22.0 - number_w - name_x).max(0.0), label, font, ink);
+    resp
 }
 
 // ---- the list ----
@@ -438,7 +514,13 @@ fn list(app: &mut MailApp, ui: &mut Ui, lists: &Lists) {
         Heading::Category(i) => names.get(i as usize).map_or_else(String::new, |n| one_line(n, 200)),
         Heading::NoCategory => tl!("No category").to_string(),
     };
-    show_rows(ui, &lists.layout, reveal, app.overlay_scroll_bars, label, |ui, id, copy, rect| task_row(app, ui, id, copy, rect, today, labelled));
+    // A flagged message says its folder, and its account where there are several.
+    let accounts = app.session.mailbox.accounts.iter().filter(|a| !a.is_shared()).count();
+    let mail = lists.mail.clone();
+    show_rows(ui, &lists.layout, reveal, app.overlay_scroll_bars, label, |ui, id, copy, rect| match mail.get(&id) {
+        Some(f) => message_row(app, ui, f, copy, rect, today, accounts > 1),
+        None => task_row(app, ui, id, copy, rect, today, labelled),
+    });
 }
 
 /// The field above the list: type a title, press Enter, and the task exists.
@@ -782,6 +864,195 @@ fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Imp
     mi(ui, app, "Delete", "tasks.delete", json!({"id": id}));
 }
 
+// ---- a flagged message's row ----
+
+/// A flagged message as the helpers of a task's row and details read it: its subject, its dates
+/// and whether it is done.
+fn as_task(f: &Flagged, subject: &str) -> Task {
+    // Done with no date said is done all the same.
+    let completed = f.complete.then(|| f.completed.unwrap_or(0));
+    Task { title: subject.to_string(), start: f.start, due: f.due, completed, importance: f.importance, ..Default::default() }
+}
+
+/// Where a flagged message is, as its row and the details say it: its folder, and its account.
+fn message_place(app: &MailApp, f: &Flagged, with_account: bool) -> String {
+    let mailbox = &app.session.mailbox;
+    let folder = mailbox.folder(f.folder).map(|x| one_line(crate::nav::folder_name(x), 200)).unwrap_or_default();
+    if !with_account {
+        return folder;
+    }
+    let account = widgets::place_name(mailbox, f.account);
+    if folder.is_empty() { account } else { format!("{folder} · {account}") }
+}
+
+fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rect, today: Date, with_account: bool) {
+    let t = Tokens::get(ui.ctx());
+    let id = f.id;
+    let Some(m) = app.session.mailbox.messages.get(&id).cloned() else { return };
+    let resp = ui.interact(rect, ui.scope_id().with(("todo_message", id, copy)), Sense::click());
+    app.hit.add("todoMessage", id, rect);
+    let check = check_rect(rect);
+    let check_resp = ui.interact(check, ui.scope_id().with(("todo_message_check", id, copy)), Sense::click());
+    let task = as_task(f, &m.subject);
+    let done = f.complete;
+    let p = ui.painter();
+    // In the card look the row is a task's: a rounded fill a little in from the list's edges, the
+    // faint line under it, and two lines of text.
+    let (fill_rect, corner) = if t.cards { (rect.shrink2(vec2(6.0, 1.0)), f32::from(t.control_radius)) } else { (rect, 0.0) };
+    if resp.hovered() || check_resp.hovered() {
+        p.rect_filled(fill_rect, corner, t.hover_subtle);
+    }
+    let (line, line_end) = if t.cards { (t.border_faint, rect.max.x - 8.0) } else { (t.border.linear_multiply(0.7), rect.max.x) };
+    p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(line_end, rect.max.y)], Stroke::new(1.0, line));
+    paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    if t.cards {
+        let place = message_place(app, f, with_account);
+        designed_message_text(app, p, f, &m, &task, &place, rect, today, &t);
+    } else {
+        // From the right: when it is due, the flag, the markers, then where it is.
+        let y = rect.center().y;
+        let mut x = rect.max.x - 12.0;
+        let due = due_text(&task, today);
+        if !due.is_empty() {
+            let color = if f.is_overdue(today) { t.red } else { t.text_dim };
+            x -= p.text(pos2(x, y), Align2::RIGHT_CENTER, &due, regular(11.5), color).width() + 8.0;
+        }
+        let mut marker = |icon: &str, color: Color32| {
+            icons::paint(p, Rect::from_center_size(pos2(x - 7.0, y), vec2(12.0, 12.0)), icon, color, t.accent);
+            x -= 17.0;
+        };
+        marker(if done { "complete" } else { "flag" }, if done { t.text_dim } else { t.red });
+        match f.importance {
+            Importance::High => marker("highImportance", t.icon),
+            Importance::Low => marker("lowImportance", t.icon),
+            Importance::Normal => {}
+        }
+        marker("mail", t.text_dim);
+        for c in m.categories.iter().take(3) {
+            p.rect_filled(
+                Rect::from_center_size(pos2(x - 5.0, y), vec2(10.0, 10.0)),
+                2.0,
+                crate::theme::c32(app.session.mailbox.category_color_of(m.account, c)),
+            );
+            x -= 13.0;
+        }
+        let left = rect.min.x + TITLE_X;
+        let place = message_place(app, f, with_account);
+        if !place.is_empty() {
+            let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
+            x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
+        }
+        let color = if done { t.text_dim } else { t.text };
+        let title = one_line(&m.subject, 300);
+        let title = if title.is_empty() { tl!("(no subject)").to_string() } else { title };
+        paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, regular(13.0), color, done);
+    }
+
+    if check_resp.clicked() {
+        tick_message(app, id);
+    }
+    if resp.double_clicked() {
+        open_message(app, id);
+    }
+    resp.context_menu(|ui| message_menu(app, ui, id, done, today));
+    check_resp.context_menu(|ui| message_menu(app, ui, id, done, today));
+}
+
+/// The card look's text of a flagged message's row, as a task's: its subject, with its flag (and how
+/// much it matters) at the row's end; under it when it is due (in red when that is today or past),
+/// where it is, after a letter, and its categories.
+#[allow(clippy::too_many_arguments)]
+fn designed_message_text(
+    app: &MailApp,
+    p: &egui::Painter,
+    f: &Flagged,
+    m: &mailcraft_model::Message,
+    task: &Task,
+    place: &str,
+    rect: Rect,
+    today: Date,
+    t: &Tokens,
+) {
+    let done = f.complete;
+    let (title_y, meta_y) = (rect.min.y + 18.0, rect.min.y + 37.0);
+    let left = rect.min.x + TITLE_X;
+    let mut right = rect.max.x - 14.0;
+    let markers = [
+        Some(if done { ("complete", t.text_dim) } else { ("flag", t.red) }),
+        match f.importance {
+            Importance::High => Some(("highImportance", t.red)),
+            Importance::Low => Some(("lowImportance", t.icon)),
+            Importance::Normal => None,
+        },
+    ];
+    for (icon, color) in markers.into_iter().flatten() {
+        icons::paint(p, Rect::from_center_size(pos2(right - 7.0, title_y), vec2(14.0, 14.0)), icon, color, t.accent);
+        right -= 20.0;
+    }
+    let title = one_line(&m.subject, 300);
+    let title = if title.is_empty() { tl!("(no subject)").to_string() } else { title };
+    let color = if done { t.text_dim } else { t.text };
+    paint_title(p, pos2(left, title_y), (right - left - 8.0).max(0.0), &title, regular(14.0), color, done);
+    // The line under it.
+    let mut x = left;
+    let end = rect.max.x - 14.0;
+    let due = due_text(task, today);
+    if !due.is_empty() {
+        let hot = !done && task.due.is_some_and(|d| d <= today);
+        let ink = if hot { t.red } else { t.text_dim };
+        icons::paint(p, Rect::from_center_size(pos2(x + 6.0, meta_y), vec2(12.0, 12.0)), "calendar", ink, ink);
+        x += 16.0;
+        x += paint_clipped(p, pos2(x, meta_y), (end - x).max(0.0), &due, regular(12.0), ink) + 12.0;
+    }
+    if !place.is_empty() && x < end {
+        icons::paint(p, Rect::from_center_size(pos2(x + 6.0, meta_y), vec2(12.0, 12.0)), "mail", t.text_dim, t.text_dim);
+        x += 16.0;
+        x += paint_clipped(p, pos2(x, meta_y), (end - x).clamp(0.0, PLACE_W), place, regular(12.0), t.text_dim) + 12.0;
+    }
+    for c in m.categories.iter().take(3) {
+        if x + 10.0 > end {
+            break;
+        }
+        p.rect_filled(
+            Rect::from_center_size(pos2(x + 4.0, meta_y), vec2(8.0, 8.0)),
+            2.0,
+            crate::theme::c32(app.session.mailbox.category_color_of(m.account, c)),
+        );
+        x += 13.0;
+    }
+}
+
+/// A menu item that runs a flag command on one message: Mail's own items are for the messages
+/// selected there, so the item is never greyed out for want of one.
+fn message_item(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: serde_json::Value) {
+    if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+        let _ = app.run(id, params);
+        ui.close();
+    }
+}
+
+fn message_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, today: Date) {
+    ui.set_min_width(200.0);
+    if done {
+        message_item(ui, app, "Mark Incomplete", "mail.flag", json!({"ids": [id]}));
+    } else {
+        message_item(ui, app, "Mark Complete", "mail.complete", json!({"ids": [id]}));
+    }
+    if ui.add(egui::Button::new(tl!("Open")).min_size(vec2(190.0, 0.0))).clicked() {
+        open_message(app, id);
+        ui.close();
+    }
+    ui.separator();
+    ui.menu_button(tl!("Due"), |ui| {
+        // A flag's due date is set, never taken away: No Date is not one of them.
+        for (label, due) in due_choices(today).into_iter().filter_map(|(label, due)| due.map(|d| (label, d))) {
+            message_item(ui, app, label, "mail.flag", json!({"ids": [id], "due": due.iso()}));
+        }
+    });
+    ui.separator();
+    message_item(ui, app, "Clear Flag", "mail.clearFlag", json!({"ids": [id]}));
+}
+
 // ---- the details pane ----
 
 fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
@@ -1084,6 +1355,8 @@ mod account_tests;
 mod arrange_tests;
 #[cfg(test)]
 mod designed_tests;
+#[cfg(test)]
+mod todo_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1113,7 +1386,10 @@ mod tests {
         // The week of Sunday the 11th ends on Saturday the 17th.
         assert_eq!(of(day(2026, 10, 16)), Bucket::ThisWeek);
         assert_eq!(of(day(2026, 10, 17)), Bucket::ThisWeek);
-        assert_eq!(of(day(2026, 10, 18)), Bucket::Later);
+        // Next week runs from Sunday the 18th to Saturday the 24th (#2369).
+        assert_eq!(of(day(2026, 10, 18)), Bucket::NextWeek);
+        assert_eq!(of(day(2026, 10, 24)), Bucket::NextWeek);
+        assert_eq!(of(day(2026, 10, 25)), Bucket::Later);
         assert_eq!(of(day(2027, 3, 1)), Bucket::Later);
         assert_eq!(Bucket::of(None, false, today(), Weekday::Sun), Bucket::NoDate);
         // Done is done, whenever it was due.
@@ -1126,11 +1402,12 @@ mod tests {
     fn this_week_follows_the_first_day_of_the_week() {
         // Weeks from Monday: Sunday the 18th still belongs to this one.
         assert_eq!(Bucket::of(Some(day(2026, 10, 18)), false, today(), Weekday::Mon), Bucket::ThisWeek);
-        assert_eq!(Bucket::of(Some(day(2026, 10, 19)), false, today(), Weekday::Mon), Bucket::Later);
+        assert_eq!(Bucket::of(Some(day(2026, 10, 19)), false, today(), Weekday::Mon), Bucket::NextWeek);
+        assert_eq!(Bucket::of(Some(day(2026, 10, 26)), false, today(), Weekday::Mon), Bucket::Later);
         // On the last day of the week, tomorrow is next week but still reads Tomorrow.
         let saturday = day(2026, 10, 17);
         assert_eq!(Bucket::of(Some(day(2026, 10, 18)), false, saturday, Weekday::Sun), Bucket::Tomorrow);
-        assert_eq!(Bucket::of(Some(day(2026, 10, 19)), false, saturday, Weekday::Sun), Bucket::Later);
+        assert_eq!(Bucket::of(Some(day(2026, 10, 19)), false, saturday, Weekday::Sun), Bucket::NextWeek);
         // Whatever the week, the groups come in the order the engine sorts tasks: by due date.
         for first in Weekday::ALL {
             for start in 0..7 {
@@ -1168,9 +1445,10 @@ mod tests {
 
     #[test]
     fn group_headings_have_their_names() {
-        let all = [Bucket::Overdue, Bucket::Today, Bucket::Tomorrow, Bucket::ThisWeek, Bucket::Later, Bucket::NoDate, Bucket::Completed];
+        let all =
+            [Bucket::Overdue, Bucket::Today, Bucket::Tomorrow, Bucket::ThisWeek, Bucket::NextWeek, Bucket::Later, Bucket::NoDate, Bucket::Completed];
         let names: Vec<&str> = all.iter().map(|b| b.label()).collect();
-        assert_eq!(names, ["Overdue", "Today", "Tomorrow", "This Week", "Later", "No Date", "Completed"]);
+        assert_eq!(names, ["Overdue", "Today", "Tomorrow", "This Week", "Next Week", "Later", "No Date", "Completed"]);
         assert!(all.is_sorted());
     }
 
@@ -1361,6 +1639,8 @@ mod tests {
         testing::text(&mut w, "Renew the passport");
         testing::key(&mut w, Key::Enter);
         assert_eq!((added(&w).title.as_str(), w.state().session.view.task_filter), ("Renew the passport", TaskFilter::Active));
+        // (Scrolled to, a frame or two on, where the list is longer than the pane.)
+        w.run_steps(2);
         assert!(w.state().hit.rect("task", added(&w).id).is_some());
 
         // Escape drops what was typed and leaves the field.
@@ -1375,6 +1655,8 @@ mod tests {
         use crate::people_view::testing;
         let mut w = testing::window("view.tasks");
         let ctx = w.state().ctx.clone().unwrap();
+        // The tasks alone: the flagged messages of the To-Do List are tested in `todo_tests` (#2369).
+        w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
         let first = lists(w.state(), &ctx);
         // Active, Today, Overdue, Completed, All in the sample mailbox.
         assert_eq!(first.counts, [5, 2, 1, 1, 6]);
