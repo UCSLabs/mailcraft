@@ -190,6 +190,8 @@ pub(crate) enum Menu {
     RecentAttachments,
     OpenCalendar,
     Spelling,
+    /// Home › Action Shortcuts (#2335): the mailbox's shortcuts, and making and managing them.
+    ActionShortcuts,
 }
 
 impl Menu {
@@ -280,7 +282,8 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::Junk
         | Menu::RecentAttachments
         | Menu::OpenCalendar
-        | Menu::Spelling => false,
+        | Menu::Spelling
+        | Menu::ActionShortcuts => false,
     }
 }
 
@@ -623,6 +626,10 @@ fn home_mail(app: &MailApp) -> Tab {
                 Item::big_menu("rules", "rules", "Rules", "Rules", Menu::Rules).at(4, 4),
                 Item::small("send", "Resend Message", "Open a message you sent as a new one", "mail.resend", no()).at(5, 7),
             ],
+        ),
+        g(
+            "Action Shortcuts",
+            vec![Item::big_menu("actionShortcuts", "bolt", "Action\nShortcuts", "Action Shortcuts", Menu::ActionShortcuts).at(5, 5)],
         ),
         g(
             "Tags",
@@ -1794,6 +1801,32 @@ fn new_items(ui: &mut Ui, app: &mut MailApp) {
     mi(ui, app, "Folder…", "folder.new", json!({}));
 }
 
+/// Home › Action Shortcuts ▾ (#2335): each of the mailbox's shortcuts with its icon and key, run
+/// on the selected messages; then Create and Manage.
+fn action_shortcuts_menu(ui: &mut Ui, app: &mut MailApp) {
+    let shortcuts: Vec<(u32, String, String, u8)> =
+        app.session.mailbox.action_shortcuts.iter().map(|s| (s.id, s.name.clone(), s.icon.clone(), s.key)).collect();
+    let enabled = app.enabled("quickSteps.run");
+    if shortcuts.is_empty() {
+        ui.label(egui::RichText::new(tl!("No Action Shortcuts yet")).weak());
+    }
+    let keys = |key: u8| if key == 0 { String::new() } else { crate::widgets::key_text(&format!("Mod+Shift+{key}")) };
+    let width = shortcuts.iter().map(|(_, name, _, key)| crate::widgets::icon_menu_item_width(ui, name, &keys(*key))).fold(190.0, f32::max);
+    for (id, name, icon, key) in shortcuts {
+        if crate::widgets::icon_menu_item(ui, &icon, &name, &keys(key), enabled, width).clicked() {
+            let _ = app.run("quickSteps.run", json!({"shortcut": id}));
+            ui.close();
+        }
+    }
+    ui.separator();
+    if plain_item(ui, tl!("Create Action Shortcut…")) {
+        let _ = app.run("ui.dialog", json!({"name": "quickStep"}));
+    }
+    if plain_item(ui, tl!("Manage Action Shortcuts…")) {
+        let _ = app.run("ui.dialog", json!({"name": "quickSteps"}));
+    }
+}
+
 /// A menu item that isn't a command of its own: `true` when it is chosen.
 fn plain_item(ui: &mut Ui, label: &str) -> bool {
     let chosen = ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).clicked();
@@ -1893,6 +1926,7 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             }
         }
         Menu::Junk => junk_menu(ui, app),
+        Menu::ActionShortcuts => action_shortcuts_menu(ui, app),
         Menu::OpenCalendar => {
             mi(ui, app, "Open Shared Calendar…", "calendar.openShared", json!({}));
             mi(ui, app, "From Internet…", "calendar.subscribe", json!({}));

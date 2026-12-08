@@ -440,6 +440,8 @@ fn everything_lays_out_without_panicking() {
         "account",
         "categories",
         "rules",
+        "quickSteps",
+        "quickStep",
         "folderProperties",
     ];
     for theme in ["light", "dark"] {
