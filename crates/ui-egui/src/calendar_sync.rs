@@ -36,7 +36,7 @@ use mailcraft_model::Id;
 use mailcraft_model::sync::Tokens;
 use serde_json::{Value, json};
 
-use crate::{CalendarCheckRequest, CalendarCheckResult, MailApp, now_ms};
+use crate::{CalendarCheckRequest, CalendarCheckResult, GraphResult, MailApp, now_ms};
 
 // How often the calendar is asked for, how long a change waits, how long the server is left alone
 // after a job that came to nothing, the stretch asked for and what is remembered between looks are
@@ -50,8 +50,13 @@ use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, 
 pub(crate) struct CalendarSync {
     /// The job in flight, kept by the host's driver of it ([`CalendarJobs`]).
     pub(crate) jobs: CalendarJobs,
-    /// A check of an account's calendar connection that the host is making.
+    /// A check of an account's calendar connection that the host is making, and the account as
+    /// it was when the check started.
     check_rx: Option<(Id, u64, Receiver<CalendarCheckResult>)>,
+    check_signer: Option<mailcraft_model::Account>,
+    /// The account whose sign-in the job in flight runs on (a shared mailbox's owner), as it was
+    /// when the job started: an answer that comes after that sign-in changed is not taken (#2328).
+    job_signer: Option<mailcraft_model::Account>,
 }
 
 impl CalendarSync {
@@ -60,6 +65,8 @@ impl CalendarSync {
     pub(crate) fn forget_jobs(&mut self) {
         self.jobs.forget();
         self.check_rx = None;
+        self.check_signer = None;
+        self.job_signer = None;
     }
 }
 
@@ -192,7 +199,19 @@ impl MailApp {
         let offline = self.offline();
         let graph = self.services.graph.as_ref().filter(|_| !offline);
         // The request the plan makes, and the engine told, are the host's.
-        self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)))
+        let started = self.calendar.jobs.start(&mut self.session, plan, auth, now, |ask| graph.map(|graph| graph(ask)));
+        if started {
+            self.calendar.job_signer = Some(signer);
+        }
+        started
+    }
+
+    /// Whether `before`, an account as it was when a job started, still signs in as it did then
+    /// (the rule an edit of the account goes by, [`MailApp::same_sign_in_identity`]). A job that
+    /// started before the owner changed its servers or its sign-in, or removed it, ran on what was
+    /// let go of: its answer and its tokens are not this account's any more (#2328).
+    fn signs_in_as_when_started(&self, before: Option<&mailcraft_model::Account>) -> bool {
+        before.is_some_and(|before| self.session.mailbox.account(before.id).is_some_and(|after| Self::same_sign_in_identity(before, after)))
     }
 
     /// The calendar job answered: keep its token, take in what the server said to the changes
@@ -208,6 +227,15 @@ impl MailApp {
             CalendarPolled::Answer(answer) => answer,
         };
         let CalendarAnswer { account, carried, started, mut result, stopped_early, foreign } = *answer;
+        // The sign-in changed while the job ran: nothing of the answer is taken in and its tokens
+        // are not kept, as for somebody else's (#2328). The job counts as failed, and the next one
+        // runs on the sign-in the account has now.
+        let signer = self.calendar.job_signer.take();
+        let changed = !self.signs_in_as_when_started(signer.as_ref());
+        if changed {
+            log::warn!("calendar, account {account}: the account's sign-in changed while the job ran; its answer is let go of");
+            result = GraphResult { account, ..Default::default() };
+        }
         // A shared mailbox's calendars (#70): their own token, and their own permission.
         let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
         if result.consent_needed {
@@ -219,6 +247,9 @@ impl MailApp {
         let mut errors = std::mem::take(&mut result.errors);
         if stopped_early {
             errors.insert(0, tl!("The calendar couldn't be brought up to date: the job stopped unexpectedly").to_string());
+        }
+        if changed {
+            errors.push(tl!("The calendar wasn't brought up to date: the account's sign-in changed while it was being asked. The next Send/Receive asks again.").to_string());
         }
         // Somebody else's sign-in: the host refused the answer whole (nothing of it is taken in and
         // its token is not kept); the owner is told who to sign in as, as for any sign-in (#103).
@@ -377,9 +408,10 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
-        let request = CalendarCheckRequest { account: owner, oauth: self.effective_oauth(oauth), refresh, access };
+        let request = CalendarCheckRequest { account: owner.clone(), oauth: self.effective_oauth(oauth), refresh, access };
         let Some(check) = &self.services.check_calendar else { return Err(tl!("This build can't reach the account's calendar.").to_string()) };
         self.calendar.check_rx = Some((account, self.session.openings(), check(request)));
+        self.calendar.check_signer = Some(owner);
         self.status(tl!("Checking the calendar connection…"));
         Ok(json!({"pending": "calendarCheck", "account": account}))
     }
@@ -402,6 +434,7 @@ impl MailApp {
         if *opening != self.session.openings() {
             log::info!("calendar check: the answer is for a mailbox that is no longer open; let go of");
             self.calendar.check_rx = None;
+            self.calendar.check_signer = None;
             return;
         }
         let mut result = match rx.try_recv() {
@@ -413,6 +446,12 @@ impl MailApp {
             }
         };
         self.calendar.check_rx = None;
+        // A check that started before the account's sign-in changed keeps no token (#2328).
+        let signer = self.calendar.check_signer.take();
+        if !self.signs_in_as_when_started(signer.as_ref()) {
+            log::warn!("calendar check, account {account}: the account's sign-in changed while it ran; its token is not kept");
+            result.tokens = None;
+        }
         if result.token_refused {
             self.graph_tokens.remove(&account);
         }

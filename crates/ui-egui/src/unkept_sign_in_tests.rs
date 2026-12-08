@@ -74,3 +74,84 @@ fn a_password_the_store_refuses_is_not_kept_as_a_token() {
     a.remember("password", id, "typed");
     assert!(!a.tokens.contains_key(&id));
 }
+
+/// A Microsoft account with a sign-in of this session, and a calendar host whose answer the test
+/// sends when it wants to: with an event and a new refresh token.
+fn calendar_window() -> (MailApp, u64, Arc<Mutex<Option<mpsc::Sender<GraphResult>>>>) {
+    let mut a = MailApp::new(Session::empty(), Services::default());
+    a.autosave = false;
+    let id = a.execute("account.add", json!({"email": "me@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let own = Tokens { access: "own-access".into(), refresh: "own-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() };
+    a.tokens.insert(id, own.clone());
+    a.graph_tokens.insert(id, own);
+    let held: Arc<Mutex<Option<mpsc::Sender<GraphResult>>>> = Arc::default();
+    let hold = held.clone();
+    a.services.graph = Some(Box::new(move |_| {
+        let (tx, rx) = mpsc::channel();
+        *hold.lock().unwrap() = Some(tx);
+        rx
+    }));
+    (a, id, held)
+}
+
+fn answer(id: u64, held: &Arc<Mutex<Option<mpsc::Sender<GraphResult>>>>) {
+    let (from, to) = (0, 86_400);
+    let events = mailcraft_model::remote::EventsDownload {
+        account: id,
+        email: "me@example.org".into(),
+        from,
+        to,
+        complete: true,
+        events: vec![mailcraft_model::remote::RemoteEvent {
+            id: "e-1".into(),
+            title: "From before".into(),
+            start: 3_600,
+            end: 7_200,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tokens =
+        Tokens { access: "job-access".into(), refresh: "job-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() };
+    held.lock().unwrap().take().unwrap().send(GraphResult { account: id, events: Some(events), tokens: Some(tokens), ..Default::default() }).unwrap();
+}
+
+/// CodeRabbit on #2330: a calendar job that started before the owner changed the account's
+/// sign-in must not hand its token to the session afterwards, where quiet Send/Receive would
+/// renew it for the changed account. Its answer is let go of whole, and the owner is told.
+#[test]
+fn a_calendar_answer_after_the_sign_in_changed_is_not_taken() {
+    let (mut a, id, held) = calendar_window();
+    assert!(a.calendar_tick_at(true, 0.0), "a calendar job started");
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    answer(id, &held);
+    a.poll_calendar();
+    assert!(!a.calendar_syncing());
+    assert!(a.tokens.get(&id).is_none_or(|t| t.refresh != "job-refresh"), "the job's token isn't the session's");
+    assert!(a.graph_tokens.get(&id).is_none_or(|t| t.refresh != "job-refresh" && t.access != "job-access"));
+    assert!(!a.session.mailbox.events.values().any(|e| e.title == "From before"), "nothing taken in");
+    let problems = a.sync_problems.iter().find(|(acc, ..)| *acc == id).map(|(.., lines)| lines.len()).unwrap_or(0);
+    assert!(problems >= 1, "the owner is told");
+}
+
+#[test]
+fn a_calendar_answer_for_an_unchanged_sign_in_is_taken() {
+    let (mut a, id, held) = calendar_window();
+    assert!(a.calendar_tick_at(true, 0.0), "a calendar job started");
+    // A name is no part of the sign-in.
+    a.execute("account.edit", json!({"id": id, "name": "Work"})).unwrap();
+    answer(id, &held);
+    a.poll_calendar();
+    assert_eq!(a.tokens.get(&id).map(|t| t.refresh.as_str()), Some("job-refresh"));
+    assert_eq!(a.graph_tokens.get(&id).map(|t| t.access.as_str()), Some("job-access"));
+}
+
+#[test]
+fn a_calendar_answer_for_a_removed_account_is_not_taken() {
+    let (mut a, id, held) = calendar_window();
+    assert!(a.calendar_tick_at(true, 0.0), "a calendar job started");
+    let _ = a.execute("account.remove", json!({"id": id, "confirmed": true}));
+    answer(id, &held);
+    a.poll_calendar();
+    assert!(!a.tokens.contains_key(&id) && !a.graph_tokens.contains_key(&id));
+}
