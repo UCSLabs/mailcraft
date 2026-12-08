@@ -5707,7 +5707,10 @@ pub(crate) mod rules {
                         map.remove(part);
                     }
                 }
-                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 {
+                // (One the server has stays there, and the edit is refused as `rules.edit` refuses
+                // it, unless the owner unticks the box: taking it off the server deletes it there,
+                // #2430.)
+                if place.is_some_and(|(_, cannot)| cannot.is_some()) && self.account != 0 && !self.was_on_server() {
                     map.insert("server".into(), json!(false));
                 }
             }
@@ -5717,6 +5720,11 @@ pub(crate) mod rules {
         /// Whether editing an existing rule.
         pub fn is_editing(&self) -> bool {
             self.editing != 0
+        }
+
+        /// Whether the rule being edited was kept on its server when the editor opened.
+        fn was_on_server(&self) -> bool {
+            self.editing != 0 && self.opened.get("server") == Some(&json!(true))
         }
 
         /// What the rule still needs before Add can run, in words: a name, all that each
@@ -6058,10 +6066,12 @@ pub(crate) mod rules {
             // when it can't.
             if let Some((address, cannot)) = place {
                 let can = cannot.is_none();
-                let mut ticked = self.server && can;
+                // (One the server has can be taken off it whatever the edit: the box stays live.)
+                let kept = self.was_on_server();
+                let mut ticked = self.server && (can || kept);
                 let label = crate::i18n::fmt(tl!("Keep on the server of {address}"), &[("address", address)]);
                 row(ui, "", |ui| {
-                    if ui.add_enabled(can, egui::Checkbox::new(&mut ticked, label)).changed() {
+                    if ui.add_enabled(can || kept, egui::Checkbox::new(&mut ticked, label)).changed() {
                         self.server = ticked;
                     }
                 });
@@ -6069,6 +6079,13 @@ pub(crate) mod rules {
                     Some(NotOnServer::NoServer) => {
                         (tl!("MailCraft keeps this account's rules on this computer: the rule runs while MailCraft is open.").to_string(), false)
                     }
+                    Some(why) if ticked => (
+                        crate::i18n::fmt(
+                            tl!("The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."),
+                            &[("why", tl!(why.said()))],
+                        ),
+                        true,
+                    ),
                     Some(why) => (
                         crate::i18n::fmt(
                             tl!("This rule can't be kept on the server: {why}. It runs on this computer, while MailCraft is open."),

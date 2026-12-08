@@ -333,8 +333,8 @@ pub(crate) struct ImapWorld {
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
     /// instead of saying so.
     pub(crate) hang_up_after: Option<String>,
-    /// Hang up half way through the download of this UID.
-    pub(crate) cut_at_uid: Option<u32>,
+    /// Hang up half way through the download of any of these UIDs.
+    pub(crate) cut_at_uids: Vec<u32>,
     /// Say nothing more, and keep the connection open, from a command whose line has this in it.
     pub(crate) stall_on: Option<String>,
     /// Answer a command whose line has this in it one byte at a time, with a pause after each.
@@ -1103,7 +1103,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     if whole && world.hang_up_at_uid == Some(uid) {
                         return;
                     }
-                    if whole && world.cut_at_uid == Some(uid) {
+                    if whole && world.cut_at_uids.contains(&uid) {
                         reply.extend(format!("* {seq} FETCH (UID {uid} FLAGS ({flags}) BODY[] {{{}}}\r\n", message.body.len()).bytes());
                         reply.extend(&message.body[..message.body.len() / 2]);
                         let _ = reader.get_mut().write_all(&reply);

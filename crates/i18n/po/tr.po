@@ -20859,6 +20859,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Sunucu yanıt verdi ancak bir Exchange sunucusu gibi değil. Sunucu ayarlarından adresini kontrol edin."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "Sunucu bu değişikliği tutamaz: {why}. Kuralı sunucudan kaldırıp MailCraft açıkken bu bilgisayarda çalıştırmak için kutunun işaretini kaldırın."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
@@ -28648,6 +28654,12 @@ msgstr "bu seride çok fazla iptal edilen gün var"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "bu seride çok fazla değiştirilen gün var"
+
+#. what a command says
+#: crates/model/src/signature.rs
+#, fuzzy
+msgid "this signature can't take another picture: make it again to add one"
+msgstr "bu imzaya başka bir resim eklenemez: resim eklemek için imzayı yeniden oluşturun"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

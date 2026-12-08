@@ -972,6 +972,9 @@ pub struct SignatureEdit {
     pub body: RichBody,
     /// Changed since it was opened or last saved.
     pub dirty: bool,
+    /// The last picture id given out while it is open: never given out again, since an undo step
+    /// can still name a picture the text no longer holds.
+    pub picture_seq: u32,
 }
 
 /// The text the editing commands work on ([`Session::doc_mut`]).

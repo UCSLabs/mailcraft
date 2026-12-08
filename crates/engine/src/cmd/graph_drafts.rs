@@ -222,10 +222,10 @@ pub(crate) fn add_marker(mb: &mut Mailbox, account: Id, marker: String, until: i
         kept.until = later;
         return changed;
     }
-    // (The oldest go first: bounded.)
-    while mb.clear_markers.len() >= mailcraft_model::sync::MAX_CLEAR_MARKERS {
-        mb.clear_markers.remove(0);
-    }
+    // (The oldest go first, all at once: bounded, and a list longer than the cap, a file's that
+    // `repair` didn't see, costs one pass, #2432.)
+    let over = (mb.clear_markers.len() + 1).saturating_sub(mailcraft_model::sync::MAX_CLEAR_MARKERS);
+    mb.clear_markers.drain(..over);
     mb.clear_markers.push(mailcraft_model::sync::ClearMarker { account, marker, until, told: false });
     true
 }

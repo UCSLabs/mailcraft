@@ -213,6 +213,8 @@ mod auto_replies_tests;
 #[cfg(test)]
 mod calendar_rights_tests;
 #[cfg(test)]
+mod clear_markers_tests;
+#[cfg(test)]
 mod contact_key_tests;
 #[cfg(test)]
 mod folder_order_tests;

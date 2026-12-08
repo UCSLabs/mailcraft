@@ -658,8 +658,8 @@ pub struct FolderDelta {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failing_gone: Vec<u32>,
     /// For a Gmail account's Inbox: which of Gmail's categories each message of it is in, as
-    /// Gmail's searches said this run (#911), and Gmail's id of it. Said once, with the piece that
-    /// ends the folder's reading; empty from every other server and folder.
+    /// Gmail's searches said this run (#911), and Gmail's id of it. Older category updates may
+    /// follow the piece that ends the folder's reading (#2437). Empty from other servers and folders.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gmail: Vec<GmailSorted>,
     /// For a folder of a Gmail account: Gmail's labels of the messages the mailbox already had
@@ -1766,6 +1766,19 @@ pub const LATE_SAVE: i64 = 24 * 3_600;
 
 /// Most markers the mailbox keeps looking for ([`ClearMarker`]); the oldest go first.
 pub const MAX_CLEAR_MARKERS: usize = 64;
+
+/// The longest marker ([`ClearMarker::marker`]): the longest the look for its clear copies takes
+/// (`MAX_MARKER` in the network crate's Graph drafts).
+pub const MAX_MARKER_LEN: usize = 100;
+
+impl ClearMarker {
+    /// Shaped as a marker MailCraft makes: letters, digits and dashes, at most
+    /// [`MAX_MARKER_LEN`]. One of any other shape (a file edited by hand) is never looked for:
+    /// the look refuses it before asking the server.
+    pub fn well_shaped(&self) -> bool {
+        !self.marker.is_empty() && self.marker.len() <= MAX_MARKER_LEN && self.marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    }
+}
 
 /// How far a run's rename of a category has got ([`GraphMailResult::renaming`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

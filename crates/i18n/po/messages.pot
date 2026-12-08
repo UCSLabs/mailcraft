@@ -17291,6 +17291,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "The server couldn't be reached. MailCraft tries again later."
 msgstr ""
@@ -23771,6 +23776,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
 msgid "this series has too many changed days"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/signature.rs
+msgid "this signature can't take another picture: make it again to add one"
 msgstr ""
 
 #. interface

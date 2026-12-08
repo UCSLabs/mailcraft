@@ -1880,6 +1880,9 @@ impl Mailbox {
         self.event_checks.retain(|check| !going.contains(&check.account));
         self.task_gone.retain(|gone| !going.contains(&gone.account));
         self.rule_gone.retain(|gone| !going.contains(&gone.account));
+        // The clear copies still looked for in its Drafts: nothing looks for them now, and each
+        // would hold a place under the cap that a marker of another account needs (#2432).
+        self.clear_markers.retain(|c| !going.contains(&c.account));
         // Its contacts folders and what waited for them; a contact still in one is kept on this
         // computer.
         self.contact_changes.retain(|change| !going.contains(&change.account));
@@ -5503,6 +5506,54 @@ impl Mailbox {
         changed || over
     }
 
+    /// Drop the clear-copy markers a file shouldn't hold (#2432): one of an account that isn't
+    /// here (`known`), one not shaped as a marker, a repeat; then all but the newest
+    /// [`MAX_CLEAR_MARKERS`](crate::sync::MAX_CLEAR_MARKERS), as adding one keeps them. A file
+    /// that says millions would otherwise be gone through for every run and every message, and
+    /// the first marker added would let go of the rest one at a time. Returns whether any went.
+    fn repair_clear_markers(&mut self, known: &HashSet<Id>) -> bool {
+        let before = self.clear_markers.len();
+        let wanted = |c: &crate::sync::ClearMarker| known.contains(&c.account) && c.well_shaped();
+        // The newest that stay, a repeat once at its newest place: no more than that is kept
+        // aside, however many the file says (CodeRabbit on #2444).
+        let mut seen = HashSet::new();
+        let newest: Vec<usize> = self
+            .clear_markers
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, c)| wanted(c))
+            .filter(|(_, c)| seen.insert((c.account, c.marker.as_str())))
+            .take(crate::sync::MAX_CLEAR_MARKERS)
+            .map(|(i, _)| i)
+            .collect();
+        // Each with all of its records, as the look reads them: looked for until the latest of
+        // their times (as adding it again keeps), and told if any of them was (so that a copy the
+        // server keeps isn't said again). CodeRabbit on #2444.
+        let mut merged: HashMap<(Id, &str), (i64, bool)> = HashMap::with_capacity(newest.len());
+        for &i in &newest {
+            let c = &self.clear_markers[i];
+            merged.insert((c.account, c.marker.as_str()), (c.until, c.told));
+        }
+        for c in &self.clear_markers {
+            if let Some((until, told)) = merged.get_mut(&(c.account, c.marker.as_str())) {
+                *until = (*until).max(c.until);
+                *told |= c.told;
+            }
+        }
+        let kept: Vec<crate::sync::ClearMarker> = newest
+            .iter()
+            .rev()
+            .map(|&i| {
+                let mut c = self.clear_markers[i].clone();
+                (c.until, c.told) = merged[&(c.account, c.marker.as_str())];
+                c
+            })
+            .collect();
+        self.clear_markers = kept;
+        self.clear_markers.len() != before
+    }
+
     /// What the calendar server of `account` gave in `collections` (their addresses), once its
     /// settings are gone without the owner asking that it go (its account became a kind that has
     /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
@@ -5836,6 +5887,10 @@ impl Mailbox {
         self.folders.retain(|f| known_accounts.contains(&f.account));
         if self.folders.len() != before {
             fixed.push(format!("{} folder(s) of unknown accounts removed", before - self.folders.len()));
+        }
+        // (With the accounts' ids corrected and those beyond the limit gone, above.)
+        if self.repair_clear_markers(&known_accounts) {
+            fixed.push("markers of clear copies still looked for tidied".to_string());
         }
         for f in &mut self.folders {
             if f.id == 0 || !sane(&f.id) || !seen.insert(f.id) {

@@ -665,6 +665,35 @@ fn a_mailbox_kept_elsewhere_through_a_link_stays_there() {
     assert!(crate::io::read_mailbox(&fs::read(&real).unwrap()).unwrap() == mb);
 }
 
+/// A link to a mailbox file not made yet (a mailbox started through a link) leads there too: the
+/// first save makes the file where the link leads, and the link stays a link. The lock taken
+/// through the link before the file was there is the one the file's own name takes (#2432).
+#[test]
+fn a_link_to_a_mailbox_not_made_yet_leads_there() {
+    let tmp = Temp::new("linked-ahead");
+    let real = tmp.0.join("elsewhere").join("real.mailcraft");
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    let path = tmp.file();
+    // (Relative, as a link made by hand often is: from the link's folder.)
+    if !link(Path::new("elsewhere/real.mailcraft"), &path) {
+        eprintln!("links to files can't be made here");
+        return;
+    }
+    let held = crate::mailbox_lock::lock(&path).unwrap();
+    assert!(held.is_some());
+    let mb = mailbox(8);
+    save(&path, &mb).unwrap();
+    assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink(), "still a link");
+    assert!(whole(&real) == mb && whole(&path) == mb);
+    assert_eq!(crate::mailbox_lock::lock(&real).unwrap_err(), crate::mailbox_lock::Taken);
+    drop(held);
+    // (Links that go round lead nowhere: the link itself, as before.)
+    let (a, b) = (tmp.0.join("a.mailcraft"), tmp.0.join("b.mailcraft"));
+    if link(&b, &a) && link(&a, &b) {
+        assert_eq!(resolve(&a), a);
+    }
+}
+
 #[test]
 fn a_hostile_content_folder_costs_only_the_content_it_spoiled() {
     let tmp = Temp::new("hostile");
