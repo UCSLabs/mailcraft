@@ -18,6 +18,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{Attachment, Message};
 
+/// Largest picture part the reading pane looks at, in bytes; Save Picture As saves up to the same.
+pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
 /// Most content ids kept from one body.
 pub const MAX_SHOWN_IDS: usize = 4_096;
 /// Most tags looked at in one body.
@@ -69,6 +71,12 @@ pub fn is_picture_part(a: &Attachment) -> bool {
     if a.is_loaded() {
         return is_picture(&a.data);
     }
+    declares_picture(a)
+}
+
+/// Whether `a` says it is a picture, by its declared type alone: the same whether its bytes are
+/// in memory or not.
+pub fn declares_picture(a: &Attachment) -> bool {
     let mime = a.mime.trim().to_ascii_lowercase();
     matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/pjpeg" | "image/gif" | "image/webp")
 }

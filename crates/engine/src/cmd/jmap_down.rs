@@ -334,20 +334,15 @@ pub(crate) fn take_window(mb: &mut Mailbox, index: &mut ServerIndex, account: Id
             _ => None,
         })
         .collect();
-    window.messages.retain_mut(|there| {
+    window.messages.retain(|there| {
         if going.contains(&there.server.id) {
             return false;
         }
         if more_than_marks(there) {
             return true;
         }
-        match index.find(mb, account, &there.server.id).and_then(|id| mb.message(id)) {
-            Some(here) => {
-                there.has_attachments = here.attachments_on_server;
-                true
-            }
-            None => false,
-        }
+        // It says nothing of attachments (`None`), which leaves them as they are (#575).
+        index.find(mb, account, &there.server.id).and_then(|id| mb.message(id)).is_some()
     });
     graph_down::take_page(mb, index, account, &window, down);
 }
@@ -359,7 +354,7 @@ fn swept(m: &Message, account: Id, read: &HashSet<String>) -> bool {
 
 /// A draft that is here whole: it may have been changed here, and what is written in a draft
 /// doesn't go up yet, so what the server does with its copy doesn't take it away.
-fn draft_here(m: &Message) -> bool {
+pub(super) fn draft_here(m: &Message) -> bool {
     m.draft && !m.unfetched
 }
 

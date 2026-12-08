@@ -89,8 +89,14 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         // The message named (a Save As that waited for its download names it), else the selected,
         // by the name the command gives it.
         "file.exportMessage" => {
-            let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.focused_message());
+            let message = params.get("id").and_then(Value::as_u64).and_then(|id| s.mailbox.message(id)).or_else(|| s.reading_message());
             message.map_or_else(|| clean("message", "eml"), mailcraft_engine::cmd::file::eml_name)
+        }
+        "file.saveAsPdf" => {
+            // Named as the command names it: params it refuses leave the selected messages' name.
+            let mut request = mailcraft_engine::cmd::file::print_request(s, params).unwrap_or_default();
+            request.labels = crate::printing::labels();
+            mailcraft_engine::cmd::file::print_name(s, &request)
         }
         "file.exportFolder" => clean(&s.mailbox.folder(s.view.folder).map(|f| f.name.clone()).unwrap_or_default(), "mbox"),
         "file.exportCalendar" => clean(
@@ -102,10 +108,12 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         "ui.reportProblem" if crate::report_problem::saves_file(params) => crate::report_problem::file_name(app),
         "mail.saveAttachment" => {
             let index = params.get("index").and_then(Value::as_u64)? as usize;
-            let id = params.get("id").and_then(Value::as_u64).or(s.sel.focus())?;
+            let id = params.get("id").and_then(Value::as_u64).or(s.reading())?;
             // Only the file's own name, cleaned: a message can name its attachment anything.
             mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
         }
+        // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
+        "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
         _ => return None,
     })
 }
@@ -143,7 +151,7 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // (Of the message named, which a window of its own names whatever is selected; one with no
     // files to save says so without a folder being asked for.)
     let has_files = || {
-        let named = params.get("id").and_then(Value::as_u64).or(app.session.sel.focus());
+        let named = params.get("id").and_then(Value::as_u64).or(app.session.reading());
         named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some())
     };
     if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
@@ -337,6 +345,18 @@ pub(crate) fn saved_said(command: &str, v: &Value, name: &str) -> String {
             &[("name", name)],
         ),
         "file.exportMessage" => crate::i18n::fmt(tl!("Saved the message to {name}"), &[("name", name)]),
+        // A print cut at its last page is said, never silently kept short (#32).
+        "file.saveAsPdf" if v.get("truncated").and_then(Value::as_bool) == Some(true) => {
+            let n = v.get("maxPages").and_then(Value::as_u64).unwrap_or(0);
+            crate::i18n::fmt(
+                &tln!(
+                    n,
+                    "Saved {name}: only its first {n} page was written, the rest is left out",
+                    "Saved {name}: only its first {n} pages were written, the rest is left out"
+                ),
+                &[("name", name)],
+            )
+        }
         _ => crate::i18n::fmt(tl!("Saved {name}"), &[("name", name)]),
     }
 }

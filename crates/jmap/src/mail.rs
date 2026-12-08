@@ -15,7 +15,8 @@
 //!   an upload and one request of `Email/import` and `EmailSubmission/set`).
 //!
 //! Then the reading, each step in one request (and after it, when the request asks, the contacts:
-//! [`contacts`], one piece of their own before the last):
+//! [`contacts`], one piece of their own before the last; then the calendars, read only: [`calendars`],
+//! one piece of their own before the last too):
 //!
 //! 1. `Mailbox/get`, always: the mailboxes (their roles say which is the Inbox, which a run that reads
 //!    only the Inbox and the mailboxes on screen needs as much as one that reads them all). It is the
@@ -87,6 +88,9 @@
 //! sizes; an answer is held to the size its request can need; an entry that cannot be read is passed over;
 //! nothing is indexed, unwrapped or recursed into.
 
+pub mod calendars;
+#[cfg(test)]
+mod calendars_tests;
 mod card;
 #[cfg(test)]
 mod card_tests;
@@ -96,6 +100,9 @@ mod changes_tests;
 pub mod contacts;
 #[cfg(test)]
 mod contacts_tests;
+mod event;
+#[cfg(test)]
+mod event_tests;
 mod folders;
 mod message;
 mod send;
@@ -191,13 +198,17 @@ pub async fn sync_mail<H: HttpExchange>(
         }
     }
     // Then the threads of mail listed before they were asked for (#795), unless the run was stopped or
-    // the server asked to be left alone. Never worth failing the run for.
+    // the server asked to be left alone. Never worth failing the run for; but credentials refused there
+    // are refused for what follows too.
     let threads = if request.threads.is_empty() || out.stopped || out.auth_refused || out.busy_for.is_some() {
         Vec::new()
     } else {
-        let (threads, busy) = run.threads().await;
-        if let Some((seconds, why)) = busy {
-            (out.busy_for, out.halted) = (Some(seconds), Some(why));
+        let (threads, ended) = run.threads().await;
+        match ended {
+            Some(Stop::Busy(seconds, why)) => (out.busy_for, out.halted) = (Some(seconds), Some(why)),
+            // (Nothing more is asked with credentials the server refused: not the contacts, not the calendars.)
+            Some(Stop::Auth) => out.auth_refused = true,
+            _ => {}
         }
         threads
     };
@@ -223,6 +234,25 @@ pub async fn sync_mail<H: HttpExchange>(
             None => {}
         }
     }
+    // Then the calendars (#1072), read only, as long as the server answers: as for the contacts.
+    let mut calendars_read = false;
+    if let Some(asked) = request.calendars.as_ref().filter(|_| !out.stopped && !out.auth_refused && out.busy_for.is_none() && out.halted.is_none()) {
+        let done = run.calendars(asked).await;
+        calendars_read = true;
+        if done.list.is_some() || !done.events.is_empty() {
+            emit(run.piece(JmapMailResult { calendar_list: done.list, calendar_events: done.events, partial: true, ..Default::default() }));
+        }
+        out.calendars = done.trouble;
+        match done.stop {
+            // (Stopped, the sign-in refused, the server busy: they were not read, and are asked for again
+            // with the next run, the one after the wait the server asked for, not a quarter of an hour on.)
+            Some(Stop::Cancelled) => (out.stopped, calendars_read) = (true, false),
+            Some(Stop::Auth) => (out.auth_refused, calendars_read) = (true, false),
+            Some(Stop::Busy(seconds, why)) => (out.busy_for, out.calendars, calendars_read) = (Some(seconds), Some(why), false),
+            // (A step that fails is a line, `trouble`, and the calendars go on: it never ends them.)
+            Some(Stop::Down(_) | Stop::Failed(_)) | None => {}
+        }
+    }
     log::debug!("jmap mail: the run is over (clean: {}, stopped: {}, busy: {})", out.clean(), out.stopped, out.busy_for.is_some());
     emit(run.piece(JmapMailResult {
         threads,
@@ -231,6 +261,7 @@ pub async fn sync_mail<H: HttpExchange>(
         whole: out.clean(),
         stopped: out.stopped,
         auth_refused: out.auth_refused,
+        calendars_read,
         ..Default::default()
     }));
 }
@@ -302,6 +333,8 @@ struct Outcome {
     stopped: bool,
     /// Why the contacts could not all be kept in step: a run with a line to say is not whole.
     contacts: Option<String>,
+    /// Why the calendars could not all be read: likewise.
+    calendars: Option<String>,
 }
 
 impl Outcome {
@@ -320,6 +353,7 @@ impl Outcome {
             && !self.auth_refused
             && !self.stopped
             && self.contacts.is_none()
+            && self.calendars.is_none()
     }
 
     fn lines(&self) -> Vec<String> {
@@ -348,6 +382,9 @@ impl Outcome {
         }
         if let Some(why) = &self.contacts {
             lines.push(format!("Couldn't keep the contacts in step with the server: {why}"));
+        }
+        if let Some(why) = &self.calendars {
+            lines.push(format!("Couldn't read the calendars on the server: {why}"));
         }
         if self.left_out > 0 {
             lines.push(format!("{} not read: a run reads {MAX_MAILBOXES} at most.", plural(self.left_out, "mailbox was", "mailboxes were")));
@@ -827,12 +864,14 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     }
 
     /// The threads of the emails the request names (`threadId`, RFC 8621 §4.1.1; #795), at most
-    /// [`MAX_THREAD_ASKS`], [`THREADS_AT_ONCE`] to a call: what the server answered for, until it doesn't.
-    async fn threads(&self) -> (Vec<ThreadOf>, Option<(u32, String)>) {
+    /// [`MAX_THREAD_ASKS`], [`THREADS_AT_ONCE`] to a call: what the server answered for, until it doesn't;
+    /// and why they ended early when the run ends with them: the server busy, or the sign-in refused.
+    /// Any other trouble with them is not worth failing the run for.
+    async fn threads(&self) -> (Vec<ThreadOf>, Option<Stop>) {
         let ids: Vec<&str> = self.request.threads.iter().take(MAX_THREAD_ASKS).map(String::as_str).filter(|id| Id::new(id).is_ok()).collect();
         let at_once = usize::try_from(self.connection.client().limits().max_objects_in_get()).unwrap_or(usize::MAX).clamp(1, THREADS_AT_ONCE);
         let mut out = Vec::new();
-        let mut busy = None;
+        let mut ended = None;
         for some in ids.chunks(at_once) {
             if self.check().is_err() {
                 break;
@@ -843,8 +882,8 @@ impl<'a, H: HttpExchange> Run<'a, H> {
             };
             let got = match self.one_call("Email/get", args, WINDOW_BYTES).await {
                 Ok(got) => got,
-                Err(Stop::Busy(seconds, why)) => {
-                    busy = Some((seconds, why));
+                Err(stop @ (Stop::Busy(..) | Stop::Auth)) => {
+                    ended = Some(stop);
                     break;
                 }
                 // The server answered and refused: asked again in a later run, a few times.
@@ -878,7 +917,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
         out.sort_by(|a, b| a.id.cmp(&b.id));
         out.dedup_by(|a, b| a.id == b.id);
         log::info!("jmap mail: the threads of {} of {} emails asked for", out.len(), self.request.threads.len());
-        (out, busy)
+        (out, ended)
     }
 
     /// `Email/get` of the emails `ids`, for what a message list shows of them.

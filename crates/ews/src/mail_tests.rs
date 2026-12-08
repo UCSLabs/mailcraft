@@ -324,6 +324,7 @@ fn the_servers_outbox_is_left_out_while_it_holds_nothing() {
     let folders = first.iter().find_map(|p| p.folders.as_ref()).unwrap();
     assert!(folders.changed.iter().all(|f| f.id != outbox && f.name != "Outbox"), "left out of the list");
     assert!(folders.deleted.contains(&outbox), "and taken off a list that had it");
+    assert_eq!(folders.left_out, vec![outbox.clone()], "as left out, not gone");
     assert!(first.iter().flat_map(|p| &p.pages).all(|page| page.folder != outbox), "with nothing in it to read");
     assert!(last(&first).whole);
     // Mail left in it (by another program): listed, at the top, and read.
@@ -333,7 +334,7 @@ fn the_servers_outbox_is_left_out_while_it_holds_nothing() {
     let folders = pieces.iter().find_map(|p| p.folders.as_ref()).unwrap();
     let listed = folders.changed.iter().find(|f| f.id == outbox).unwrap();
     assert_eq!((listed.name.as_str(), listed.kind, listed.parent.as_str(), listed.total), ("Outbox", FolderKind::Custom, "", 1));
-    assert!(!folders.deleted.contains(&outbox));
+    assert!(!folders.deleted.contains(&outbox) && folders.left_out.is_empty());
     assert_eq!(subjects(&pieces), vec!["Stuck".to_owned()]);
 }
 
@@ -737,4 +738,106 @@ fn a_run_is_called_off_before_its_next_request() {
     block_on(sync_mail(&client(), &standin, &request(), &cancel, &mut |_| true, &mut |piece| pieces.push(piece))).unwrap();
     assert_eq!(pieces.len(), 1);
     assert!(last(&pieces).stopped && standin.state().requests.is_empty());
+}
+
+// ---- the owner's signature (#484) ----
+
+fn with_signature() -> StandIn {
+    let standin = StandIn::new();
+    standin.state().user_options = Some(vec![
+        ("signaturehtml".into(), "String".into(), vec!["<div>Ada</div>".into()]),
+        ("signaturetext".into(), "String".into(), vec!["Ada".into()]),
+        ("autoaddsignature".into(), "Boolean".into(), vec!["true".into()]),
+    ]);
+    standin
+}
+
+fn asked_for_the_signature(standin: &StandIn) -> usize {
+    standin.state().requests.iter().filter(|r| r.operation == "GetUserConfiguration").count()
+}
+
+#[test]
+fn the_signature_is_asked_for_once_at_the_end_of_a_run_that_wants_it_and_comes_in_the_last_piece() {
+    let standin = with_signature();
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, ..request() });
+    let found = last(&pieces).signature.as_ref().expect("the last piece carries it");
+    assert_eq!((found.html.as_str(), found.text.as_str(), found.on_new, found.on_reply), ("<div>Ada</div>", "Ada", true, false));
+    assert!(pieces[..pieces.len() - 1].iter().all(|p| p.signature.is_none()));
+    assert_eq!(asked_for_the_signature(&standin), 1);
+    // The signature is asked for after the mail: it never delays what the owner is waiting for.
+    let operations: Vec<String> = standin.state().requests.iter().map(|r| r.operation.clone()).collect();
+    assert_eq!(operations.last().map(String::as_str), Some("GetUserConfiguration"), "{operations:?}");
+    assert!(standin.state().writes.is_empty());
+}
+
+#[test]
+fn a_run_that_does_not_ask_for_it_does_not_ask_the_server() {
+    let standin = with_signature();
+    let (pieces, _) = run(&standin, &request());
+    assert!(pieces.iter().all(|p| p.signature.is_none()));
+    assert_eq!(asked_for_the_signature(&standin), 0);
+}
+
+#[test]
+fn the_inbox_pass_never_asks_for_it() {
+    let standin = with_signature();
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, inbox_pass: true, ..request() });
+    assert!(pieces.iter().all(|p| p.signature.is_none()));
+    assert_eq!(asked_for_the_signature(&standin), 0);
+}
+
+#[test]
+fn a_server_that_will_not_say_leaves_the_run_whole() {
+    let standin = StandIn::new();
+    standin.state().user_options = None;
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, ..request() });
+    assert!(last(&pieces).signature.is_none() && last(&pieces).errors.is_empty() && last(&pieces).whole, "{:?}", last(&pieces));
+    assert_eq!(asked_for_the_signature(&standin), 1);
+}
+
+#[test]
+fn a_run_that_was_stopped_does_not_ask_for_it() {
+    let standin = with_signature();
+    let cancel = AtomicBool::new(true);
+    let mut pieces = Vec::new();
+    block_on(sync_mail(&client(), &standin, &EwsMailRequest { signature: true, ..request() }, &cancel, &mut |_| true, &mut |piece| {
+        pieces.push(piece)
+    }))
+    .unwrap();
+    assert!(last(&pieces).stopped && last(&pieces).signature.is_none());
+    assert_eq!(asked_for_the_signature(&standin), 0);
+}
+
+#[test]
+fn a_server_too_busy_to_say_the_signature_leaves_the_run_whole() {
+    // (The mail was read; the server asked to be left alone at the signature alone. A server that
+    // kept doing that must not keep every run from being whole, or mail removed there stays here.)
+    let standin = with_signature();
+    standin.state().busy = (0, 30_000);
+    standin.state().busy_ops = vec!["GetUserConfiguration".into()];
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, ..request() });
+    assert!(last(&pieces).signature.is_none());
+    assert!(last(&pieces).busy_for.is_none() && last(&pieces).whole, "{:?}", last(&pieces));
+    // Asked, then again as often as a busy server is asked again, and then left for a later run.
+    assert_eq!(asked_for_the_signature(&standin), 1 + crate::run::BUSY_TRIES as usize, "left for a later run");
+}
+
+#[test]
+fn a_server_that_forbids_the_signature_alone_leaves_the_run_whole_and_says_nothing() {
+    // (The mail was read; only this request was refused. That is told in the log, never put in
+    // front of the owner on every run.)
+    let standin = with_signature();
+    standin.state().refuse_ops = Some((vec!["GetUserConfiguration".into()], 403));
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, ..request() });
+    assert!(last(&pieces).signature.is_none());
+    assert!(last(&pieces).errors.is_empty() && !last(&pieces).stopped && last(&pieces).whole, "{:?}", last(&pieces));
+}
+
+#[test]
+fn a_password_turned_down_at_the_signature_still_stops_the_run() {
+    let standin = with_signature();
+    standin.state().refuse_ops = Some((vec!["GetUserConfiguration".into()], 401));
+    let (pieces, _) = run(&standin, &EwsMailRequest { signature: true, ..request() });
+    assert!(last(&pieces).signature.is_none());
+    assert!(last(&pieces).auth_refused && !last(&pieces).whole, "{:?}", last(&pieces));
 }

@@ -101,7 +101,7 @@ pub(super) fn sign_in_google_refused(
         ("redirect_uri", redirect_uri.as_str()),
         ("code_verifier", verifier.as_str()),
     ];
-    exchange(&endpoint, &fields, "", &[code.as_str(), verifier.as_str(), secret], true)
+    exchange(&endpoint, &fields, "", id, &[code.as_str(), verifier.as_str(), secret], true)
 }
 
 /// Renew a Google mail access token; the refresh grant stays scoped to the same account.
@@ -113,7 +113,7 @@ pub fn refresh_google_at(endpoints: &Endpoints, oauth: &OAuth, client_secret: &s
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", id), ("client_secret", secret), ("refresh_token", refresh_token)];
-    exchange(&endpoint, &fields, refresh_token, &[refresh_token, secret], false).map_err(|refused| refused.error)
+    exchange(&endpoint, &fields, refresh_token, id, &[refresh_token, secret], false).map_err(|refused| refused.error)
 }
 
 /// Revoke a Google refresh token at Google (RFC 7009), over TLS, at Google's one revocation
@@ -144,10 +144,10 @@ pub(super) fn revoke_within(endpoint: &str, refresh_token: &str, patience: Durat
 
 /// Token responses are hostile. An access token without the mail scope is useless, not success.
 /// On initial sign-in we require the identity token's email so that a browser choosing a
-/// different account cannot be silently treated as the requested one.
-fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, secrets: &[&str], identify: bool) -> Result<Tokens, Refused> {
-    let answer =
-        http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|error| secrets.iter().fold(error, |error, secret| error.without(secret)))?;
+/// different account cannot be silently treated as the requested one. An identity token must be
+/// Google's and for the client `id` ([`super::vouched`]).
+fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, secrets: &[&str], identify: bool) -> Result<Tokens, Refused> {
+    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|error| error.without_all(secrets))?;
     let parsed = serde_json::from_slice::<Value>(&answer.body).ok();
     // An OAuth invalid_grant on refresh means the old credential is no longer usable.
     // Identify it from the machine-readable error code, not the untrusted provider
@@ -155,7 +155,7 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, secrets: &[
     if !identify && parsed.as_ref().and_then(|data| data.get("error")).and_then(Value::as_str) == Some("invalid_grant") {
         return Err(NetError::Proto(ProtoError::Auth(GOOGLE_REFRESH_REVOKED.into())).into());
     }
-    let tokens = tokens_from(&answer, previous, mailcraft_time::now(), secrets)?;
+    let tokens = tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id }, mailcraft_time::now(), secrets)?;
     let scopes = parsed.as_ref().and_then(|data| data.get("scope")).and_then(Value::as_str);
     // OAuth 2.0 permits scope omission when the grant matches what was requested (RFC 6749
     // section 5.1). A returned narrower scope must explicitly include Gmail access.

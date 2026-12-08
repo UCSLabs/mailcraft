@@ -108,7 +108,7 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Russian | Lang::Georgian => {
+            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Russian | Lang::Georgian | Lang::Turkish => {
                 Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
             }
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
@@ -568,5 +568,6 @@ mod tests {
         assert_eq!(month_year(&Lang::German, 2026, 10), "Oktober 2026");
         assert_eq!(said(Lang::Georgian), ("კვირა, 11 ოქტომბერი, 2026".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Japanese), ("2026年10月11日 (日曜日)".into(), "2025/10/03".into(), "21:05".into()));
+        assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));
     }
 }

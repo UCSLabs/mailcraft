@@ -224,6 +224,18 @@ fn a_weak_primary_key_vouches_for_no_subkey() {
     assert_eq!(crate::encrypt::usable(&key, NOW).err(), Some("its primary key is too weak to trust"));
 }
 
+/// #2222: an encryption subkey made in the same second as a primary key that may encrypt too is
+/// the one encrypted to, as a newer one would be.
+#[test]
+fn a_subkey_made_with_the_primary_key_is_preferred() {
+    let mut key = crate::keys::PublicKey::parse(&public_bytes(&X25519)).unwrap().remove(0);
+    let mut primary = key.encrypting[0].clone();
+    assert!(primary.subkey.is_some());
+    primary.subkey = None;
+    key.encrypting.insert(0, primary);
+    assert!(crate::encrypt::usable(&key, NOW).unwrap().subkey.is_some());
+}
+
 #[test]
 fn a_version_6_key_among_version_4_ones_must_say_it_reads_the_older_message() {
     use crate::encrypt::{Random, write};
@@ -326,4 +338,34 @@ fn a_subkey_binding_that_reads_less_is_kept_to() {
     let e = crate::encrypt::usable(&bound, NOW).unwrap();
     assert!(e.subkey.is_some());
     assert_eq!(crate::encrypt::older_cipher(&[(&bound, e)]), SymmetricKeyAlgorithm::AES128);
+}
+
+#[test]
+fn an_ecdh_key_on_a_curve_not_encrypted_to_is_not_offered() {
+    use pgp::composed::SignedPublicSubKey;
+    use pgp::crypto::hash::HashAlgorithm;
+    use pgp::crypto::sym::SymmetricKeyAlgorithm;
+    use pgp::packet::{KeyFlags, PubKeyInner, PublicSubkey, SubpacketData};
+    use pgp::types::{EcdhPublicParams, KeyDetails, Mpi, PublicParams};
+    // #2421: rPGP doesn't encrypt to brainpool, so such a key is refused when shown, not on Send.
+    let mut key = SignedPublicKey::from(X25519.clone());
+    let created = key.public_subkeys[0].key.created_at();
+    let params = PublicParams::ECDH(EcdhPublicParams::Brainpool256 {
+        p: Mpi::from_slice(&[0x04; 65]),
+        hash: HashAlgorithm::Sha256,
+        alg_sym: SymmetricKeyAlgorithm::AES128,
+    });
+    let sub =
+        PublicSubkey::from_inner(PubKeyInner::new(KeyVersion::V4, pgp::crypto::public_key::PublicKeyAlgorithm::ECDH, created, None, params).unwrap())
+            .unwrap();
+    let mut flags = KeyFlags::default();
+    flags.set_encrypt_comms(true);
+    flags.set_encrypt_storage(true);
+    let sig = config(&X25519.primary_key, SignatureType::SubkeyBinding, made(&X25519) + 10, vec![SubpacketData::KeyFlags(flags)])
+        .sign_subkey_binding(&X25519.primary_key, &key.primary_key, &Password::empty(), &sub)
+        .unwrap();
+    key.public_subkeys = vec![SignedPublicSubKey::new(sub, vec![sig])];
+    let bytes = key.to_bytes().unwrap();
+    assert!(can_encrypt_to(&bytes, NOW).is_err());
+    assert!(encryption_certificates(&bytes, NOW).is_empty());
 }

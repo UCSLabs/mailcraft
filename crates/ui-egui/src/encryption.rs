@@ -43,7 +43,8 @@ pub(crate) fn shown(app: &mut MailApp) -> Option<Will> {
         return None;
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (&c.to, &c.cc, &c.bcc, c.account, c.sign, c.encrypt, account.encryption.when_possible, &account.email).hash(&mut hasher);
+    // (Signing too: what goes is planned from whether it is signed, #2222.)
+    (&c.to, &c.cc, &c.bcc, c.account, c.sign, c.encrypt, account.encryption.when_possible, &account.email, account.signing.always).hash(&mut hasher);
     account.signing.key.as_ref().map(|k| (&k.fingerprint, k.format as u8)).hash(&mut hasher);
     app.session.mailbox.public_keys.revision().hash(&mut hasher);
     // (A key may expire at any second: worked out again each second, the keys' answers kept
@@ -148,19 +149,19 @@ fn named(addresses: &[String]) -> String {
 /// The stop: Encrypt is on and these recipients have no Public key, or several keys arrived for
 /// them and none is the owner's.
 pub struct Stop {
-    addresses: Vec<String>,
-    conflicts: Vec<KeyConflict>,
+    pub(crate) addresses: Vec<String>,
+    pub(crate) conflicts: Vec<KeyConflict>,
     /// The form the keys to choose from are of.
-    format: SignatureFormat,
+    pub(crate) format: SignatureFormat,
     /// The message being written that Send was pressed for: the owner's answer is for it alone.
-    compose: u64,
+    pub(crate) compose: u64,
     /// Its account, sender and recipients as the stop showed them: changed since (an agent, say),
     /// the owner's Send unencrypted isn't for what it now goes to (review of #1116).
-    shown: Shown,
+    pub(crate) shown: Shown,
 }
 
 /// A message's account, sender, To, Cc and Bcc.
-type Shown = (u64, String, String, String, String);
+pub(crate) type Shown = (u64, String, String, String, String);
 
 fn goes_to(c: &mailcraft_engine::Compose) -> Shown {
     (c.account, c.from.clone(), c.to.clone(), c.cc.clone(), c.bcc.clone())
@@ -265,29 +266,42 @@ impl Stop {
         if !self.conflicts.is_empty() {
             ui.label(tl!("Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"));
             ui.add_space(4.0);
-            for conflict in self.conflicts.iter().take(MAX_NAMED) {
-                ui.label(egui::RichText::new(conflict.address.as_str()).strong());
-                for candidate in conflict.candidates.iter().take(MAX_NAMED) {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
-                        ui.label(
-                            egui::RichText::new(crate::i18n::fmt(
-                                tl!("arrived {date}"),
-                                &[(
-                                    "date",
-                                    &crate::dates::medium(
-                                        mailcraft_time::DateTime::from_timestamp(candidate.seen, app.session.offset_at(candidate.seen)).date,
-                                    ),
-                                )],
-                            ))
-                            .color(t.text_dim)
-                            .size(11.5),
-                        );
-                        if ui.add_enabled(owners, egui::Button::new(tl!("Use this key"))).clicked() && owners {
-                            chosen = Some((conflict.address.clone(), candidate.fingerprint.clone()));
-                        }
-                    });
+            // (Scrolled, so that the buttons below stay in reach however many there are, #2222.)
+            egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {
+                for conflict in self.conflicts.iter().take(MAX_NAMED) {
+                    ui.label(egui::RichText::new(conflict.address.as_str()).strong());
+                    for candidate in conflict.candidates.iter().take(MAX_NAMED) {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(group(&candidate.fingerprint)).font(egui::FontId::monospace(11.0)).color(t.text_dim));
+                            ui.label(
+                                egui::RichText::new(crate::i18n::fmt(
+                                    tl!("arrived {date}"),
+                                    &[(
+                                        "date",
+                                        &crate::dates::medium(
+                                            mailcraft_time::DateTime::from_timestamp(candidate.seen, app.session.offset_at(candidate.seen)).date,
+                                        ),
+                                    )],
+                                ))
+                                .color(t.text_dim)
+                                .size(11.5),
+                            );
+                            if ui.add_enabled(owners, egui::Button::new(tl!("Use this key"))).clicked() && owners {
+                                chosen = Some((conflict.address.clone(), candidate.fingerprint.clone()));
+                            }
+                        });
+                    }
+                    // (Counted, not hidden: #2422.)
+                    let more = conflict.candidates.len().saturating_sub(MAX_NAMED);
+                    if more > 0 {
+                        ui.label(egui::RichText::new(tln!(more, "+{n} more key", "+{n} more keys")).color(t.text_dim).size(11.5));
+                    }
                 }
+            });
+            // Remove takes these too, so they are counted (#2422).
+            let more = self.conflicts.len().saturating_sub(MAX_NAMED);
+            if more > 0 {
+                ui.label(egui::RichText::new(tln!(more, "+{n} more recipient", "+{n} more recipients")).color(t.text_dim));
             }
             ui.add_space(6.0);
         }

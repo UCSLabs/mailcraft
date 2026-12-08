@@ -473,6 +473,46 @@ fn a_known_provider_s_addresses_are_used_and_nothing_is_looked_up() {
     assert!(found(disc.run(&world, no_srv, never_asked)).calendars().is_some());
 }
 
+/// Infomaniak's DAV host answers everything sent without the password with a bare 401, no `DAV`
+/// header (#1832). It is the host its preset names, so its challenge is answered as a typed
+/// host's is, and only it gets the password.
+#[test]
+fn a_preset_host_s_bare_401_is_answered_and_only_it_gets_the_password() {
+    let world = root_is_the_tree(World::new(&["https://sync.infomaniak.com"]));
+    world.servers[0].set_quirks(Quirks { bare_401: true, ..Quirks::default() });
+    let mut disc = search(USER, true, true).mail_host("mail.infomaniak.com");
+    let done = found(disc.run(&world, no_srv, never_asked));
+    assert_eq!(names(done.calendars().unwrap()), ["Work", "Shared"]);
+    assert!(done.contacts().is_some());
+    assert!(world.sent().iter().all(|s| s.origin == "https://sync.infomaniak.com"), "{:?}", world.sent());
+    assert!(!world.credentialed().is_empty());
+    only_after_a_challenge(&world);
+}
+
+/// Only the preset's host exactly, over `https` on port 443: a bare 401 from a look-alike host,
+/// another port or plain `http`, reached from the preset's address, gets no password (#1832).
+#[test]
+fn a_bare_401_from_a_look_alike_host_another_port_or_http_gets_no_password() {
+    for target in ["https://sync.infomaniak.com.example.net", "https://sync.infomaniak.com:8443", "http://sync.infomaniak.com"] {
+        let to = format!("{target}/dav/");
+        let world = World::new(&[]).with(move |r| {
+            if r.url() == "https://sync.infomaniak.com/" {
+                return Some(Ok(redirect(&to)));
+            }
+            // A bare Basic 401 to anything sent without the password, as Infomaniak's host answers.
+            r.url().starts_with(target).then(|| Ok(HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", "Basic realm=\"sabre/dav\"")))
+        });
+        let mut disc = search(USER, true, false).mail_host("mail.infomaniak.com");
+        let outcome = disc.run(&world, no_srv, |_| true);
+        assert!(!matches!(outcome, Outcome::Found(_)), "{target}: {outcome:?}");
+        assert!(world.credentialed().is_empty(), "{target}: {:?}", world.sent());
+        if target.starts_with("https") {
+            // It was reached, and asked what it is, without the password.
+            assert!(world.sent().iter().any(|s| s.origin == target && s.method == "OPTIONS"), "{target}: {:?}", world.sent());
+        }
+    }
+}
+
 #[test]
 fn a_provider_s_password_does_not_go_to_another_provider_s_hosts_without_asking() {
     // A Fastmail account sent to iCloud's host by a redirect: iCloud's host is not Fastmail's.
@@ -973,8 +1013,18 @@ fn this_machine_and_numbers_are_never_followed_from_the_owner_s_domain_or_mail_s
     let world = World::new(&["http://127.0.0.1:8080", "http://127.0.0.1:8081"])
         .with(|r| r.url().starts_with("http://127.0.0.1:8080/start/").then(|| Ok(redirect("http://127.0.0.1:8081/dav/"))));
     let mut disc = typed(Kind::Calendar, "http://127.0.0.1:8080/start/");
-    // (The other port is another origin: the password for it is asked about.)
-    assert!(found(disc.run(&world, no_srv, |_| true)).calendars().is_some());
+    // (The other port is another origin: the password for it is asked about, by its scheme too,
+    // so a yes about it is never one about `https://127.0.0.1:8081`.)
+    let mut asked = Vec::new();
+    assert!(
+        found(disc.run(&world, no_srv, |consent| {
+            asked.push(consent.host().to_owned());
+            true
+        }))
+        .calendars()
+        .is_some()
+    );
+    assert_eq!(asked, ["http://127.0.0.1:8081"]);
     let world = World::new(&["http://localhost:8080"]);
     assert!(found(typed(Kind::Calendar, "http://localhost:8080/dav/").run(&world, no_srv, never_asked)).calendars().is_some());
 }

@@ -29,6 +29,8 @@ mailcraft-link = { path = "../crates/link" }
 mailcraft-mime = { path = "../crates/mime" }
 mailcraft-mime-model = { path = "../crates/mime-model" }
 mailcraft-model = { path = "../crates/model" }
+# The autoconfig document (`autoconfig`): the one reader of its own in the crate with the sockets.
+mailcraft-net = { path = "../crates/net" }
 mailcraft-openpgp = { path = "../crates/openpgp" }
 mailcraft-proto = { path = "../crates/proto" }
 mailcraft-pst = { path = "../crates/pst" }
@@ -37,6 +39,7 @@ mailcraft-smime = { path = "../crates/smime" }
 mailcraft-spell = { path = "../crates/spell" }
 mailcraft-tnef = { path = "../crates/tnef" }
 mailcraft-vcard = { path = "../crates/vcard" }
+mailcraft-zimbra = { path = "../crates/zimbra" }
 # What an Encrypted message opens to is overwritten when dropped (`smime_decrypt`).
 zeroize = "1"
 
@@ -142,6 +145,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "jmap_event_stream"
+path = "fuzz_targets/jmap_event_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ews"
 path = "fuzz_targets/ews.rs"
 test = false
@@ -151,6 +161,13 @@ bench = false
 [[bin]]
 name = "link"
 path = "fuzz_targets/link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "autoconfig"
+path = "fuzz_targets/autoconfig.rs"
 test = false
 doc = false
 bench = false
@@ -284,6 +301,13 @@ bench = false
 [[bin]]
 name = "spell"
 path = "fuzz_targets/spell.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zimbra"
+path = "fuzz_targets/zimbra.rs"
 test = false
 doc = false
 bench = false

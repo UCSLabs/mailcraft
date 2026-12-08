@@ -904,6 +904,8 @@ fn only_a_frame_the_program_writes_is_taken_off() {
 /// Params written by the agent, or words of the program's, never a name copied from an answer:
 /// a whole frame in them is taken as written. Every other param taking text names something.
 const WRITTEN_PARAMS: &[&str] = &[
+    // A picture's bytes as base64 (`mail.savePicture`), never a name.
+    "data",
     "query",
     "text",
     "html",
@@ -930,6 +932,7 @@ const WRITTEN_PARAMS: &[&str] = &[
     "secret",
     "token",
     "clientId",
+    "provider", // GOA provider identifier, checked by account.add.
     "tenant",
     "session",
     "remember",

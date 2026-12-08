@@ -114,15 +114,17 @@ remembered under the old name for the address (from before sign-ins were bound t
 could belong to another account (it is never sent), or when the credential store is locked
 or not answering, so that a sign-in it holds could not be read. The request is made in the background: if
 MailCraft is closed within a few seconds of the removal, it may not reach Google, so check
-there. A sign-in that was still under way when the account was removed is revoked when it
-comes back, never used, unless an account in the mailbox signs in as the Google user it
+there. A sign-in that was still under way when the account was removed (adding it, switching it to
+Google sign-in or reconnecting it) is revoked when it comes back, never used, unless an account in the mailbox signs in as the Google user it
 brings (one added again by then, or another picked on Google's page). The token never appears in a log, an error or the status text.
 
 Nothing is sent to Google for accounts that sign in another way, shared mailboxes and online
 archives (which use their owner's sign-in), a mailbox from a file whose servers you haven't
 confirmed (only a sign-in made in this window is revoked then, not a remembered one), or when
 another account in the mailbox signs in as the same Google user: revoking would sign that one
-out too. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
+out too. Google ends MailCraft's whole access to that Google account, not one computer's: other
+computers and other mailbox files signed in to the same Google account with MailCraft will ask
+you to sign in again. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
 locally only.
 
 ## Remembering sign-ins
@@ -188,11 +190,6 @@ mail with `mail.setGmailCategory` (`{"ids": [...], "category": "social"}`), nami
 as for a move to a folder: those messages move, with any other copy here of the same Gmail message
 (Gmail keeps one category for a message), and never other messages of their conversations.
 
-**This is switched off in this version**, and comes once Google has reviewed MailCraft's use of
-Gmail's API for it: until then the item isn't in the menu or in command search, the folders and
-tabs take no messages, and nothing is sent to Gmail's API. A move left waiting by a build that had
-it switched on gives way to Gmail's category at the next Send/Receive.
-
 Gmail's IMAP extensions can read the categories but not change them, so a move goes through
 Gmail's API (`gmail.googleapis.com`, one request for each category moved to): the messages' Gmail
 ids (`X-GM-MSGID`) and the category's label (Primary is `CATEGORY_PERSONAL`; the other four are
@@ -206,10 +203,9 @@ message stays where Gmail has it, and MailCraft says so ("Gmail wouldn't move 1 
 move of yours starts the count again. A message Gmail no longer has is set right at the next reading of the
 Inbox.
 
-Once moving is switched on, an account that signs in with an **app password** will still only show
-the categories: Gmail's API takes no app password, so its Move to Category will be greyed, with a
-note that it needs Google sign-in, and switching the account to Google sign-in will let it move.
-The browser build won't move them either.
+An account that signs in with an **app password** only shows the categories: Gmail's API takes no
+app password, so its Move to Category is greyed, with a note that it needs Google sign-in, and
+switching the account to Google sign-in lets it move. The browser build doesn't move them either.
 
 ## Gmail's labels
 

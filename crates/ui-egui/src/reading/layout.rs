@@ -216,6 +216,9 @@ pub struct TextItem {
     pub join: Join,
     /// What a copy that starts at its beginning writes in front of it: a list item's marker.
     pub lead: String,
+    /// The spans the text was made of, as the message gave them (their own colours and sizes, not
+    /// the pane's): a copy writes them as HTML, so that what it is pasted into keeps the look.
+    pub spans: Arc<[Span]>,
     /// Over one of the message's own pictures, painted as it is, whose colours aren't looked at:
     /// the colour of a thin edge round each letter, black or white, whichever stands further from
     /// the text's own, so that no picture can hide it (GHSA-xh67-66vf-wmp6: what the pane shows is
@@ -242,6 +245,9 @@ pub struct PictureItem {
     pub alt: String,
     pub link: Option<Arc<str>>,
     pub paper: Paper,
+    /// The picture's address when it is a part of the message (`cid:`): Save Picture As names the
+    /// part (and its file name) rather than carrying the bytes.
+    pub cid: Option<Arc<str>>,
 }
 
 /// What stands where a picture is not shown: it is not the message's own (and was not asked
@@ -912,8 +918,17 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
         };
         begun = true;
         let halo = paper.picture.then(|| one_halo(&mut job, cx.t.text));
-        let item =
-            TextItem { job: Arc::new(job), anchor, links, paper: paper.fill, chars: u32::try_from(chars).unwrap_or(u32::MAX), join, lead, halo };
+        let item = TextItem {
+            job: Arc::new(job),
+            anchor,
+            links,
+            paper: paper.fill,
+            chars: u32::try_from(chars).unwrap_or(u32::MAX),
+            join,
+            lead,
+            spans: Arc::from(piece.as_slice()),
+            halo,
+        };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
         cx.stats.texts += 1;
@@ -982,7 +997,17 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
     };
     let rect = Rect::from_min_size(pos2(at_x, y), galley.size());
     // Not a text of the message: it is not selected, and a copy writes it with its item.
-    let number = TextItem { job: Arc::new(job), anchor: 0.0, links: Vec::new(), paper, chars: 0, join: Join::default(), lead: String::new(), halo };
+    let number = TextItem {
+        job: Arc::new(job),
+        anchor: 0.0,
+        links: Vec::new(),
+        paper,
+        chars: 0,
+        join: Join::default(),
+        lead: String::new(),
+        spans: Arc::from(Vec::<Span>::new()),
+        halo,
+    };
     cx.push(rect, ItemKind::Text(number));
 }
 
@@ -1169,7 +1194,10 @@ fn put_tile(cx: &mut Cx<'_>, tile: &Tile<'_>, rect: Rect, paper: Paper, said: &m
     let rect = tile.padding.map_or(rect, |pad| Rect::from_min_max(rect.min + vec2(pad.left, pad.top), rect.max - vec2(pad.right, pad.bottom)));
     let link = link.as_deref().map(Arc::from);
     match &tile.data {
-        Some(data) => cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper })),
+        Some(data) => {
+            let cid = src.trim_start().get(..4).filter(|scheme| scheme.eq_ignore_ascii_case("cid:")).map(|_| Arc::from(src.trim()));
+            cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper, cid }));
+        }
         None => {
             let remote = !mailcraft_html::is_embedded(src);
             // A picture that is not shown is copied as its description, when it has one;

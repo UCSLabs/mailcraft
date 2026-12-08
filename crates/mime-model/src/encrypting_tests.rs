@@ -255,3 +255,11 @@ fn a_binary_body_keeps_its_last_line_ends() {
     );
     assert!(entity_to_encrypt(&m).ends_with(b"\x00\x01\r\n\r\n"));
 }
+
+/// #2222: a message with an empty body keeps the empty line between its fields and its body.
+#[test]
+fn an_empty_body_keeps_the_empty_line_after_the_fields() {
+    let mut m = message();
+    m.original = Original::new(b"MIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\n".to_vec());
+    assert_eq!(entity_to_encrypt(&m), b"Content-Type: text/plain\r\n\r\n");
+}
