@@ -5180,7 +5180,8 @@ pub(crate) mod rules {
     /// folder" starts on the mailbox in view.
     fn account_in_view(s: &Session) -> Id {
         let shown = rule_accounts(&s.mailbox);
-        let in_view = s.mailbox.folder(s.view.folder).map(|f| f.account).or(s.mailbox.default_account().map(|a| a.id));
+        // (An online archive's folder: its owner's rules, #2276.)
+        let in_view = s.mailbox.folder(s.view.folder).map(|f| s.mailbox.rules_owner(f.account)).or(s.mailbox.default_account().map(|a| a.id));
         in_view.filter(|a| shown.iter().any(|(id, _)| id == a)).or_else(|| first_with_rules(&s.mailbox)).unwrap_or(0)
     }
 
