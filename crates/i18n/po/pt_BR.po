@@ -529,6 +529,12 @@ msgstr "@{login}: {prs} PRs mesclados, {commits} commits, +{added} / −{deleted
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Um arquivo .pst está sendo importado: tente de novo quando terminar"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Uma cópia Cco de \"{subject}\" foi enviada sem confirmação de entrega: o servidor de saída não as oferece"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -1212,12 +1218,6 @@ msgstr "Adicionar Caixa de Correio Compartilhada"
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "Adicionar Caixa de Correio Compartilhada…"
-
-#. interface
-#: crates/ui-egui/src/compose.rs
-#, fuzzy
-msgid "Add a Cc line"
-msgstr "Adicionar uma linha Cc"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -2447,6 +2447,12 @@ msgstr "Peça à lista para parar de enviar email. O MailCraft pergunta primeiro
 msgid "Ask to be told when the message is read"
 msgstr "Pedir para ser avisado quando a mensagem for lida"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Pedir para ser avisado quando a mensagem chegar à caixa de correio do destinatário. Uma conta JMAP ainda não pede"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2897,11 +2903,17 @@ msgstr "Básica (usuário e senha em conexão segura)"
 msgid "Basic Text"
 msgstr "Texto Básico"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "Cco"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Cópias Cco de \"{subject}\" foram enviadas sem confirmação de entrega: o servidor de saída não as oferece"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3495,8 +3507,8 @@ msgstr "Alterações de Categoria Permitidas"
 msgid "Category Changes to Send"
 msgstr "Alterações de Categoria a Enviar"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "Cc"
@@ -15897,8 +15909,8 @@ msgstr "Relatar um Problema"
 msgid "Request Responses"
 msgstr "Solicitar Respostas"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Solicitar Confirmação de Entrega"
@@ -17451,6 +17463,18 @@ msgstr "A confidencialidade é"
 msgid "Sent"
 msgstr "Enviado"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Enviado \"{subject}\" sem confirmação de entrega: o servidor de saída não as oferece"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Enviado '{subject}' sem confirmação de entrega: uma conta JMAP ainda não pede"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17762,10 +17786,22 @@ msgid "Show As"
 msgstr "Mostrar Como"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Mostrar Cco"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Mostrar Calendário"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Mostrar Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17784,6 +17820,12 @@ msgstr "Mostrar Contatos De"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Mostrar Colaboradores"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Mostrar campos"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30706,6 +30748,14 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} mensagem que voltou vazia após exclusão recusada está sendo baixada de novo."
 msgstr[1] "{n} mensagens que voltaram vazias após exclusão recusada estão sendo baixadas de novo."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} mensagem que estava apenas neste computador estava em uma pasta que o servidor não lista mais. Ela agora está na pasta \"{name}\"."
+msgstr[1] "{n} mensagens que estavam apenas neste computador estavam em uma pasta que o servidor não lista mais. Elas agora estão na pasta \"{name}\"."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -31529,6 +31579,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Add a Cc line"
+#~ msgstr "Adicionar uma linha Cc"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

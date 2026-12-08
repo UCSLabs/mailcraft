@@ -408,6 +408,9 @@ pub(crate) struct Item {
     pub size: Size,
     /// It is something that stays on, and it is on.
     pub checked: bool,
+    /// It is something that stays on (set by [`Item::checked`]): a screen reader has it as a check
+    /// box, on or off, not as a plain button.
+    toggle: bool,
     /// Simplified row: which stretch of the row it is in. The stretches follow one another with a
     /// rule between them, and in each the controls keep the order they are described in.
     pub section: u8,
@@ -439,6 +442,7 @@ impl Item {
             menu: None,
             size,
             checked: false,
+            toggle: false,
             section: 9,
             rank: 5,
             plain: false,
@@ -489,7 +493,17 @@ impl Item {
     }
 
     fn checked(self, checked: bool) -> Item {
-        Item { checked, ..self }
+        Item { checked, toggle: true, ..self }
+    }
+
+    /// What a screen reader is told it is: a check box with its state when it stays on, a button
+    /// otherwise.
+    fn widget_info(&self, on: bool) -> egui::WidgetInfo {
+        if self.toggle {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, on, self.checked, self.name())
+        } else {
+            egui::WidgetInfo::labeled(egui::Role::Button, on, self.name())
+        }
     }
 
     /// Its place in the simplified row, and how much it matters there.
@@ -1021,6 +1035,7 @@ fn align_items(look: &Look, section: u8) -> [Item; 3] {
 fn message(app: &MailApp) -> Tab {
     let importance = app.session.compose.as_ref().map(|c| c.importance);
     let read_receipt = app.session.compose.as_ref().is_some_and(|c| c.read_receipt);
+    let delivery_receipt = app.session.compose.as_ref().is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let look = look_now(app);
     let painting = app.session.doc().is_some_and(|(b, _)| b.painter().is_some());
@@ -1085,11 +1100,20 @@ fn message(app: &MailApp) -> Tab {
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(4, 6),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(4, 6),
                 Item::small("clock", "Delay Delivery", "Do not deliver before a date and time", "compose.delay", no()).checked(delayed).at(4, 6),
             ],
         )
         .classic_rows(&[
-            &["compose.highImportance", "compose.readReceipt"],
+            &["compose.highImportance", "compose.readReceipt", "compose.deliveryReceipt"],
             &["compose.lowImportance", "compose.replyTo"],
             &["composeFollowUp", "compose.delay"],
         ]),
@@ -1127,6 +1151,7 @@ fn message(app: &MailApp) -> Tab {
 fn options(app: &MailApp) -> Tab {
     let compose = app.session.compose.as_ref();
     let read_receipt = compose.is_some_and(|c| c.read_receipt);
+    let delivery_receipt = compose.is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let sign = compose
         .is_some_and(|c| app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)));
@@ -1139,6 +1164,13 @@ fn options(app: &MailApp) -> Tab {
     });
     Tab::of(vec![
         g(
+            "Show Fields",
+            vec![
+                Item::big("people", "Cc", "ui.showCc", no()).checked(app.ui.show_cc).at(3, 3),
+                Item::big("hidePassword", "Bcc", "ui.showBcc", no()).checked(app.ui.show_bcc).at(3, 3),
+            ],
+        ),
+        g(
             "Encrypt",
             vec![
                 Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1),
@@ -1149,7 +1181,15 @@ fn options(app: &MailApp) -> Tab {
             "Tracking",
             vec![
                 Item::pending("compose.voting", "Use Voting Buttons", 1),
-                Item::pending("compose.deliveryReceipt", "Request a Delivery Receipt", 1),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(1, 3),
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(1, 3),
@@ -2799,6 +2839,9 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     } else if on {
         bg(ui, main_rect, &main, item.checked, t);
     }
+    if item.toggle {
+        main.widget_info(|| item.widget_info(on));
+    }
     let (ink, accent, text) = if filled {
         (t.on_accent, t.on_accent, t.on_accent)
     } else if on {
@@ -2969,6 +3012,10 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
         (Some((command, params)), _) => {
             let on = usable(app, ui.ctx(), item);
             let (resp, text) = big_frame(ui, item.icon, label, on, item.checked, false);
+            // (Only one that stays on is named: tests find a dialog's items by name.)
+            if item.toggle {
+                resp.widget_info(|| item.widget_info(on));
+            }
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
@@ -3003,7 +3050,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         Some(width) => widgets::small_frame_with_width(ui, item.icon, label, on, item.checked, menu, width),
         None => small_frame(ui, item.icon, label, on, item.checked, menu),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &name));
+    resp.widget_info(|| item.widget_info(on));
     app.hit.add("ribbon", hit_id(item.key), resp.rect);
     match (&item.command, item.menu) {
         (_, Some(Menu::RecentAttachments)) => {

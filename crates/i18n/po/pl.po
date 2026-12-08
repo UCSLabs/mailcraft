@@ -531,6 +531,12 @@ msgstr "@{login}: scalone PR: {prs}, commity: {commits}, +{added} / −{deleted}
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Trwa import pliku .pst: spróbuj ponownie po jego zakończeniu"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Kopia UDW „{subject}” została wysłana bez potwierdzenia dostarczenia: serwer wychodzący ich nie oferuje"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -1214,12 +1220,6 @@ msgstr "Dodaj udostępnioną skrzynkę pocztową"
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "Dodaj udostępnioną skrzynkę pocztową…"
-
-#. interface
-#: crates/ui-egui/src/compose.rs
-#, fuzzy
-msgid "Add a Cc line"
-msgstr "Dodaj wiersz DW"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -2451,6 +2451,12 @@ msgstr "Poproś listę o zaprzestanie wysyłania do Ciebie poczty. MailCraft naj
 msgid "Ask to be told when the message is read"
 msgstr "Poproś o powiadomienie o przeczytaniu wiadomości"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Poproś o powiadomienie, gdy wiadomość dotrze do skrzynki odbiorcy. Konto JMAP jeszcze o to nie prosi"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2902,11 +2908,17 @@ msgstr "Podstawowe (nazwa użytkownika i hasło przez bezpieczne połączenie)"
 msgid "Basic Text"
 msgstr "Tekst podstawowy"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "UDW"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Kopie UDW „{subject}” zostały wysłane bez potwierdzenia dostarczenia: serwer wychodzący ich nie oferuje"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3500,8 +3512,8 @@ msgstr "Zmiany kategorii dozwolone"
 msgid "Category Changes to Send"
 msgstr "Zmiany kategorii do wysłania"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "DW"
@@ -15925,8 +15937,8 @@ msgstr "Zgłoś problem"
 msgid "Request Responses"
 msgstr "Żądaj odpowiedzi"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Żądaj potwierdzenia dostarczenia"
@@ -17484,6 +17496,18 @@ msgstr "Charakter to"
 msgid "Sent"
 msgstr "Wysłano"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Wysłano „{subject}” bez potwierdzenia dostarczenia: serwer wychodzący ich nie oferuje"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Wysłano '{subject}' bez potwierdzenia dostarczenia: konto JMAP jeszcze o to nie prosi"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17795,10 +17819,22 @@ msgid "Show As"
 msgstr "Pokaż jako"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Pokaż UDW"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Pokaż kalendarz"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Pokaż DW"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17817,6 +17853,12 @@ msgstr "Pokaż kontakty konta"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Pokaż współtwórców"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Pokaż pola"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30852,6 +30894,15 @@ msgstr[0] "{n} wiadomość, która wróciła pusta po odmowie usunięcia, jest p
 msgstr[1] "{n} wiadomości, które wróciły puste po odmowie usunięcia, są pobierane ponownie."
 msgstr[2] "{n} wiadomości, które wróciły puste po odmowie usunięcia, jest pobieranych ponownie."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} wiadomość, która była tylko na tym komputerze, znajdowała się w folderze, którego serwer już nie wyświetla. Teraz jest w folderze „{name}”."
+msgstr[1] "{n} wiadomości, które były tylko na tym komputerze, znajdowały się w folderze, którego serwer już nie wyświetla. Teraz są w folderze „{name}”."
+msgstr[2] "{n} wiadomości, które były tylko na tym komputerze, znajdowało się w folderze, którego serwer już nie wyświetla. Teraz są w folderze „{name}”."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -31736,6 +31787,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "Add a Cc line"
+#~ msgstr "Dodaj wiersz DW"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

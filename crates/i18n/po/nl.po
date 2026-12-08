@@ -527,6 +527,12 @@ msgstr "@{login}: {prs} samengevoegde PR's, {commits} commits, +{added} / −{de
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Er wordt een .pst-bestand geïmporteerd: probeer het opnieuw als het klaar is"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Een BCC-kopie van \"{subject}\" is verzonden zonder bezorgbevestiging: de uitgaande server biedt die niet"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -1189,12 +1195,6 @@ msgstr "Gedeeld postvak toevoegen"
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "Gedeeld postvak toevoegen…"
-
-#. interface
-#: crates/ui-egui/src/compose.rs
-#, fuzzy
-msgid "Add a Cc line"
-msgstr "Een CC-regel toevoegen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -2375,6 +2375,12 @@ msgstr "De lijst vragen u geen e-mail meer te sturen. MailCraft vraagt het eerst
 msgid "Ask to be told when the message is read"
 msgstr "Laten weten wanneer het bericht is gelezen"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Laten weten wanneer het bericht de postbus van de ontvanger bereikt. Een JMAP-account vraagt dat nog niet"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2813,11 +2819,17 @@ msgstr "Basic (gebruikersnaam en wachtwoord over een beveiligde verbinding)"
 msgid "Basic Text"
 msgstr "Basistekst"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "BCC"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "BCC-kopieën van \"{subject}\" zijn verzonden zonder bezorgbevestiging: de uitgaande server biedt die niet"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3397,8 +3409,8 @@ msgstr "Categoriewijzigingen toegestaan"
 msgid "Category Changes to Send"
 msgstr "Te verzenden categoriewijzigingen"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "CC"
@@ -15414,8 +15426,8 @@ msgstr "Een probleem melden"
 msgid "Request Responses"
 msgstr "Antwoorden vragen"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Bezorgbevestiging aanvragen"
@@ -16909,6 +16921,18 @@ msgstr "Gevoeligheid is"
 msgid "Sent"
 msgstr "Verzonden"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" verzonden zonder bezorgbevestiging: de uitgaande server biedt die niet"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' verzonden zonder bezorgbevestiging: een JMAP-account vraagt dat nog niet"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17214,9 +17238,21 @@ msgid "Show As"
 msgstr "Weergeven als"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "BCC weergeven"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 msgid "Show Calendar"
 msgstr "Agenda weergeven"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "CC weergeven"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17234,6 +17270,12 @@ msgstr "Contactpersonen tonen van"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Bijdragers weergeven"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Velden weergeven"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30039,6 +30081,14 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} bericht dat leeg terugkwam na een geweigerde verwijdering, wordt opnieuw gedownload."
 msgstr[1] "{n} berichten die leeg terugkwamen na een geweigerde verwijdering, worden opnieuw gedownload."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} bericht dat alleen op deze computer stond, stond in een map die de server niet meer toont. Het staat nu in de map \"{name}\"."
+msgstr[1] "{n} berichten die alleen op deze computer stonden, stonden in een map die de server niet meer toont. Ze staan nu in de map \"{name}\"."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -30862,6 +30912,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Add a Cc line"
+#~ msgstr "Een CC-regel toevoegen"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

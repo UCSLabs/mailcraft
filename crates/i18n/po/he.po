@@ -528,6 +528,12 @@ msgstr "@{login}: {prs} PRs ממוזגים, {commits} קומיטים, +{added} /
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "מתבצע כעת ייבוא של קובץ .pst: יש לנסות שוב בסיום הייבוא"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "עותק מוסתר של \"{subject}\" נשלח בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -1211,12 +1217,6 @@ msgstr "הוספת תיבת דואר משותפת"
 #, fuzzy
 msgid "Add Shared Mailbox…"
 msgstr "הוספת תיבת דואר משותפת…"
-
-#. interface
-#: crates/ui-egui/src/compose.rs
-#, fuzzy
-msgid "Add a Cc line"
-msgstr "הוספת שורת עותק"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -2446,6 +2446,12 @@ msgstr "בקשה מרשימת התפוצה להפסיק לשלוח דואר. Mai
 msgid "Ask to be told when the message is read"
 msgstr "בקשת אישור קריאה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "בקשה לקבל הודעה כשההודעה מגיעה לתיבת הדואר של הנמען. חשבון JMAP עדיין לא מבקש זאת"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2896,11 +2902,17 @@ msgstr "בסיסי (שם משתמש וסיסמה בחיבור מאובטח)"
 msgid "Basic Text"
 msgstr "טקסט בסיסי"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bcc"
 msgstr "עותק מוסתר"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "עותקים מוסתרים של \"{subject}\" נשלחו בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3494,8 +3506,8 @@ msgstr "שינויי קטגוריות מורשים"
 msgid "Category Changes to Send"
 msgstr "שינויי קטגוריות לשליחה"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Cc"
 msgstr "עותק"
@@ -15898,8 +15910,8 @@ msgstr "דווח על בעיה"
 msgid "Request Responses"
 msgstr "בקשת תגובות"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "בקשת אישור מסירה"
@@ -17452,6 +17464,18 @@ msgstr "הרגישות היא"
 msgid "Sent"
 msgstr "נשלח"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" נשלח בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' נשלח בלי אישור מסירה: חשבון JMAP עדיין לא מבקש זאת"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17763,10 +17787,22 @@ msgid "Show As"
 msgstr "הצגה כ"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "הצגת עותק מוסתר"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "הצגת לוח השנה"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "הצגת עותק"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17785,6 +17821,12 @@ msgstr "הצגת אנשי קשר של"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "הצגת תורמים"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "הצגת שדות"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30709,6 +30751,14 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} הודעה שחזרה ריקה לאחר דחיית מחיקה יורדת כעת מחדש."
 msgstr[1] "{n} הודעות שחזרו ריקות לאחר דחיית מחיקה יורדות כעת מחדש."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} הודעה שהייתה רק במחשב הזה הייתה בתיקייה שהשרת כבר לא מציג. היא נמצאת עכשיו בתיקייה \"{name}\"."
+msgstr[1] "{n} הודעות שהיו רק במחשב הזה היו בתיקייה שהשרת כבר לא מציג. הן נמצאות עכשיו בתיקייה \"{name}\"."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -31532,6 +31582,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Add a Cc line"
+#~ msgstr "הוספת שורת עותק"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

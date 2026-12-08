@@ -453,6 +453,12 @@ msgstr "@{login} : {prs} PR fusionnées, {commits} commits, +{added} / −{del
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Un fichier .pst est en cours d'importation : réessayez une fois l'opération terminée"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Une copie Cci de « {subject} » a été envoyée sans accusé de réception : le serveur sortant ne les propose pas"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
@@ -1036,12 +1042,6 @@ msgstr "Ajouter une boîte aux lettres partagée"
 #: crates/ui-egui/src/backstage.rs
 msgid "Add Shared Mailbox…"
 msgstr "Ajouter une boîte aux lettres partagée…"
-
-#. interface
-#: crates/ui-egui/src/compose.rs
-#, fuzzy
-msgid "Add a Cc line"
-msgstr "Ajouter une ligne Cc"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -2173,6 +2173,12 @@ msgstr "Demander à la liste de ne plus vous écrire. MailCraft vous demande d'a
 msgid "Ask to be told when the message is read"
 msgstr "Demander à être prévenu quand le message est lu"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Demander à être prévenu quand le message arrive dans la boîte du destinataire. Un compte JMAP ne le demande pas encore"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2605,10 +2611,16 @@ msgstr "Basic (nom d'utilisateur et mot de passe via une connexion sécurisée)"
 msgid "Basic Text"
 msgstr "Texte simple"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Bcc"
 msgstr "Cci"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Des copies Cci de « {subject} » ont été envoyées sans accusé de réception : le serveur sortant ne les propose pas"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -3174,8 +3186,8 @@ msgstr "Modifications de catégories autorisées"
 msgid "Category Changes to Send"
 msgstr "Modifications de catégories à envoyer"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs
+#. android, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Cc"
 msgstr "Cc"
 
@@ -15348,8 +15360,8 @@ msgstr "Signaler un problème"
 msgid "Request Responses"
 msgstr "Demander des réponses"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Demander un accusé de réception"
@@ -16874,6 +16886,18 @@ msgstr "Le critère de diffusion est"
 msgid "Sent"
 msgstr "Envoyé"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "« {subject} » a été envoyé sans accusé de réception : le serveur sortant ne les propose pas"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "« {subject} » a été envoyé sans accusé de réception : un compte JMAP ne le demande pas encore"
+
 #. name
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -17179,10 +17203,22 @@ msgid "Show As"
 msgstr "Afficher en tant que"
 
 #. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Bcc"
+msgstr "Afficher Cci"
+
+#. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Show Calendar"
 msgstr "Afficher le calendrier"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Cc"
+msgstr "Afficher Cc"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17201,6 +17237,12 @@ msgstr "Afficher les contacts de"
 #, fuzzy
 msgid "Show Contributors"
 msgstr "Afficher les contributeurs"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Fields"
+msgstr "Afficher les champs"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -30029,6 +30071,14 @@ msgid_plural "{n} messages that came back empty after a refused delete are being
 msgstr[0] "{n} message revenu vide après une suppression refusée est de nouveau en cours de téléchargement."
 msgstr[1] "{n} messages revenus vides après une suppression refusée sont de nouveau en cours de téléchargement."
 
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
+msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
+msgstr[0] "{n} message qui n'était que sur cet ordinateur se trouvait dans un dossier que le serveur ne liste plus. Il est maintenant dans le dossier « {name} »."
+msgstr[1] "{n} messages qui n'étaient que sur cet ordinateur se trouvaient dans un dossier que le serveur ne liste plus. Ils sont maintenant dans le dossier « {name} »."
+
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -30848,6 +30898,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Add a Cc line"
+#~ msgstr "Ajouter une ligne Cc"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

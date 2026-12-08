@@ -113,22 +113,3 @@ fn classic_light_keeps_its_lines_as_text() {
     let field = h.query_all_by_role(Role::TextInput).find(|n| n.value().as_deref() == Some(TO)).expect("the To line");
     assert!(field.children().any(|c| c.accesskit_node().role() == Role::TextRun), "a field");
 }
-
-/// The card look has an empty Cc as a link beside Bcc on the To line, as the design does: a
-/// click brings the line with the keyboard. Classic Light keeps its Cc line.
-#[test]
-fn an_empty_cc_is_a_link_on_the_to_line_in_the_card_look() {
-    let mut h = written("light");
-    let lines = |h: &Window| h.query_all_by_role(Role::TextInput).count();
-    let before = lines(&h);
-    let cc = h.state().hit.rect("composeShowCc", 0).expect("the Cc link");
-    let bcc = h.state().hit.rect("composeShowBcc", 0).expect("the Bcc link");
-    assert!(cc.max.x <= bcc.min.x && (cc.center().y - bcc.center().y).abs() < 1.0, "Cc {cc:?} left of Bcc {bcc:?}");
-    crate::people_view::testing::click(&mut h, cc.center(), egui::PointerButton::Primary, 1);
-    h.run_steps(3);
-    assert_eq!(lines(&h), before + 1, "the Cc line");
-    assert!(h.state().hit.rect("composeShowCc", 0).is_none());
-    // Classic Light: the line is there from the start.
-    let classic = written("classicLight");
-    assert!(classic.state().hit.rect("composeShowCc", 0).is_none());
-}

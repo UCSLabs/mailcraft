@@ -212,6 +212,7 @@ const SAFE: &[&str] = &[
     "compose.set",
     "compose.replyTo",
     "compose.readReceipt",
+    "compose.deliveryReceipt",
     // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning
     // Sign off is asked about every time (`sign_turns_off`).
     "compose.sign",
@@ -482,6 +483,8 @@ const SAFE: &[&str] = &[
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
+    "ui.showBcc",
+    "ui.showCc",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",

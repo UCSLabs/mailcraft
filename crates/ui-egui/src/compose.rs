@@ -68,7 +68,7 @@ pub(crate) fn focused_header(ctx: &egui::Context, compose: u64) -> Option<egui::
 /// is available for spelling. Its id is [`header_id`], so the ribbon acts on it while it has the
 /// keyboard. To and Cc stay on [`recipient_field`].
 fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_width: f32) {
-    let at = line(ui, label, label_width, 0.0);
+    let at = line(ui, label, label_width);
     let id = header_id(app.session.compose_id().unwrap_or_default(), "subject");
     let mut buf = text.to_string();
     // (The card look's subject stands out, as the design has it.)
@@ -84,13 +84,12 @@ fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_
     }
 }
 
-/// A labelled line, with the rule under it; where its text goes. `right` is room kept free at
-/// the line's right end for something drawn there (the Bcc link).
-fn line(ui: &mut Ui, label: &str, label_width: f32, right: f32) -> Rect {
+/// A labelled line, with the rule under it; where its text goes.
+fn line(ui: &mut Ui, label: &str, label_width: f32) -> Rect {
     let t = Tokens::get(ui.ctx());
     let m = lines(&t);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), m.h), Sense::hover());
-    let end = r.max.x - m.right - right;
+    let end = r.max.x - m.right;
     let start = (r.min.x + m.left + label_width).min(end);
     paint_clipped(ui.painter(), pos2(r.min.x + m.left, r.center().y), (start - r.min.x - m.left - 8.0).max(0.0), label, regular(m.label), t.text_dim);
     ui.painter().line_segment([pos2(r.min.x + m.left, r.max.y), pos2(r.max.x - m.right, r.max.y)], Stroke::new(1.0, m.rule));
@@ -206,48 +205,10 @@ fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id,
     found
 }
 
-/// Whether the quiet Bcc link is shown (no Bcc line yet). An emptied field stays while editing it.
-fn bcc_link(app: &MailApp, ui: &Ui) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.bcc.is_empty() && !ui.memory(|m| m.has_focus(header_id(c.id, "bcc")))) && !app.bcc_shown()
-}
-
-/// The Bcc link's hit area, including room on either side of its translated label.
-fn bcc_width(ui: &Ui) -> f32 {
-    link_width(ui, tl!("Bcc"))
-}
-
-/// A quiet link's hit area on the To line (Bcc, the card look's Cc), with room on either side of
-/// its translated `label`.
-fn link_width(ui: &Ui, label: &str) -> f32 {
-    let text = ui.painter().layout_no_wrap(label.to_owned(), regular(11.5), egui::Color32::PLACEHOLDER).size().x;
-    (text + 12.0).max(40.0).min(((ui.available_width() - 28.0) / 2.0).max(0.0))
-}
-
-/// Whether the card look's Cc link is shown on the To line, in place of an empty Cc line, as the
-/// design has it. An emptied field stays while editing it.
-fn cc_link(app: &MailApp, ui: &Ui) -> bool {
-    Tokens::get(ui.ctx()).cards
-        && app
-            .session
-            .compose
-            .as_ref()
-            .is_some_and(|c| c.cc.is_empty() && !ui.memory(|m| m.has_focus(header_id(c.id, "cc"))) && !app.compose_cc.contains(&c.id))
-}
-
-/// The room the quiet links keep at the right end of the To line.
-fn links_room(app: &MailApp, ui: &Ui) -> f32 {
-    let bcc = if bcc_link(app, ui) { bcc_width(ui) + 4.0 } else { 0.0 };
-    let cc = if cc_link(app, ui) { link_width(ui, tl!("Cc")) + 4.0 } else { 0.0 };
-    bcc + cc
-}
-
 /// A recipient line, with the recipient suggestions under it ([`recipient_line`]).
 fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text: &str, label_width: f32, focus: bool) {
     let id = header_id(app.session.compose_id().unwrap_or_default(), key);
-    // The Bcc link sits at the right end of the To line: a click there is for it, so the line's
-    // text stops short of it (a long To line was otherwise impossible to click at its end).
-    let right = if key == "to" { links_room(app, ui) } else { 0.0 };
-    let at = line(ui, label, label_width, right);
+    let at = line(ui, label, label_width);
     // In the card look a line without the keyboard shows its recipients as chips, as the design
     // has them; with the keyboard it is its text, to edit.
     if Tokens::get(ui.ctx()).cards && !focus && !ui.memory(|m| m.has_focus(id)) && !crate::text_menu::menu_up(ui.ctx(), id) {
@@ -924,14 +885,9 @@ fn header(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     let t = Tokens::get(ui.ctx());
     let m = lines(&t);
-    let top = ui.cursor().min.y;
     let [from, to, cc, bcc, reply_to, subject] = [tl!("From"), tl!("To"), tl!("Cc"), tl!("Bcc"), tl!("Reply to"), tl!("Subject")];
-    let bcc_width = bcc_width(ui);
-    let bcc_link = bcc_link(app, ui);
-    let cc_link = cc_link(app, ui);
-    let reserved = links_room(app, ui);
     // In a narrow pane the translated labels yield space to the address fields.
-    let label_limit = ((ui.available_width() - 28.0 - reserved) / 2.0).max(0.0);
+    let label_limit = ((ui.available_width() - 28.0) / 2.0).max(0.0);
     let label_width = [from, to, cc, bcc, reply_to, subject]
         .into_iter()
         .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(m.label), t.text_dim).size().x + 8.0)
@@ -990,63 +946,22 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         });
         ui.painter().line_segment([pos2(r.min.x + m.left, r.max.y), pos2(r.max.x - m.right, r.max.y)], Stroke::new(1.0, m.rule));
     }
-    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, !cc_link), ("bcc", bcc, &c.bcc, !bcc_link)] {
+    // Cc and Bcc are shown when asked for (Options › Show Fields), when the message has such
+    // recipients, or while the line is edited.
+    let compose = app.session.compose_id().unwrap_or_default();
+    let show_cc = app.ui.show_cc || !c.cc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "cc")));
+    let show_bcc = app.ui.show_bcc || !c.bcc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "bcc")));
+    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, show_cc), ("bcc", bcc, &c.bcc, show_bcc)] {
         if !show {
             continue;
         }
         recipient_field(app, ui, key, label, text, label_width, key == "to" && focus_to);
     }
     // Shown once Direct Replies To sets it, and if the owner empties it while editing it.
-    let compose = app.session.compose_id().unwrap_or_default();
     if !c.reply_to.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "replyTo"))) {
         recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false);
     }
     subject_field(app, ui, subject, &c.subject, label_width);
-    // (In the middle of the To line, under From when there is one.)
-    let to_middle = top + if from_shown { m.h } else { 0.0 } + m.h / 2.0;
-    if cc_link {
-        // The card look's quiet way to get the Cc line, left of Bcc's: it comes with the keyboard.
-        let last = ui.min_rect();
-        let w = link_width(ui, cc);
-        let end = last.max.x - m.right - if bcc_link { bcc_width + 4.0 } else { 0.0 };
-        let cr = Rect::from_min_size(pos2(end - w, to_middle - 11.0), vec2(w, 22.0));
-        let resp = ui.interact(cr, ui.scope_id().with("show_cc"), Sense::click());
-        app.hit.add("composeShowCc", 0, cr);
-        if resp.has_focus() {
-            ui.painter().rect_filled(cr, 4.0, t.hover);
-            ui.painter().rect_stroke(cr, 4.0, Stroke::new(1.5, t.focus_ring), egui::StrokeKind::Inside);
-        }
-        let color = if resp.hovered() || resp.has_focus() { t.accent_text } else { t.text_dim };
-        ui.painter().with_clip_rect(cr).text(cr.center(), Align2::CENTER_CENTER, cc, regular(11.5), color);
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, cc));
-        if resp.on_hover_text(tl!("Add a Cc line")).clicked()
-            && let Some(id) = app.session.compose_id()
-        {
-            app.compose_cc.insert(id);
-            ui.memory_mut(|mem| mem.request_focus(header_id(id, "cc")));
-        }
-    }
-    if bcc_link {
-        // A quiet way to get the Bcc line.
-        let last = ui.min_rect();
-        let br = Rect::from_min_size(pos2(last.max.x - m.right - bcc_width, to_middle - 11.0), vec2(bcc_width, 22.0));
-        // One stop for the keyboard (Enter or Space shows the line), drawn when it has it.
-        let resp = ui.interact(br, ui.scope_id().with("show_bcc"), Sense::click());
-        app.hit.add("composeShowBcc", 0, br);
-        if resp.has_focus() {
-            ui.painter().rect_filled(br, 4.0, t.hover);
-            ui.painter().rect_stroke(br, 4.0, Stroke::new(1.5, t.focus_ring), egui::StrokeKind::Inside);
-        }
-        let color = if resp.hovered() || resp.has_focus() { t.accent_text } else { t.text_dim };
-        ui.painter().with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, bcc, regular(11.5), color);
-        if resp.clicked()
-            && let Some(id) = app.session.compose_id()
-        {
-            app.compose_bcc.insert(id);
-            // The keyboard follows into the line just shown.
-            ui.memory_mut(|m| m.request_focus(header_id(id, "bcc")));
-        }
-    }
 }
 
 /// An HTML signature as it goes out, under the owner's text in place of its simpler copy

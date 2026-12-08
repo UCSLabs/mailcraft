@@ -100,58 +100,17 @@ fn in_the_subject(theme: &str) -> Window {
     h
 }
 
-/// Tab from the Subject stops once on each quiet link (Classic Light's Bcc; the card look's Cc,
-/// then Bcc), then goes into the body; the Tab that arrives there types no tab.
+/// Tab from the Subject goes straight into the body, in either look (there is no Bcc link: Cc
+/// and Bcc are switched in Options › Show Fields); the Tab that arrives there types no tab.
 #[test]
-fn tab_from_the_subject_stops_on_the_bcc_link_then_enters_the_body_without_a_tab() {
-    for (theme, links) in [("classicLight", 1), ("light", 2)] {
+fn tab_from_the_subject_enters_the_body_without_a_tab() {
+    for theme in ["classicLight", "light"] {
         let mut h = in_the_subject(theme);
-        let subject = h.ctx.memory(|m| m.focused());
-        assert!(subject.is_some() && !editor::has_focus(&h.ctx), "{theme}: the keyboard is in the Subject");
-        let mut stops = vec![subject];
-        for _ in 0..links {
-            key(&mut h, Key::Tab);
-            let link = h.ctx.memory(|m| m.focused());
-            assert!(link.is_some() && !stops.contains(&link) && !editor::has_focus(&h.ctx), "{theme}: a link has the keyboard, drawn");
-            stops.push(link);
-        }
+        assert!(h.ctx.memory(|m| m.focused()).is_some() && !editor::has_focus(&h.ctx), "{theme}: the keyboard is in the Subject");
         key(&mut h, Key::Tab);
-        assert!(editor::has_focus(&h.ctx), "{theme}: the keyboard is in the body after the links");
+        assert!(editor::has_focus(&h.ctx), "{theme}: the keyboard is in the body");
         assert_eq!(plain(&h), "", "{theme}: no tab typed");
     }
-}
-
-/// Enter on the Bcc link shows the line, and the keyboard goes into it (in the card look past the
-/// Cc link, the first stop).
-#[test]
-fn enter_on_the_bcc_link_shows_the_bcc_line_with_the_keyboard_in_it() {
-    for (theme, tabs) in [("classicLight", 1), ("light", 2)] {
-        let mut h = in_the_subject(theme);
-        for _ in 0..tabs {
-            key(&mut h, Key::Tab);
-        }
-        assert!(!h.state().bcc_shown(), "{theme}");
-        key(&mut h, Key::Enter);
-        assert!(h.state().bcc_shown(), "{theme}: the Bcc line is shown");
-        let id = h.state().session.compose_id().unwrap();
-        assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "bcc"))), "{theme}: the keyboard is in the Bcc line");
-        assert_eq!(plain(&h), "", "{theme}: nothing typed in the body");
-    }
-}
-
-/// In the card look Enter on the Cc link, the first stop after the Subject, shows the Cc line with
-/// the keyboard in it, as Bcc's does.
-#[test]
-fn enter_on_the_cc_link_shows_the_cc_line_with_the_keyboard_in_it() {
-    let mut h = in_the_subject("light");
-    let id = h.state().session.compose_id().unwrap();
-    key(&mut h, Key::Tab);
-    assert!(!h.state().compose_cc.contains(&id));
-    key(&mut h, Key::Enter);
-    assert!(h.state().compose_cc.contains(&id), "the Cc line is shown");
-    assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "cc"))), "the keyboard is in the Cc line");
-    assert!(!h.state().bcc_shown(), "Bcc's line stays hidden");
-    assert_eq!(plain(&h), "", "nothing typed in the body");
 }
 
 pub(super) fn plain(h: &Window) -> String {
@@ -1080,15 +1039,14 @@ pub(super) fn click(h: &mut Window, at: egui::Pos2) {
 #[test]
 fn the_recipient_field_cannot_extend_past_its_right_edge() {
     let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(96.0, 72.0)).build_ui(|ui| {
-        let field = super::line(ui, "Titkos másolat", 120.0, 40.0);
+        let field = super::line(ui, "Titkos másolat", 120.0);
         assert!(field.width() >= 0.0, "{field:?}");
         assert!(field.max.x <= ui.max_rect().max.x, "{field:?}");
     });
     h.run_steps(2);
 }
 
-/// A long To line (Reply All) takes a click at its right end, where its last address is: the
-/// Bcc link there used to take it, and then neither the line nor the body had the keyboard.
+/// A long To line (Reply All) takes a click at its right end, where its last address is.
 #[test]
 fn a_long_to_line_takes_a_click_at_its_end() {
     use egui_kittest::kittest::Queryable;
@@ -1104,12 +1062,6 @@ fn a_long_to_line_takes_a_click_at_its_end() {
     key(&mut h, Key::End);
     key(&mut h, Key::Backspace);
     assert_eq!(to(&h), before[..before.len() - 1]);
-    assert!(!h.state().bcc_shown());
-    // The Bcc link still works, past the line's end (after the card look's Cc link).
-    let bcc = h.state().hit.rect("composeShowBcc", 0).expect("the Bcc link");
-    assert!(bcc.min.x > line.max.x, "{bcc:?} past {line:?}");
-    click(&mut h, bcc.center());
-    assert!(h.state().bcc_shown());
     // And the body takes the keyboard when clicked.
     let body = h.state().hit.rect("composeBody", 0).unwrap();
     click(&mut h, egui::pos2(body.min.x + 20.0, body.min.y + 10.0));
@@ -1141,9 +1093,7 @@ fn picks_then_types_in_the_body(opened: Opened, line: usize, mouse: bool) {
         Opened::ReplyHtml => a.execute("mail.reply", json!({"id": html(&a)})).map(drop).unwrap(),
         Opened::ForwardHtml => a.execute("mail.forward", json!({"id": html(&a)})).map(drop).unwrap(),
     }
-    // (Every line shown: the card look has an empty Cc as a link, as Bcc.)
-    a.compose_bcc.extend(a.session.compose_id());
-    a.compose_cc.extend(a.session.compose_id());
+    (a.ui.show_cc, a.ui.show_bcc) = (true, true);
     let mut h = window(a);
     let quoted = matches!(opened, Opened::ReplyHtml | Opened::ForwardHtml);
     assert_eq!(h.state().session.compose.as_ref().unwrap().quote.is_some(), quoted, "{opened:?}");
