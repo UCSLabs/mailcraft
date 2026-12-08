@@ -5779,9 +5779,10 @@ pub(crate) mod rules {
         }
 
         /// The page of rule `id`, filled in to be changed, in the lists' place (Edit Rule); nothing
-        /// for a rule that isn't there or that the page can't show whole.
+        /// for a rule that isn't there or that Edit Rule is greyed for ([`RulesForm::can_edit`], or
+        /// the server doesn't let it be changed), as `ui.dialog` with `edit` can name one.
         fn edit(&mut self, mb: &Mailbox, id: Id) {
-            let Some(rule) = mb.rules.iter().find(|r| r.id == id) else { return };
+            let Some(rule) = mb.rules.iter().find(|r| r.id == id).filter(|r| Self::can_edit(r) && !r.read_only()) else { return };
             let Some((conds, unless, acts)) = Self::parts_of(rule) else { return };
             // Its account's list first: the folders it files into are kept as they are, a gone
             // one shown so ([`RulesForm::lacks`]), never swapped.

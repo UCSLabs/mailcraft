@@ -398,6 +398,25 @@ fn rules_for_every_account_are_listed_apart_under_all_accounts() {
     assert!(h.query_by_label("All accounts").is_none());
 }
 
+/// The window named open on a rule Edit Rule is greyed for (here an old one for every account, as
+/// `ui.dialog` with `edit` can name it) opens on the lists, not on a page that can't save it.
+#[test]
+fn a_rule_edit_rule_is_greyed_for_opens_no_page() {
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let id = s.mailbox.alloc_id();
+    let every = Rule {
+        id,
+        name: "Old".into(),
+        enabled: true,
+        conditions: vec![mailcraft_model::Condition::HasAttachment],
+        actions: vec![Action::MarkRead],
+        ..Default::default()
+    };
+    s.mailbox.rules.push(every);
+    let f = RulesForm::new(&s, &json!({"edit": id}));
+    assert!(!f.is_editing() && !f.open);
+}
+
 /// With no account yet, a rule is the first account's once one is added: the dialog lists it
 /// with no All accounts, nor a word about them, and New Rule makes more (#566).
 #[test]

@@ -461,13 +461,13 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
     Ok(merged)
 }
 
-/// Put the rules the server of `account` has in the order they stand there, in the places they
-/// take among the mailbox's rules.
 /// Whether `rule` is one the server doesn't let be changed, moved here and not there yet.
 fn moving_locked(rule: &Rule) -> bool {
     rule.read_only() && rule.server.as_ref().is_some_and(|s| !s.id.is_empty() && s.sequence != s.synced_sequence)
 }
 
+/// Put the rules the server of `account` has in the order they stand there, in the places they
+/// take among the mailbox's rules.
 fn in_server_order(mailbox: &mut Mailbox, account: Id) {
     let slots: Vec<usize> = mailbox.rules.iter().enumerate().filter(|(_, r)| r.account == account && r.on_server()).map(|(i, _)| i).collect();
     let mut rules: Vec<Rule> = slots.iter().filter_map(|i| mailbox.rules.get(*i).cloned()).collect();
