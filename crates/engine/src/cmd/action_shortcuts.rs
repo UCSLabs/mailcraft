@@ -356,8 +356,9 @@ fn run_steps(s: &mut Session, shortcut: &ActionShortcut, targets: &[Id]) -> Resu
     for (n, step) in shortcut.steps.iter().enumerate() {
         let n = n.saturating_add(1);
         let takes = step_kind(&step.command).map(|(takes, _)| takes);
-        // Those of the messages still here (a move into another account's mailbox gives them
-        // other ids there); the one in focus first for a step that takes one.
+        // Those of the messages still here (a Delete of one in Deleted Items takes it away; a move,
+        // into another account's folder too, keeps its id); the one in focus first for a step that
+        // takes one.
         let here: Vec<Id> = targets.iter().copied().filter(|id| s.mailbox.message(*id).is_some()).collect();
         if here.is_empty() && takes != Some(Takes::Written) {
             return Err(failed!(

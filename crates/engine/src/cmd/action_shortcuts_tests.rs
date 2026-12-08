@@ -408,6 +408,36 @@ fn an_owners_yes_is_to_the_steps_it_was_asked_about() {
 }
 
 #[test]
+fn a_move_step_takes_the_messages_into_another_accounts_folder() {
+    // A Move step may name a folder of another account (#2483). The messages keep their ids there,
+    // so the steps after it still act on them, and one Undo takes it all back.
+    let mut s = sample();
+    let ids = two_messages(&mut s);
+    let other = run(&mut s, "account.add", json!({"email": "bo@lumen.example", "incoming": {"host": "imap.lumen.example"}}))["id"].as_u64().unwrap();
+    let there = run(&mut s, "folder.new", json!({"name": "Projects", "account": other, "parent": null}))["id"].as_u64().unwrap();
+    let shortcut = make(
+        &mut s,
+        "To Bo's projects",
+        json!([{"command": "mail.markRead"}, {"command": "mail.move", "params": {"folder": there}}, {"command": "mail.flag"}]),
+    );
+    // Its server gets the messages: an agent is asked as for a send.
+    assert_eq!(classify(&s, "quickSteps.run", &json!({"shortcut": shortcut, "ids": ids})), Access::Owner(Class::Send));
+    let before = s.mailbox.clone();
+    s.sel.messages = ids.clone();
+    let answer = run(&mut s, "quickSteps.run", json!({"shortcut": shortcut}));
+    assert_eq!(answer["steps"].as_array().map(Vec::len), Some(3));
+    for id in &ids {
+        let m = s.mailbox.message(*id).unwrap();
+        assert_eq!((m.account, m.folder), (other, there), "{id} in the other account's folder");
+        assert!(m.read && m.flag != mailcraft_model::FlagStatus::None, "{id}: the steps before and after the move");
+    }
+    run(&mut s, "edit.undo", json!({}));
+    for id in &ids {
+        assert_eq!(s.mailbox.message(*id), before.message(*id), "{id} as it was");
+    }
+}
+
+#[test]
 fn undoing_a_change_of_the_shortcuts_is_a_change_of_settings() {
     let mut s = sample();
     make(&mut s, "Kept", json!([{"command": "mail.pin"}]));
