@@ -1285,6 +1285,89 @@ fn unchanged(state: &FolderState, now: FolderStatus, limit: u32) -> bool {
         && (was.messages, was.uid_next, was.unseen, was.limit) == (now.messages, now.uid_next, now.unseen, limit)
 }
 
+/// Of the gaps a folder's reading goes by ([`FolderState::uid_gaps`], #2384), what the limit
+/// still leaves out: the stretches of the messages the server lists in them that aren't here
+/// (`here`), each from its first UID to its last. A message here ends a stretch, so that once it
+/// leaves the folder here it isn't asked for again. `None`, saying nothing, with no gaps.
+pub(crate) fn still_left_out(gaps: &[(u32, u32)], present: &BTreeMap<u32, &Fetched>, here: impl Fn(u32) -> bool) -> Option<Vec<(u32, u32)>> {
+    if gaps.is_empty() {
+        return None;
+    }
+    let mut gaps = gaps.to_vec();
+    gaps.sort_unstable();
+    let mut left = Vec::new();
+    // How far the gaps have been gone through, so that overlapping ones don't count a message twice.
+    let mut after = 0u32;
+    for (first, last) in gaps {
+        let from = first.max(after.saturating_add(1));
+        after = after.max(last);
+        if from > last {
+            continue;
+        }
+        let mut stretch: Option<(u32, u32)> = None;
+        for uid in present.range(from..=last).map(|(uid, _)| *uid) {
+            if here(uid) {
+                left.extend(stretch.take());
+            } else {
+                stretch = Some((stretch.map_or(uid, |(first, _)| first), uid));
+            }
+        }
+        left.extend(stretch);
+    }
+    cap_gaps(&mut left);
+    Some(left)
+}
+
+/// How many stretches a folder keeps of what the limit left out (#2384): a server that withholds
+/// every other message of a gap would otherwise leave one stretch for each, kept for good and gone
+/// through on every reading.
+// lean: past the cap the oldest stretches are dropped (that mail doesn't come down when the limit
+// grows, as before #2384); merging across mail here instead would bring back what left it here.
+pub(crate) const MAX_GAPS: usize = 1000;
+
+/// Drop the oldest (lowest) stretches of sorted `left` past [`MAX_GAPS`].
+fn cap_gaps(left: &mut Vec<(u32, u32)>) {
+    left.drain(..left.len().saturating_sub(MAX_GAPS));
+}
+
+/// `gaps` sorted, with overlapping ones joined and backwards ones (from a hostile file) left out,
+/// for [`in_gaps`].
+pub(crate) fn merged_gaps(mut gaps: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
+    gaps.retain(|&(first, last)| first <= last);
+    gaps.sort_unstable();
+    let mut merged: Vec<(u32, u32)> = Vec::with_capacity(gaps.len());
+    for (first, last) in gaps {
+        match merged.last_mut() {
+            Some(prev) if first <= prev.1 => prev.1 = prev.1.max(last),
+            _ => merged.push((first, last)),
+        }
+    }
+    merged
+}
+
+/// Whether `uid` lies in one of `gaps`, as [`merged_gaps`] gives them: one binary search.
+pub(crate) fn in_gaps(gaps: &[(u32, u32)], uid: u32) -> bool {
+    let at = gaps.partition_point(|&(_, last)| last < uid);
+    gaps.get(at).is_some_and(|&(first, _)| first <= uid)
+}
+
+/// What a message that came this run leaves of the stretches [`still_left_out`] gives (#2384):
+/// it ends the stretch it was in, which goes on, if at all, from the messages the server lists on
+/// either side of it. One search for each message, so the gaps of mail that comes down batch by
+/// batch aren't gone through again for every batch.
+pub(crate) fn came_down(left: &mut Option<Vec<(u32, u32)>>, present: &BTreeMap<u32, &Fetched>, uid: u32) {
+    let Some(left) = left else { return };
+    let at = left.partition_point(|&(_, last)| last < uid);
+    let Some(&(first, last)) = left.get(at) else { return };
+    if uid < first {
+        return;
+    }
+    let below = present.range(first..uid).next_back().map(|(&below, _)| (first, below));
+    let above = if uid < last { present.range(uid + 1..=last).next().map(|(&above, _)| (above, last)) } else { None };
+    left.splice(at..=at, below.into_iter().chain(above));
+    cap_gaps(left);
+}
+
 /// Tell Gmail's API of the moves between Gmail's categories made here ([`SyncRequest::gmail_moves`],
 /// #911), [`MAX_GMAIL_MOVES`] at most, in one `batchModify` for each category moved to: the moves
 /// of each batch it takes go back as moved (Gmail answers a batch as a whole, so a message it no
@@ -1561,7 +1644,10 @@ impl FolderSync<'_> {
     /// for it. Messages left out because only so many are taken (`max_new`) are below the count
     /// from the first piece on, as they are when the run goes through, and below how far down
     /// the mailbox is read (`uid_from`), which only the last piece moves: when the limit grows
-    /// to take them in, they are asked for.
+    /// to take them in, they are asked for. Those of mail that came all at once to a folder read
+    /// before, more of it than the limit takes, are above `uid_from` and soon below the count: a
+    /// gap (`uid_gaps`), said with every piece from the first, keeps them apart from the mail
+    /// that left the folder here, and they too are asked for when the limit grows (#2384).
     fn run<'r>(&self, imap: &mut Imap<Stream<'r>>, run: &mut Run<'r>) -> bool {
         let name = shown(&self.remote);
         let label = label(&self.remote);
@@ -1582,6 +1668,7 @@ impl FolderSync<'_> {
         }
         let uid_seen = self.state.filter(|_| !reset).map_or(0, |s| s.uid_seen);
         let uid_from = self.state.filter(|_| !reset).map_or(0, |s| s.uid_from);
+        let uid_gaps = self.state.filter(|_| !reset).map_or(&[][..], |s| s.uid_gaps.as_slice());
 
         // Gmail's ids for its Inbox alone (#911); its labels for every folder of it (#1153).
         let listing = if self.gmail {
@@ -1607,11 +1694,22 @@ impl FolderSync<'_> {
         let present: BTreeMap<u32, &Fetched> = listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| (m.uid, m)).collect();
         let mut alive = true;
         // What to download, in UID order: what isn't here of the newest the limit allows (of
-        // all, without one), above how far the mailbox was read or below how far down. So what
-        // a smaller limit left out comes down once it is raised, and what left the folder here
-        // without a word to the server (moved to another account) doesn't come back.
+        // all, without one), above how far the mailbox was read, below how far down, or in a gap
+        // the limit left between the two. So what a smaller limit left out comes down once it is
+        // raised, and what left the folder here without a word to the server (moved to another
+        // account) doesn't come back.
         let older = if self.max_new > 0 { present.len().saturating_sub(self.max_new) } else { 0 };
         let oldest = present.keys().nth(older).copied();
+        // Mail that came all at once to a folder read before, more of it than the limit takes
+        // (#2384): what of it is older than the newest the limit allows lies above how far the
+        // mailbox was read, and would be below it, with the mail that left the folder here, once
+        // the run moves past it. Kept as a gap, it comes down when the limit grows.
+        let opened = match oldest {
+            Some(oldest) if older > 0 && uid_from != 0 && oldest > uid_seen.saturating_add(1) => Some((uid_seen + 1, oldest - 1)),
+            _ => None,
+        };
+        let gaps = merged_gaps(uid_gaps.iter().copied().chain(opened).collect());
+        let in_gap = |uid: u32| in_gaps(&gaps, uid);
         let wanted: Vec<u32> = present
             .keys()
             .skip(older)
@@ -1619,7 +1717,7 @@ impl FolderSync<'_> {
             .filter(|uid| {
                 // Numbered anew, what was counted of the old numbers means nothing (#1581).
                 let counted = !reset && self.failing(*uid);
-                (*uid > uid_seen || *uid < uid_from || counted) && !known.contains(uid) && (reset || !self.given_up(*uid))
+                (*uid > uid_seen || *uid < uid_from || in_gap(*uid) || counted) && !known.contains(uid) && (reset || !self.given_up(*uid))
             })
             .collect();
         // Classify incoming mail before it is handed over, so that Gmail tabs and Primary-only
@@ -1652,6 +1750,7 @@ impl FolderSync<'_> {
             uid_validity: selected.uid_validity,
             uid_seen: below,
             uid_from: 0,
+            uid_gaps: None,
             new: Vec::new(),
             flags: known.iter().filter_map(|uid| present.get(uid).map(|m| remote_flags(m))).collect(),
             removed: match self.state {
@@ -1701,6 +1800,11 @@ impl FolderSync<'_> {
         let mut refused: Vec<u32> = Vec::new();
         let mut suspects: Vec<u32> = Vec::new();
         let mut handed = false;
+        // What of the gaps the limit still leaves out: each message that comes ends a stretch.
+        // Its bounds come from every message listed: one marked as deleted (not fetched while
+        // marked) stays in its stretch, so it still comes down once the mark is taken off.
+        let listed_all: BTreeMap<u32, &Fetched> = listed.iter().map(|m| (m.uid, m)).collect();
+        let mut left = still_left_out(&gaps, &listed_all, |uid| known.contains(&uid));
         let sizes = if alive { self.sizes(imap, &wanted, run, &mut alive) } else { BTreeMap::new() };
         let total = wanted.len();
         // The bytes of the messages waiting to be handed over.
@@ -1733,7 +1837,7 @@ impl FolderSync<'_> {
                 if batch.len() >= MIN_BODY_BATCH {
                     if !delta.new.is_empty() {
                         delivered_early += delta.new.len();
-                        give_mail_piece(run, imap, &mut delta, SyncStep::new(SyncStage::Reading, &label, at, total));
+                        give_mail_piece(run, imap, &mut delta, &left, SyncStep::new(SyncStage::Reading, &label, at, total));
                         waiting = 0;
                         if run.cancelled() {
                             missed = wanted.first().copied();
@@ -1782,6 +1886,7 @@ impl FolderSync<'_> {
                         message.gmail_category = sorted.get(&uid).copied();
                         message.gmail_id = present.get(&uid).and_then(|m| m.gmail_id).unwrap_or(0);
                     }
+                    came_down(&mut left, &listed_all, uid);
                     delta.new.push(message);
                 }
                 // Gone between the listing and now, as a rule (looked into below).
@@ -1824,7 +1929,7 @@ impl FolderSync<'_> {
             let due = (buffered.is_empty() || next_waits) && !delta.new.is_empty() && run.handed_over.elapsed() >= run.limits.batch_wait;
             // The last of them go with what ends the mailbox, below.
             if at + 1 < total && (full || due) {
-                give_mail_piece(run, imap, &mut delta, SyncStep::new(SyncStage::Reading, &label, at + 1, total));
+                give_mail_piece(run, imap, &mut delta, &left, SyncStep::new(SyncStage::Reading, &label, at + 1, total));
                 delivered_early = 0;
                 waiting = 0;
             }
@@ -1868,6 +1973,7 @@ impl FolderSync<'_> {
             (_, Some(oldest)) if uid_from == 0 || oldest < uid_from => oldest,
             _ => uid_from,
         };
+        delta.uid_gaps = left;
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
         // Newer mail than the folder's last reading that the limit left out (#1884): a copy another
@@ -2162,7 +2268,7 @@ impl FolderSync<'_> {
     }
 }
 
-fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut FolderDelta, step: SyncStep) {
+fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut FolderDelta, gaps: &Option<Vec<(u32, u32)>>, step: SyncStep) {
     let rest = FolderDelta {
         id: delta.id,
         remote: delta.remote.clone(),
@@ -2172,6 +2278,8 @@ fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut Folde
         ..Default::default()
     };
     let mut batch = std::mem::replace(delta, rest);
+    // Every piece says the gaps after what it brought (#2384).
+    batch.uid_gaps = gaps.clone();
     batch.new.sort_by_key(|m| m.uid);
     run.out.folders.push(batch);
     run.hand_over_in(imap, step);
