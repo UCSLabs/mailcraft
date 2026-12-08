@@ -3559,6 +3559,11 @@ msgstr "Sostituisci tutto"
 msgid "Change Automatic Replies"
 msgstr "Modifica risposte automatiche"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15386,6 +15391,12 @@ msgstr "Rimuovi allegato"
 msgid "Remove Everything"
 msgstr "Rimuovi tutto"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Rimuovi intestazioni inoltrate"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15733,6 +15744,11 @@ msgstr "Sostituisci tutto"
 #, fuzzy
 msgid "Replace It"
 msgstr "Sostituiscila"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18106,7 +18122,7 @@ msgid "Sign In"
 msgstr "Accedi"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Accedi di nuovo"
@@ -21295,11 +21311,23 @@ msgstr "Il server presenta un certificato su cui devi decidere."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Il server ha rifiutato l'accesso per questo account. Usa Invia/Ricevi per accedere di nuovo."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Il server ha rifiutato l'accesso per {account}: digita di nuovo la password"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Il server ha rifiutato l'accesso per {name}: accedi di nuovo"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Il server ha rifiutato l'accesso. Digita di nuovo la password. Se era corretta, controlla il nome utente nelle impostazioni dell'account (File › Informazioni)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25722,12 +25750,6 @@ msgstr "chiudere prima una conversazione: ognuna delle 1.000 aperte ha un messag
 msgid "collected from mail"
 msgstr "raccolta dalla posta"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "arriverà quando Google avrà esaminato MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26058,6 +26080,12 @@ msgstr "è fuori dalla cartella da svuotare: lasciato intatto"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "fa parte di una cassetta postale aperta da fuori della cartella di MailCraft: è tua e non è stata toccata"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "è disattivato in questa versione"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

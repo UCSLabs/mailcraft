@@ -3568,6 +3568,11 @@ msgstr "Înlocuire tot"
 msgid "Change Automatic Replies"
 msgstr "Modificare răspunsuri automate"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15441,6 +15446,12 @@ msgstr "Eliminare atașament"
 msgid "Remove Everything"
 msgstr "Eliminare totală"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Elimină antetele redirecționate"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15788,6 +15799,11 @@ msgstr "Înlocuire peste tot"
 #, fuzzy
 msgid "Replace It"
 msgstr "Înlocuiți-o"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18173,7 +18189,7 @@ msgid "Sign In"
 msgstr "Conectare"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Conectare din nou"
@@ -21376,11 +21392,23 @@ msgstr "Serverul arată un certificat care are nevoie de decizia dvs."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Serverul a refuzat conectarea pentru acest cont. Folosiți Trimitere/primire ca să vă conectați din nou."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Serverul a refuzat conectarea pentru {account}: tastați din nou parola"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Serverul a refuzat conectarea pentru {name}: conectați-vă din nou"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Serverul a refuzat conectarea. Tastați din nou parola. Dacă era corectă, verificați numele de utilizator în setările contului (Fișier › Informații)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25834,12 +25862,6 @@ msgstr "închideți întâi o conversație: fiecare dintre cele 1.000 deschise a
 msgid "collected from mail"
 msgstr "colectat din e-mailuri"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "vine după ce Google analizează MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26170,6 +26192,12 @@ msgstr "este în afara dosarului care se golește: lăsat neatins"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "face parte dintr-o cutie poștală deschisă din afara dosarului propriu al MailCraft: este a dvs. și nu a fost atinsă"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "este dezactivat în această versiune"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

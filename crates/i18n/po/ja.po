@@ -3560,6 +3560,11 @@ msgstr "すべて修正"
 msgid "Change Automatic Replies"
 msgstr "自動応答の変更"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15393,6 +15398,12 @@ msgstr "添付ファイルの削除"
 msgid "Remove Everything"
 msgstr "すべて削除"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "転送ヘッダーを削除"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15740,6 +15751,11 @@ msgstr "すべて置換"
 #, fuzzy
 msgid "Replace It"
 msgstr "置き換える"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18115,7 +18131,7 @@ msgid "Sign In"
 msgstr "サインイン"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "再サインイン"
@@ -21306,11 +21322,23 @@ msgstr "サーバーが示した証明書について、確認が必要です。
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "サーバーがこのアカウントのサインインを拒否しました。送受信でもう一度サインインしてください。"
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "サーバーが {account} のサインインを拒否しました。パスワードをもう一度入力してください"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "サーバーが {name}のサインインを拒否しました。もう一度サインインしてください"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "サーバーがサインインを拒否しました。パスワードをもう一度入力してください。正しかった場合は、アカウント設定のユーザー名を確認してください (ファイル › 情報)。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25718,12 +25746,6 @@ msgstr "先にスレッドを閉じてください。開いている 1,000 件�
 msgid "collected from mail"
 msgstr "メールから収集"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "Google による MailCraft の審査後に利用できます"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26055,6 +26077,12 @@ msgstr "は消去対象のフォルダーの外にあります。そのままに
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "は MailCraft 自身のフォルダーの外から開いたメールボックスの一部です。ユーザーのものなので、手を加えていません"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "このビルドでは無効になっています"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

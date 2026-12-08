@@ -3558,6 +3558,11 @@ msgstr "全部替换"
 msgid "Change Automatic Replies"
 msgstr "更改自动回复"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15386,6 +15391,12 @@ msgstr "移除附件"
 msgid "Remove Everything"
 msgstr "移除所有内容"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "删除转发标头"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15733,6 +15744,11 @@ msgstr "全部替换"
 #, fuzzy
 msgid "Replace It"
 msgstr "替换"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18104,7 +18120,7 @@ msgid "Sign In"
 msgstr "登录"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "再次登录"
@@ -21295,11 +21311,23 @@ msgstr "服务器提供的证书需要您确认。"
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "服务器拒绝了此账户的登录请求。请使用“发送/接收”重新登录。"
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "服务器拒绝了 {account} 的登录请求：请重新输入其密码"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "服务器拒绝了 {name} 的登录请求：请重新登录"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "服务器拒绝了登录请求。请重新输入密码。如果密码正确，请检查账户设置中的用户名（文件 › 信息）。"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25713,12 +25741,6 @@ msgstr "请先关闭一个会话：已打开的 1,000 个会话都选中了邮�
 msgid "collected from mail"
 msgstr "从邮件收集"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "Google 审查 MailCraft 后就会出现"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26050,6 +26072,12 @@ msgstr "位于待清理的文件夹之外：未作处理"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "它属于您从 MailCraft 数据文件夹之外打开的邮箱，已保留原样"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "在此版本中已关闭"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

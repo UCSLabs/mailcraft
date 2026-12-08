@@ -3568,6 +3568,11 @@ msgstr "Nahradit vše"
 msgid "Change Automatic Replies"
 msgstr "Změnit automatické odpovědi"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15443,6 +15448,12 @@ msgstr "Odebrat přílohu"
 msgid "Remove Everything"
 msgstr "Odstranit vše"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Odebrat záhlaví přeposlané zprávy"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15790,6 +15801,11 @@ msgstr "Nahradit vše"
 #, fuzzy
 msgid "Replace It"
 msgstr "Nahradit ji"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18175,7 +18191,7 @@ msgid "Sign In"
 msgstr "Přihlásit se"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Znovu se přihlásit"
@@ -21378,11 +21394,23 @@ msgstr "Server ukazuje certifikát, který vyžaduje vaše rozhodnutí."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Server odmítl přihlášení tohoto účtu. Znovu se přihlaste pomocí Odeslat/přijmout."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Server odmítl přihlášení účtu {account}: zadejte jeho heslo znovu"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Server odmítl přihlášení účtu {name}: přihlaste se znovu"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Server odmítl přihlášení. Zadejte heslo znovu. Pokud bylo správné, zkontrolujte uživatelské jméno v nastavení účtu (Soubor › Informace)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25838,12 +25866,6 @@ msgstr "nejprve zavřete některou konverzaci: každá z 1 000 otevřených má 
 msgid "collected from mail"
 msgstr "shromážděno z pošty"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "přijde, až Google MailCraft posoudí"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26175,6 +26197,12 @@ msgstr "je mimo vymazávanou složku: ponecháno beze změny"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "je součástí poštovní schránky, kterou jste otevřeli mimo vlastní složku MailCraftu: je vaše a nebylo jí dotčeno"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "je v tomto sestavení vypnuto"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

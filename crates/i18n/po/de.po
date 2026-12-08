@@ -3399,6 +3399,11 @@ msgstr "Alle ersetzen"
 msgid "Change Automatic Replies"
 msgstr "Automatische Antworten ändern"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14581,6 +14586,12 @@ msgstr "Anlage entfernen"
 msgid "Remove Everything"
 msgstr "Alles entfernen"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Weitergeleitete Kopfzeilen entfernen"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14912,6 +14923,11 @@ msgstr "Alle ersetzen"
 #, fuzzy
 msgid "Replace It"
 msgstr "Ersetzen"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -17194,7 +17210,7 @@ msgid "Sign In"
 msgstr "Anmelden"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 msgid "Sign In Again"
 msgstr "Erneut anmelden"
 
@@ -20223,10 +20239,22 @@ msgstr "Der Server legt ein Zertifikat vor, dem Sie zustimmen müssen."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Der Server hat die Anmeldung für dieses Konto abgelehnt. Melden Sie sich über „Senden/Empfangen“ erneut an."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Der Server hat die Anmeldung für {account} abgelehnt: Geben Sie das Kennwort erneut ein"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Der Server hat die Anmeldung für {name} abgelehnt: Melden Sie sich erneut an"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Der Server hat die Anmeldung abgelehnt. Geben Sie das Kennwort erneut ein. Wenn es richtig war, prüfen Sie den Benutzernamen in den Kontoeinstellungen (Datei › Informationen)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24440,11 +24468,6 @@ msgstr "schließen Sie zuerst eine Unterhaltung: in jeder der 1.000 geöffneten 
 msgid "collected from mail"
 msgstr "aus E-Mails gesammelt"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-msgid "comes once Google has reviewed MailCraft"
-msgstr "ist verfügbar, sobald Google MailCraft überprüft hat"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -24760,6 +24783,12 @@ msgstr "liegt außerhalb des zu leerenden Ordners: bleibt unverändert"
 #: crates/ui-egui/src/data_removal.rs
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "gehört zu einem Postfach, das Sie von außerhalb des MailCraft-Ordners geöffnet haben: Es gehört Ihnen und wurde nicht verändert"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "ist in dieser Version abgeschaltet"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

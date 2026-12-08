@@ -3565,6 +3565,11 @@ msgstr "ყველას ჩანაცვლება"
 msgid "Change Automatic Replies"
 msgstr "ავტომატური პასუხების შეცვლა"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15419,6 +15424,12 @@ msgstr "დანართის წაშლა"
 msgid "Remove Everything"
 msgstr "ყველაფრის წაშლა"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "გადაგზავნილი სათაურების წაშლა"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15766,6 +15777,11 @@ msgstr "ყველას ჩანაცვლება"
 #, fuzzy
 msgid "Replace It"
 msgstr "ჩანაცვლება"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18146,7 +18162,7 @@ msgid "Sign In"
 msgstr "შესვლა"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "ხელახლა შესვლა"
@@ -21342,11 +21358,23 @@ msgstr "სერვერი აჩვენებს სერტიფიკ�
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "სერვერმა ამ ანგარიშით შესვლა უარყო. ხელახლა შესასვლელად გამოიყენეთ „გაგზავნა/მიღება“."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "სერვერმა ანგარიშით {account} შესვლა უარყო: ხელახლა შეიყვანეთ პაროლი"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "სერვერმა ანგარიშით {name} შესვლა უარყო: ხელახლა შედით"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "სერვერმა შესვლა უარყო. ხელახლა შეიყვანეთ პაროლი. თუ ის სწორი იყო, შეამოწმეთ მომხმარებლის სახელი ანგარიშის პარამეტრებში (ფაილი › ინფორმაცია)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25781,12 +25809,6 @@ msgstr "ჯერ დახურეთ მიმოწერა: 1000 გახ
 msgid "collected from mail"
 msgstr "შეგროვებულია ფოსტიდან"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "ხელმისაწვდომი იქნება, როცა Google MailCraft-ს განიხილავს"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26118,6 +26140,12 @@ msgstr "გასასუფთავებელი საქაღალდ�
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "იმ საფოსტო ყუთის ნაწილია, რომელიც MailCraft-ის საკუთარი საქაღალდის გარედან გახსენით: ის თქვენია და ხელი არ ხლებია"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "გამორთულია ამ ვერსიაში"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

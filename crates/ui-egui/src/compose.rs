@@ -538,6 +538,15 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
 
     picture_size::show(app, ui);
 
+    if app.session.enabled("compose.removeForwardHeaders") {
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            if ui.button(tl!("Remove Forwarded Headers")).clicked() {
+                let _ = app.execute("compose.removeForwardHeaders", json!({"compose": c.id}));
+            }
+        });
+    }
+
     // The body takes what is left: the owner's text, and under it the original of a reply or
     // forward in HTML, as the reading pane shows it.
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {

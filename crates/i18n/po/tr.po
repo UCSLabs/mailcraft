@@ -3567,6 +3567,11 @@ msgstr "Tümünü Değiştir"
 msgid "Change Automatic Replies"
 msgstr "Otomatik Yanıtları Değiştir"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15421,6 +15426,12 @@ msgstr "Eki Kaldır"
 msgid "Remove Everything"
 msgstr "Her Şeyi Kaldır"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "İletilen üst bilgileri kaldır"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15768,6 +15779,11 @@ msgstr "Tümünü Değiştir"
 #, fuzzy
 msgid "Replace It"
 msgstr "Değiştir"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18148,7 +18164,7 @@ msgid "Sign In"
 msgstr "Oturum Aç"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Yeniden Oturum Aç"
@@ -21345,11 +21361,23 @@ msgstr "Sunucu onayınızı gerektiren bir sertifika gösteriyor."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "Sunucu bu hesap için oturum açmayı reddetti. Yeniden oturum açmak için Gönder/Al'ı kullanın."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "Sunucu {account} için oturum açmayı reddetti: parolasını yeniden yazın"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Sunucu {name} için oturum açmayı reddetti: yeniden oturum açın"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "Sunucu oturum açmayı reddetti. Parolayı yeniden yazın. Doğruysa, hesap ayarlarındaki kullanıcı adını denetleyin (Dosya › Bilgi)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25782,12 +25810,6 @@ msgstr "önce bir görüşmeyi kapatın: açık 1.000 görüşmenin her birinde 
 msgid "collected from mail"
 msgstr "e-postadan toplandı"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "Google, MailCraft'ı inceledikten sonra kullanılabilir"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26119,6 +26141,12 @@ msgstr "temizlenen klasörün dışında: dokunulmadı"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "MailCraft'ın kendi klasörü dışından açtığınız bir posta kutusunun parçasıdır: size aittir ve dokunulmamıştır"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "bu sürümde kapalı"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

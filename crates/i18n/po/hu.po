@@ -3562,6 +3562,11 @@ msgstr "Az összes cseréje"
 msgid "Change Automatic Replies"
 msgstr "Automatikus válasz módosítása"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15392,6 +15397,12 @@ msgstr "Melléklet eltávolítása"
 msgid "Remove Everything"
 msgstr "Minden eltávolítása"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "Továbbított fejlécek eltávolítása"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15737,6 +15748,11 @@ msgstr "Az összes helyettesítése"
 #, fuzzy
 msgid "Replace It"
 msgstr "Lecserélés"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18113,7 +18129,7 @@ msgid "Sign In"
 msgstr "Bejelentkezés"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "Újbóli bejelentkezés"
@@ -21310,11 +21326,23 @@ msgstr "A szerveren van egy igazolás, amire szükség van."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "A szerver lehalkította a fiók bejelentkezését. A Send/Receive használatával újra bejelentkezhet."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "A szerver elutasította a(z) {account} bejelentkezését: írja be újra a jelszót"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "A szerver lehalkította a {name} bejelentkezését: jelentkezzen be újra"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "A szerver elutasította a bejelentkezést. Írja be újra a jelszót. Ha helyes volt, ellenőrizze a felhasználónevet a fiók beállításaiban (Fájl › Információ)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25741,12 +25769,6 @@ msgstr "először zárjunk le egy beszélgetést: az 1000 nyitott közül mindeg
 msgid "collected from mail"
 msgstr "levélből gyűjtötték"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "jön, ha a Google már felülvizsgálta MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26078,6 +26100,12 @@ msgstr "kívül van a kiürült mappán: egyedül hagy"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "egy olyan postafiók része, amelyet a MailCraft saját mappáján kívülről nyitott meg. A MailCraft nem módosította."
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "ebben a változatban ki van kapcsolva"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs

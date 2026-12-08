@@ -3564,6 +3564,11 @@ msgstr "שינוי הכול"
 msgid "Change Automatic Replies"
 msgstr "שינוי תשובות אוטומטיות"
 
+#. ribbon location
+#: crates/engine/src/cmd/picture.rs
+msgid "Change Picture"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -15418,6 +15423,12 @@ msgstr "הסרת קובץ מצורף"
 msgid "Remove Everything"
 msgstr "הסרת הכול"
 
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Forwarded Headers"
+msgstr "הסרת כותרות ההעברה"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15765,6 +15776,11 @@ msgstr "החלפת הכול"
 #, fuzzy
 msgid "Replace It"
 msgstr "החלפה"
+
+#. command label
+#: crates/engine/src/cmd/picture.rs
+msgid "Replace Picture"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -18145,7 +18161,7 @@ msgid "Sign In"
 msgstr "כניסה"
 
 #. interface
-#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Sign In Again"
 msgstr "התחברות מחדש"
@@ -21342,11 +21358,23 @@ msgstr "השרת מציג תעודת אבטחה הממתינה להחלטה."
 msgid "The server turned down the sign-in for this account. Use Send/Receive to sign in again."
 msgstr "השרת דחה את הכניסה עבור חשבון זה. יש להשתמש בשלח/קבל כדי להיכנס שוב."
 
+#. interface
+#: crates/ui-egui/src/chrome.rs
+#, fuzzy
+msgid "The server turned down the sign-in for {account}: type its password again"
+msgstr "השרת דחה את הכניסה עבור {account}: יש להקליד שוב את הסיסמה"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "השרת דחה את הכניסה עבור {name}: יש להיכנס שוב"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+msgstr "השרת דחה את הכניסה. יש להקליד שוב את הסיסמה. אם היא הייתה נכונה, יש לבדוק את שם המשתמש בהגדרות החשבון (קובץ › מידע)."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -25781,12 +25809,6 @@ msgstr "יש לסגור תחילה שיחה: בכל אחת מ־1,000 השיחו�
 msgid "collected from mail"
 msgstr "נאסף מהדואר"
 
-#. why a command can't run
-#: crates/engine/src/gmail.rs
-#, fuzzy
-msgid "comes once Google has reviewed MailCraft"
-msgstr "יהיה זמין לאחר ש־Google תבדוק את MailCraft"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26118,6 +26140,12 @@ msgstr "נמצא מחוץ לתיקייה שמנקים; לא שונה"
 #, fuzzy
 msgid "is part of a mailbox you opened from outside MailCraft's own folder: it is yours and was not touched"
 msgstr "שייך לתיבת דואר שנפתחה מחוץ לתיקייה של MailCraft; הוא נשאר ברשותך ולא שונה"
+
+#. why a command can't run
+#: crates/engine/src/gmail.rs
+#, fuzzy
+msgid "is switched off in this build"
+msgstr "מושבת בגרסה זו"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
