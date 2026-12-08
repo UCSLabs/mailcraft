@@ -20779,6 +20779,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "A kiszolgáló válaszolt, de nem úgy, mint egy Exchange szerver. Ellenőrizze a címét a kiszolgáló beállításaiban."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
+msgstr "A kiszolgáló nem tudja megtartani ezt a módosítást: {why}. Törölje a jelölőnégyzet jelölését, ha le szeretné venni a szabályt a kiszolgálóról, és ezen a számítógépen futtatni, amíg a MailCraft nyitva van."
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server couldn't be reached. MailCraft tries again later."
