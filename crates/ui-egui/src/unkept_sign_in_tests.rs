@@ -209,3 +209,28 @@ fn a_calendar_answer_let_go_of_still_settles_the_changes_that_went_up() {
     a.poll_calendar();
     assert!(a.session.mailbox.event_changes.iter().all(|c| c.event != 999), "the deletion that went is settled");
 }
+
+/// CodeRabbit on #2330: a refusal in an answer let go of was made to the sign-in the account no
+/// longer has: it asks for no permission, and the change keeps its retry under the new sign-in.
+#[test]
+fn a_refusal_in_a_calendar_answer_let_go_of_asks_for_no_permission() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind, EventOp, EventOutcome, EventResult, EventsUploaded};
+    let (mut a, id, held) = calendar_window();
+    a.session.mailbox.event_changes.push(EventChange {
+        account: id,
+        kind: EventChangeKind::Delete,
+        event: 999,
+        remote: "r-1".into(),
+        ..Default::default()
+    });
+    assert!(a.calendar_tick_at(true, 0.0), "a calendar job started");
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    let op = EventOp { kind: EventChangeKind::Delete, event: 999, remote: "r-1".into(), ..Default::default() };
+    let uploaded =
+        EventsUploaded { account: id, outcomes: vec![EventOutcome { op, result: EventResult::Denied, ..Default::default() }], ..Default::default() };
+    held.lock().unwrap().take().unwrap().send(GraphResult { account: id, uploaded: Some(uploaded), ..Default::default() }).unwrap();
+    a.poll_calendar();
+    assert!(a.session.driver.calendar.consent_needed.is_empty(), "no call for permission");
+    let change = a.session.mailbox.event_changes.iter().find(|c| c.event == 999);
+    assert!(change.is_some_and(|c| !c.denied), "the change waits, not marked refused");
+}

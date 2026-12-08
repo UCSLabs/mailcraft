@@ -244,6 +244,7 @@ impl MailApp {
             // settled, or they would go again.)
             result =
                 GraphResult { account, uploaded: result.uploaded.take(), contacts_uploaded: result.contacts_uploaded.take(), ..Default::default() };
+            refusals_as_failures(&mut result);
         }
         // A shared mailbox's calendars (#70): their own token, and their own permission.
         let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
@@ -582,6 +583,20 @@ impl MailApp {
     pub(crate) fn calendar_connected(&mut self, account: Id) {
         remote::retry_event_changes(&mut self.session, account);
         self.session.driver.calendar.connected(account);
+    }
+}
+
+/// A refusal in an answer let go of was made to the sign-in the account no longer has (#2328): it
+/// says nothing of the permission of the one it has now, so it asks for none, and the change is
+/// tried again as one that couldn't be sent.
+fn refusals_as_failures(result: &mut GraphResult) {
+    use mailcraft_model::contact_sync::ContactResult;
+    use mailcraft_model::remote::EventResult;
+    for outcome in result.uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == EventResult::Denied) {
+        outcome.result = EventResult::Failed;
+    }
+    for outcome in result.contacts_uploaded.iter_mut().flat_map(|u| u.outcomes.iter_mut()).filter(|o| o.result == ContactResult::Denied) {
+        outcome.result = ContactResult::Failed;
     }
 }
 
