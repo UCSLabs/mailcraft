@@ -41,7 +41,15 @@ const MAX_CATEGORY: usize = 255;
 /// 2019 gives no time, size, sender, importance or `Message-ID` in that shape, and of a message
 /// not the time it arrived or its importance; without them a meeting request was listed as sent
 /// and received at no time, by nobody, at the bottom of the Inbox and the last to be fetched.
-const LISTED: [&str; 6] = ["item:DateTimeReceived", "item:DateTimeSent", "item:Size", "item:Importance", "message:From", "message:InternetMessageId"];
+const LISTED: [&str; 7] = [
+    "item:DateTimeReceived",
+    "item:DateTimeSent",
+    "item:Size",
+    "item:Importance",
+    "message:From",
+    "message:InternetMessageId",
+    "message:IsDeliveryReceiptRequested",
+];
 
 /// Which properties `SyncFolderItems` asks for besides the default ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -310,6 +318,8 @@ fn read_item_as(item: &Node, known: Option<&str>) -> Option<GraphMessage> {
         // Nothing said (an element left out) is no answer, as with Graph and JMAP (#575).
         has_attachments: item.child_in(TYPES, "HasAttachments").map(|_| flag(item, "HasAttachments")),
         draft: item.child_in(TYPES, "IsDraft").map(|n| n.text.trim().eq_ignore_ascii_case("true")),
+        // Absent when the element is left out, so a draft already here keeps what it has.
+        delivery_receipt: item.child_in(TYPES, "IsDeliveryReceiptRequested").map(|n| n.text.trim().eq_ignore_ascii_case("true")),
         cut,
         categories_cut,
     })

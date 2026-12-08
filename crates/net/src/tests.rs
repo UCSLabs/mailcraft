@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `test_account`, `send`, `sync` and `sync_with` end to end, against the fake servers on loopback.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use mailcraft_model::{Account, AccountKind, Address, FlagStatus, FolderKind, Id,
 use mailcraft_proto::ProtoError;
 
 use crate::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
-use crate::sync::{Host, Limits, sync_as, sync_within};
+use crate::sync::{Host, Limits, MAX_GAPS, came_down, in_gaps, merged_gaps, still_left_out, sync_as, sync_within};
 use crate::transport::Patience;
 use crate::{NetError, send, sync, sync_with, test_account};
 
@@ -146,6 +146,12 @@ fn applied(before: &[FolderState], result: &SyncResult) -> Vec<FolderState> {
         folder.uid_seen = if anew { delta.uid_seen } else { delta.uid_seen.max(folder.uid_seen) };
         if anew || delta.uid_from != 0 {
             folder.uid_from = delta.uid_from;
+        }
+        if anew {
+            folder.uid_gaps.clear();
+        }
+        if let Some(gaps) = &delta.uid_gaps {
+            folder.uid_gaps.clone_from(gaps);
         }
         folder.known_uids.retain(|uid| !anew && !delta.removed.contains(uid));
         // (A message that came down to be matched with one already here has its UID now too.)
@@ -1143,6 +1149,186 @@ fn newer_mail_the_limit_left_out_is_said() {
     let inbox = delta(&next, "INBOX");
     assert_eq!(uids(&inbox.new), [10, 11]);
     assert!(inbox.complete && !inbox.left_out);
+}
+
+/// Mail that comes all at once to a folder read before, more of it than the limit takes (#2384):
+/// what the limit leaves out of it is said as a gap, and comes down when the limit grows.
+#[test]
+fn what_the_limit_leaves_out_of_mail_that_came_all_at_once_is_a_gap() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    let read = sync(&request);
+    assert_eq!((delta(&read, "INBOX").uid_from, delta(&read, "INBOX").uid_gaps.clone()), (1, None));
+    request.folders = applied(&request.folders, &read);
+    imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.extend((7..=10).map(|uid| message(uid, "", "More")));
+    request.max_per_folder = 2;
+    let limited = sync(&request);
+    let inbox = delta(&limited, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_seen, inbox.uid_from, inbox.uid_gaps.clone()), (vec![9, 10], 10, 1, Some(vec![(7, 8)])));
+    request.folders = applied(&request.folders, &limited);
+    request.max_per_folder = 0;
+    let raised = sync(&request);
+    let inbox = delta(&raised, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_gaps.clone()), (vec![7, 8], Some(Vec::new())));
+}
+
+/// A message of a gap another program marked as deleted (#2384): it stays in the gap while
+/// marked, not fetched, both when the rest of the gap is left out and when the rest comes down,
+/// so once the mark is taken off it still comes down.
+#[test]
+fn a_message_marked_deleted_stays_in_its_gap() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    let read = sync(&request);
+    request.folders = applied(&request.folders, &read);
+    imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.extend((7..=11).map(|uid| message(uid, "", "More")));
+    request.max_per_folder = 3;
+    let limited = sync(&request);
+    let inbox = delta(&limited, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_gaps.clone()), (vec![9, 10, 11], Some(vec![(7, 8)])));
+    request.folders = applied(&request.folders, &limited);
+    let mark = |flags: &str| {
+        imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.iter_mut().find(|m| m.uid == 7).unwrap().flags = flags.into()
+    };
+    mark("\\Deleted");
+    // Read again with the limit as it is: the marked message is still part of the gap.
+    let again = sync(&request);
+    assert_eq!(
+        delta(&again, "INBOX").uid_gaps.clone().unwrap_or_else(|| request.folders.iter().find(|f| f.remote == "INBOX").unwrap().uid_gaps.clone()),
+        vec![(7, 8)]
+    );
+    request.folders = applied(&request.folders, &again);
+    // The limit raised: the rest comes down, the marked one doesn't, and stays in the gap.
+    request.max_per_folder = 0;
+    let raised = sync(&request);
+    let inbox = delta(&raised, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_gaps.clone()), (vec![8], Some(vec![(7, 7)])));
+    request.folders = applied(&request.folders, &raised);
+    mark("");
+    let unmarked = sync(&request);
+    assert_eq!(uids(&delta(&unmarked, "INBOX").new), vec![7]);
+}
+
+/// A message put in a folder from here, then mail that came all at once after it, more of it than
+/// the limit takes (#2384): the message is no part of the gap, so once it leaves the folder here,
+/// raising the limit doesn't bring it back.
+#[test]
+fn a_message_put_there_from_here_is_no_part_of_a_gap() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    let read = sync(&request);
+    request.folders = applied(&request.folders, &read);
+    // Moved there from here: the server gave it the next UID, and it is known by it.
+    imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.push(message(7, "", "Moved here"));
+    request.folders.iter_mut().find(|f| f.remote == "INBOX").unwrap().known_uids.push(7);
+    imap.world().mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap().messages.extend((8..=11).map(|uid| message(uid, "", "More")));
+    request.max_per_folder = 2;
+    let limited = sync(&request);
+    let inbox = delta(&limited, "INBOX");
+    assert_eq!((uids(&inbox.new), inbox.uid_gaps.clone()), (vec![10, 11], Some(vec![(8, 9)])));
+    // It leaves the folder here without a word to the server.
+    request.folders = without(applied(&request.folders, &limited), "INBOX", &[7]);
+    request.max_per_folder = 0;
+    let raised = sync(&request);
+    assert_eq!(uids(&delta(&raised, "INBOX").new), vec![8, 9]);
+}
+
+/// What of a gap is still left out (#2384): a stretch for each run of messages not here, ended
+/// by one that is here, so that it isn't asked for again once it leaves the folder here.
+#[test]
+fn a_gap_keeps_only_the_stretches_still_left_out() {
+    let listed = mailcraft_proto::imap::Fetched::default();
+    let present: BTreeMap<u32, &mailcraft_proto::imap::Fetched> = [5, 6, 7, 8, 9, 10, 12, 20].into_iter().map(|uid| (uid, &listed)).collect();
+    let here = |uid: u32| [6, 9, 12].contains(&uid);
+    assert_eq!(still_left_out(&[], &present, here), None);
+    assert_eq!(still_left_out(&[(12, 20), (5, 10)], &present, here), Some(vec![(5, 5), (7, 8), (10, 10), (20, 20)]));
+    // Overlapping, backwards or past every message: nothing twice, nothing from nowhere.
+    assert_eq!(still_left_out(&[(5, 8), (7, 10), (11, 4), (30, 40)], &present, |_| false), Some(vec![(5, 8), (9, 10)]));
+}
+
+/// A server that withholds every other message of a gap (#2384): the stretches kept stay at
+/// [`MAX_GAPS`], the newest of them, and looking a message up in them is right.
+#[test]
+fn many_stretches_stay_bounded_and_are_looked_up_right() {
+    let listed = mailcraft_proto::imap::Fetched::default();
+    let present: BTreeMap<u32, &mailcraft_proto::imap::Fetched> = (1..=20_000).map(|uid| (uid, &listed)).collect();
+    let left = still_left_out(&[(1, 20_000)], &present, |uid| uid % 2 == 0).unwrap_or_default();
+    assert_eq!(left.len(), MAX_GAPS);
+    assert_eq!(left.first(), Some(&(18_001, 18_001)), "the oldest dropped");
+    assert_eq!(left.last(), Some(&(19_999, 19_999)));
+    let mut more = Some(left.clone());
+    came_down(&mut more, &present, 19_999);
+    came_down(&mut more, &present, 30_000);
+    assert!(more.as_ref().is_some_and(|m| m.len() <= MAX_GAPS));
+
+    let gaps = merged_gaps(left.iter().copied().chain([(18_500, 18_600), (5, 9), (7, 12), (40, 30), (41, 20)]).collect());
+    for uid in 0..=20_100 {
+        let linear = left.iter().chain(&[(18_500, 18_600), (5, 9), (7, 12)]).any(|&(first, last)| (first..=last).contains(&uid));
+        assert_eq!(in_gaps(&gaps, uid), linear, "uid {uid}");
+    }
+}
+
+/// A message that comes ends the stretch it was in (#2384): what is left of it goes on from the
+/// messages the server lists on either side.
+#[test]
+fn a_message_that_comes_ends_its_stretch() {
+    let listed = mailcraft_proto::imap::Fetched::default();
+    let present: BTreeMap<u32, &mailcraft_proto::imap::Fetched> = [5, 6, 7, 8, 9, 10, 12, 20].into_iter().map(|uid| (uid, &listed)).collect();
+    let mut left = Some(vec![(5, 10), (20, 20)]);
+    came_down(&mut left, &present, 7);
+    assert_eq!(left, Some(vec![(5, 6), (8, 10), (20, 20)]), "from the middle");
+    came_down(&mut left, &present, 10);
+    assert_eq!(left, Some(vec![(5, 6), (8, 9), (20, 20)]), "from the top");
+    came_down(&mut left, &present, 5);
+    assert_eq!(left, Some(vec![(6, 6), (8, 9), (20, 20)]), "from the bottom");
+    came_down(&mut left, &present, 12);
+    came_down(&mut left, &present, 30);
+    assert_eq!(left, Some(vec![(6, 6), (8, 9), (20, 20)]), "in no stretch");
+    came_down(&mut left, &present, 20);
+    assert_eq!(left, Some(vec![(6, 6), (8, 9)]), "the last of its stretch");
+    let mut none = None;
+    came_down(&mut none, &present, 7);
+    assert_eq!(none, None, "no gaps");
+}
+
+/// Message by message, newest first or in any order, and with some that never come, what
+/// `came_down` leaves of the gaps is what `still_left_out` says of them over everything here.
+#[test]
+fn what_comes_down_leaves_of_the_gaps_is_what_is_still_left_out() {
+    struct Rng(u64);
+    impl Rng {
+        fn below(&mut self, n: u32) -> u32 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            u32::try_from(self.0 % u64::from(n)).unwrap()
+        }
+    }
+    let mut rng = Rng(0x2384_2385);
+    let listed = mailcraft_proto::imap::Fetched::default();
+    for case in 0..2_000 {
+        let top = 5 + rng.below(60);
+        let present: BTreeMap<u32, &mailcraft_proto::imap::Fetched> = (1..=top).filter(|_| rng.below(4) != 0).map(|uid| (uid, &listed)).collect();
+        let known: BTreeSet<u32> = present.keys().copied().filter(|_| rng.below(3) == 0).collect();
+        let gaps: Vec<(u32, u32)> = (0..rng.below(4)).map(|_| (1 + rng.below(top + 3), 1 + rng.below(top + 3))).collect();
+        let mut order: Vec<u32> = present.keys().copied().filter(|uid| !known.contains(uid)).rev().collect();
+        if case % 2 == 1 {
+            for i in (1..order.len()).rev() {
+                let j = rng.below(u32::try_from(i).unwrap() + 1) as usize;
+                order.swap(i, j);
+            }
+        }
+        let mut came = BTreeSet::new();
+        let mut left = still_left_out(&gaps, &present, |uid| known.contains(&uid));
+        for uid in order {
+            if rng.below(5) == 0 {
+                continue;
+            }
+            came.insert(uid);
+            came_down(&mut left, &present, uid);
+            assert_eq!(left, still_left_out(&gaps, &present, |uid| known.contains(&uid) || came.contains(&uid)), "gaps {gaps:?}, after {uid}");
+        }
+    }
 }
 
 #[test]
@@ -3070,6 +3256,81 @@ fn a_message_that_stops_after_the_bcc_copies_is_not_sent_and_remembers_them() {
     assert!(result.sent.is_empty(), "{:?}", result.sent);
     assert_eq!(result.blind_sent, [(601, vec!["erin@example.org".to_string()])], "{:?}", result.errors);
     assert_eq!(smtp.world().delivered.len(), 1, "Erin's went");
+    assert!(result.errors.iter().all(|line| !line.contains("delivery receipt")), "{:?}", result.errors);
+}
+
+#[test]
+fn a_bcc_copy_that_goes_without_a_receipt_is_said_when_the_rest_is_refused() {
+    let mut world = smtp_world();
+    world.refuse = vec!["bob@example.org".into(), "carol@example.org".into()];
+    let smtp = Fake::smtp(world);
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    let mut m = encrypted_for_bcc();
+    m.delivery_receipt = true;
+    request.outbox = vec![m];
+    let result = sync(&request);
+    assert!(result.sent.is_empty(), "the message as a whole did not go: {:?}", result.sent);
+    assert_eq!(result.blind_sent, [(601, vec!["erin@example.org".to_string()])], "{:?}", result.errors);
+    assert!(result.errors.iter().any(|line| line.contains("held in the Outbox")), "{:?}", result.errors);
+    assert!(
+        result.errors.iter().any(|line| line == "A Bcc copy of \"Rota\" went without a delivery receipt: the outgoing server doesn't offer them"),
+        "{:?}",
+        result.errors
+    );
+    assert!(result.errors.iter().all(|line| !line.starts_with("Sent ")), "{:?}", result.errors);
+}
+
+#[test]
+fn bcc_copies_that_go_without_a_receipt_are_said_when_the_rest_is_refused() {
+    use mailcraft_model::encrypting::BlindCopy;
+    let mut world = smtp_world();
+    world.refuse = vec!["bob@example.org".into(), "carol@example.org".into()];
+    let smtp = Fake::smtp(world);
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    let mut m = encrypted_for_bcc();
+    m.delivery_receipt = true;
+    m.bcc.push(Address::new("", "finn@example.org"));
+    let erin = m.blind_copies[0].original.clone();
+    m.blind_copies.push(BlindCopy { address: "finn@example.org".into(), original: erin });
+    request.outbox = vec![m];
+    let result = sync(&request);
+    assert!(result.sent.is_empty(), "{:?}", result.sent);
+    assert_eq!(result.blind_sent, [(601, vec!["erin@example.org".to_string(), "finn@example.org".to_string()])], "{:?}", result.errors);
+    assert!(
+        result.errors.iter().any(|line| line == "Bcc copies of \"Rota\" went without a delivery receipt: the outgoing server doesn't offer them"),
+        "{:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn a_bcc_copy_that_asked_for_a_receipt_is_not_called_missing_when_the_rest_is_refused() {
+    let mut world = smtp_world();
+    world.offer_dsn = true;
+    world.refuse = vec!["bob@example.org".into(), "carol@example.org".into()];
+    let smtp = Fake::smtp(world);
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    let mut m = encrypted_for_bcc();
+    m.delivery_receipt = true;
+    request.outbox = vec![m];
+    let result = sync(&request);
+    assert!(result.sent.is_empty(), "{:?}", result.sent);
+    assert_eq!(result.blind_sent, [(601, vec!["erin@example.org".to_string()])]);
+    assert!(result.errors.iter().all(|line| !line.contains("delivery receipt")), "{:?}", result.errors);
+    let log = smtp.world().log.clone();
+    assert!(log.iter().any(|line| line.contains("<erin@example.org>") && line.contains("NOTIFY=SUCCESS,FAILURE")), "{log:?}");
+}
+
+#[test]
+fn an_encrypted_message_without_dsn_still_says_the_send_went_without_a_receipt() {
+    let smtp = Fake::smtp(smtp_world());
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    let mut m = encrypted_for_bcc();
+    m.delivery_receipt = true;
+    request.outbox = vec![m];
+    let result = sync(&request);
+    assert_eq!(result.sent, [601], "{:?}", result.errors);
+    assert_eq!(result.errors, ["Sent \"Rota\" without a delivery receipt: the outgoing server doesn't offer them"]);
 }
 
 #[test]

@@ -59,3 +59,49 @@ fn a_picture_that_is_shown_offers_save_picture_as_and_one_that_is_not_does_not()
     assert_eq!(named(&harness), 0, "the menu shuts when something is chosen");
     assert_eq!(*saved.borrow(), vec![("picture.png".to_string(), png(80, 60))], "{:?}", harness.state().last_error);
 }
+
+/// #565: a drawing is shown as a picture, but is not one of the kinds Save Picture As writes (a
+/// PNG, JPEG, GIF or WebP), so its menu has no entry for it, while a PNG beside it still has one.
+#[test]
+fn a_drawing_that_is_shown_offers_no_save_picture_as() {
+    let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='80' height='60'><rect width='80' height='60' fill='#2e8b57'/></svg>";
+    let html = format!(
+        "<p>The drawing:</p><img src=\"data:image/svg+xml;base64,{}\" width=80 height=60 alt=\"Drawing\"><p>The chart:</p>\
+         <img src=\"data:image/png;base64,{}\" width=80 height=60 alt=\"Chart\">",
+        b64(svg),
+        b64(&png(80, 60))
+    );
+    let (app, ids) = app_with(vec![message(0, ("Rowan Ash", "rowan@example.org"), "Figures", Some(html), "The figures.".into())]);
+    let id = ids[0];
+    let mut harness = window(app, (1100.0, 900.0));
+    select(&mut harness, id);
+    // The drawing is read on a thread of its own: frames go on until both pictures are shown.
+    let pictures = |harness: &super::Window| {
+        crate::reading::view::kept(&harness.ctx, id, |laid, origin| {
+            laid.items
+                .iter()
+                .filter_map(|i| match &i.kind {
+                    ItemKind::Picture(p) => Some((mailcraft_html::looks_like_svg(&p.data), origin + i.rect.center().to_vec2())),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+    };
+    for _ in 0..600 {
+        if pictures(&harness).len() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        harness.run_steps(1);
+    }
+    let shown = pictures(&harness);
+    assert_eq!(shown.iter().map(|(svg, _)| *svg).collect::<Vec<_>>(), [true, false], "the drawing and the PNG are both shown");
+    let named = |harness: &super::Window| harness.query_all_by_label(SAVE).count();
+    menu_click(&mut harness, shown[0].1);
+    assert_eq!(named(&harness), 0, "no Save Picture As on a drawing");
+    harness.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    harness.run_steps(3);
+    menu_click(&mut harness, shown[1].1);
+    assert_eq!(named(&harness), 1, "the PNG beside it has one");
+}
