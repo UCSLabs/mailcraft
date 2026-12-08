@@ -108,9 +108,15 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Russian | Lang::Georgian | Lang::Turkish => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::French
+            | Lang::German
+            | Lang::Spanish
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::Romanian
+            | Lang::Russian
+            | Lang::Georgian
+            | Lang::Turkish => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             Lang::Polish | Lang::Slovenian | Lang::Czech => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             // Brazil: day/month/year, 24-hour clock, weeks from Sunday (CLDR pt-BR).
