@@ -406,12 +406,12 @@ fn connect_resolved<T>(
 /// no fingerprint the system alone decides. An account that signs in on its provider's page
 /// takes no fingerprint: its token goes only to a server the system trusts.
 pub(crate) fn mail_tls(account: &Account, server: &Server) -> Result<(Arc<ClientConfig>, Arc<crate::pinned::Pinned>), NetError> {
-    // Google's and Microsoft's own servers, and any account that signs in on its provider's page,
+    // A well-known provider's own servers (Google's, Microsoft's, Yahoo's…), and any account that signs in on its provider's page,
     // reach only servers whose certificate the system trusts: a pinned certificate is refused
     // there, so a leaked password or token can't be sent to an impostor (#1413).
     if !server.trusted.trim().is_empty() && (account.oauth.is_some() || mailcraft_model::is_major_provider_host(&server.host)) {
         return Err(NetError::Config(said!(
-            "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+            "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
         )));
     }
     let pin = match server.trusted.trim() {

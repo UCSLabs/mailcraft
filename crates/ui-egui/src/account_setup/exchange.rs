@@ -815,7 +815,7 @@ impl AccountSetup {
 
     /// The certificate the system doesn't trust: what it is, and the box that trusts it for this
     /// account. A review that came to nothing the owner may decide says why instead.
-    pub(super) fn exchange_certificate(&mut self, ui: &mut Ui, pass: &Pass) -> Option<Action> {
+    pub(super) fn exchange_certificate(&mut self, ui: &mut Ui, pass: &Pass, driven: bool) -> Option<Action> {
         let t = pass.t;
         let Some(certificate) = self.exchange.certificate.clone() else {
             // Nothing to decide: the words, and Close.
@@ -830,7 +830,7 @@ impl AccountSetup {
         let host = EwsServer { url: certificate.url.clone(), ..Default::default() }.host().map(str::to_string).unwrap_or_default();
         let host = shown(&host, 120);
         let later = tl!("Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again.");
-        certificate_question(ui, pass, self.page, &host, &certificate, &mut self.exchange.ticked, &self.error, later)
+        certificate_question(ui, pass, self.page, &host, &certificate, &mut self.exchange.ticked, &self.error, later, driven)
     }
 
     /// The mailbox is in Microsoft 365: it is a Microsoft account.
@@ -885,6 +885,7 @@ pub(super) fn certificate_question(
     ticked: &mut bool,
     error: &str,
     later: &str,
+    driven: bool,
 ) -> Option<Action> {
     let t = pass.t;
     page(ui, &t, |ui| {
@@ -915,7 +916,12 @@ pub(super) fn certificate_question(
         );
         row(ui, tl!("SHA-256 fingerprint"), &grouped(&certificate.fingerprint), true);
         ui.add_space(6.0);
-        ui.checkbox(ticked, tl!("Trust this certificate for this account"));
+        // (The owner's own yes: a tick the control channel injected (`MailApp::driven`) is never
+        // taken for it, as it isn't for a Digital signature's or encryption's choices.)
+        let mut tick = *ticked;
+        if ui.checkbox(&mut tick, tl!("Trust this certificate for this account")).changed() && !driven {
+            *ticked = tick;
+        }
         note(ui, later, t.text_dim);
     });
     problem(ui, error);

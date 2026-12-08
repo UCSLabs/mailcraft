@@ -13370,8 +13370,8 @@ msgstr "この証明書のみを、このアカウントでのみ信頼します
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "信頼するのはこの証明書だけで、このアカウントのこのサーバーに対してだけです。後でサーバーがこのコンピューターの信頼しない別の証明書を示した場合、MailCraft は接続せず、送受信でそのことが表示されます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -21088,7 +21088,7 @@ msgstr "サーバーの証明書"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr "The server's certificate couldn't be read"
+msgstr "サーバーの証明書を読み取れませんでした"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -25207,8 +25207,8 @@ msgstr "タスクにはタイトルが必要です"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "よく知られたプロバイダー自身のメールサーバー、またはプロバイダーのページでサインインするアカウントには、信頼済みの証明書は使われません。使われるのはシステムが信頼する証明書だけです"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -28236,7 +28236,7 @@ msgstr "最上位"
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "信頼済み証明書のフィンガープリントが SHA-256 フィンガープリントではありません"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -31007,6 +31007,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

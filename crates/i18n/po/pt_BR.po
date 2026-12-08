@@ -13393,8 +13393,8 @@ msgstr "Só este certificado é confiável, e só para esta conta. Se o servidor
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Só este certificado é confiável, e só para este servidor desta conta. Se depois o servidor mostrar outro em que este computador também não confia, o MailCraft não se conectará a ele, e Enviar/Receber avisará."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -21123,7 +21123,7 @@ msgstr "O certificado do servidor"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr "The server's certificate couldn't be read"
+msgstr "Não foi possível ler o certificado do servidor"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -25264,8 +25264,8 @@ msgstr "uma tarefa precisa de um título"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Um certificado confiável não é usado para os servidores de e-mail de um provedor conhecido, nem para uma conta que entra pela página do provedor: só um certificado em que o sistema confia"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -28296,7 +28296,7 @@ msgstr "o nível superior"
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "a impressão digital do certificado confiável não é uma impressão digital SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -31211,6 +31211,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

@@ -550,11 +550,11 @@ fn check_trust(a: &Account) -> Result<(), CmdError> {
         if a.oauth.is_some() {
             return Err(bad("a trusted certificate isn't taken for an account that signs in on its provider's page"));
         }
-        // Google's and Microsoft's own servers always present a certificate the system trusts, so
+        // A well-known provider's own servers (Google's, Microsoft's, Yahoo's…) always present a certificate the system trusts, so
         // one it doesn't is an impostor and the password must not be pinned to it (#1413).
         if mailcraft_model::is_major_provider_host(&server.host) {
             return Err(bad(
-                "a trusted certificate isn't taken for one of Google's or Microsoft's own mail servers, whose certificate the system always trusts",
+                "a trusted certificate isn't taken for a well-known provider's own mail server (such as Google's, Microsoft's or Yahoo's), whose certificate the system always trusts",
             ));
         }
     }

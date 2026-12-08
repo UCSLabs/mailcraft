@@ -486,3 +486,59 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
     want.sort();
     assert_eq!(found, want);
 }
+
+// ---- #1413: an IMAP or SMTP server's trusted certificate, likewise ----
+
+/// A file's copy of the owner's IMAP account that trusts a certificate the system doesn't, on
+/// either server: it is confirmed apart, and the password remembered for the unpinned account is
+/// never handed to it.
+#[test]
+fn a_mail_server_certificate_a_file_trusts_is_confirmed_apart_and_never_inherits_the_password() {
+    let pin = "ab".repeat(32);
+    let unpinned = imap(7001, OWNER, "mail.example");
+    let pins: [fn(&mut Account, &str); 2] =
+        [|a, pin| a.incoming.as_mut().unwrap().trusted = pin.into(), |a, pin| a.outgoing.as_mut().unwrap().trusted = pin.into()];
+    for pin_on in pins {
+        let (store, seen) = (Store::default(), Seen::default());
+        store.set(&MailApp::secret_key("password", &unpinned), SECRET).unwrap();
+        let mut pinned = unpinned.clone();
+        pin_on(&mut pinned, &pin);
+        assert_ne!(MailApp::secret_key("password", &unpinned), MailApp::secret_key("password", &pinned));
+        let plain = from_file(vec![unpinned.clone()]);
+        let file = from_file(vec![pinned.clone()]);
+        assert_ne!(unconfirmed::fingerprint(&plain), unconfirmed::fingerprint(&file), "the pin is part of what is confirmed");
+        let mut a = app(&store, &seen);
+        open(&mut a, file);
+        assert!(a.is_unconfirmed());
+        a.execute("ui.confirmServers", json!({})).unwrap();
+        a.secrets_asked = None;
+        crate::secret_read_tests::settle(&mut a);
+        assert_eq!(a.remembered("password", 7001), None, "the unpinned account's password is not the pinned one's");
+        // Forgetting the pinned account's secrets reaches the name from before the pin too.
+        assert!(MailApp::secret_keys_of("password", &pinned).contains(&MailApp::secret_key("password", &unpinned)));
+    }
+}
+
+/// A pin added to an IMAP account's server by an edit forgets the password typed and remembered
+/// for the server as the system vouched for it: the owner types it again for the pinned one.
+#[test]
+fn trusting_a_certificate_for_a_mail_server_forgets_its_password() {
+    let (store, seen) = (Store::default(), Seen::default());
+    let mut a = app(&store, &seen);
+    let id = a
+        .execute(
+            "account.add",
+            json!({"email": OWNER, "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.mail.example", "port": 465}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let before = a.session.mailbox.account(id).cloned().unwrap();
+    a.adopt_password(id, SECRET.into());
+    a.remember("password", id, SECRET);
+    assert_eq!(store.keys(), vec![MailApp::secret_key("password", &before)]);
+    a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.mail.example", "port": 465, "trusted": "cd".repeat(32)}})).unwrap();
+    assert!(a.session.mailbox.account(id).is_some_and(|x| x.outgoing.as_ref().is_some_and(|s| !s.trusted.is_empty())));
+    assert!(!a.passwords.contains_key(&id), "the typed password goes");
+    assert!(store.keys().is_empty(), "and the remembered one: {:?}", store.keys());
+}

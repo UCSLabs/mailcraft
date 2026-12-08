@@ -144,3 +144,87 @@ fn words_from_the_host_are_said_on_the_password_page_as_before() {
     assert!(says(&h, "the server's certificate has expired"));
     assert!(h.query_by_role_and_label(Role::CheckBox, TICK).is_none());
 }
+
+/// Back on the second question trusts nothing either: the incoming server's certificate, trusted
+/// a step ago, goes too, and the next Connect asks about it again.
+#[test]
+fn back_from_the_second_certificate_forgets_the_first() {
+    let mut a = app(false);
+    let asked = checks_in_turn(&mut a, vec![Err(certificate(false)), Err(certificate(true))]);
+    let mut h = connect_to_bridge(a);
+    h.get_by_role_and_label(Role::CheckBox, TICK).click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    h.run_steps(5);
+    assert!(says(&h, "cd:cd:cd:cd"), "the outgoing server's is asked about");
+    click(&mut h, "Back");
+    assert_eq!(page(&h), Some(Page::Password));
+    let w = wizard(&h).unwrap();
+    assert!(w.incoming.server().unwrap().trusted.is_empty() && w.outgoing.server().unwrap().trusted.is_empty());
+    assert_eq!(asked.lock().unwrap().len(), 2);
+    assert!(added(&h).is_none());
+}
+
+/// A certificate is trusted for one server: once the host, port or security is changed, it is
+/// not sent with the other one (#1413).
+#[test]
+fn a_pin_does_not_follow_the_server_to_another_host() {
+    let pinned = Server { host: "imap.lumen.example".into(), port: 993, security: Security::Tls, trusted: "ab".repeat(32) };
+    let fields = ServerFields::of(Some(&pinned));
+    assert_eq!(fields.server().unwrap().trusted, "ab".repeat(32));
+    assert_eq!(fields.value().unwrap()["trusted"], "ab".repeat(32));
+    let changes: [fn(&mut ServerFields); 3] =
+        [|f| f.host = "imap.other.example".into(), |f| f.port = "1993".into(), |f| f.security = Security::StartTls];
+    for change in changes {
+        let mut moved = fields.clone();
+        change(&mut moved);
+        assert_eq!(moved.server().unwrap().trusted, "", "{moved:?}");
+        assert!(moved.value().unwrap().get("trusted").is_none(), "{moved:?}");
+    }
+    // The same server written differently (case, spaces) is the same server.
+    let mut same = fields.clone();
+    same.host = " IMAP.lumen.example ".into();
+    assert_eq!(same.server().unwrap().trusted, "ab".repeat(32));
+}
+
+/// Account Settings: a pinned account whose incoming server is moved saves without the pin.
+#[test]
+fn moving_a_pinned_server_in_settings_drops_its_pin() {
+    let mut a = app(true);
+    let id = a
+        .execute(
+            "account.add",
+            json!({"email": "noor@lumen.example",
+                "incoming": {"host": "imap.lumen.example", "port": 993, "security": "tls", "trusted": "ab".repeat(32)},
+                "outgoing": {"host": "smtp.lumen.example", "port": 587, "security": "startTls"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let mut h = open(a, json!({"id": id}));
+    h.run();
+    wizard_mut(&mut h).incoming.host = "imap.other.example".into();
+    h.run();
+    let (_, params) = wizard(&h).unwrap().edit_command().unwrap();
+    assert_eq!(params["incoming"]["host"], "imap.other.example");
+    assert!(params["incoming"].get("trusted").is_none(), "{params}");
+}
+
+/// The tick is the owner's own: one the control channel injects is not taken (as a Digital
+/// signature's choices aren't), so a driven Continue trusts nothing.
+#[test]
+fn an_injected_tick_trusts_nothing() {
+    let mut a = app(false);
+    let asked = checks_in_turn(&mut a, vec![Err(certificate(false)), Ok(())]);
+    let mut h = connect_to_bridge(a);
+    assert_eq!(page(&h), Some(Page::ServerCertificate));
+    h.state_mut().driven = true;
+    h.get_by_role_and_label(Role::CheckBox, TICK).click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Continue").click();
+    h.run_steps(5);
+    h.state_mut().driven = false;
+    assert!(!wizard(&h).unwrap().server_ticked, "an injected click doesn't tick it");
+    assert_eq!((page(&h), asked.lock().unwrap().len()), (Some(Page::ServerCertificate), 1));
+    assert!(added(&h).is_none());
+}

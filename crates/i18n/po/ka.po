@@ -13395,8 +13395,8 @@ msgstr "სანდოა მხოლოდ ეს სერტიფიკა
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "სანდოა მხოლოდ ეს სერტიფიკატი და მხოლოდ ამ ანგარიშის ამ სერვერისთვის. თუ სერვერი მოგვიანებით სხვას აჩვენებს, MailCraft მას არ დაუკავშირდება და Send/Receive ამას გაცნობებთ."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "სანდოა მხოლოდ ეს სერტიფიკატი და მხოლოდ ამ ანგარიშის ამ სერვერისთვის. თუ სერვერი მოგვიანებით სხვას აჩვენებს, რომელსაც ეს კომპიუტერიც არ ენდობა, MailCraft მას არ დაუკავშირდება და Send/Receive ამას გაცნობებთ."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -25267,8 +25267,8 @@ msgstr "დავალებას სათაური სჭირდებ�
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "Google-ის ან Microsoft-ის საკუთარ საფოსტო სერვერებთან, ან ანგარიშთან, რომელიც პროვაიდერის გვერდზე შედის, სანდო სერტიფიკატი არ გამოიყენება: მხოლოდ ის, რომელსაც სისტემა ენდობა"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "ცნობილი პროვაიდერის საკუთარ საფოსტო სერვერებთან, ან ანგარიშთან, რომელიც პროვაიდერის გვერდზე შედის, სანდო სერტიფიკატი არ გამოიყენება: მხოლოდ ის, რომელსაც სისტემა ენდობა"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31214,6 +31214,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "სანდოა მხოლოდ ეს სერტიფიკატი და მხოლოდ ამ ანგარიშის ამ სერვერისთვის. თუ სერვერი მოგვიანებით სხვას აჩვენებს, MailCraft მას არ დაუკავშირდება და Send/Receive ამას გაცნობებთ."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "Google-ის ან Microsoft-ის საკუთარ საფოსტო სერვერებთან, ან ანგარიშთან, რომელიც პროვაიდერის გვერდზე შედის, სანდო სერტიფიკატი არ გამოიყენება: მხოლოდ ის, რომელსაც სისტემა ენდობა"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

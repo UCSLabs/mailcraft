@@ -13416,8 +13416,8 @@ msgstr "Este de încredere doar acest certificat și doar pentru acest cont. Dac
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Doar acest certificat este de încredere și doar pentru acest server al acestui cont. Dacă serverul prezintă altul mai târziu, MailCraft nu se va conecta la el, iar Trimitere/Primire o semnalează."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Doar acest certificat este de încredere și doar pentru acest server al acestui cont. Dacă serverul prezintă mai târziu altul în care nici acest computer nu are încredere, MailCraft nu se va conecta la el, iar Trimitere/Primire o semnalează."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -25317,8 +25317,8 @@ msgstr "o sarcină are nevoie de un titlu"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "Pentru serverele de e-mail ale Google sau Microsoft, ori pentru un cont care se conectează pe pagina furnizorului său, nu se folosește un certificat de încredere: doar unul în care sistemul are încredere"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Pentru serverele de e-mail proprii ale unui furnizor cunoscut, ori pentru un cont care se conectează pe pagina furnizorului său, nu se folosește un certificat de încredere: doar unul în care sistemul are încredere"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31409,6 +31409,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Doar acest certificat este de încredere și doar pentru acest server al acestui cont. Dacă serverul prezintă altul mai târziu, MailCraft nu se va conecta la el, iar Trimitere/Primire o semnalează."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "Pentru serverele de e-mail ale Google sau Microsoft, ori pentru un cont care se conectează pe pagina furnizorului său, nu se folosește un certificat de încredere: doar unul în care sistemul are încredere"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

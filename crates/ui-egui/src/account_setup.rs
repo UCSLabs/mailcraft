@@ -314,6 +314,9 @@ pub struct ServerFields {
     /// the system doesn't ([`Server::trusted`], #1413); empty for none. Never typed: set only from
     /// the certificate page, or kept from the account being edited.
     trusted: String,
+    /// The server `trusted` was trusted for: host, port and security as they were then. Another
+    /// one typed since drops the pin ([`Self::pin`]): a certificate is trusted for one server.
+    trusted_for: (String, String, Security),
 }
 
 impl ServerFields {
@@ -324,10 +327,33 @@ impl ServerFields {
                 host: line(&s.host, HOST),
                 port: if s.port == 0 { String::new() } else { s.port.to_string() },
                 security: s.security,
-                trusted: s.trusted.clone(),
-            },
+                trusted: String::new(),
+                trusted_for: Default::default(),
+            }
+            .trusting(s.trusted.clone()),
             None => ServerFields::default(),
         }
+    }
+
+    /// These fields, trusting the certificate with `fingerprint` for the server as they name it now.
+    fn trusting(mut self, fingerprint: String) -> ServerFields {
+        self.trust(fingerprint);
+        self
+    }
+
+    fn trust(&mut self, fingerprint: String) {
+        self.trusted_for = self.identity();
+        self.trusted = fingerprint;
+    }
+
+    fn identity(&self) -> (String, String, Security) {
+        (self.host.trim().to_ascii_lowercase(), self.port.trim().to_string(), self.security)
+    }
+
+    /// The certificate trusted for this server: none once the host, port or security has changed
+    /// since it was trusted (#1413).
+    fn pin(&self) -> &str {
+        if self.trusted_for == self.identity() { &self.trusted } else { "" }
     }
 
     /// The fields for a server as `account.preset` answers it.
@@ -338,6 +364,7 @@ impl ServerFields {
             port: v.get("port").and_then(Value::as_u64).filter(|p| (1..=65_535).contains(p)).map(|p| p.to_string()).unwrap_or_default(),
             security: v.get("security").and_then(Value::as_str).and_then(Security::parse).unwrap_or_default(),
             trusted: String::new(),
+            trusted_for: Default::default(),
         }
     }
 
@@ -365,8 +392,8 @@ impl ServerFields {
         if let Some(port) = self.port().filter(|p| *p != 0) {
             m.insert("port".into(), json!(port));
         }
-        if !self.trusted.is_empty() {
-            m.insert("trusted".into(), json!(self.trusted));
+        if !self.pin().is_empty() {
+            m.insert("trusted".into(), json!(self.pin()));
         }
         Some(Value::Object(m))
     }
@@ -378,7 +405,7 @@ impl ServerFields {
             host: host.to_string(),
             port: self.port().unwrap_or(0),
             security: self.security,
-            trusted: self.trusted.clone(),
+            trusted: self.pin().to_string(),
         })
     }
 }
@@ -1279,6 +1306,12 @@ impl AccountSetup {
             (Page::ServerCertificate, Action::Go) => self.trust_server_certificate(app),
             (Page::ServerCertificate, Action::Back) => {
                 self.server_certificate = None;
+                // Back trusts nothing: a certificate trusted for the other server a step ago goes
+                // too (only a new account gets here: none of its pins is the account's yet).
+                if self.edit.is_none() {
+                    self.incoming.trusted.clear();
+                    self.outgoing.trusted.clear();
+                }
                 self.go(Page::Password);
             }
             (Page::Done, Action::Go) | (Page::Settings, Action::Back) => return true,
@@ -1533,7 +1566,7 @@ impl AccountSetup {
             return;
         }
         let fields = if outgoing { &mut self.outgoing } else { &mut self.incoming };
-        fields.trusted = certificate.fingerprint;
+        fields.trust(certificate.fingerprint);
         self.try_password(app);
     }
 
@@ -2112,15 +2145,15 @@ impl AccountSetup {
             Page::Exchange => self.exchange_form(app, ui, &mut pass),
             Page::ExchangeChecking => self.exchange_checking(ui, &pass),
             Page::ExchangeConsent => self.exchange_consent(ui, &pass),
-            Page::ExchangeCertificate => self.exchange_certificate(ui, &pass),
+            Page::ExchangeCertificate => self.exchange_certificate(ui, &pass, app.driven),
             Page::ServerCertificate => match self.server_certificate.clone() {
                 Some((_, certificate)) => {
                     let host = shown(&certificate.url, 120);
                     // (No later question for a mail server yet: a certificate that changes is refused, and said.)
                     let later = tl!(
-                        "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+                        "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
                     );
-                    exchange::certificate_question(ui, &pass, self.page, &host, &certificate, &mut self.server_ticked, &self.error, later)
+                    exchange::certificate_question(ui, &pass, self.page, &host, &certificate, &mut self.server_ticked, &self.error, later, app.driven)
                 }
                 // Nothing to ask about: back to the password and the servers.
                 None => Some(Action::Back),

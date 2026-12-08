@@ -12988,8 +12988,8 @@ msgstr "Alleen dit certificaat wordt vertrouwd, en alleen voor dit account. Als 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Alleen dit certificaat wordt vertrouwd, en alleen voor deze server van dit account. Toont de server later een ander, dan maakt MailCraft er geen verbinding mee en Verzenden/ontvangen meldt dat."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Alleen dit certificaat wordt vertrouwd, en alleen voor deze server van dit account. Toont de server later een ander dat deze computer evenmin vertrouwt, dan maakt MailCraft er geen verbinding mee en Verzenden/ontvangen meldt dat."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -24611,8 +24611,8 @@ msgstr "een taak heeft een titel nodig"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "Voor de eigen mailservers van Google of Microsoft, of voor een account dat zich aanmeldt op de pagina van zijn provider, wordt geen vertrouwd certificaat gebruikt: alleen een certificaat dat het systeem vertrouwt"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Voor de eigen mailservers van een bekende provider, of voor een account dat zich aanmeldt op de pagina van zijn provider, wordt geen vertrouwd certificaat gebruikt: alleen een certificaat dat het systeem vertrouwt"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -30544,6 +30544,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Alleen dit certificaat wordt vertrouwd, en alleen voor deze server van dit account. Toont de server later een ander, dan maakt MailCraft er geen verbinding mee en Verzenden/ontvangen meldt dat."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "Voor de eigen mailservers van Google of Microsoft, of voor een account dat zich aanmeldt op de pagina van zijn provider, wordt geen vertrouwd certificaat gebruikt: alleen een certificaat dat het systeem vertrouwt"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

@@ -637,8 +637,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   names only), so that the full wipe and turning Remember sign-in off delete all of them, whichever
   mailbox they were for, and report any that stay (AU2-18, AU3-18); removing an account deletes
   its entries under every name it may have had. A secret belongs to one confirmed account as it
-  is: it is kept under that account's own name (its address and its servers, and for an Exchange
-  server account the certificate it trusts besides the system's) and read and written by that
+  is: it is kept under that account's own name (its address and its servers, and the certificate any
+  of them is trusted with besides the system's: an Exchange or Zimbra server's, an IMAP or SMTP
+  server's, #1413) and read and written by that
   account alone, never looked up by an address. The certificate is part of what the owner
   confirms, and nothing is read from the store, and no server is contacted, for a mailbox whose
   servers are not confirmed, nor for one where two accounts share an address until the owner has

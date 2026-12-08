@@ -12670,8 +12670,8 @@ msgstr "Nur diesem Zertifikat wird vertraut, und zwar ausschließlich für diese
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Nur diesem Zertifikat wird vertraut, und nur für diesen Server dieses Kontos. Zeigt der Server später ein anderes, verbindet sich MailCraft nicht damit, und Senden/Empfangen meldet es."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Nur diesem Zertifikat wird vertraut, und nur für diesen Server dieses Kontos. Zeigt der Server später ein anderes, dem dieser Computer ebenfalls nicht vertraut, verbindet sich MailCraft nicht damit, und Senden/Empfangen meldet es."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -23939,8 +23939,8 @@ msgstr "eine Aufgabe braucht einen Titel"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "Für Googles oder Microsofts eigene Mailserver oder für ein Konto, das sich auf der Seite seines Anbieters anmeldet, wird kein vertrautes Zertifikat verwendet: nur ein Zertifikat, dem das System vertraut"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Für die eigenen Mailserver bekannter Anbieter oder für ein Konto, das sich auf der Seite seines Anbieters anmeldet, wird kein vertrautes Zertifikat verwendet: nur ein Zertifikat, dem das System vertraut"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -29622,6 +29622,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Nur diesem Zertifikat wird vertraut, und nur für diesen Server dieses Kontos. Zeigt der Server später ein anderes, verbindet sich MailCraft nicht damit, und Senden/Empfangen meldet es."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "Für Googles oder Microsofts eigene Mailserver oder für ein Konto, das sich auf der Seite seines Anbieters anmeldet, wird kein vertrautes Zertifikat verwendet: nur ein Zertifikat, dem das System vertraut"
 
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
 #~ msgstr "Microsoft konnte nicht erreicht werden, um den Kalender von {address} zu öffnen. Bitte versuchen Sie es gleich noch einmal."

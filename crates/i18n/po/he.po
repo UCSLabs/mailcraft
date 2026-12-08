@@ -13394,8 +13394,8 @@ msgstr "רק תעודת אבטחה זו מהימנה, ועבור חשבון זה
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "רק לאישור הזה ניתן אמון, ורק עבור השרת הזה של החשבון הזה. אם השרת יציג בהמשך אישור אחר שגם בו המחשב הזה אינו נותן אמון, MailCraft לא יתחבר אליו, ושליחה/קבלה תודיע על כך."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -21124,7 +21124,7 @@ msgstr "תעודת האבטחה של השרת"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr "The server's certificate couldn't be read"
+msgstr "לא ניתן היה לקרוא את האישור של השרת"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -25267,8 +25267,8 @@ msgstr "משימה זקוקה לכותרת"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "אישור מהימן אינו משמש לשרתי הדואר של ספק מוכר, או לחשבון שנכנס בדף של הספק שלו: רק אישור שהמערכת נותנת בו אמון"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -28299,7 +28299,7 @@ msgstr "הרמה העליונה"
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "טביעת האצבע של האישור המהימן אינה טביעת אצבע מסוג SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -31214,6 +31214,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

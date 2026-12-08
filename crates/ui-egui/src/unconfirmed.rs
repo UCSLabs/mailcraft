@@ -65,8 +65,14 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
     // (A control character in a field of a file stands for none of the separators below. Every
     // setting that may be used is without one, so its line is as it was.)
     let f = |text: &str| -> String { text.trim().chars().map(|c| if c.is_control() { '\u{FFFD}' } else { c }).collect() };
+    // (And the certificate it trusts besides the system's, for one that has one, #1413: a file
+    // that adds a pin is a file whose servers the owner hasn't seen.)
     let server = |s: &Option<mailcraft_model::Server>| match s {
-        Some(s) => format!("{}:{}:{:?}", f(&s.host).to_ascii_lowercase(), s.port, s.security),
+        Some(s) => {
+            let pin = f(&s.trusted).to_ascii_lowercase();
+            let pin = if pin.is_empty() { String::new() } else { format!("\u{1}pin={pin}") };
+            format!("{}:{}:{:?}{pin}", f(&s.host).to_ascii_lowercase(), s.port, s.security)
+        }
         None => "-".to_string(),
     };
     // (Only for an account that has one: what every other account's line was stays as it was.)

@@ -13397,8 +13397,8 @@ msgstr "Yalnızca bu sertifikaya güvenilir ve yalnızca bu hesap için geçerli
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Yalnızca bu sertifikaya ve yalnızca bu hesabın bu sunucusu için güvenilir. Sunucu daha sonra bu bilgisayarın da güvenmediği başka bir sertifika gösterirse MailCraft ona bağlanmaz ve Gönder/Al bunu bildirir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -21127,7 +21127,7 @@ msgstr "Sunucunun sertifikası"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The server's certificate couldn't be read"
-msgstr "The server's certificate couldn't be read"
+msgstr "Sunucunun sertifikası okunamadı"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -25268,8 +25268,8 @@ msgstr "bir görev için başlık gereklidir"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Tanınmış bir sağlayıcının kendi posta sunucuları veya sağlayıcısının sayfasında oturum açan bir hesap için güvenilen sertifika kullanılmaz: yalnızca sistemin güvendiği bir sertifika kullanılır"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -28300,7 +28300,7 @@ msgstr "en üst düzey"
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
-msgstr "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "güvenilen sertifikanın parmak izi bir SHA-256 parmak izi değil"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -31214,6 +31214,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

@@ -13418,8 +13418,8 @@ msgstr "Důvěryhodný je jen tento certifikát a jen pro tento účet. Pokud se
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "Důvěřuje se jen tomuto certifikátu a jen pro tento server tohoto účtu. Pokud server později ukáže jiný, MailCraft se k němu nepřipojí a Odeslat/Přijmout to oznámí."
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Důvěřuje se jen tomuto certifikátu a jen pro tento server tohoto účtu. Pokud server později ukáže jiný, kterému tento počítač také nedůvěřuje, MailCraft se k němu nepřipojí a Odeslat/Přijmout to oznámí."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -25321,8 +25321,8 @@ msgstr "úkol potřebuje název"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "Pro vlastní poštovní servery Googlu nebo Microsoftu ani pro účet, který se přihlašuje na stránce svého poskytovatele, se nepoužívá důvěryhodný certifikát: pouze certifikát, kterému důvěřuje systém"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Pro vlastní poštovní servery známých poskytovatelů ani pro účet, který se přihlašuje na stránce svého poskytovatele, se nepoužívá důvěryhodný certifikát: pouze certifikát, kterému důvěřuje systém"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31415,6 +31415,14 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "Důvěřuje se jen tomuto certifikátu a jen pro tento server tohoto účtu. Pokud server později ukáže jiný, MailCraft se k němu nepřipojí a Odeslat/Přijmout to oznámí."
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "Pro vlastní poštovní servery Googlu nebo Microsoftu ani pro účet, který se přihlašuje na stránce svého poskytovatele, se nepoužívá důvěryhodný certifikát: pouze certifikát, kterému důvěřuje systém"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

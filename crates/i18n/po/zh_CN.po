@@ -13365,8 +13365,8 @@ msgstr "仅信任此证书，且仅适用于此账户。如果服务器以后提
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
-msgstr "仅信任此证书，且仅用于此帐户的此服务器。如果服务器以后出示另一个证书，MailCraft 将不会连接，并由“发送/接收”予以提示。"
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "仅信任此证书，且仅用于此帐户的此服务器。如果服务器以后出示另一个此计算机同样不信任的证书，MailCraft 将不会连接，并由“发送/接收”予以提示。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -25202,8 +25202,8 @@ msgstr "任务必须有标题"
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
-msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
-msgstr "对于 Google 或 Microsoft 自己的邮件服务器，或在其提供商页面登录的帐户，不使用受信任证书：只使用系统信任的证书"
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "对于知名提供商自己的邮件服务器，或在其提供商页面登录的帐户，不使用受信任证书：只使用系统信任的证书"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -31002,6 +31002,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Only this certificate is trusted, and only for this server of this account. If the server shows another one later, MailCraft won't connect to it, and Send/Receive says so."
+#~ msgstr "仅信任此证书，且仅用于此帐户的此服务器。如果服务器以后出示另一个证书，MailCraft 将不会连接，并由“发送/接收”予以提示。"
+
+#, fuzzy
+#~ msgid "a trusted certificate isn't used for Google's or Microsoft's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+#~ msgstr "对于 Google 或 Microsoft 自己的邮件服务器，或在其提供商页面登录的帐户，不使用受信任证书：只使用系统信任的证书"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
