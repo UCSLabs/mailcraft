@@ -22875,7 +22875,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "Ta nabiralnik je bil odprt iz datoteke. Njegovi računi se povezujejo z:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Ta nabiralnik je bil odprt iz datoteke: najprej potrdite njegove strežnike"

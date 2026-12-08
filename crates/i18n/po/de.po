@@ -21577,7 +21577,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "Dieses Postfach wurde aus einer Datei geöffnet. Die zugehörigen Konten verbinden sich mit:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Dieses Postfach wurde aus einer Datei geöffnet: Bestätigen Sie zuerst die zugehörigen Server"
 

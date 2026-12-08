@@ -22714,7 +22714,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "此邮箱是从文件打开的。其账户连接到："
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "此邮箱是从文件打开的：请先确认其服务器"

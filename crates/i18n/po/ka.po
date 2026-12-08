@@ -22677,7 +22677,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "ეს საფოსტო ყუთი ფაილიდან გაიხსნა. მისი ანგარიშები უკავშირდება:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "ეს საფოსტო ყუთი ფაილიდან გაიხსნა: ჯერ დაადასტურეთ მისი სერვერები"

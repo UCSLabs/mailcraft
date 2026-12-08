@@ -22821,7 +22821,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "Această cutie poștală a fost deschisă dintr-un fișier. Conturile ei se conectează la:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Această cutie poștală a fost deschisă dintr-un fișier: confirmați întâi serverele ei"

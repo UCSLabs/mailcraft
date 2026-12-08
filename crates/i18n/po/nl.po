@@ -22170,7 +22170,7 @@ msgid "This mailbox was opened from a file. Its accounts connect to:"
 msgstr "Dit postvak is geopend vanuit een bestand. De accounts verbinden met:"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
 msgid "This mailbox was opened from a file: confirm its servers first"
 msgstr "Dit postvak is geopend vanuit een bestand: bevestig eerst de servers"
