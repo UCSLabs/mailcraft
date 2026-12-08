@@ -1123,6 +1123,15 @@ pub fn use_figtree(ctx: &egui::Context, on: bool) {
     }
 }
 
+/// Whether Figtree heads the interface's faces in the fonts in force (fonts asked for wait for the
+/// next pass: [`egui::Context::set_fonts`]); `None` before the first pass, when there are none.
+pub fn figtree_in_front(ctx: &egui::Context) -> Option<bool> {
+    if ctx.cumulative_pass_nr() == 0 {
+        return None;
+    }
+    Some(ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).and_then(|chain| chain.first()).is_some_and(|name| name == "Figtree")))
+}
+
 /// The faces of Figtree, under their names, by the interface family each heads.
 const FIGTREE: [(&str, &str); 4] = [("", "Figtree"), ("medium", "FigtreeMedium"), ("semibold", "FigtreeSemiBold"), ("bold", "FigtreeBold")];
 

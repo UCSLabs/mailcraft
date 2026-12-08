@@ -226,3 +226,23 @@ fn tokens_drawn_for_a_band_are_put_back_after_it() {
     assert!(Tokens::get(&ctx).file_tab_fill);
     assert_eq!(Tokens::get(&ctx).text, installed.text);
 }
+
+/// While the window is hidden only `logic` runs, with no pass, and fonts asked for wait for the
+/// next one: a change to Classic Light and back before it leaves the light theme in Figtree once
+/// the window is shown again (the second change read the fonts as they still were), and the other
+/// way round Classic Light without it.
+#[test]
+fn the_fonts_follow_the_theme_through_changes_while_the_window_is_hidden() {
+    let mut h = crate::people_view::testing::window("view.mail");
+    let ctx = h.ctx.clone();
+    assert_eq!(crate::theme::figtree_in_front(&ctx), Some(true));
+    for (themes, figtree) in [(["classicLight", "light"], true), (["light", "classicLight"], false), (["light", "classicLight"], false)] {
+        for theme in themes {
+            h.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            // As eframe runs it while the window is hidden.
+            h.state_mut().logic(&ctx);
+        }
+        h.run_steps(3);
+        assert_eq!(crate::theme::figtree_in_front(&ctx), Some(figtree), "{themes:?}");
+    }
+}

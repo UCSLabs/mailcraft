@@ -51,3 +51,32 @@ fn the_row_at_the_foot_of_a_narrow_pane_keeps_its_buttons_apart() {
     let footer = w.state().hit.rect("moduleFootBar", 0).expect("the Tasks navigation footer");
     assert!(rects.iter().all(|r| footer.contains_rect(*r)), "{rects:?} in {footer:?}");
 }
+
+/// Each of the card look's navigation buttons (a module, Move navigation to bottom, Options; at the
+/// foot, Move navigation to side) shows when it has the keyboard: an outline in the accent.
+#[test]
+fn the_navigation_buttons_show_where_the_keyboard_is() {
+    let mut w = testing::window("view.mail");
+    let accent = crate::theme::Tokens::get(&w.ctx).accent;
+    let ringed = |w: &testing::Window, r: egui::Rect| {
+        w.output().shapes.iter().any(|c| {
+            matches!(&c.shape, egui::Shape::Rect(s) if s.stroke.color == accent && s.stroke.width > 1.0 && (s.rect.center() - r.center()).length() < 1.0)
+        })
+    };
+    let focus = |w: &mut testing::Window, label: &str, r: egui::Rect| {
+        w.query_all_by_label(label).find(|n| (n.rect().center() - r.center()).length() < 2.0).unwrap_or_else(|| panic!("{label}")).focus();
+        w.run_steps(2);
+    };
+    for (label, kind, id) in [("Calendar", "module", 1), ("Move navigation to bottom", "moduleNavFoot", 0), ("Options", "moduleOptions", 0)] {
+        let r = w.state().hit.rect(kind, id).unwrap();
+        assert!(!ringed(&w, r), "{label}: no outline without the keyboard");
+        focus(&mut w, label, r);
+        assert!(ringed(&w, r), "{label}: outlined with the keyboard");
+    }
+    w.get_by_label("Move navigation to bottom").click();
+    w.run_steps(4);
+    let back = w.state().hit.rect("moduleNavSide", 0).unwrap();
+    assert!(!ringed(&w, back));
+    focus(&mut w, "Move navigation to side", back);
+    assert!(ringed(&w, back), "Move navigation to side: outlined with the keyboard");
+}

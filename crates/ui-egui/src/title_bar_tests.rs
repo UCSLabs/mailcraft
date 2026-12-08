@@ -93,3 +93,52 @@ fn the_tick_is_for_a_run_that_went_well() {
     super::sync_bar_rest(h.state(), &ctx);
     assert!(!super::sync_went_well(h.state(), &ctx), "what came after it has no tick");
 }
+
+/// What the card look's title row offers to click (Working Offline, Send/Receive problems) is never
+/// cut off where the search box leaves the status less room than it needs: the status bar at the
+/// window's foot says it all instead. (Its words alone may end in an ellipsis.)
+#[test]
+fn what_the_title_row_offers_to_click_is_never_cut_off() {
+    let mut h = testing::window("view.mail");
+    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    let added = h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    let id = added["id"].as_u64().unwrap();
+    h.state_mut().keep_sync_problems(id, &["Couldn't open \"Projects\": the server said no".to_string()]);
+    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+    let (mut in_title, mut at_foot) = (false, false);
+    for width in (640..=1280).rev().step_by(20) {
+        h.set_size(egui::vec2(width as f32, 700.0));
+        h.run_steps(3);
+        let t = crate::theme::Tokens::get(&h.ctx);
+        let foot = crate::chrome::shows_status_bar(h.state(), &t, &h.ctx);
+        (in_title, at_foot) = (in_title || !foot, at_foot || foot);
+        let shapes = h.output().shapes.clone();
+        for label in ["Working Offline", "Send/Receive problems"] {
+            let drawn = shapes.iter().find(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == label));
+            let drawn = drawn.unwrap_or_else(|| panic!("{width}: {label} is said whole"));
+            assert!(drawn.clip_rect.contains_rect(drawn.shape.visual_bounding_rect()), "{width}: {label} is cut off");
+        }
+    }
+    assert!(in_title && at_foot, "the title row says it where it has the room, the status bar where it hasn't");
+}
+
+/// The title row measures its tabs by the names it shows: while a message is being written in the
+/// card look, Format Text is "Format" there, and a tab measured by its longer name would take the
+/// narrow layout (without Undo and Redo) where it isn't needed.
+#[test]
+fn the_title_tabs_are_measured_by_the_names_they_show() {
+    let mut h = testing::window("view.mail");
+    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("mail.new", json!({})).unwrap();
+    h.run_steps(4);
+    let tabs = crate::ribbon::tabs(h.state());
+    assert!(tabs.contains(&"Format Text"), "{tabs:?}");
+    // As the row lays them out at this width: each its name and the room either side, a gap after.
+    let laid: f32 = tabs.iter().map(|tab| h.state().hit.rect("ribbonTab", crate::ribbon::hit_id(tab)).expect(tab).width()).sum();
+    let ctx = h.ctx.clone();
+    let mut measured = 0.0;
+    ctx.run_ui(egui::RawInput::default(), |ui| measured = crate::ribbon::title_tabs_width(h.state(), ui, crate::ribbon::TITLE_TAB_PAD))
+        .drop_without_applying_deltas();
+    let expected = laid + tabs.len() as f32 * crate::ribbon::TITLE_TAB_GAP;
+    assert!((measured - expected).abs() < 0.5, "measured {measured}, laid out {expected}");
+}

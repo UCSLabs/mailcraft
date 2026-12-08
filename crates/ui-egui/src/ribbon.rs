@@ -3257,14 +3257,17 @@ const TITLE_TAB_H: f32 = 28.0;
 pub(crate) const TITLE_TAB_PAD: f32 = 10.0;
 pub(crate) const TITLE_TAB_PAD_NARROW: f32 = 6.0;
 const TITLE_TAB_SIZE: f32 = 13.0;
-const TITLE_TAB_GAP: f32 = 2.0;
+pub(crate) const TITLE_TAB_GAP: f32 = 2.0;
 
-/// How wide the tabs in the card look's title bar are, with `pad` either side of each name.
+/// How wide the tabs in the card look's title bar are, with `pad` either side of each name: each
+/// measured by the name [`title_tabs`] shows ([`tab_label`]: Format Text is Format there).
 pub(crate) fn title_tabs_width(app: &MailApp, ui: &Ui, pad: f32) -> f32 {
     let t = Tokens::get(ui.ctx());
     let tabs = tabs(app);
-    let names: f32 =
-        tabs.iter().map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tl!(tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x)).sum();
+    let names: f32 = tabs
+        .iter()
+        .map(|tab| ui.ctx().fonts_mut(|f| f.layout_no_wrap(tab_label(app, tab).to_string(), semibold(TITLE_TAB_SIZE), t.text).size().x))
+        .sum();
     names + tabs.len() as f32 * (2.0 * pad + TITLE_TAB_GAP)
 }
 

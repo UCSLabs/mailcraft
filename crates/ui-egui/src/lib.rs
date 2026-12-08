@@ -2240,8 +2240,9 @@ pub struct MailApp {
     /// The interface language last told the host ([`Services::on_language`]).
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
-    /// Whether the fonts installed put Figtree in front (the card look); `None` until installed.
-    fonts_figtree: Option<bool>,
+    /// Whether the fonts last asked for put Figtree in front (the card look), and in which pass
+    /// ([`egui::Context::cumulative_pass_nr`]) they were asked for; `None` until installed.
+    fonts_figtree: Option<(bool, u64)>,
     pub frame_ms: f64,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
@@ -6072,7 +6073,7 @@ impl MailApp {
             // (With Figtree in front in the card look: see below for a change of theme.)
             let figtree = self.ui.theme != theme::Appearance::ClassicLight;
             theme::install_interface_fonts(ctx, japanese, figtree);
-            self.fonts_figtree = Some(figtree);
+            self.fonts_figtree = Some((figtree, ctx.cumulative_pass_nr()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
@@ -6104,12 +6105,19 @@ impl MailApp {
         }
         // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
         // with the rest at the start (above), then only put in front or taken out, in the fonts as
-        // they are, when the theme goes to or from Classic Light.
+        // they are, when the theme goes to or from Classic Light. Checked against the fonts in
+        // force too: fonts asked for wait for the next pass (all the while the window is hidden,
+        // when only this runs), and a second change of theme before it reads the fonts as they
+        // were, which leaves the first change to win; once a pass has put that one in force, the
+        // theme's are asked for again. (Not twice in one pass: they are waiting.)
         let figtree = self.card_look();
-        if self.fonts_figtree != Some(figtree) {
+        let pass = ctx.cumulative_pass_nr();
+        let asked = self.fonts_figtree;
+        let in_force = theme::figtree_in_front(ctx);
+        if asked != Some((figtree, pass)) && (asked.map(|(on, _)| on) != Some(figtree) || in_force.is_some_and(|on| on != figtree)) {
             theme::use_figtree(ctx, figtree);
+            self.fonts_figtree = Some((figtree, pass));
         }
-        self.fonts_figtree = Some(figtree);
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());
         let plays = software::animations_play(self.ui.animations, plays, software::is_software());
         self.motion.apply(ctx, plays);

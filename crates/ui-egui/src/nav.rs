@@ -270,6 +270,10 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 } else if resp.hovered() {
                     ui.painter().rect_filled(r, radius, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
                 }
+                // Reached with Tab (Enter or Space switches): where the keyboard is.
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(r, radius, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
                 let ink = if active { t.accent_text } else { t.text_dim };
                 let name = tl!(m.label());
                 icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 18.0), vec2(20.0, 20.0)), icon, ink, ink);
@@ -306,6 +310,9 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                         if resp.is_pointer_button_down_on() { t.pressed } else { t.hover },
                     );
                 }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(move_to_foot, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
                 icons::paint(ui.painter(), Rect::from_center_size(move_to_foot.center(), vec2(19.0, 19.0)), "navBottom", t.text_dim, t.text_dim);
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to bottom")));
                 if resp.on_hover_text(tl!("Move navigation to bottom")).clicked() {
@@ -322,6 +329,9 @@ fn card_module_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     ui.painter().rect_filled(foot, f32::from(t.control_radius), t.accent_soft);
                 } else if resp.hovered() {
                     ui.painter().rect_filled(foot, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(foot, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
                 }
                 let ink = if on { t.accent_text } else { t.text_dim };
                 icons::paint(ui.painter(), Rect::from_center_size(foot.center(), vec2(19.0, 19.0)), "gear", ink, ink);
@@ -546,6 +556,9 @@ fn card_module_foot(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         app.hit.add("moduleNavSide", 0, back);
         let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.hover_subtle };
         ui.painter().rect_filled(back, f32::from(t.control_radius), fill);
+        if resp.has_focus() {
+            ui.painter().rect_stroke(back, f32::from(t.control_radius), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+        }
         icons::paint(ui.painter(), Rect::from_center_size(back.center(), vec2(18.0, 18.0)), "navSide", t.icon, t.icon);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Move navigation to side")));
         if resp.on_hover_text(tl!("Move navigation to side")).clicked() {
