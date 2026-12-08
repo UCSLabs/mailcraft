@@ -785,11 +785,11 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
 fn a_contact_that_does_not_fit_spends_the_room_whole() {
     let small = RemoteContact::default();
     let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
-    let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&small) };
-    assert!(!room.spend(&big) && room.spent() && !room.spend(&small));
+    let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) };
+    assert!(!room.spend(&big, true) && room.spent() && !room.spend(&small, true));
     // Room left for no contact at all is spent.
-    assert!(ContactsRoom { contacts: 10, bytes: kept_bytes(&small) - 1 }.spent());
-    assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small) }.spent());
+    assert!(ContactsRoom { contacts: 10, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) }.spent());
+    assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) }.spent());
 }
 
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is
