@@ -5,7 +5,7 @@ use std::path::Path;
 
 use mailcraft_ui_egui::spelling::HostChecker;
 
-use super::{SystemChecker, load, scan, set_of, tag_of};
+use super::{SystemChecker, load, read_capped, scan, set_of, tag_of};
 
 /// A made-up dictionary in the French dictionaries' layout: two-character flags, an elision
 /// prefix allowed by a suffix's continuation flags, a word that needs an affix and one forbidden.
@@ -42,7 +42,7 @@ fn an_installed_dictionary_is_offered_and_checks_its_language() {
 
     let text = "L'arbre, l'arbres, arbres. Chant chants mangeâmes hopital arbrz.";
     let marked: Vec<&str> = host.check("fr-FR", text).unwrap().into_iter().map(|r| &text[r]).collect();
-    assert_eq!(marked, ["Chant", "hopital", "arbrz"]);
+    assert_eq!(marked, ["hopital", "arbrz"]);
     assert_eq!(host.suggest("fr-FR", "arbrz").first().map(String::as_str), Some("arbre"));
     assert_eq!(host.check("de-DE", "Baum"), None);
 }
@@ -60,11 +60,16 @@ fn the_first_folder_wins() {
 fn a_latin_1_dictionary_is_read_in_its_set_and_an_unknown_set_is_left_out() {
     assert_eq!(set_of(b"# comment\nSET ISO8859-1\nTRY e\n").as_deref(), Some("iso8859-1"));
     assert_eq!(set_of(b"SETTINGS x\n"), None);
+    assert_eq!(set_of(b"SET UTF-8 # encoding\n").as_deref(), Some("utf-8"));
+    assert_eq!(set_of(b"\xEF\xBB\xBF  SET\tISO8859-1\r\n").as_deref(), Some("iso8859-1"));
     let dir = tempfile::tempdir().unwrap();
     // `été` in ISO-8859-1.
     write(dir.path(), "fr", b"SET ISO8859-1\n", b"1\n\xE9t\xE9\n");
     let dict = load(&dir.path().join("fr.aff"), &dir.path().join("fr.dic")).unwrap();
     assert!(dict.is_correct("été"));
+    // Romanian `ș` in ISO-8859-16, as Hunspell spells that set's name.
+    write(dir.path(), "ro", b"SET ISO8859-16\n", b"1\n\xBAi\n");
+    assert!(load(&dir.path().join("ro.aff"), &dir.path().join("ro.dic")).unwrap().is_correct("și"));
     write(dir.path(), "hi", b"SET ISCII-DEVANAGARI\n", b"1\nx\n");
     assert!(load(&dir.path().join("hi.aff"), &dir.path().join("hi.dic")).is_none());
     // A UTF-8 dictionary that isn't UTF-8 is left out, not read wrongly.
@@ -80,4 +85,25 @@ fn a_dictionary_that_cant_be_read_checks_nothing_and_never_panics() {
     assert_eq!(host.locales(), ["nl"]);
     assert_eq!(host.check("nl", "huis"), None);
     assert!(host.suggest("nl", "huis").is_empty());
+    // Once found unreadable it is no longer offered.
+    assert!(host.locales().is_empty());
+}
+
+#[test]
+fn an_unreadable_set_is_not_offered_and_hides_no_later_folder() {
+    let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    write(first.path(), "hi", b"SET ISCII-DEVANAGARI\n", b"1\nx\n");
+    write(first.path(), "fr", b"SET ISCII-DEVANAGARI\n", b"1\nx\n");
+    write(second.path(), "fr", b"SET UTF-8\n", b"1\nx\n");
+    let found = scan(&[first.path().to_path_buf(), second.path().to_path_buf()]);
+    assert_eq!(found.keys().collect::<Vec<_>>(), ["fr"]);
+}
+
+#[test]
+fn a_read_stops_at_its_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big");
+    std::fs::write(&path, b"12345").unwrap();
+    assert_eq!(read_capped(&path, 5).as_deref(), Some(&b"12345"[..]));
+    assert_eq!(read_capped(&path, 4), None);
 }

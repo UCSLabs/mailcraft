@@ -312,9 +312,9 @@ pub(crate) fn parse_with(text: &str, decoded: bool) -> Result<Affix, Error> {
 
 /// The `FLAG` directive, read before the rest: every flag in the file is written its way.
 fn flag_mode(text: &str) -> FlagMode {
-    for line in text.lines().take(100_000) {
+    for line in text.strip_prefix('\u{feff}').unwrap_or(text).lines().take(100_000) {
         let mut fields = line.split_whitespace();
-        if fields.next() != Some("FLAG") {
+        if !fields.next().is_some_and(|key| key.eq_ignore_ascii_case("FLAG")) {
             continue;
         }
         return match fields.next().map(str::to_ascii_lowercase).as_deref() {
@@ -508,8 +508,8 @@ fn push_affix(aff: &mut Affix, open: &mut Option<Open>, kind: Kind, fields: &[&s
     let cond = fields.get(4).copied().unwrap_or("");
     let add = if add_raw == "0" { "" } else { add_raw };
     let cont = clean_cont(&aff.flags.list(cont_raw));
-    // An affix that adds nothing is a rule only for what may follow it (`SFX S. 0 0/L'D' .`).
-    if (add.is_empty() && cont.is_empty()) || add_raw.is_empty() || add.chars().count() > 64 || strip_raw.chars().count() > 64 {
+    // An affix may add nothing (`0`): a zero affix, or one that only strips.
+    if add_raw.is_empty() || add.chars().count() > 64 || strip_raw.chars().count() > 64 {
         return;
     }
     let Some(condition) = parse_condition(cond) else { return };
@@ -594,6 +594,11 @@ pub(crate) fn surface_both(stem: &str, prefix: &Rule, suffix: &Rule) -> Option<S
     }
     out.push_str(&suffix.add);
     Some(out)
+}
+
+/// A word that already has its suffixes, given a prefix.
+pub(crate) fn add_prefix(word: &str, prefix: &Rule) -> Option<String> {
+    join_affix(word, &prefix.strip, &prefix.add, true)
 }
 
 fn join_affix(stem: &str, strip: &str, add: &str, prefix: bool) -> Option<String> {

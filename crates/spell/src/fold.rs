@@ -79,6 +79,11 @@ pub(crate) fn to_lower(s: &str) -> String {
     }
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
+        // `İ` is a plain `i`: Unicode adds a combining dot that no dictionary key carries.
+        if c == 'İ' {
+            out.push('i');
+            continue;
+        }
         for low in c.to_lowercase() {
             out.push(low);
         }
