@@ -54,7 +54,16 @@ has reviewed a whole language, its entry in `crates/i18n/src/lib.rs` stops being
   Gmail, Graph, IMAP, SMTP.
 - Use the language's own punctuation and the usual words of mail programs in it. Dates have their
   own entries (month and day names, patterns such as `{weekday} {day} {month}`), reordered as the
-  language writes them.
+  language writes them. A month on its own, as a calendar's title names it, has its own entry
+  (`msgctxt "month, standing alone"`): give the form a language uses without a day (Russian
+  `Октябрь 2026`, not `октября`), or the same word as the plain month. A narrow column of days
+  heads each day with `msgctxt "weekday, one or two letters"` (Russian `Пн`, `Вт`).
+- How an event repeats is whole sentences (`msgctxt "repeat rule"`): `Every {n} week on {days}`
+  and its plural, with `{days}` from entries such as `on Mondays` (`msgctxt "repeat rule: on
+  these weekdays"`) and the day of the month from entries such as `on the second Tuesday`. Write
+  each as one sentence in the language's own order.
+- A number with a unit after it (`repeat interval, after its number`) is a plural in a context:
+  give the unit in the form that follows each number.
 - What goes to recipients (the lines above a quoted original, a meeting answer) should be what
   people writing in that language expect to read.
 - Translate from the English yourself; don't copy another program's translation files.
