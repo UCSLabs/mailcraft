@@ -123,18 +123,28 @@ impl ZimbraServer {
     /// own and is compared as written; a `/` at the end names nothing. No address is no server,
     /// and the same as none.
     pub fn same_server(&self, address: &str) -> bool {
-        // The address up to its path, and the path.
-        fn parts(address: &str) -> (&str, &str) {
-            let address = address.trim().trim_end_matches('/');
-            let named = address.find("://").map_or(0, |at| at.saturating_add(3));
-            let path = address.get(named..).and_then(|rest| rest.find('/')).map(|at| named.saturating_add(at));
-            let (server, path) = path.and_then(|at| address.split_at_checked(at)).unwrap_or((address, ""));
-            let goes_to = |scheme: &str, port: &str| crate::jmap_server::after_scheme(server, scheme).and_then(|_| server.strip_suffix(port));
-            (goes_to("https://", ":443").or_else(|| goes_to("http://", ":80")).unwrap_or(server), path)
-        }
         let (mine, theirs) = (parts(&self.url), parts(address));
         !mine.0.is_empty() && mine.0.eq_ignore_ascii_case(theirs.0) && mine.1 == theirs.1
     }
+
+    /// The address as [`same_server`](Self::same_server) reads it, in one form: the scheme and
+    /// the server's name in small letters, the port its scheme goes to anyway left out, the path
+    /// as written. What is kept for the server is named with it, so that an address that names
+    /// the same server finds it (#2427).
+    pub fn server_key(&self) -> String {
+        let (server, path) = parts(&self.url);
+        format!("{}{path}", server.to_ascii_lowercase())
+    }
+}
+
+/// The address up to its path (without the port its scheme goes to anyway), and the path.
+fn parts(address: &str) -> (&str, &str) {
+    let address = address.trim().trim_end_matches('/');
+    let named = address.find("://").map_or(0, |at| at.saturating_add(3));
+    let path = address.get(named..).and_then(|rest| rest.find('/')).map(|at| named.saturating_add(at));
+    let (server, path) = path.and_then(|at| address.split_at_checked(at)).unwrap_or((address, ""));
+    let goes_to = |scheme: &str, port: &str| crate::jmap_server::after_scheme(server, scheme).and_then(|_| server.strip_suffix(port));
+    (goes_to("https://", ":443").or_else(|| goes_to("http://", ":80")).unwrap_or(server), path)
 }
 
 #[cfg(test)]

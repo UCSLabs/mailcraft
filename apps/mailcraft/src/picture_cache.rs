@@ -649,11 +649,19 @@ impl mailcraft_ui_egui::PictureCache for Kept {
 
 /// Download the picture at `url`, or take it from `cache` when it is kept there; what was
 /// downloaded is kept for the next time. On a background thread: it waits for the network.
-pub fn picture(url: &str, cache: Option<&Arc<Cache>>) -> Result<Vec<u8>, String> {
+/// Not `keep`: a picture of an opened Encrypted message (#2413), the cache is neither looked in
+/// nor written to, as when keeping pictures is off (#1346).
+pub fn picture(url: &str, cache: Option<&Arc<Cache>>, keep: bool) -> Result<Vec<u8>, String> {
+    picture_with(url, cache, keep, |url| mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string()))
+}
+
+/// [`picture`], downloading with `fetch`.
+fn picture_with(url: &str, cache: Option<&Arc<Cache>>, keep: bool, fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+    let cache = cache.filter(|_| keep);
     if let Some(bytes) = cache.and_then(|cache| cache.get(url)) {
         return Ok(bytes);
     }
-    let bytes = mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string())?;
+    let bytes = fetch(url)?;
     if let Some(cache) = cache {
         cache.put(url, &bytes);
     }
@@ -1139,14 +1147,14 @@ mod tests {
         // An address the downloader refuses unseen (this machine): there is no network in this
         // test. With nothing kept the refusal comes back, in the downloader's words.
         let url = "http://127.0.0.1:9/logo.png";
-        let refused = picture(url, Some(&cache)).unwrap_err();
+        let refused = picture(url, Some(&cache), true).unwrap_err();
         assert!(refused.contains("private network"), "{refused}");
-        assert_eq!(picture(url, None).unwrap_err(), refused);
+        assert_eq!(picture(url, None, true).unwrap_err(), refused);
         // Kept, it comes from the folder, and nobody is asked.
         assert!(cache.put(url, &png(8, 700)));
-        assert_eq!(picture(url, Some(&cache)), Ok(png(8, 700)));
-        assert!(picture(url, None).is_err());
+        assert_eq!(picture(url, Some(&cache), true), Ok(png(8, 700)));
+        assert!(picture(url, None, true).is_err());
         cache.forget(url);
-        assert!(picture(url, Some(&cache)).is_err());
+        assert!(picture(url, Some(&cache), true).is_err());
     }
 }

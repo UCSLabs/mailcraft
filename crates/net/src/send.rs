@@ -162,33 +162,13 @@ pub(crate) fn dated(message: &Message) -> Cow<'_, Message> {
     if message.date == 0 { Cow::Owned(Message { date: mailcraft_time::now(), ..message.clone() }) } else { Cow::Borrowed(message) }
 }
 
-/// Whether the server's words ask for a sign-in: a 530, or an enhanced status code of class 7
-/// ("security or policy", `5.7.x`; `4.7.x` for a refusal that may be tried again), which is how a relay
-/// refuses at MAIL or at RCPT ("554 5.7.1 Relay access denied", the address in front of it).
-/// Not when it asks for STARTTLS, which a 530 says too.
-fn wants_sign_in(said: &str) -> bool {
-    if said.to_ascii_lowercase().contains("starttls") {
-        return false;
-    }
-    said.split_whitespace().any(|word| word == "530" || is_security_status(word))
-}
-
-/// `4.7.1`, `5.7.0`, `5.7.26`: an enhanced status code (RFC 3463) of class 7.
-fn is_security_status(word: &str) -> bool {
-    let mut parts = word.split('.');
-    let (class, subject, detail) = (parts.next(), parts.next(), parts.next());
-    matches!(class, Some("4" | "5"))
-        && subject == Some("7")
-        && detail.is_some_and(|d| (1..=3).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
-        && parts.next().is_none()
-}
-
-/// What a relay that was told "no sign-in" says when it turns out to want one (530, or 5.7.x:
-/// "authentication required", "relay access denied"): what the server said, with a hint to untick the choice (#836). Anything else is
-/// left as it is.
+/// What a relay that was told "no sign-in" says when it turns out to want one ([`asks_for_sign_in`]:
+/// "authentication required", "relay access denied"): what the server said, with a hint to untick
+/// the choice (#836). Anything else is left as it is, as a refusal by policy that is held in the
+/// Outbox ([`refused_for_good`]), which the same words tell apart (#2426).
 pub(crate) fn relay_hint(account: &Account, e: NetError) -> NetError {
     match e {
-        NetError::Proto(ProtoError::Rejected(why)) if account.outgoing_without_sign_in && wants_sign_in(&why.to_string()) => {
+        NetError::Proto(ProtoError::Rejected(why)) if account.outgoing_without_sign_in && asks_for_sign_in(&why.to_string()) => {
             NetError::Proto(ProtoError::Rejected(said!(
                 "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)",
                 server = Arg::said(why)
@@ -211,13 +191,23 @@ pub(crate) fn refused_for_good(smtp: &Smtp<Stream<'_>>, account: &Account, e: &N
     }
 }
 
-/// Whether a refusal asks for a sign-in in so many words: a 530, or one that names
-/// authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for STARTTLS.
-/// Only the server's reply is read, from its code on: never the address put in front of it.
+/// Whether a refusal asks for a sign-in in so many words: a 530, or one with a word of its own
+/// that names authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for
+/// STARTTLS. Only the server's reply is read, from its code on: never the address put in front of
+/// it, nor one it repeats ("<relay-desk@example.org>: Recipient address rejected", #2426).
 pub(crate) fn asks_for_sign_in(said: &str) -> bool {
     let reply: Vec<&str> = said.split_whitespace().skip_while(|word| !(word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit()))).collect();
     let lower = reply.join(" ").to_ascii_lowercase();
-    !lower.contains("starttls") && (reply.first() == Some(&"530") || lower.contains("authenticat") || lower.contains("relay"))
+    // Words of its own: never an address, and split at any punctuation ("Authentication/Authorization").
+    let words = || {
+        lower
+            .split_whitespace()
+            .filter(|word| !word.contains('@'))
+            .flat_map(|word| word.split(|c: char| !c.is_alphanumeric()))
+            .filter(|word| !word.is_empty() && word.chars().all(char::is_alphabetic))
+    };
+    let names = |part: &str| words().any(|word| word.contains(part));
+    !lower.contains("starttls") && (reply.first() == Some(&"530") || names("authenticat") || names("relay") || words().any(|word| word == "auth"))
 }
 
 /// Hand one message to an open session.

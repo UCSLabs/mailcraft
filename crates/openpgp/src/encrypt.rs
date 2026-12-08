@@ -95,7 +95,7 @@ pub(crate) fn usable(key: &PublicKey, now: u64) -> Result<&Encrypting, &'static 
                 | PublicKeyAlgorithm::X25519
                 | PublicKeyAlgorithm::X448
         ) && matches!(e.version, KeyVersion::V4 | KeyVersion::V6);
-        if !supported {
+        if !supported || e.other_curve {
             why = "its key is of a kind that isn't encrypted to here";
         } else if e.revoked {
             why = "its encryption key has been revoked";

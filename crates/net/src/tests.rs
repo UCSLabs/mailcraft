@@ -783,6 +783,19 @@ fn a_policy_refusal_from_a_relay_without_sign_in_is_held() {
     assert!(!crate::send::asks_for_sign_in("relay-desk@example.org: 550 5.1.1 No such user"));
     assert!(crate::send::asks_for_sign_in("bob@example.org: 554 5.7.1 Relay access denied"));
     assert!(crate::send::asks_for_sign_in("530 5.7.0 sign in first"));
+    // #2426: nor one the reply repeats; a word of its own that names relaying or a sign-in is.
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <relay-desk@example.org>: Recipient address rejected: User unknown"));
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <authentication@example.org>: Recipient address rejected"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.54 SMTP; Unable to relay recipient in non-accepted domain"));
+    assert!(crate::send::asks_for_sign_in("530 5.7.57 Client not authenticated to send mail"));
+    assert!(crate::send::asks_for_sign_in("554 5.7.1 Relaying denied"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.1 SMTP AUTH required"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.1 Authentication/Authorization required"));
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <auth@example.org>: Recipient address rejected"));
+    assert!(!crate::send::asks_for_sign_in("530 5.7.0 Must issue a STARTTLS command first"));
+    // The refusal that is held says nothing of a sign-in (#2426): the owner has nothing to untick.
+    assert!(!result.refused[0].1.contains("untick"), "{:?}", result.refused);
+    assert!(!result.errors.iter().any(|e| e.contains("untick")), "{:?}", result.errors);
 }
 
 #[test]
@@ -909,6 +922,9 @@ fn the_hint_is_for_a_refusal_that_asks_for_a_sign_in_and_for_nothing_else() {
         "530 5.7.0 Must issue a STARTTLS command first",
         "530 Must issue a STARTTLS command first",
         "bob@example.org: 554 5.7.1 Relay access denied (STARTTLS needed)",
+        // A refusal by policy is held, not put down to the sign-in (#2426).
+        "550 5.7.1 Message rejected by policy",
+        "550 5.1.1 <relay-desk@example.org>: Recipient address rejected: User unknown",
     ] {
         assert!(!hinted(&relay, no), "{no}");
     }
@@ -927,13 +943,42 @@ fn only_the_newest_are_downloaded_when_there_is_a_limit() {
     let inbox = &result.folders[0];
     // Read down to the oldest the limit allows.
     assert_eq!((uids(&inbox.new), inbox.uid_seen, inbox.uid_from), (vec![2, 5], 6, 2));
-    // The older one is passed over for as long as the limit stays.
+    // Read to its end, with an older one left out (#1884).
+    assert!(inbox.complete && inbox.left_out);
+    // The older one is passed over for as long as the limit stays, and with nothing newer left
+    // out, the reading isn't taken as cut (#1884).
     request.folders = applied(&local_folders(), &result);
-    assert_eq!(sync(&request).new_count(), 0);
+    let again = sync(&request);
+    assert_eq!(again.new_count(), 0);
+    assert!(delta(&again, "INBOX").complete && !delta(&again, "INBOX").left_out);
     // Raised, it lets the older one in, and nothing twice.
     request.max_per_folder = 0;
     let more = sync(&request);
     assert_eq!((more.new_count(), uids(&delta(&more, "INBOX").new), delta(&more, "INBOX").uid_seen), (1, vec![1], 6));
+    assert!(!delta(&more, "INBOX").left_out);
+}
+
+#[test]
+fn newer_mail_the_limit_left_out_is_said() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    request.max_per_folder = 2;
+    let first = sync(&request);
+    request.folders = applied(&local_folders(), &first);
+    // More arrives at once than the limit takes: the newest come down, and one newer than the
+    // last reading is left out, where a copy another program put here may be (#1884).
+    imap.world().mailbox("INBOX").messages.extend([message(7, "", "Seven"), message(8, "", "Eight"), message(9, "", "Nine")]);
+    let cut = sync(&request);
+    let inbox = delta(&cut, "INBOX");
+    assert_eq!(uids(&inbox.new), [8, 9]);
+    assert!(inbox.complete && inbox.left_out);
+    // Two more, both taken: what the limit leaves out now is no newer than the last reading.
+    request.folders = applied(&request.folders, &cut);
+    imap.world().mailbox("INBOX").messages.extend([message(10, "", "Ten"), message(11, "", "Eleven")]);
+    let next = sync(&request);
+    let inbox = delta(&next, "INBOX");
+    assert_eq!(uids(&inbox.new), [10, 11]);
+    assert!(inbox.complete && !inbox.left_out);
 }
 
 #[test]
@@ -1141,7 +1186,7 @@ fn deleting(from: &str, uid: u32) -> RemoteOp {
 }
 
 fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity }
+    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
 }
 
 fn deleted(from: &str, uid: u32) -> Deleted {
@@ -1644,9 +1689,10 @@ fn what_is_gone_from_the_server_leaves_nothing_to_do() {
         flags("Old", 6, Some(true), None, None),
     ];
     let result = sync(&pushing(&imap, &folders, ops));
-    // A message that is no longer in its mailbox: finished, not failed. Nobody is told, and
-    // nothing is asked again.
-    assert_eq!(result.moved, [moved(901, "INBOX", 99, PROJECTS, 0, 0), moved(902, "INBOX", 6, PROJECTS, 0, 0)]);
+    // A message that is no longer in its mailbox: finished, not failed. It is said to be gone
+    // (#1884), and nothing is asked again.
+    let gone = |message, uid| Moved { gone: true, ..moved(message, "INBOX", uid, PROJECTS, 0, 0) };
+    assert_eq!(result.moved, [gone(901, 99), gone(902, 6)]);
     assert_eq!(result.deleted, [deleted("INBOX", 98)]);
     // The server takes a flag for a message it doesn't have without a word.
     assert_eq!(result.flagged.iter().map(|f| (f.folder.as_str(), f.uid)).collect::<Vec<_>>(), [("INBOX", 97)]);

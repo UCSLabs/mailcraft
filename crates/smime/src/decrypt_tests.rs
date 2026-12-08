@@ -535,3 +535,22 @@ fn only_the_encryption_that_detects_changes_says_so() {
     let gcm = auth_enveloped(&[recipient], &cek, 16, None, false);
     assert!(decrypt(&gcm, &[&ada.cert], holder(&ada, &asked)).unwrap().authenticated);
 }
+
+#[test]
+fn a_message_for_nobody_here_in_a_cipher_not_read_has_no_key() {
+    // #2421: who it is for is read before what it is encrypted with.
+    let ada = owner("ada@example.org");
+    let stranger = signer_cert("eve@example.org", &rsa_public(ada.key), &root("Other Root"));
+    let wrapped = wrap(ada.key, KeyTransport::Pkcs1v15, &[0x42u8; 32]);
+    let recipient = ktri(rid_issuer_serial(&stranger), KeyTransport::Pkcs1v15, &wrapped);
+    let info = seq(&[oid(DATA), alg("1.2.3.4.5", Some(octets(&[9; 16]))), tlv(0x80, &[1; 32])]);
+    let message = content_info(ENVELOPED, &seq(&[int(0), tlv(0x31, &recipient), info]));
+    let asked = Cell::new(0);
+    assert_eq!(decrypt(&message, &[&ada.cert], holder(&ada, &asked)).err(), Some(DecryptError::NoKey));
+    // For the owner, it is a message that can't be opened, and the holder isn't asked for nothing.
+    let mine = ktri(rid_issuer_serial(&ada.cert), KeyTransport::Pkcs1v15, &wrapped);
+    let info = seq(&[oid(DATA), alg("1.2.3.4.5", Some(octets(&[9; 16]))), tlv(0x80, &[1; 32])]);
+    let message = content_info(ENVELOPED, &seq(&[int(0), tlv(0x31, &mine), info]));
+    assert_eq!(decrypt(&message, &[&ada.cert], holder(&ada, &asked)).err(), Some(DecryptError::Failed));
+    assert_eq!(asked.get(), 0);
+}

@@ -61,3 +61,15 @@ fn the_same_run_that_reads_brings_the_mail_of_the_inbox() {
     assert!(matches!(result.changes[0].outcome, ChangeOutcome::Done { .. }), "{:?}", result.changes);
     assert!(result.pages.iter().any(|page| !page.messages.is_empty()), "the Inbox was read");
 }
+
+/// Nor does it ask for the archive's place or the owner's signature, whatever the request carries
+/// (#2417).
+#[test]
+fn a_push_only_run_asks_for_no_archive_and_no_signature() {
+    let (standin, top) = standin();
+    let asking = EwsMailRequest { probe_archive: true, signature: true, ..request(true, vec![delete(&top)]) };
+    let result = run(&standin, &asking);
+    assert!(result.archive.is_none() && result.signature.is_none());
+    let state = standin.state();
+    assert!(!state.requests.iter().any(|r| r.operation == "GetUserConfiguration" || r.body.contains("archivemsgfolderroot")), "it asked for more");
+}

@@ -23,7 +23,7 @@ use mailcraft_model::remote::{FreeBusyAsk, OPENED_PREFIX, OpenedWhy, RemoteCalen
 use mailcraft_model::{CalendarOwner, Rights};
 use serde_json::Value;
 
-use super::{ASK_TIMEOUT, CALENDAR_FIELDS, Graph, MAX_PAGE, calendar_of, schedule_at, shared_mailbox_path};
+use super::{ASK_TIMEOUT, CALENDAR_FIELDS, Graph, MAX_PAGE, calendar_of, is_group_address, schedule_at, shared_mailbox_path};
 use crate::http;
 
 /// The address a calendar's id names, when it is one that was opened by address.
@@ -66,14 +66,17 @@ pub(super) fn open_calendar_at(base: &str, token: &str, address: &str) -> Opened
         Err(e) if e.is_refused_sign_in() => return Opened::SignInRefused,
         Err(_) => return Opened::Refused(OpenedWhy::Unreachable),
     };
+    let said = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
+    // A Microsoft 365 group's address (#2360): its calendar is only at `/groups/{id}`, and Graph
+    // says so by its code, not by the status.
+    if reply.status != 200 && is_group_address(&said) {
+        return Opened::Refused(OpenedWhy::IsGroup);
+    }
     match reply.status {
-        200 => {
-            let entry = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-            match listed_as(&entry, &address, &id) {
-                Some(calendar) => Opened::Read(Box::new(calendar)),
-                None => Opened::Refused(OpenedWhy::Unreachable),
-            }
-        }
+        200 => match listed_as(&said, &address, &id) {
+            Some(calendar) => Opened::Read(Box::new(calendar)),
+            None => Opened::Refused(OpenedWhy::Unreachable),
+        },
         401 => Opened::SignInRefused,
         // The calendar can't be read: perhaps its time is shared as free and busy, and that can.
         403 => match free_busy_only(base, token, &address) {

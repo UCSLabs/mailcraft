@@ -8,8 +8,10 @@
 //! encrypted to each recipient's certificate with RSA PKCS #1 v1.5 (`rsaEncryption`, RFC 3370
 //! §4.2.1: the key transport every mail program reads; encrypting needs no private key, and the
 //! attacks on the padding are the recipient's side of it), or with RSAES-OAEP (RFC 3560) when the
-//! certificate's key is an `id-RSAES-OAEP` one: it says which hash it takes, and only SHA-224 and
-//! the longer ones with MGF1 on the same hash and no label are encrypted to. Each recipient is
+//! certificate's key is an `id-RSAES-OAEP` one: it says which hash it takes, and only the ones
+//! [`crate::decrypt`] reads (RFC 4055's defaults, SHA-1, or SHA-256, with MGF1 on the same hash
+//! and no label) are encrypted to, so that what is written here can always be opened by MailCraft,
+//! the owner's own copy among it (#2421). Each recipient is
 //! named by the issuer and serial number of their certificate. A certificate with an
 //! elliptic-curve key isn't encrypted to yet ([`EncryptError::Certificate`]; RFC 8551 names ECDH
 //! on P-256 for it, which is not built).
@@ -34,6 +36,7 @@ use zeroize::Zeroizing;
 
 use crate::algorithms::{self, Fault};
 use crate::cert::{Cert, MAX_CERT_BYTES};
+use crate::decrypt::KeyTransport;
 
 /// The largest content encrypted: what, in base64, still fits the bytes a message is kept as
 /// (64 MB), with the copies made along the way (about three times it) kept in reach.
@@ -116,7 +119,7 @@ fn certificate(der: &[u8], now: i64) -> Result<Cert, &'static str> {
         return Err("it has a critical extension that isn't known here");
     }
     if cert.public_key().algorithm.oid == OAEP {
-        oaep_hash(cert.public_key())?;
+        oaep_transport(cert.public_key())?;
         return match algorithms::rsa_key(cert.public_key()) {
             Ok(_) => Ok(cert),
             Err(Fault::Weak) => Err("its RSA key is shorter than 2048 bits"),
@@ -131,12 +134,13 @@ fn certificate(der: &[u8], now: i64) -> Result<Cert, &'static str> {
     }
 }
 
-/// The hash a certificate with an RSAES-OAEP key takes (RFC 4055 §4.1): SHA-224 or longer, MGF1 on
-/// the same hash, the empty label; `None` for a key with no parameters, which takes RFC 4055's
-/// defaults (SHA-1, MGF1 on SHA-1, the empty label: RFC 5756 has them left out, CodeRabbit on
-/// #1116). Anything else is refused.
-fn oaep_hash(key: &spki::SubjectPublicKeyInfoOwned) -> Result<Option<algorithms::Hash>, &'static str> {
-    let Some(params) = key.algorithm.parameters.as_ref() else { return Ok(None) };
+/// How a certificate with an RSAES-OAEP key is encrypted to (RFC 4055 §4.1): SHA-256, MGF1 on the
+/// same hash, the empty label; or, for a key with no parameters, RFC 4055's defaults (SHA-1, MGF1
+/// on SHA-1, the empty label: RFC 5756 has them left out, CodeRabbit on #1116). Only what
+/// [`crate::decrypt`] and the key holders read is returned, so nothing is written that MailCraft
+/// can't open (#2421): SHA-224, SHA-384 and SHA-512 are refused, and so is anything else.
+fn oaep_transport(key: &spki::SubjectPublicKeyInfoOwned) -> Result<KeyTransport, &'static str> {
+    let Some(params) = key.algorithm.parameters.as_ref() else { return Ok(KeyTransport::OaepSha1) };
     let der = params.to_der().map_err(|_| "its key's parameters can't be read")?;
     let params = rsa::pkcs1::RsaOaepParams::<Any>::from_der(&der).map_err(|_| "its key's parameters can't be read")?;
     let hash = algorithms::Hash::by_oid(params.hash.oid).map_err(|_| "its key takes a hash that isn't used")?;
@@ -149,7 +153,10 @@ fn oaep_hash(key: &spki::SubjectPublicKeyInfoOwned) -> Result<Option<algorithms:
     if !empty_label {
         return Err("its key names a label, which isn't used");
     }
-    Ok(Some(hash))
+    match hash {
+        algorithms::Hash::Sha256 => Ok(KeyTransport::OaepSha256),
+        algorithms::Hash::Sha224 | algorithms::Hash::Sha384 | algorithms::Hash::Sha512 => Err("its key takes a hash MailCraft can't open mail with"),
+    }
 }
 
 /// The random numbers the host gave, as the RSA library asks for them. A host that fails once
@@ -241,13 +248,11 @@ pub fn encrypt(request: &EncryptRequest<'_>, random: &mut dyn FnMut(&mut [u8]) -
         let public = rsa_public(cert)?;
         let spki = cert.public_key();
         let (wrapped, key_enc_alg) = if spki.algorithm.oid == OAEP {
-            let hash = oaep_hash(spki).map_err(EncryptError::Certificate)?;
-            let wrapped = match hash {
-                None => public.encrypt(&mut random, rsa::Oaep::<sha1::Sha1>::new(), &*key),
-                Some(algorithms::Hash::Sha224) => public.encrypt(&mut random, rsa::Oaep::<sha2::Sha224>::new(), &*key),
-                Some(algorithms::Hash::Sha256) => public.encrypt(&mut random, rsa::Oaep::<sha2::Sha256>::new(), &*key),
-                Some(algorithms::Hash::Sha384) => public.encrypt(&mut random, rsa::Oaep::<sha2::Sha384>::new(), &*key),
-                Some(algorithms::Hash::Sha512) => public.encrypt(&mut random, rsa::Oaep::<sha2::Sha512>::new(), &*key),
+            let wrapped = match oaep_transport(spki).map_err(EncryptError::Certificate)? {
+                KeyTransport::OaepSha1 => public.encrypt(&mut random, rsa::Oaep::<sha1::Sha1>::new(), &*key),
+                KeyTransport::OaepSha256 => public.encrypt(&mut random, rsa::Oaep::<sha2::Sha256>::new(), &*key),
+                // (Never returned for an OAEP key.)
+                KeyTransport::Pkcs1v15 => return Err(EncryptError::Encoding),
             };
             // (The parameters are the certificate's own: the recipient reads what it asked for. The
             // defaults are written as RFC 4055 §4.1 has them in a message: an empty sequence.)

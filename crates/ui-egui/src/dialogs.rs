@@ -3301,8 +3301,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::SigningPin(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Smartcard PIN"), crate::digital_signatures::WIDTH, |ui| done = dialog.show(app, ui, enter));
-            // Escape or the window's X: closed without a PIN, which the host is told (Cancel
-            // told it already).
+            // The owner's own Escape or the window's X: closed without a PIN, which the host is
+            // told (Cancel told it already). Injected ones leave the question open (#2422).
+            let open = open || app.driven;
+            close &= !app.driven;
             if (close || !open) && !done {
                 dialog.close(app);
             }

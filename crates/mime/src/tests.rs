@@ -842,3 +842,19 @@ fn exchanges_direction_is_kept_past_the_header_cap() {
     let long = format!("{DIRECTIONALITY}: Incoming{}x\r\n\r\n", " ".repeat(10_000));
     assert_ne!(words(&parse(long.as_bytes()))[0].trim(), "Incoming");
 }
+
+/// #2424: a `From ` or `.` that a soft line break puts at the start of a line is encoded too,
+/// so an mbox hop's `>From` quoting can't change signed text.
+#[test]
+fn qp_line_start_after_a_soft_break_is_encoded() {
+    for lead in [&b"From you"[..], b".\n"] {
+        // 75 characters fill the line, so the soft break puts `lead` at column 0.
+        let mut text = vec![b'a'; 75];
+        text.extend_from_slice(lead);
+        let out = crate::transfer::qp_encode(&text);
+        let rest = out.split(|&b| b == b'\n').nth(1).unwrap_or_default();
+        assert!(rest.first().is_some_and(|&b| b == b'='), "{}", String::from_utf8_lossy(&out));
+        let back = String::from_utf8_lossy(&crate::transfer::qp_decode(&out)).replace("\r\n", "\n");
+        assert_eq!(back.as_bytes(), text);
+    }
+}

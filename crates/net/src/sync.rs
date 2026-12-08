@@ -623,7 +623,11 @@ fn open_imap_attempt<'a>(
         if !imap.capabilities()?.iter().any(|c| c == "STARTTLS") {
             return Err(NetError::Tls { host, reason: said!("the server doesn't offer STARTTLS") });
         }
-        let plain = imap.starttls()?;
+        // A NO to STARTTLS is the same as no offer: never a refused session to try again (#2426).
+        let plain = imap.starttls().map_err(|e| match e {
+            ProtoError::Rejected(_) => NetError::Tls { host: host.clone(), reason: said!("the server doesn't offer STARTTLS") },
+            other => other.into(),
+        })?;
         imap = Imap::resume(transport::upgrade(plain, &host)?);
     }
     if imap.is_authenticated() {
@@ -1122,16 +1126,17 @@ fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &Stat
     Ok(Some(state.id))
 }
 
+/// How often the new sign-in is tried again when the server hasn't let the old session go yet (#2160).
+const SESSION_RETRIES: usize = 3;
+
 /// What the server's STATUS says of each folder of the plan that may be passed over, by the name
 /// it is read as (#276). The Inbox is never asked (it is read every run, and is where mail
 /// comes), nor is a folder that can't be opened. A folder the server doesn't answer for is
 /// absent, and is read. `Err` when the connection is gone (said in the run).
 ///
 /// A server that stalls or breaks off when many are asked at once (#2160) is asked again on a
-/// fresh connection, one folder at a time, and so from then on ([`one_at_a_time`]).
-/// How often the new sign-in is tried again when the server hasn't let the old session go yet (#2160).
-const SESSION_RETRIES: usize = 3;
-
+/// fresh connection, one folder at a time, and so from then on once that has happened twice in a
+/// row ([`one_at_a_time`]).
 fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(&Mailbox, FolderKind)]) -> Result<HashMap<String, FolderStatus>, ()> {
     let asked: Vec<(String, &str)> = plan
         .iter()
@@ -1147,19 +1152,29 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
     let account = &run.request.account;
     let server = account.incoming.as_ref().map(|server| format!("{}:{}:{}", server.host.trim().to_ascii_lowercase(), server.port, account.login()));
     let server = server.unwrap_or_default();
-    let alone = one_at_a_time(&server, false);
+    let alone = one_at_a_time(&server, None);
     let answers = match imap.status_in_batches(&raws, if alone { 1 } else { MAX_STATUS_BATCH }) {
-        Ok(answers) => answers,
+        Ok(answers) => {
+            if !alone && raws.len() > 1 {
+                one_at_a_time(&server, Some(true));
+            }
+            answers
+        }
         Err(e) if !alone && raws.len() > 1 && !run.cancelled() && run.reconnects < MAX_RECONNECTS => {
             log::info!("STATUS of {} folders at once failed ({e}); asked again one at a time on a fresh connection", raws.len());
             run.reconnects += 1;
             run.note(imap);
             // Closed first, so a server that allows one session at a time takes the new one; a
             // server slow to let the old one go is tried again, a few times (and not once stopped).
+            // Only a refusal of the session (BYE, UNAVAILABLE) or a dropped connection is tried
+            // again: a refused sign-in, STARTTLS or handshake (a bad certificate) is not, so a
+            // changed password is never sent over and over, nor a refused server asked (#2426).
             imap.get_mut().close();
             let mut fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
             for _ in 0..SESSION_RETRIES {
-                if fresh.is_ok() || run.cancelled() {
+                let passing = |e: &NetError| matches!(e, NetError::Connect { .. } | NetError::Proto(ProtoError::Io(_) | ProtoError::Rejected(_)));
+                // Asked first, so a stop is noted whatever the error.
+                if run.cancelled() || !fresh.as_ref().err().is_some_and(passing) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(250));
@@ -1176,7 +1191,7 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
             run.counted = 0;
             match imap.status_in_batches(&raws, 1) {
                 Ok(answers) => {
-                    one_at_a_time(&server, true);
+                    one_at_a_time(&server, Some(false));
                     answers
                 }
                 Err(e) => {
@@ -1195,21 +1210,32 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
 }
 
 /// Whether the IMAP server at `server` (`host:port:user`) is asked STATUS one folder at a time
-/// (#2160); `learnt` makes it so for as long as this program runs.
-// lean: in memory only, so the first run after a restart pays one timeout again; keep it with
+/// (#2160): so once a batch has failed twice in a row, each time got past one at a time, for as
+/// long as this program runs. A single passing drop doesn't make it so (#2426). `batch` is how a
+/// batch of more than one went: `Some(false)` failed, `Some(true)` went (the count starts afresh).
+// lean: in memory only, so the first runs after a restart pay the timeout again; keep it with
 // the account if that proves too slow.
-fn one_at_a_time(server: &str, learnt: bool) -> bool {
+fn one_at_a_time(server: &str, batch: Option<bool>) -> bool {
+    /// Failures in a row that make it so.
+    const LEARNT_AFTER: u8 = 2;
     /// Most servers remembered; past that the list starts again.
     const MAX_REMEMBERED: usize = 256;
-    static ALONE: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    let mut alone = ALONE.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if learnt && !server.is_empty() {
-        if alone.len() >= MAX_REMEMBERED {
-            alone.clear();
+    static FAILED: OnceLock<Mutex<HashMap<String, u8>>> = OnceLock::new();
+    let mut failed = FAILED.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match batch {
+        Some(true) => {
+            failed.remove(server);
         }
-        alone.insert(server.to_owned());
+        Some(false) if !server.is_empty() => {
+            if failed.len() >= MAX_REMEMBERED && !failed.contains_key(server) {
+                failed.clear();
+            }
+            let count = failed.entry(server.to_owned()).or_default();
+            *count = count.saturating_add(1);
+        }
+        _ => {}
     }
-    alone.contains(server)
+    failed.get(server).is_some_and(|count| *count >= LEARNT_AFTER)
 }
 
 /// Whether a folder, last read whole when the server said `state.status` of it, is as it was
@@ -1561,6 +1587,7 @@ impl FolderSync<'_> {
                 _ => known.iter().copied().filter(|uid| !present.contains_key(uid)).collect(),
             },
             complete: false,
+            left_out: false,
             status: None,
             refetched: Vec::new(),
             refetch_done: Vec::new(),
@@ -1736,6 +1763,10 @@ impl FolderSync<'_> {
         };
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
+        // Newer mail than the folder's last reading that the limit left out (#1884): a copy another
+        // program put here since then has a UID above that reading, and may be among it. The older
+        // mail a folder past the limit always leaves out is no reason to wait.
+        delta.left_out = older.checked_sub(1).and_then(|last| present.keys().nth(last)).is_some_and(|uid| *uid > uid_seen);
         // What the server said of it is kept with a reading that came to the end, if the folder
         // was the one that was asked about.
         delta.status =
