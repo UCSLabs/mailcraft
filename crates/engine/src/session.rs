@@ -746,6 +746,21 @@ pub struct Quote {
     pub forward: bool,
 }
 
+/// What Edit Original and Remove Original took out of the message being written (#1006): the
+/// original it carried, while it is out, and the files of a forward that went with it (those the
+/// original drew in its text). `added` is the pictures of a forward the text could not take,
+/// put among the files while the original is out; undo takes them off again, and redo puts them
+/// back. The step of the message's undo that did it puts the original back, and its redo takes
+/// it out again. Not saved: [`Compose::quote_away`] is skipped when a draft is written, so a
+/// field added here does not change a draft from an older build.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuoteAway {
+    pub quote: Option<Quote>,
+    pub files: Vec<Attachment>,
+    /// Pictures of a forward the text could not take, among the files while the original is out.
+    pub added: Vec<Attachment>,
+}
+
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
 /// spelling replacement of the Subject (the whole line, before and after).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -811,11 +826,18 @@ pub struct Compose {
     /// is quoted in the body instead, as text the owner can edit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+    /// The original Edit Original or Remove Original took out, for undo to put back (#1006).
+    #[serde(skip)]
+    pub quote_away: QuoteAway,
     pub attachments: Vec<Attachment>,
     pub importance: Importance,
     /// Request a Read Receipt: the message asks for one, to its sender (`compose.readReceipt`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_receipt: bool,
+    /// Request a Delivery Receipt: the message asks to be told when it reaches the recipient's
+    /// mailbox (`compose.deliveryReceipt`). Off until the owner asks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub delivery_receipt: bool,
     /// Sign (`compose.sign`, #30 R16a): `None` while the owner hasn't set it for this message,
     /// and the account's Always add a Digital signature holds, as it stands at Send.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1421,6 +1443,13 @@ pub struct Session {
     pub(crate) saved_whole: std::collections::HashSet<Id>,
     /// What the server refused in the Graph run under way, for the status at its end (S20).
     pub(crate) graph_said: Vec<String>,
+    /// Lines a JMAP run still has to say, by account. An Exchange push that finishes during the
+    /// run drains [`graph_said`] and must not take these with it. Never saved.
+    pub(crate) jmap_said: std::collections::HashMap<Id, Vec<String>>,
+    /// How many lines of [`jmap_said`] for that account are a notice rather than a refusal (a
+    /// message that went without a delivery receipt). The count a run was refused by leaves them
+    /// out, so what is still queued goes at once. Never saved.
+    pub(crate) jmap_noted: std::collections::HashMap<Id, usize>,
     /// When each Microsoft account last had every folder read in a Graph run, none passed over
     /// for having the counts it had (#276): the next full sweep is due an hour later. Empty when
     /// a mailbox is opened, so the first run reads everything. Never saved.
@@ -1797,6 +1826,8 @@ impl Session {
             restored: 0,
             saved_whole: Default::default(),
             graph_said: Vec::new(),
+            jmap_said: std::collections::HashMap::new(),
+            jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
             graph_listed_short: Default::default(),
             jmap_read: Default::default(),

@@ -141,6 +141,7 @@ pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> Gra
         preview: line(entry.get("preview").and_then(Value::as_str).unwrap_or_default(), MAX_PREVIEW),
         has_attachments: entry.get("hasAttachment").and_then(Value::as_bool),
         draft: Some(marks.draft),
+        delivery_receipt: None,
         cut: fields.cut,
         // (A JMAP server's keywords are its marks, not categories.)
         categories_cut: false,
