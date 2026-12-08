@@ -5,9 +5,10 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use crate::affix::{self, Affix, Pat, Quant, Rule};
+use crate::affix::{self, Affix, Flags, Pat, Quant, Rule};
 use crate::error::Error;
 use crate::fold::{case_ok, fold_accents, to_lower};
+use crate::scan::Script;
 
 const MAX_ENTRIES: usize = 1_000_000;
 const MAX_WORD: usize = 256;
@@ -15,6 +16,11 @@ const MAX_FLAGS: usize = 64;
 const MAX_GRAMS: usize = 48;
 const MAX_COMPOUND_CHARS: usize = 128;
 const COMPOUND_STEPS: u32 = 20_000;
+/// Second suffixes tried on one word.
+const MAX_SECOND: usize = 20_000;
+/// Work spent trying prefixes together with suffixes on one word, in rules and readings looked at.
+/// A real dictionary stays far below it; it bounds the time and memory a crafted one can take.
+const MAX_CROSS_WORK: usize = 1_000_000;
 
 struct Stem {
     text: String,
@@ -34,13 +40,42 @@ struct Node {
     ends: Vec<u32>,
 }
 
+/// A stem as it would be listed, and the one or two suffixes taken off it.
+struct Chain<'a> {
+    stem: String,
+    inner: &'a Rule,
+    outer: Option<&'a Rule>,
+}
+
+impl Chain<'_> {
+    fn last(&self) -> &Rule {
+        self.outer.unwrap_or(self.inner)
+    }
+
+    fn has(&self, test: impl Fn(&Rule) -> bool) -> bool {
+        test(self.inner) || self.outer.is_some_and(test)
+    }
+
+    /// The dictionary's spelling with the suffixes put back.
+    fn surface(&self, text: &str) -> Option<String> {
+        let one = affix::surface_suffix(text, self.inner)?;
+        match self.outer {
+            Some(outer) => affix::surface_suffix(&one, outer),
+            None => Some(one),
+        }
+    }
+}
+
 pub struct Dictionary {
+    script: Script,
     stems: Vec<Stem>,
     flag_arena: String,
     by_lower: HashMap<String, Vec<u32>>,
     suffix_groups: Vec<Group>,
     prefixes: Vec<Rule>,
     suffixes: Vec<Rule>,
+    /// For each flag, the suffixes whose continuation flags name it: what may come before it.
+    before: HashMap<char, Vec<u16>>,
     reps: Vec<(String, String)>,
     try_chars: Vec<char>,
     iconv: Vec<(String, String)>,
@@ -48,6 +83,10 @@ pub struct Dictionary {
     compound_min: usize,
     only_in_compound: Option<char>,
     nosuggest: Option<char>,
+    need_affix: Option<char>,
+    forbidden: Option<char>,
+    circumfix: Option<char>,
+    flags: Flags,
     patterns: Vec<Vec<Pat>>,
     nodes: Vec<Node>,
     by_len: Vec<Vec<u32>>,
@@ -59,7 +98,16 @@ pub struct Dictionary {
 
 impl Dictionary {
     pub fn parse(aff: &str, dic: &str) -> Result<Self, Error> {
-        let aff = affix::parse(aff)?;
+        Self::build(affix::parse(aff)?, dic)
+    }
+
+    /// As [`Dictionary::parse`], for files the caller has already read in the character set their
+    /// `SET` line names (`ISO8859-1`, `KOI8-R`…): that line is then not checked.
+    pub fn parse_decoded(aff: &str, dic: &str) -> Result<Self, Error> {
+        Self::build(affix::parse_with(aff, true)?, dic)
+    }
+
+    fn build(aff: Affix, dic: &str) -> Result<Self, Error> {
         let mut dict = Self::from_aff(aff);
         dict.read_dic(dic);
         dict.finish();
@@ -74,6 +122,8 @@ impl Dictionary {
             suffix_groups: Vec::new(),
             prefixes: aff.prefixes,
             suffixes: aff.suffixes,
+            before: HashMap::new(),
+            script: Script::Latin,
             reps: aff.reps,
             try_chars: aff.try_chars,
             iconv: aff.iconv,
@@ -81,6 +131,10 @@ impl Dictionary {
             compound_min: aff.compound_min,
             only_in_compound: aff.only_in_compound,
             nosuggest: aff.nosuggest,
+            need_affix: aff.need_affix,
+            forbidden: aff.forbidden,
+            circumfix: aff.circumfix,
+            flags: aff.flags,
             patterns: aff.patterns,
             nodes: Vec::new(),
             by_len: Vec::new(),
@@ -118,7 +172,8 @@ impl Dictionary {
             if word.is_empty() || word.chars().count() > MAX_WORD {
                 continue;
             }
-            self.insert_stem(word, flags);
+            let flags = self.flags.known(flags);
+            self.insert_stem(word, &flags);
         }
     }
 
@@ -138,7 +193,7 @@ impl Dictionary {
         let mut found = None;
         if let Some(ids) = self.by_lower.get(&key) {
             for &id in ids {
-                if self.stems.get(id as usize).is_some_and(|stem| stem.text == word) {
+                if self.stems.get(id as usize).is_some_and(|stem| stem.text == word && self.same_limits(stem_flags(&self.flag_arena, stem), flags)) {
                     found = Some(id);
                     break;
                 }
@@ -167,6 +222,10 @@ impl Dictionary {
         self.by_lower.entry(key).or_default().push(id);
     }
 
+    fn same_limits(&self, a: &str, b: &str) -> bool {
+        [self.need_affix, self.forbidden, self.only_in_compound, self.nosuggest].into_iter().all(|flag| flag_in(a, flag) == flag_in(b, flag))
+    }
+
     fn merge_flags(&mut self, id: u32, extra: &str) {
         let Some(stem) = self.stems.get(id as usize) else { return };
         let mut combined = stem_flags(&self.flag_arena, stem).to_string();
@@ -189,13 +248,43 @@ impl Dictionary {
         stem.flag_len = u8::try_from(combined.len()).unwrap_or(255);
     }
 
+    /// Whether text can be checked against this list: it is written in a script whose words the
+    /// scanner can tell apart (Latin, Cyrillic, Greek).
+    pub fn checks_text(&self) -> bool {
+        self.script != Script::Other
+    }
+
+    pub(crate) fn script(&self) -> Script {
+        self.script
+    }
+
     fn finish(&mut self) {
+        let mut seen = [0usize; 4];
+        for c in self.stems.iter().filter_map(|stem| stem.text.chars().find(|c| c.is_alphabetic())) {
+            if let Some(count) = seen.get_mut(Script::of(c) as usize) {
+                *count = count.saturating_add(1);
+            }
+        }
+        let [latin, cyrillic, greek, other] = seen;
+        let most = latin.max(cyrillic).max(greek).max(other);
+        self.script = match most {
+            m if m == latin => Script::Latin,
+            m if m == cyrillic => Script::Cyrillic,
+            m if m == greek => Script::Greek,
+            _ => Script::Other,
+        };
         self.index_suffixes();
         self.index_ngrams();
         self.index_compounds();
     }
 
     fn index_suffixes(&mut self) {
+        for (index, rule) in self.suffixes.iter().enumerate() {
+            let Some(slot) = u16::try_from(index).ok() else { continue };
+            for flag in rule.cont.chars() {
+                self.before.entry(flag).or_default().push(slot);
+            }
+        }
         for (index, rule) in self.suffixes.iter().enumerate() {
             let Some(slot) = u16::try_from(index).ok() else { continue };
             if let Some(group) = self.suffix_groups.iter_mut().find(|group| group.add == rule.add) {
@@ -305,7 +394,7 @@ impl Dictionary {
         let whole = self.judge_token(original.as_ref(), folded.as_ref(), lower.as_ref());
         // A recognised hyphenated entry keeps its own flags. Splitting `cat-dog/!`
         // would see `cat` and `dog` and offer a word the list marked NOSUGGEST.
-        if whole.0 {
+        if whole.0 || self.is_forbidden(original.as_ref(), folded.as_ref(), lower.as_ref()) {
             return whole;
         }
         let mut any = false;
@@ -356,21 +445,27 @@ impl Dictionary {
     }
 
     fn judge_token(&self, original: &str, folded: &str, lower: &str) -> (bool, bool) {
+        if self.is_forbidden(original, folded, lower) {
+            return (false, false);
+        }
         let mut correct = false;
         let mut suggestable = false;
         self.note_exact_into(original, folded, lower, &mut correct, &mut suggestable);
         if suggestable {
             return (true, true);
         }
-        self.note_suffixes(original, folded, lower, &mut correct, &mut suggestable);
+        // Affixes are matched on the word with its accents (`SFX a0 ger geâmes`), and the stem they
+        // leave is looked up without them, as the list is keyed.
+        let plain = if original.is_ascii() { Cow::Borrowed(lower) } else { Cow::Owned(to_lower(original)) };
+        self.note_suffixes(original, folded, &plain, &mut correct, &mut suggestable);
         if suggestable {
             return (true, true);
         }
-        self.note_prefixes(original, folded, lower, &mut correct, &mut suggestable);
+        self.note_prefixes(original, folded, &plain, &mut correct, &mut suggestable);
         if suggestable {
             return (true, true);
         }
-        self.note_cross(original, folded, lower, &mut correct, &mut suggestable);
+        self.note_cross(original, folded, &plain, &mut correct, &mut suggestable);
         if suggestable {
             return (true, true);
         }
@@ -379,6 +474,21 @@ impl Dictionary {
             suggestable = suggestable || clean;
         }
         (correct, suggestable)
+    }
+
+    /// A word the dictionary forbids (`FORBIDDENWORD`) is wrong, whatever an affix would allow.
+    fn is_forbidden(&self, original: &str, folded: &str, lower: &str) -> bool {
+        let Some(flag) = self.forbidden else { return false };
+        let Some(ids) = self.by_lower.get(lower) else { return false };
+        ids.iter()
+            .take(16)
+            .filter_map(|&id| self.stems.get(id as usize))
+            .any(|stem| flag_has(&self.flag_arena, stem, flag) && case_ok(&stem.text, original, folded))
+    }
+
+    /// A rule whose word still needs another affix (`NEEDAFFIX` or `CIRCUMFIX` among what may follow).
+    fn incomplete(&self, rule: &Rule) -> bool {
+        flag_in(&rule.cont, self.need_affix) || flag_in(&rule.cont, self.circumfix)
     }
 
     fn note_exact(&self, original: &str, folded: &str, lower: &str) -> (bool, bool) {
@@ -392,7 +502,10 @@ impl Dictionary {
         let Some(ids) = self.by_lower.get(lower) else { return };
         for &id in ids.iter().take(16) {
             let Some(stem) = self.stems.get(id as usize) else { continue };
-            if flagged(&self.flag_arena, stem, self.only_in_compound) {
+            if flagged(&self.flag_arena, stem, self.only_in_compound)
+                || flagged(&self.flag_arena, stem, self.need_affix)
+                || flagged(&self.flag_arena, stem, self.forbidden)
+            {
                 continue;
             }
             if !case_ok(&stem.text, original, folded) {
@@ -405,46 +518,60 @@ impl Dictionary {
         }
     }
 
+    /// The suffix rules that take `word` off, as (what is left, the rule).
+    fn unsuffixed<'a, 'w>(&'a self, word: &'w str) -> impl Iterator<Item = (String, &'a Rule)> + use<'a, 'w> {
+        self.suffix_groups.iter().filter_map(|group| Some((word.strip_suffix(group.add.as_str())?, group))).flat_map(move |(base, group)| {
+            group.rules.iter().filter_map(move |&index| {
+                let rule = self.suffixes.get(usize::from(index))?;
+                let stem = joined(base, &rule.strip);
+                rule.condition.matches_end(&stem).then_some((stem, rule))
+            })
+        })
+    }
+
+    /// Every way of reading `word` as a stem with one suffix, or with two where the first's
+    /// continuation flags allow the second (`read`, `able`, `s`).
+    fn chains(&self, word: &str) -> Vec<Chain<'_>> {
+        let mut out = Vec::new();
+        let mut budget = MAX_SECOND;
+        for (mid, outer) in self.unsuffixed(word) {
+            for &index in self.before.get(&outer.flag).into_iter().flatten().take(budget) {
+                budget = budget.saturating_sub(1);
+                let Some(inner) = self.suffixes.get(usize::from(index)) else { continue };
+                let Some(base) = mid.strip_suffix(inner.add.as_str()) else { continue };
+                let stem = joined(base, &inner.strip);
+                if inner.condition.matches_end(&stem) {
+                    out.push(Chain { stem, inner, outer: Some(outer) });
+                }
+            }
+            out.push(Chain { stem: mid, inner: outer, outer: None });
+        }
+        out
+    }
+
     fn note_suffixes(&self, original: &str, folded: &str, lower: &str, correct: &mut bool, suggestable: &mut bool) {
-        let groups = self.suffix_groups.len();
-        for gi in 0..groups {
-            let hit = self.suffix_groups.get(gi).is_some_and(|group| !group.add.is_empty() && lower.ends_with(group.add.as_str()));
-            if !hit {
+        for chain in self.chains(lower) {
+            // The last suffix must leave a whole word, and neither may wait for a prefix.
+            if flag_in(&chain.last().cont, self.need_affix) || chain.has(|rule| flag_in(&rule.cont, self.circumfix)) {
                 continue;
             }
-            let Some(add) = self.suffix_groups.get(gi).map(|group| group.add.clone()) else { continue };
-            let Some(base) = lower.strip_suffix(&add) else { continue };
-            let rules = self.suffix_groups.get(gi).map(|group| group.rules.clone()).unwrap_or_default();
-            for ri in rules {
-                let Some(rule) = self.suffixes.get(usize::from(ri)).cloned() else { continue };
-                let stem_l = joined(base, &rule.strip);
-                if !rule.condition.matches_end(&stem_l) {
-                    continue;
-                }
-                let flag = rule.flag;
-                self.hit_stem(&stem_l, &[flag], original, folded, correct, suggestable, |text| affix::surface_suffix(text, &rule));
-                if *suggestable {
-                    return;
-                }
+            let flag = chain.inner.flag;
+            self.hit_stem(&chain.stem, |flags| flags.contains(flag), original, folded, correct, suggestable, |text| chain.surface(text));
+            if *suggestable {
+                return;
             }
         }
     }
 
     fn note_prefixes(&self, original: &str, folded: &str, lower: &str, correct: &mut bool, suggestable: &mut bool) {
-        let count = self.prefixes.len();
-        for i in 0..count {
-            let hit = self.prefixes.get(i).is_some_and(|rule| !rule.add.is_empty() && lower.starts_with(rule.add.as_str()));
-            if !hit {
-                continue;
-            }
-            let Some(rule) = self.prefixes.get(i).cloned() else { continue };
+        for rule in &self.prefixes {
             let Some(base) = lower.strip_prefix(&rule.add) else { continue };
             let stem_l = prefixed(&rule.strip, base);
-            if !rule.condition.matches_start(&stem_l) {
+            if self.incomplete(rule) || !rule.condition.matches_start(&stem_l) {
                 continue;
             }
             let flag = rule.flag;
-            self.hit_stem(&stem_l, &[flag], original, folded, correct, suggestable, |text| affix::surface_prefix(text, &rule));
+            self.hit_stem(&stem_l, |flags| flags.contains(flag), original, folded, correct, suggestable, |text| affix::surface_prefix(text, rule));
             if *suggestable {
                 return;
             }
@@ -452,37 +579,50 @@ impl Dictionary {
     }
 
     fn note_cross(&self, original: &str, folded: &str, lower: &str, correct: &mut bool, suggestable: &mut bool) {
-        let prefixes = self.prefixes.len();
-        let groups = self.suffix_groups.len();
-        for pi in 0..prefixes {
-            let hit = self.prefixes.get(pi).is_some_and(|prefix| prefix.cross && !prefix.add.is_empty() && lower.starts_with(prefix.add.as_str()));
-            if !hit {
-                continue;
-            }
-            let Some(prefix) = self.prefixes.get(pi).cloned() else { continue };
+        // Many prefix rules leave the same word: its suffixes are taken off once, and only the
+        // readings whose stem is listed are kept.
+        let mut seen: HashMap<String, Vec<Chain<'_>>> = HashMap::new();
+        let mut work = MAX_CROSS_WORK;
+        for prefix in self.prefixes.iter().filter(|prefix| prefix.cross) {
             let Some(after) = lower.strip_prefix(&prefix.add) else { continue };
-            for gi in 0..groups {
-                let suffix_hit = self.suffix_groups.get(gi).is_some_and(|group| !group.add.is_empty() && after.ends_with(group.add.as_str()));
-                if !suffix_hit {
+            if work == 0 {
+                break;
+            }
+            let chains = seen.entry(prefixed(&prefix.strip, after)).or_insert_with_key(|word| {
+                let mut chains = self.chains(word);
+                work = work.saturating_sub(self.suffix_groups.len().saturating_add(chains.len()));
+                chains.retain(|chain| self.by_lower.contains_key(&to_lower(&fold_accents(&chain.stem))));
+                chains.shrink_to_fit();
+                chains
+            });
+            work = work.saturating_sub(chains.len().saturating_add(1));
+            for chain in chains.iter() {
+                if chain.has(|rule| !rule.cross) || !prefix.condition.matches_start(&chain.stem) {
                     continue;
                 }
-                let Some(add) = self.suffix_groups.get(gi).map(|group| group.add.clone()) else { continue };
-                let Some(mid) = after.strip_suffix(&add) else { continue };
-                let rules = self.suffix_groups.get(gi).map(|group| group.rules.clone()).unwrap_or_default();
-                for ri in rules {
-                    let Some(suffix) = self.suffixes.get(usize::from(ri)).cloned() else { continue };
-                    if !suffix.cross {
-                        continue;
+                // A circumfix comes as a prefix and a suffix together, or not at all.
+                if flag_in(&prefix.cont, self.circumfix) != chain.has(|rule| flag_in(&rule.cont, self.circumfix))
+                    || flag_in(&prefix.cont, self.need_affix) && flag_in(&chain.last().cont, self.need_affix)
+                {
+                    continue;
+                }
+                let (pf, sf) = (prefix.flag, chain.inner.flag);
+                // The stem takes both affixes, or one of them and the other through its
+                // continuation flags (`arbre/S.` with `SFX S. 0 s/L'` allows `l'arbres`).
+                let allows = |flags: &str| {
+                    let has_p = flags.contains(pf);
+                    let has_s = flags.contains(sf);
+                    (has_p && has_s) || (has_s && chain.has(|rule| rule.cont.contains(pf))) || (has_p && prefix.cont.contains(sf))
+                };
+                let surface = |text: &str| {
+                    if !prefix.condition.matches_start(&to_lower(text)) {
+                        return None;
                     }
-                    let stem_l = cross_stem(&prefix.strip, mid, &suffix.strip);
-                    if !prefix.condition.matches_start(&stem_l) || !suffix.condition.matches_end(&stem_l) {
-                        continue;
-                    }
-                    let flags = [prefix.flag, suffix.flag];
-                    self.hit_stem(&stem_l, &flags, original, folded, correct, suggestable, |text| affix::surface_both(text, &prefix, &suffix));
-                    if *suggestable {
-                        return;
-                    }
+                    affix::add_prefix(&chain.surface(text)?, prefix)
+                };
+                self.hit_stem(&chain.stem, allows, original, folded, correct, suggestable, surface);
+                if *suggestable {
+                    return;
                 }
             }
         }
@@ -491,20 +631,21 @@ impl Dictionary {
     fn hit_stem(
         &self,
         stem_lower: &str,
-        flags: &[char],
+        allows: impl Fn(&str) -> bool,
         original: &str,
         folded: &str,
         correct: &mut bool,
         suggestable: &mut bool,
         surface_of: impl Fn(&str) -> Option<String>,
     ) {
-        let Some(ids) = self.by_lower.get(stem_lower) else { return };
+        let key = if stem_lower.is_ascii() { Cow::Borrowed(stem_lower) } else { Cow::Owned(to_lower(&fold_accents(stem_lower))) };
+        let Some(ids) = self.by_lower.get(key.as_ref()) else { return };
         for &id in ids.iter().take(16) {
             let Some(stem) = self.stems.get(id as usize) else { continue };
-            if flagged(&self.flag_arena, stem, self.only_in_compound) {
+            if flagged(&self.flag_arena, stem, self.only_in_compound) || flagged(&self.flag_arena, stem, self.forbidden) {
                 continue;
             }
-            if !flags.iter().all(|flag| flag_has(&self.flag_arena, stem, *flag)) {
+            if !allows(stem_flags(&self.flag_arena, stem)) {
                 continue;
             }
             let Some(surface) = surface_of(&stem.text) else { continue };
@@ -630,6 +771,9 @@ impl Dictionary {
             }
             let Some(stem) = self.stems.get(id as usize) else { continue };
             if !flag_has(&self.flag_arena, stem, flag) {
+                continue;
+            }
+            if flagged(&self.flag_arena, stem, self.forbidden) || flagged(&self.flag_arena, stem, self.need_affix) {
                 continue;
             }
             let next_clean = clean && !flagged(&self.flag_arena, stem, self.nosuggest);
@@ -813,14 +957,6 @@ fn prefixed(strip: &str, base: &str) -> String {
     let mut out = String::with_capacity(strip.len().saturating_add(base.len()));
     out.push_str(strip);
     out.push_str(base);
-    out
-}
-
-fn cross_stem(prefix_strip: &str, mid: &str, suffix_strip: &str) -> String {
-    let mut out = String::with_capacity(prefix_strip.len().saturating_add(mid.len()).saturating_add(suffix_strip.len()));
-    out.push_str(prefix_strip);
-    out.push_str(mid);
-    out.push_str(suffix_strip);
     out
 }
 

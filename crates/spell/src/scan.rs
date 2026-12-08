@@ -61,11 +61,22 @@ impl Dictionary {
         }
         let word = raw.get(lo..hi)?;
         let lookup = normalize_marks(word);
-        if !worth_checking(lookup.as_ref()) {
+        if !worth_checking(lookup.as_ref(), self.script()) {
             return None;
         }
         if self.is_correct(lookup.as_ref()) {
             return None;
+        }
+        // A dictionary that keeps `.` in its words for abbreviations (`etc.`, French's `WORDCHARS`)
+        // still ends sentences with one: a word it doesn't know with the dot is tried without it,
+        // and the dot is never marked.
+        let mut hi = hi;
+        let bare = word.trim_end_matches('.');
+        if bare.len() < word.len() {
+            if bare.is_empty() || self.is_correct(normalize_marks(bare).as_ref()) {
+                return None;
+            }
+            hi = lo.saturating_add(bare.len());
         }
         let from = start.saturating_add(lo);
         let to = start.saturating_add(hi);
@@ -90,7 +101,7 @@ fn continues_token(text: &str, at: usize, word_chars: &[char]) -> bool {
 
 fn in_token(word_chars: &[char], c: char) -> bool {
     is_latin_letter(c)
-        || is_other_letter(c)
+        || c.is_alphabetic()
         || is_combining_mark(c)
         || c.is_ascii_digit()
         || c == '\''
@@ -137,20 +148,16 @@ fn normalize_marks(word: &str) -> Cow<'_, str> {
             out.push(c);
             continue;
         }
-        let Some(base) = pop_char(&mut out) else { continue };
-        out.push(compose_pair(base, c).unwrap_or(base));
+        // A pair not known here keeps its mark: dropping it could turn a wrong word into a right one.
+        match out.chars().next_back().and_then(|base| compose_pair(base, c)) {
+            Some(composed) => {
+                out.pop();
+                out.push(composed);
+            }
+            None => out.push(c),
+        }
     }
     Cow::Owned(out)
-}
-
-fn pop_char(text: &mut String) -> Option<char> {
-    let ch = text.chars().next_back()?;
-    let new_len = text.len().saturating_sub(ch.len_utf8());
-    if !text.is_char_boundary(new_len) {
-        return None;
-    }
-    text.truncate(new_len);
-    Some(ch)
 }
 
 fn is_combining_mark(c: char) -> bool {
@@ -323,21 +330,71 @@ fn compose_pair(base: char, mark: char) -> Option<char> {
         ('z', '\u{0301}', 'ź'),
         ('z', '\u{0307}', 'ż'),
         ('z', '\u{030C}', 'ž'),
+        // Cyrillic and Greek.
+        ('е', '\u{0308}', 'ё'),
+        ('Е', '\u{0308}', 'Ё'),
+        ('і', '\u{0308}', 'ї'),
+        ('І', '\u{0308}', 'Ї'),
+        ('и', '\u{0306}', 'й'),
+        ('И', '\u{0306}', 'Й'),
+        ('у', '\u{0306}', 'ў'),
+        ('У', '\u{0306}', 'Ў'),
+        ('е', '\u{0300}', 'ѐ'),
+        ('Е', '\u{0300}', 'Ѐ'),
+        ('и', '\u{0300}', 'ѝ'),
+        ('И', '\u{0300}', 'Ѝ'),
+        ('г', '\u{0301}', 'ѓ'),
+        ('Г', '\u{0301}', 'Ѓ'),
+        ('к', '\u{0301}', 'ќ'),
+        ('К', '\u{0301}', 'Ќ'),
+        ('α', '\u{0301}', 'ά'),
+        ('ε', '\u{0301}', 'έ'),
+        ('η', '\u{0301}', 'ή'),
+        ('ι', '\u{0301}', 'ί'),
+        ('ο', '\u{0301}', 'ό'),
+        ('υ', '\u{0301}', 'ύ'),
+        ('ω', '\u{0301}', 'ώ'),
+        ('Α', '\u{0301}', 'Ά'),
+        ('Ε', '\u{0301}', 'Έ'),
+        ('Η', '\u{0301}', 'Ή'),
+        ('Ι', '\u{0301}', 'Ί'),
+        ('Ο', '\u{0301}', 'Ό'),
+        ('Υ', '\u{0301}', 'Ύ'),
+        ('Ω', '\u{0301}', 'Ώ'),
+        ('ϊ', '\u{0301}', 'ΐ'),
+        ('ϋ', '\u{0301}', 'ΰ'),
+        ('ι', '\u{0308}', 'ϊ'),
+        ('υ', '\u{0308}', 'ϋ'),
+        ('Ι', '\u{0308}', 'Ϊ'),
+        ('Υ', '\u{0308}', 'Ϋ'),
     ];
     ROWS.iter().find(|row| row.0 == base && row.1 == mark).map(|row| row.2)
 }
 
-fn worth_checking(word: &str) -> bool {
-    let mut latin = false;
-    let mut other = false;
-    for c in word.chars() {
-        if is_latin_letter(c) {
-            latin = true;
-        } else if is_other_letter(c) {
-            other = true;
+/// The writing systems told apart.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Script {
+    Latin,
+    Cyrillic,
+    Greek,
+    Other,
+}
+
+impl Script {
+    pub(crate) fn of(c: char) -> Self {
+        match c {
+            _ if is_latin_letter(c) => Self::Latin,
+            '\u{0400}'..='\u{052F}' => Self::Cyrillic,
+            '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}' => Self::Greek,
+            _ => Self::Other,
         }
     }
-    latin && !other
+}
+
+/// A word is checked when it has letters and all of them are of the dictionary's script.
+fn worth_checking(word: &str, script: Script) -> bool {
+    let mut letters = word.chars().filter(|c| c.is_alphabetic()).peekable();
+    script != Script::Other && letters.peek().is_some() && letters.all(|c| Script::of(c) == script)
 }
 
 fn is_latin_letter(c: char) -> bool {
@@ -353,8 +410,4 @@ fn is_latin_letter(c: char) -> bool {
             | '\u{2C60}'..='\u{2C7F}'
             | '\u{A720}'..='\u{A7FF}'
     )
-}
-
-fn is_other_letter(c: char) -> bool {
-    c.is_alphabetic() && !is_latin_letter(c)
 }
