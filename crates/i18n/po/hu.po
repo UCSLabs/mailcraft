@@ -326,7 +326,9 @@ msgstr ", megállt egy határon"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} küldött"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} elküldve"
+msgstr[1] ", {n} elküldve"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5609,7 +5611,9 @@ msgstr "Kész: naprakész"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Kész: {n} új"
+msgid_plural "Done: {n} new"
+msgstr[0] "Kész: {n} új"
+msgstr[1] "Kész: {n} új"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5844,8 +5848,8 @@ msgstr "{done} letöltése {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "{done} letöltése {all} · {large} nagy üzenetek letöltése megnyitva"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Letöltés: {done} / {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21479,8 +21483,10 @@ msgstr "Az ablak még nincs felhúzva."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "A {n} megosztott postafiókák is ki vannak zárva ebből az eszközből."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "Az általa megnyitott {n} megosztott postafiók is törlődik erről az eszközről."
+msgstr[1] "Az általa megnyitott {n} megosztott postafiók is törlődik erről az eszközről."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23835,8 +23841,10 @@ msgstr "Mi történt?"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ami történt és amit vártál, hogy együtt jöhetnek {n} karakterek: egy jelentés elviszi {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ami történt és amit várt, együtt {n} karakter: egy jelentés legfeljebb {max} karaktert fogad."
+msgstr[1] "Ami történt és amit várt, együtt {n} karakter: egy jelentés legfeljebb {max} karaktert fogad."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29716,12 +29724,6 @@ msgstr "{answer}: több módja van a válaszadásnak"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Ez a naptár csak olvasható"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} parancsok; {percent}% a funkció katalógus van egy."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29745,12 +29747,6 @@ msgstr "{counted} · Felfüggesztve a következő Küldés/visszafogadásig"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} névjegy küldése a kiszolgálóikra még folyamatban van, köztük {names}: próbálja újra hamarosan."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "A {count} üzenetet nem kutatták át teljesen: csak a kezdetük van itt, amíg le nem töltik."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29883,12 +29879,6 @@ msgstr "{h} óra {m} perc"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (előzetes)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} nagy üzenetek letöltése a megnyitáskor"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30485,6 +30475,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "A(z) „{name}” naptár {n} módosítása helyben marad, mert a fiók már nem szerkesztheti a naptárt. A módosítások elküldéséhez újra szerkesztési engedély szükséges."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} parancs; a funkciókatalógus {percent}%-ához tartozik parancs."
+msgstr[1] "{n} parancs; a funkciókatalógus {percent}%-ához tartozik parancs."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30789,6 +30787,14 @@ msgstr[0] "{n} megmarad, mert eltér"
 msgstr[1] "{n} megmarad, mert eltér"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} nagy üzenet a megnyitáskor töltődik le"
+msgstr[1] "{n} nagy üzenet a megnyitáskor töltődik le"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30979,6 +30985,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} üzenet ki lett hagyva, mert a letöltése nem sikerült."
 msgstr[1] "{n} üzenet ki lett hagyva, mert a letöltésük nem sikerült."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} üzenetben nem történt teljes keresés: amíg le nem töltődik, csak az eleje van itt."
+msgstr[1] "{n} üzenetben nem történt teljes keresés: amíg le nem töltődik, csak az eleje van itt."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31222,6 +31236,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "{n} személy cím nélkül"
 msgstr[1] "{n} személy cím nélkül"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} képet nem sikerült letölteni."
+msgstr[1] "{n} képet nem sikerült letölteni."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31237,12 +31259,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
 msgstr[1] "Az eredeti {n} képe nem helyezhető el a szövegedben (a webről származik vagy túl nagy)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} képeket nem lehet letölteni."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31679,8 +31695,10 @@ msgstr "{why}, tehát a beiratkozás nem jut eszembe: MailCraft minden egyes alk
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}, a {n} változtatásai itt várnak a gépen."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. Az itt benne végzett {n} módosítás ezen a számítógépen várakozik."
+msgstr[1] "{why}. Az itt benne végzett {n} módosítás ezen a számítógépen várakozik."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31779,6 +31797,38 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "{done} letöltése {all} · {large} nagy üzenetek letöltése megnyitva"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "A {n} megosztott postafiókák is ki vannak zárva ebből az eszközből."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ami történt és amit vártál, hogy együtt jöhetnek {n} karakterek: egy jelentés elviszi {max}."
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} parancsok; {percent}% a funkció katalógus van egy."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "A {count} üzenetet nem kutatták át teljesen: csak a kezdetük van itt, amíg le nem töltik."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} nagy üzenetek letöltése a megnyitáskor"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} képeket nem lehet letölteni."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}, a {n} változtatásai itt várnak a gépen."
 
 #~ msgid "day"
 #~ msgstr "nap"

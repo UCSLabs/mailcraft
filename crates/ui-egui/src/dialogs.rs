@@ -785,7 +785,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 1 => format!("{text} {}", tl!("The shared mailbox opened through it is removed from this device too.")),
                 n => format!(
                     "{text} {}",
-                    crate::i18n::fmt(tl!("The {n} shared mailboxes opened through it are removed from this device too."), &[("n", &n.to_string())])
+                    tln!(
+                        n,
+                        "The {n} shared mailbox opened through it is removed from this device too.",
+                        "The {n} shared mailboxes opened through it are removed from this device too."
+                    )
                 ),
             };
             // Its rules go with it, as an account's rules are its own (#566); its server keeps its.
@@ -3258,8 +3262,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 let parity = mailcraft_engine::catalog::parity(&app.session.registry);
                 ui.label(
                     egui::RichText::new(crate::i18n::fmt(
-                        tl!("{commands} commands; {percent}% of the feature catalog has one."),
-                        &[("commands", &parity["commands"].to_string()), ("percent", &parity["percent"].to_string())],
+                        &tln!(
+                            parity["commands"].as_u64().unwrap_or(0),
+                            "{n} command; {percent}% of the feature catalog has one.",
+                            "{n} commands; {percent}% of the feature catalog has one."
+                        ),
+                        &[("percent", &parity["percent"].to_string())],
                     ))
                     .color(t.text_dim),
                 );

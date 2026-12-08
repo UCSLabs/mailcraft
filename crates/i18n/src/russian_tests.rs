@@ -49,6 +49,27 @@ fn a_count_in_a_context() {
     assert_eq!(Lang::Russian.tcn("no such context", 2, "week", "weeks"), "weeks");
 }
 
+/// A count in the window agrees with its number (`21 изображение`, `3 изображения`), rather
+/// than standing apart after a colon.
+#[test]
+fn counts_in_the_window() {
+    let one = "{n} picture couldn't be downloaded.";
+    let other = "{n} pictures couldn't be downloaded.";
+    let forms: Vec<&str> = [1, 3, 5, 21].iter().map(|n| Lang::Russian.tn(*n, one, other)).collect();
+    assert_eq!(
+        forms,
+        [
+            "Не удалось скачать {n} изображение.",
+            "Не удалось скачать {n} изображения.",
+            "Не удалось скачать {n} изображений.",
+            "Не удалось скачать {n} изображение.",
+        ]
+    );
+    assert_eq!(Lang::English.tn(1, one, other), one);
+    let new: Vec<&str> = [1, 2].iter().map(|n| Lang::Russian.tn(*n, "Done: {n} new", "Done: {n} new")).collect();
+    assert_eq!(new, ["Готово: {n} новое", "Готово: {n} новых"]);
+}
+
 /// A month on its own is the one a calendar's title names (`Октябрь 2026`), not the one a date
 /// says (`11 октября`); a narrow column of a month heads its day in two letters, not the first
 /// one (`П В С Ч П С В` would say Monday and Friday alike).

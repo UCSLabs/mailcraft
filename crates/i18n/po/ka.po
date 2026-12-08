@@ -323,7 +323,9 @@ msgstr ", შეჩერდა ზღვარზე"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", გაიგზავნა: {n}"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} გაიგზავნა"
+msgstr[1] ", {n} გაიგზავნა"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5618,7 +5620,9 @@ msgstr "მზადაა: განახლებულია"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "მზადაა: ახალი {n}"
+msgid_plural "Done: {n} new"
+msgstr[0] "მზადაა: {n} ახალი"
+msgstr[1] "მზადაა: {n} ახალი"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5853,8 +5857,8 @@ msgstr "ჩამოტვირთვა: {done} / {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "ჩამოტვირთვა: {done} / {all} · დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "ჩამოტვირთვა: {done} / {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21511,8 +21515,10 @@ msgstr "ფანჯარა ჯერ არ გახსნილა."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "მისი გავლით გახსნილი საერთო საფოსტო ყუთებიც ({n}) ამ მოწყობილობიდან წაიშლება."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "მისი გავლით გახსნილი {n} საერთო საფოსტო ყუთიც ამ მოწყობილობიდან წაიშლება."
+msgstr[1] "მისი გავლით გახსნილი {n} საერთო საფოსტო ყუთიც ამ მოწყობილობიდან წაიშლება."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23869,8 +23875,10 @@ msgstr "რა მოხდა"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+msgstr[1] "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29756,12 +29764,6 @@ msgstr "{answer}: პასუხის სხვა გზები"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · ეს კალენდარი მხოლოდ წასაკითხია"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "ბრძანება: {commands}; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29785,12 +29787,6 @@ msgstr "{counted} · შეჩერებულია მომდევნო 
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} კონტაქტი ჯერ კიდევ იგზავნება მათ სერვერებზე, მათ შორის {names}: სცადეთ ცოტა ხანში."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "წერილები ({count}) ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29923,12 +29919,6 @@ msgstr "{h} სთ {m} წთ"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (საცდელი)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30525,6 +30515,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "კალენდრის „{name}“ ცვლილებები ({n}) აქ შეჩერებულია და არ იგზავნება: ამ ანგარიშს მისი შეცვლის უფლება შეიძლება აღარ ჰქონდეს. ისინი გაიგზავნება, თუ უფლება დაუბრუნდება."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} ბრძანება; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+msgstr[1] "{n} ბრძანება; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30829,6 +30827,14 @@ msgstr[0] "{n} დარჩა, რადგან განსხვავდ�
 msgstr[1] "{n} დარჩა, რადგან განსხვავდება"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} დიდი წერილი გახსნისას ჩამოიტვირთება"
+msgstr[1] "{n} დიდი წერილი გახსნისას ჩამოიტვირთება"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -31019,6 +31025,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} წერილი გამოტოვებულია, რადგან ვერ ჩამოიტვირთა."
 msgstr[1] "{n} წერილი გამოტოვებულია, რადგან ვერ ჩამოიტვირთა."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} წერილი ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მისი დასაწყისია."
+msgstr[1] "{n} წერილი ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31262,6 +31276,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "ადამიანი მისამართის გარეშე: {n}"
 msgstr[1] "ადამიანი მისამართის გარეშე: {n}"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} სურათი ვერ ჩამოიტვირთა."
+msgstr[1] "{n} სურათი ვერ ჩამოიტვირთა."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31277,12 +31299,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "ორიგინალის {n} სურათი ვერ ჩაისვა თქვენს ტექსტში (ვებიდან არის ან ზედმეტად დიდია)."
 msgstr[1] "ორიგინალის {n} სურათი ვერ ჩაისვა თქვენს ტექსტში (ვებიდან არის ან ზედმეტად დიდია)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "ვერ ჩამოიტვირთა სურათი: {n}."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31719,8 +31735,10 @@ msgstr "{why}, ამიტომ შესვლები არ ინახ�
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. მასში აქ შეტანილი ცვლილებები ({n}) ამ კომპიუტერზე ელოდება."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. მასში აქ შეტანილი {n} ცვლილება ამ კომპიუტერზე ელოდება."
+msgstr[1] "{why}. მასში აქ შეტანილი {n} ცვლილება ამ კომპიუტერზე ელოდება."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31819,6 +31837,38 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "ჩამოტვირთვა: {done} / {all} · დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "მისი გავლით გახსნილი საერთო საფოსტო ყუთებიც ({n}) ამ მოწყობილობიდან წაიშლება."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "რა მოხდა და რას ელოდით — ერთად {n} სიმბოლოა, მოხსენებაში კი {max} ეტევა."
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "ბრძანება: {commands}; ფუნქციების კატალოგის {percent}%-ს აქვს ბრძანება."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "წერილები ({count}) ბოლომდე არ მოიძებნა: ჩამოტვირთვამდე აქ მხოლოდ მათი დასაწყისია."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "დიდი წერილები ({large}) გახსნისას ჩამოიტვირთება"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "ვერ ჩამოიტვირთა სურათი: {n}."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. მასში აქ შეტანილი ცვლილებები ({n}) ამ კომპიუტერზე ელოდება."
 
 #~ msgid "day"
 #~ msgstr "დღე"

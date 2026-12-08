@@ -327,7 +327,11 @@ msgstr ", ustavljeno pri omejitvi"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", poslano: {n}"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} poslano"
+msgstr[1] ", {n} poslani"
+msgstr[2] ", {n} poslana"
+msgstr[3] ", {n} poslanih"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5630,7 +5634,11 @@ msgstr "Končano: posodobljeno"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Končano: {n} novih"
+msgid_plural "Done: {n} new"
+msgstr[0] "Končano: {n} novo"
+msgstr[1] "Končano: {n} novi"
+msgstr[2] "Končano: {n} nova"
+msgstr[3] "Končano: {n} novih"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5867,8 +5875,8 @@ msgstr "Prenašanje {done} od {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "Prenašanje {done} od {all} · {large} velikih sporočil se prenese ob odprtju"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Prenašanje {done} od {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21596,8 +21604,12 @@ msgstr "Okno še ni pripravljeno."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo s te naprave."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "{n} skupni poštni predal, odprt prek njega, se prav tako odstrani s te naprave."
+msgstr[1] "{n} skupna poštna predala, odprta prek njega, se prav tako odstranita s te naprave."
+msgstr[2] "{n} skupni poštni predali, odprti prek njega, se prav tako odstranijo s te naprave."
+msgstr[3] "{n} skupnih poštnih predalov, odprtih prek njega, se prav tako odstrani s te naprave."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23984,8 +23996,12 @@ msgstr "Kaj se je zgodilo"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znak: poročilo sprejme {max}."
+msgstr[1] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znaka: poročilo sprejme {max}."
+msgstr[2] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znake: poročilo sprejme {max}."
+msgstr[3] "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29907,12 +29923,6 @@ msgstr "{answer}: več načinov odgovora"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Ta koledar je samo za branje"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} ukazov; {percent}% kataloga funkcij ima ukaz."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29936,12 +29946,6 @@ msgstr "{counted} · Zaustavljeno do naslednjega Pošlji/prejmi"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} stikov se še vedno pošilja na njihove strežnike, med njimi {names}: poskusite znova čez trenutek."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "V celoti ni preiskanih sporočil: {count}. Dokler se ne prenesejo, je tukaj le njihov začetek."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -30074,12 +30078,6 @@ msgstr "{h} h {m} min"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (predogled)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "Velika sporočila ({large}) se prenesejo ob odprtju"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30718,6 +30716,16 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "{n} sprememb koledarja „{name}“ je zadržanih tukaj in ni poslanih: ta račun ga morda ne sme več spreminjati. Poslane bodo, če bo znova smel."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} ukaz; {percent}% kataloga funkcij ima ukaz."
+msgstr[1] "{n} ukaza; {percent}% kataloga funkcij ima ukaz."
+msgstr[2] "{n} ukazi; {percent}% kataloga funkcij ima ukaz."
+msgstr[3] "{n} ukazov; {percent}% kataloga funkcij ima ukaz."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -31098,6 +31106,16 @@ msgstr[2] "{n} ohranjene, ker se razlikujejo"
 msgstr[3] "{n} ohranjenih, ker se razlikujejo"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} veliko sporočilo se prenese ob odprtju"
+msgstr[1] "{n} veliki sporočili se preneseta ob odprtju"
+msgstr[2] "{n} velika sporočila se prenesejo ob odprtju"
+msgstr[3] "{n} velikih sporočil se prenese ob odprtju"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -31336,6 +31354,16 @@ msgstr[0] "{n} sporočilo je bilo izpuščeno, ker ga ni bilo mogoče prenesti."
 msgstr[1] "{n} sporočili sta bili izpuščeni, ker ju ni bilo mogoče prenesti."
 msgstr[2] "{n} sporočila so bila izpuščena, ker jih ni bilo mogoče prenesti."
 msgstr[3] "{n} sporočil je bilo izpuščenih, ker jih ni bilo mogoče prenesti."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} sporočilo ni bilo v celoti preiskano: dokler se ne prenese, je tukaj le njegov začetek."
+msgstr[1] "{n} sporočili nista bili v celoti preiskani: dokler se ne preneseta, je tukaj le njun začetek."
+msgstr[2] "{n} sporočila niso bila v celoti preiskana: dokler se ne prenesejo, je tukaj le njihov začetek."
+msgstr[3] "{n} sporočil ni bilo v celoti preiskanih: dokler se ne prenesejo, je tukaj le njihov začetek."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31635,6 +31663,16 @@ msgstr[1] "{n} osebi brez naslova"
 msgstr[2] "{n} osebe brez naslova"
 msgstr[3] "{n} oseb brez naslova"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} slike ni bilo mogoče prenesti."
+msgstr[1] "{n} slik ni bilo mogoče prenesti."
+msgstr[2] "{n} slik ni bilo mogoče prenesti."
+msgstr[3] "{n} slik ni bilo mogoče prenesti."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31654,12 +31692,6 @@ msgstr[0] "{n} slike izvirnika ni bilo mogoče vstaviti v vaše besedilo (s sple
 msgstr[1] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali preveliki)."
 msgstr[2] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
 msgstr[3] "{n} slik izvirnika ni bilo mogoče vstaviti v vaše besedilo (s spleta ali prevelike)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} slik ni bilo mogoče prenesti."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -32150,8 +32182,12 @@ msgstr "{why}, zato se prijave ne zapomnijo: MailCraft vpraša znova ob vsakem z
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. {n} sprememba, narejena tukaj v njem, čaka na tem računalniku."
+msgstr[1] "{why}. {n} spremembi, narejeni tukaj v njem, čakata na tem računalniku."
+msgstr[2] "{why}. {n} spremembe, narejene tukaj v njem, čakajo na tem računalniku."
+msgstr[3] "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32252,6 +32288,38 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "Prenašanje {done} od {all} · {large} velikih sporočil se prenese ob odprtju"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo s te naprave."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Kaj se je zgodilo in kaj ste pričakovali, skupaj znaša {n} znakov: poročilo sprejme {max}."
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} ukazov; {percent}% kataloga funkcij ima ukaz."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "V celoti ni preiskanih sporočil: {count}. Dokler se ne prenesejo, je tukaj le njihov začetek."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "Velika sporočila ({large}) se prenesejo ob odprtju"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} slik ni bilo mogoče prenesti."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 
 #~ msgid "day"
 #~ msgstr "dan"

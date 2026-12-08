@@ -505,7 +505,11 @@ pub fn line(app: &mut MailApp, ui: &mut Ui, m: &Message, doc: &Doc, access: Acce
         Access::Allowed => match missing {
             0 => return,
             1 => (tl!("A picture couldn't be downloaded.").to_string(), tl!("Point at it to see why.").to_string(), true),
-            n => (count(tl!("{n} pictures couldn't be downloaded."), n), tl!("Point at one to see why.").to_string(), true),
+            n => (
+                tln!(n, "{n} picture couldn't be downloaded.", "{n} pictures couldn't be downloaded."),
+                tl!("Point at one to see why.").to_string(),
+                true,
+            ),
         },
     };
     let hue = if trouble { t.orange } else { t.blue };

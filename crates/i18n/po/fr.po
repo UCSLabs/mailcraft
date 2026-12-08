@@ -280,8 +280,11 @@ msgstr ", arrêté à une limite"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
+#, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} envoyé(s)"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} envoyé"
+msgstr[1] ", {n} envoyés"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5241,7 +5244,9 @@ msgstr "Terminé : à jour"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Terminé : {n} nouveau(x)"
+msgid_plural "Done: {n} new"
+msgstr[0] "Terminé : {n} nouveau"
+msgstr[1] "Terminé : {n} nouveaux"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5476,8 +5481,8 @@ msgstr "Téléchargement : {done} sur {all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "Téléchargement : {done} sur {all} · {large} messages volumineux seront téléchargés à leur ouverture"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "Téléchargement : {done} sur {all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -20902,8 +20907,10 @@ msgstr "La fenêtre n'est pas encore ouverte."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Les {n} boîtes aux lettres partagées ouvertes par son intermédiaire sont également supprimées de cet appareil."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "{n} boîte aux lettres partagée ouverte par son intermédiaire est également supprimée de cet appareil."
+msgstr[1] "Les {n} boîtes aux lettres partagées ouvertes par son intermédiaire sont également supprimées de cet appareil."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23236,8 +23243,10 @@ msgstr "Ce qui s'est passé"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ce qui s'est passé et ce que vous attendiez représentent {n} caractères ensemble : un rapport en accepte {max}."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ce qui s'est passé et ce que vous attendiez représentent {n} caractère ensemble : un rapport en accepte {max}."
+msgstr[1] "Ce qui s'est passé et ce que vous attendiez représentent {n} caractères ensemble : un rapport en accepte {max}."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29079,12 +29088,6 @@ msgstr "{answer} : autres façons de répondre"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Ce calendrier est en lecture seule"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} commandes ; {percent} % du catalogue de fonctionnalités en a une."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29108,12 +29111,6 @@ msgstr "{counted} · En pause jusqu'au prochain Envoyer/Recevoir"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} contacts sont encore en cours d’envoi vers leurs serveurs, dont {names} : réessayez dans un instant."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "{count} messages n'ont pas été entièrement parcourus par la recherche : seul leur début est ici jusqu'à leur téléchargement."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29246,12 +29243,6 @@ msgstr "{h} h {m} min"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (aperçu)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} messages volumineux se téléchargent à l'ouverture"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -29846,6 +29837,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "{n} modifications du calendrier « {name} » sont retenues ici, non envoyées : ce compte n'a peut-être plus le droit de le modifier. Elles sont envoyées s'il en a de nouveau le droit."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} commande ; {percent} % du catalogue de fonctionnalités en a une."
+msgstr[1] "{n} commandes ; {percent} % du catalogue de fonctionnalités en a une."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30150,6 +30149,14 @@ msgstr[0] "{n} conservé car il diffère"
 msgstr[1] "{n} conservés car ils diffèrent"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} message volumineux se télécharge à l'ouverture"
+msgstr[1] "{n} messages volumineux se téléchargent à l'ouverture"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30340,6 +30347,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} message a été laissé de côté car son téléchargement a échoué."
 msgstr[1] "{n} messages ont été laissés de côté car leur téléchargement a échoué."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} message n'a pas été entièrement parcouru par la recherche : seul son début est ici jusqu'à son téléchargement."
+msgstr[1] "{n} messages n'ont pas été entièrement parcourus par la recherche : seul leur début est ici jusqu'à leur téléchargement."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -30583,6 +30598,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "{n} personne sans adresse"
 msgstr[1] "{n} personnes sans adresse"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} image n'a pas pu être téléchargée."
+msgstr[1] "{n} images n'ont pas pu être téléchargées."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -30598,12 +30621,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "{n} image de l'original n'a pas pu être ajoutée à votre texte (provenant du Web ou trop volumineuse)."
 msgstr[1] "{n} images de l'original n'ont pas pu être ajoutées à votre texte (provenant du Web ou trop volumineuses)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} images n'ont pas pu être téléchargées."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31037,8 +31054,10 @@ msgstr "{why} ; les connexions ne sont donc pas mémorisées : MailCraft les
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. {n} modifications faites ici attendent sur cet ordinateur."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. {n} modification faite ici attend sur cet ordinateur."
+msgstr[1] "{why}. {n} modifications faites ici attendent sur cet ordinateur."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31136,6 +31155,38 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "Téléchargement : {done} sur {all} · {large} messages volumineux seront téléchargés à leur ouverture"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Les {n} boîtes aux lettres partagées ouvertes par son intermédiaire sont également supprimées de cet appareil."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ce qui s'est passé et ce que vous attendiez représentent {n} caractères ensemble : un rapport en accepte {max}."
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} commandes ; {percent} % du catalogue de fonctionnalités en a une."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "{count} messages n'ont pas été entièrement parcourus par la recherche : seul leur début est ici jusqu'à leur téléchargement."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} messages volumineux se téléchargent à l'ouverture"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} images n'ont pas pu être téléchargées."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. {n} modifications faites ici attendent sur cet ordinateur."
 
 #~ msgid "day"
 #~ msgstr "jour"

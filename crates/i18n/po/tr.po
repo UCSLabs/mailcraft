@@ -325,7 +325,9 @@ msgstr ", bir sınırda durduruldu"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr ", {n} gönderildi"
+msgid_plural ", {n} sent"
+msgstr[0] ", {n} gönderildi"
+msgstr[1] ", {n} gönderildi"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5620,7 +5622,9 @@ msgstr "Tamamlandı: güncel"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "Tamamlandı: {n} yeni"
+msgid_plural "Done: {n} new"
+msgstr[0] "Tamamlandı: {n} yeni"
+msgstr[1] "Tamamlandı: {n} yeni"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5855,8 +5859,8 @@ msgstr "{done} / {all} indiriliyor"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "{done} / {all} indiriliyor · {large} büyük ileti açıldığında indirilir"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "{done} / {all} indiriliyor · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21514,8 +21518,10 @@ msgstr "Pencere henüz açık değil."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+msgstr[1] "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23872,8 +23878,10 @@ msgstr "Ne oldu"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+msgstr[1] "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29757,12 +29765,6 @@ msgstr "{answer}: daha fazla yanıt seçeneği"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · Bu takvim yalnızca okunabilir"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} komut; özellik kataloğunun %{percent} kadarında bir komut var."
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29786,12 +29788,6 @@ msgstr "{counted} · Bir sonraki Gönder/Al işlemine kadar duraklatıldı"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} kişi hâlâ sunucularına gönderiliyor (aralarında {names} de var): birazdan yeniden deneyin."
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "{count} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29924,12 +29920,6 @@ msgstr "{h} sa {m} dk"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (önizleme)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "{large} büyük ileti açıldığında indirilir"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30526,6 +30516,14 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "\"{name}\" takviminde yapılan {n} değişiklik gönderilmeden burada tutuluyor: bu hesap artık takvimi değiştiremiyor. Yeniden değiştirebilirse gönderilir."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+msgstr[1] "{n} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30830,6 +30828,14 @@ msgstr[0] "{n} öğe farklı olduğu için korundu"
 msgstr[1] "{n} öğe farklı oldukları için korundu"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "{n} büyük ileti açıldığında indirilir"
+msgstr[1] "{n} büyük ileti açıldığında indirilir"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -31019,6 +31025,14 @@ msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "{n} ileti indirilemediği için hariç tutuldu."
 msgstr[1] "{n} ileti indirilemediği için hariç tutuldu."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısmı burada."
+msgstr[1] "{n} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31262,6 +31276,14 @@ msgid_plural "{n} people without an address"
 msgstr[0] "adresi olmayan {n} kişi"
 msgstr[1] "adresi olmayan {n} kişi"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} resim indirilemedi."
+msgstr[1] "{n} resim indirilemedi."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31277,12 +31299,6 @@ msgid "{n} picture of the original couldn't be put in your text (from the web, o
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
 msgstr[1] "Özgün iletideki {n} resim metninize eklenemedi (web'den veya çok büyük)."
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} resim indirilemedi."
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31719,8 +31735,10 @@ msgstr "{why}; bu nedenle oturum açma bilgileri hatırlanmaz: MailCraft her ba�
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
+msgstr[1] "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31819,6 +31837,38 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "{done} / {all} indiriliyor · {large} büyük ileti açıldığında indirilir"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "Bunun üzerinden açılan {n} paylaşılan posta kutusu da bu cihazdan kaldırılır."
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "Ne olduğu ve ne beklediğiniz toplam {n} karakter: bir rapor en fazla {max} karakter alabilir."
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} komut; özellik kataloğunun %{percent} kadarında bir komut var."
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "{count} ileti tam olarak aranmadı: indirilene kadar yalnızca başlangıç kısımları burada."
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "{large} büyük ileti açıldığında indirilir"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} resim indirilemedi."
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
 
 #~ msgid "day"
 #~ msgstr "gün"

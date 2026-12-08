@@ -321,7 +321,8 @@ msgstr "，在达到限制时停止"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr "，已发送 {n} 封"
+msgid_plural ", {n} sent"
+msgstr[0] "，已发送 {n} 封"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5611,7 +5612,8 @@ msgstr "完成：已是最新状态"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "完成：{n} 项新增"
+msgid_plural "Done: {n} new"
+msgstr[0] "完成：{n} 项新增"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5845,8 +5847,8 @@ msgstr "正在下载 {done}/{all}"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "正在下载 {done}/{all} · {large} 封大邮件将在打开时下载"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "正在下载 {done}/{all} · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21459,8 +21461,9 @@ msgstr "窗口尚未打开。"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "通过该账户打开的 {n} 个共享邮箱也会从此设备移除。"
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "通过该账户打开的 {n} 个共享邮箱也会从此设备移除。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23802,8 +23805,9 @@ msgstr "发生了什么"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "“发生了什么”和“您的期望”合计为 {n} 个字符；报告最多可包含 {max} 个字符。"
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "“发生了什么”和“您的期望”合计为 {n} 个字符；报告最多可包含 {max} 个字符。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29671,12 +29675,6 @@ msgstr "{answer}：更多回复方式"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · 此日历为只读"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} 个命令；功能目录中 {percent}% 的功能有对应命令。"
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29700,12 +29698,6 @@ msgstr "{counted} · 已暂停，直到下次发送/接收"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{count} 个联系人仍在发送到其服务器，其中包括 {names}：请稍后重试。"
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "未完整搜索 {count} 封邮件：下载完成前，此处只有邮件的开头部分。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29838,12 +29830,6 @@ msgstr "{h} 小时 {m} 分钟"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language}（预览）"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "打开时下载 {large} 封大邮件"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30419,6 +30405,13 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "对日历“{name}”的 {n} 项更改保留在此处，尚未发送：此账户可能已无权更改。若重新获得权限，将发送这些更改。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} 个命令；功能目录中 {percent}% 的功能有对应命令。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30685,6 +30678,13 @@ msgid_plural "{n} kept because they differ"
 msgstr[0] "{n} 项因有差异而保留"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "打开时下载 {n} 封大邮件"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30851,6 +30851,13 @@ msgstr[0] "已拖动 {n} 封邮件：只打开了第一封。"
 msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "有 {n} 封邮件因下载失败而被跳过。"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "未完整搜索 {n} 封邮件：下载完成前，此处只有邮件的开头部分。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31066,6 +31073,13 @@ msgid "{n} person without an address"
 msgid_plural "{n} people without an address"
 msgstr[0] "{n} 人没有地址"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} 张图片无法下载。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31079,12 +31093,6 @@ msgstr[0] "邮件中有 {n} 张图片"
 msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "原邮件中有 {n} 张图片无法放入正文（来自网络或过大）。"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} 张图片无法下载。"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31494,8 +31502,9 @@ msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}。此处对它所做的 {n} 项更改保留在此计算机上，等待发送。"
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}。此处对它所做的 {n} 项更改保留在此计算机上，等待发送。"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31593,6 +31602,38 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "正在下载 {done}/{all} · {large} 封大邮件将在打开时下载"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "通过该账户打开的 {n} 个共享邮箱也会从此设备移除。"
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "“发生了什么”和“您的期望”合计为 {n} 个字符；报告最多可包含 {max} 个字符。"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} 个命令；功能目录中 {percent}% 的功能有对应命令。"
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "未完整搜索 {count} 封邮件：下载完成前，此处只有邮件的开头部分。"
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "打开时下载 {large} 封大邮件"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} 张图片无法下载。"
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}。此处对它所做的 {n} 项更改保留在此计算机上，等待发送。"
 
 #~ msgid "day"
 #~ msgstr "日"

@@ -323,7 +323,8 @@ msgstr "、上限で停止しました"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid ", {n} sent"
-msgstr "、{n} 通を送信"
+msgid_plural ", {n} sent"
+msgstr[0] "、{n} 通を送信"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -5612,7 +5613,8 @@ msgstr "完了: 最新の状態です"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Done: {n} new"
-msgstr "完了: 新着 {n} 件"
+msgid_plural "Done: {n} new"
+msgstr[0] "完了: 新着 {n} 件"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -5846,8 +5848,8 @@ msgstr "{done}/{all}をダウンロードしています"
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
-msgid "Downloading {done} of {all} · {large} large messages download when opened"
-msgstr "{done}/{all}をダウンロードしています · 大きいメッセージ {large} 件は開いたときにダウンロードされます"
+msgid "Downloading {done} of {all} · {large}"
+msgstr "{done}/{all}をダウンロードしています · {large}"
 
 #. interface, ribbon
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -21470,8 +21472,9 @@ msgstr "ウィンドウはまだ表示されていません。"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
-msgid "The {n} shared mailboxes opened through it are removed from this device too."
-msgstr "これを通じて開いた {n} 個の共有メールボックスも、このデバイスから削除されます。"
+msgid "The {n} shared mailbox opened through it is removed from this device too."
+msgid_plural "The {n} shared mailboxes opened through it are removed from this device too."
+msgstr[0] "これを通じて開いた {n} 個の共有メールボックスも、このデバイスから削除されます。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23813,8 +23816,9 @@ msgstr "発生した問題"
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
-msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
-msgstr "発生した問題と期待した動作の合計が {n} 文字になっています。報告できるのは {max} 文字までです。"
+msgid "What happened and what you expected come to {n} character together: a report takes {max}."
+msgid_plural "What happened and what you expected come to {n} characters together: a report takes {max}."
+msgstr[0] "発生した問題と期待した動作の合計が {n} 文字になっています。報告できるのは {max} 文字までです。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -29676,12 +29680,6 @@ msgstr "{answer}: その他の返答方法"
 msgid "{calendar} · This calendar can only be read"
 msgstr "{calendar} · この予定表は読み取り専用です"
 
-#. interface
-#: crates/ui-egui/src/dialogs.rs
-#, fuzzy
-msgid "{commands} commands; {percent}% of the feature catalog has one."
-msgstr "{commands} 個のコマンド。機能カタログの{percent}%にコマンドがあります。"
-
 #. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
@@ -29705,12 +29703,6 @@ msgstr "{counted} · 次の送受信まで一時停止中"
 #, fuzzy
 msgid "{count} contacts are still being sent to their servers, among them {names}: try again shortly."
 msgstr "{names}を含む {count} 件の連絡先をまだサーバーに送信中です。しばらくしてからもう一度お試しください。"
-
-#. interface
-#: crates/ui-egui/src/mail_view.rs
-#, fuzzy
-msgid "{count} messages weren't searched in full: only their beginning is here until they download."
-msgstr "{count} 件のメッセージは全文検索されませんでした。ダウンロードされるまでは先頭部分のみが対象です。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -29843,12 +29835,6 @@ msgstr "{h} 時間 {m} 分"
 #, fuzzy
 msgid "{language} (preview)"
 msgstr "{language} (プレビュー)"
-
-#. interface
-#: crates/ui-egui/src/graph_fetch.rs
-#, fuzzy
-msgid "{large} large messages download when opened"
-msgstr "大きなメッセージ {large} 件は、開いたときにダウンロードされます"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -30424,6 +30410,13 @@ msgid "{n} changes to the calendar \"{name}\" are held here, not sent: this acco
 msgstr "予定表「{name}」への変更 {n} 件は送信されず、ここに保留されています。このアカウントではもう変更できない可能性があります。再び変更できるようになると送信されます。"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{n} command; {percent}% of the feature catalog has one."
+msgid_plural "{n} commands; {percent}% of the feature catalog has one."
+msgstr[0] "{n} 個のコマンド。機能カタログの{percent}%にコマンドがあります。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} contact"
@@ -30690,6 +30683,13 @@ msgid_plural "{n} kept because they differ"
 msgstr[0] "相違があるため保持したもの{n} 件"
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "{n} large message downloads when opened"
+msgid_plural "{n} large messages download when opened"
+msgstr[0] "大きなメッセージ {n} 件は、開いたときにダウンロードされます"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} mailbox file"
@@ -30856,6 +30856,13 @@ msgstr[0] "メッセージ {n} 通がドラッグされましたが、最初の 
 msgid "{n} message was left out because it failed to download."
 msgid_plural "{n} messages were left out because they failed to download."
 msgstr[0] "ダウンロードに失敗したため、メッセージ {n} 通を除外しました。"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "{n} message wasn't searched in full: only its beginning is here until it downloads."
+msgid_plural "{n} messages weren't searched in full: only their beginning is here until they download."
+msgstr[0] "{n} 件のメッセージは全文検索されませんでした。ダウンロードされるまでは先頭部分のみが対象です。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -31071,6 +31078,13 @@ msgid "{n} person without an address"
 msgid_plural "{n} people without an address"
 msgstr[0] "アドレスのない {n} 人"
 
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "{n} picture couldn't be downloaded."
+msgid_plural "{n} pictures couldn't be downloaded."
+msgstr[0] "{n} 個の画像をダウンロードできませんでした。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -31084,12 +31098,6 @@ msgstr[0] "メッセージ内の画像 {n} 個"
 msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
 msgstr[0] "元のメッセージの画像 {n} 件を本文に入れられませんでした（Web 上の画像、またはサイズ超過）。"
-
-#. interface
-#: crates/ui-egui/src/reading/remote.rs
-#, fuzzy
-msgid "{n} pictures couldn't be downloaded."
-msgstr "{n} 個の画像をダウンロードできませんでした。"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -31499,8 +31507,9 @@ msgstr "{why}。そのため、サインインは記憶されません。MailCra
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
-msgid "{why}. {n} changes made in it here wait on this computer."
-msgstr "{why}。ここで行った変更 {n} 件は、このコンピューターで待機しています。"
+msgid "{why}. {n} change made in it here waits on this computer."
+msgid_plural "{why}. {n} changes made in it here wait on this computer."
+msgstr[0] "{why}。ここで行った変更 {n} 件は、このコンピューターで待機しています。"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31598,6 +31607,38 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Downloading {done} of {all} · {large} large messages download when opened"
+#~ msgstr "{done}/{all}をダウンロードしています · 大きいメッセージ {large} 件は開いたときにダウンロードされます"
+
+#, fuzzy
+#~ msgid "The {n} shared mailboxes opened through it are removed from this device too."
+#~ msgstr "これを通じて開いた {n} 個の共有メールボックスも、このデバイスから削除されます。"
+
+#, fuzzy
+#~ msgid "What happened and what you expected come to {n} characters together: a report takes {max}."
+#~ msgstr "発生した問題と期待した動作の合計が {n} 文字になっています。報告できるのは {max} 文字までです。"
+
+#, fuzzy
+#~ msgid "{commands} commands; {percent}% of the feature catalog has one."
+#~ msgstr "{commands} 個のコマンド。機能カタログの{percent}%にコマンドがあります。"
+
+#, fuzzy
+#~ msgid "{count} messages weren't searched in full: only their beginning is here until they download."
+#~ msgstr "{count} 件のメッセージは全文検索されませんでした。ダウンロードされるまでは先頭部分のみが対象です。"
+
+#, fuzzy
+#~ msgid "{large} large messages download when opened"
+#~ msgstr "大きなメッセージ {large} 件は、開いたときにダウンロードされます"
+
+#, fuzzy
+#~ msgid "{n} pictures couldn't be downloaded."
+#~ msgstr "{n} 個の画像をダウンロードできませんでした。"
+
+#, fuzzy
+#~ msgid "{why}. {n} changes made in it here wait on this computer."
+#~ msgstr "{why}。ここで行った変更 {n} 件は、このコンピューターで待機しています。"
 
 #~ msgid "day"
 #~ msgstr "日"
