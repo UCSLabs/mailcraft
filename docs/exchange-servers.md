@@ -17,10 +17,13 @@ ticks are read at each Send/Receive beside the account's own, read-only, listed 
 Folders; nothing in them is written. A public calendar is read from three months back to a year
 ahead at a Send/Receive, with the stretch on screen added when both together stay under two years
 (a month further away is read alone); when the calendar is read by itself as the owner moves
-(#1274), a public calendar is read for the same days as the account's own. The requests carry no `X-AnchorMailbox` or
-`X-PublicFolderMailbox` routing headers: an organisation's own Exchange Server sends them on to the
-public folder mailbox that holds the folder, and Exchange Online, which wants them, is never
-reached through Exchange Web Services with a password.
+(#1274), a public calendar is read for the same days as the account's own. Requests about the public
+folder tree carry the `X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests
+about a folder's items those of the mailbox that holds them, when the server says where they are.
+Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere else:
+`GetUserSettings` for the tree, then the folder's replica list and a second Autodiscover request for
+its items. A server that doesn't say is asked without the headers. The routing has been tried
+against the stand-in server only.
 
 ## Calendar acceptance on a hosted EWS mailbox
 

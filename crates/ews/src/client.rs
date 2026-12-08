@@ -15,6 +15,7 @@ use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder};
 use crate::http::{HttpExchange, HttpRequest, Secret, check_endpoint};
 use crate::reply::Reply;
+use crate::routing::Route;
 use crate::soap::{Element, Version, envelope};
 
 /// Speaks to one Exchange Web Services endpoint.
@@ -70,28 +71,47 @@ impl Client {
 
     /// Sends `operation` and judges the answer to the point of its response messages.
     pub async fn call<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, false).await
+        self.negotiated(exchange, operation, false, None).await
+    }
+
+    pub(crate) fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    pub(crate) fn authorization(&self) -> &Secret {
+        &self.authorization
     }
 
     /// [`Client::call`] as one request and no more: no second try in an older version.
-    pub(crate) async fn call_single<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.send(exchange, self.request(operation)?, false).await
+    pub(crate) async fn call_single<E: HttpExchange>(&self, exchange: &E, operation: &Element, route: Option<&Route>) -> Result<Reply, Error> {
+        let request = self.request(operation)?;
+        self.send(exchange, route.map_or(request.clone(), |route| route.on(request)), false).await
+    }
+
+    /// [`Client::call`] for a request about a public folder, with the fields that route it.
+    pub(crate) async fn call_routed<E: HttpExchange>(&self, exchange: &E, operation: &Element, route: Option<&Route>) -> Result<Reply, Error> {
+        self.negotiated(exchange, operation, false, route).await
     }
 
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].
     pub async fn call_once<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
-        self.negotiated(exchange, operation, true).await
+        self.negotiated(exchange, operation, true, None).await
     }
 
     /// Sends `operation` in the version asked for now, and once more in [`Version::FALLBACK`] when
     /// the server says it doesn't know that version. (Making it again is safe even for a request
     /// that is never sent twice: a server judges the version in the header before it reads the
     /// operation, so nothing of it was done.)
-    async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool) -> Result<Reply, Error> {
+    async fn negotiated<E: HttpExchange>(&self, exchange: &E, operation: &Element, once: bool, route: Option<&Route>) -> Result<Reply, Error> {
         let asked = self.version();
-        let request = |version| self.request_in(version, operation).map(|r| if once { r.once() } else { r });
+        let request = |version| {
+            self.request_in(version, operation).map(|r| if once { r.once() } else { r }).map(|r| match route {
+                Some(route) => route.on(r),
+                None => r,
+            })
+        };
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
         let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");

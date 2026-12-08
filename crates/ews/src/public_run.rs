@@ -110,11 +110,16 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
     ) -> Result<(), Asked> {
+        // (Where requests about the public folders go, when the server says.)
+        let hierarchy = if request.browse_public || !request.public.is_empty() { self.hierarchy_route(request).await? } else { None };
         // (The listing the owner asked for comes first: a picked folder that keeps ending the run
         // would otherwise leave it asked for and never made.)
         if request.browse_public {
             out.public_browsed = true;
-            match self.list_public().await {
+            self.route.clone_from(&hierarchy);
+            let listed = self.list_public().await;
+            self.route = None;
+            match listed {
                 Ok((listing, cut)) => {
                     out.public_partial = cut;
                     out.public_listing = Some(listing);
@@ -123,9 +128,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
             }
         }
+        self.content_routes(request, hierarchy).await?;
         // (The picked books share the run's contact room with the account's own books.)
-        self.read_public(request, out, room, events).await?;
-        Ok(())
+        let read = self.read_public(request, out, room, events).await;
+        self.route = None;
+        self.routes.clear();
+        read
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether
@@ -258,6 +266,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut calendars_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Calendar).count();
         let mut cut_calendars: Vec<CutCalendar> = Vec::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
+            self.route = self.routes.get(&picked.id).cloned();
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
             let folder = FolderInfo {
@@ -475,6 +484,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
                     .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                     .unwrap_or_default();
+                self.route = self.routes.get(&picked.id).cloned();
                 let more = match self.read_public_contacts(&folder, room, left, &seen).await {
                     Ok(read) => read,
                     Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),

@@ -325,6 +325,8 @@ pub async fn sync_directory<E: HttpExchange>(
         one_at_a_time: crate::run::ONE_AT_A_TIME,
         sends: 0,
         send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -775,7 +777,10 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             let known: &[String] =
                 request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            let mut download = match self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await {
+            self.route = self.routes.get(&short.calendar).cloned();
+            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await;
+            self.route = None;
+            let mut download = match read {
                 Ok(download) => download,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (The cut read stands.)

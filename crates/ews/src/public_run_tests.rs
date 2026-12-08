@@ -81,6 +81,11 @@ struct PublicServer {
     busy_at_cap: bool,
     /// Name no version of any item.
     keyless: bool,
+    /// Say where public folder requests go: the hierarchy through Autodiscover's settings, each
+    /// folder's items through its replica list and a second Autodiscover request.
+    routing: bool,
+    /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
+    sent: Mutex<Vec<(String, String, String, String)>>,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -115,6 +120,8 @@ impl PublicServer {
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
+            routing: false,
+            sent: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
         }
     }
@@ -207,6 +214,18 @@ impl HttpExchange for PublicServer {
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(body.clone());
+        let field = |name: &str| request.field(name).unwrap_or_default().to_owned();
+        self.sent.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((
+            request.url().to_owned(),
+            body.clone(),
+            field("X-AnchorMailbox"),
+            field("X-PublicFolderMailbox"),
+        ));
+        if self.routing
+            && let Some(answer) = routing_answer(&body)
+        {
+            return std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())));
+        }
         let find_folder = body.contains("<m:FindFolder");
         let find_item = body.contains("<m:FindItem");
         let answer = if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
@@ -1255,4 +1274,71 @@ fn a_book_of_unnamed_versions_cut_by_its_byte_share_still_finishes() {
     assert!(fat.complete, "a byte-cut book is read on, not left a stuck prefix");
     assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 200, "no contact twice");
     nothing_written(&server);
+}
+
+const REPLICA: &str = "1ec2a236-ed93-4f88-b9c6-33e63fa4aa44";
+
+/// What a server that routes public folder requests says of where they go.
+fn routing_answer(body: &str) -> Option<String> {
+    let setting = |name: &str, value: &str| format!("<UserSetting><Name>{name}</Name><Value>{value}</Value></UserSetting>");
+    if body.contains("GetUserSettingsRequestMessage") {
+        return Some(format!(
+            "<a><UserSettings>{}{}</UserSettings></a>",
+            setting("PublicFolderInformation", "tree@example.org"),
+            setting("InternalRpcClientServer", "hierarchy@example.org")
+        ));
+    }
+    if body.contains("<EMailAddress>") {
+        return body.contains(REPLICA).then(|| {
+            "<Autodiscover><Response><User><AutoDiscoverSMTPAddress>items@example.org</AutoDiscoverSMTPAddress></User></Response></Autodiscover>"
+                .to_owned()
+        });
+    }
+    if body.contains("0x6698") {
+        // (The GUID and its closing zero, as base64.)
+        let value = "MWVjMmEyMzYtZWQ5My00Zjg4LWI5YzYtMzNlNjNmYTRhYTQ0AA==";
+        let one = format!(
+            "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:Folder>\
+             <t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"0x6698\" PropertyType=\"Binary\"/><t:Value>{value}</t:Value></t:ExtendedProperty>\
+             </t:Folder></m:Folders></m:GetFolderResponseMessage>"
+        );
+        return Some(response("GetFolder", &one.repeat(body.matches("<t:FolderId ").count())));
+    }
+    None
+}
+
+#[test]
+fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
+    let server = PublicServer { routing: true, ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    run(&server, &request);
+    let sent = server.sent.lock().unwrap().clone();
+    let with = |pick: &dyn Fn(&str) -> bool| {
+        let found: Vec<(String, String)> = sent.iter().filter(|(_, body, ..)| pick(body)).map(|(_, _, a, m)| (a.clone(), m.clone())).collect();
+        assert!(!found.is_empty());
+        found
+    };
+    let tree = ("tree@example.org".to_owned(), "hierarchy@example.org".to_owned());
+    let items = ("items@example.org".to_owned(), "items@example.org".to_owned());
+    assert!(with(&|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot")).iter().all(|f| *f == tree));
+    assert!(with(&|b| b.contains("0x6698")).iter().all(|f| *f == tree));
+    assert!(with(&|b| b.contains("<m:FindItem") && b.contains("pf-holidays")).iter().all(|f| *f == items));
+    let none = (String::new(), String::new());
+    assert!(with(&|b| b.contains("msgfolderroot")).iter().all(|f| *f == none), "the account's own requests");
+    // Autodiscover is asked at the account's own server and nowhere else.
+    assert!(sent.iter().filter(|(url, ..)| url.contains("/autodiscover/")).all(|(url, ..)| url.starts_with("http://127.0.0.1/")));
+    nothing_written(&server);
+}
+
+#[test]
+fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
+    let server = PublicServer::new();
+    let mut request = request();
+    request.browse_public = true;
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    let result = run(&server, &request);
+    assert!(result.public_listing.is_some() && result.events.iter().any(|d| d.calendar == "pf-holidays"));
+    assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()));
 }
