@@ -70,6 +70,9 @@ fn to_be_encrypted(m: &Message) -> bool {
 pub fn draft_up(m: &Message) -> Option<DraftUp> {
     let sd = m.server_draft.as_ref()?;
     let id = m.server.as_ref().filter(|s| !s.gone).map(|s| s.id.clone()).unwrap_or_default();
+    // A draft already on the server can be turned off before its baseline is stored. One the
+    // server has never had, that asks for none, still says nothing of the flag.
+    let on_server = !id.is_empty();
     let now = DraftState::of(m);
     let synced = sd.synced.as_ref();
     let differs = |same: &dyn Fn(&DraftState) -> bool| !synced.is_some_and(same);
@@ -103,6 +106,13 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
         importance: differs(&|was| was.importance == now.importance).then_some(m.importance),
         // (Nor of a read receipt, for a draft the server never had that asks for none.)
         read_receipt: differs(&|was| was.read_receipt == now.read_receipt).then_some(m.read_receipt).filter(|on| synced.is_some() || *on),
+        // (Nor of a delivery receipt, for a draft the server never had that asks for none.)
+        // A draft saved again, still with no id and no baseline, may already exist: the create
+        // that asked can have landed and the answer and the lookup both been lost. Turning the
+        // flag off still has to say false, or that copy keeps the request.
+        delivery_receipt: differs(&|was| was.delivery_receipt == now.delivery_receipt)
+            .then_some(m.delivery_receipt)
+            .filter(|on| synced.is_some() || *on || on_server || sd.saves > 1),
         attachments,
     })
 }
@@ -123,6 +133,7 @@ pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
         reply_to: Some(m.reply_to.clone()),
         importance: Some(m.importance),
         read_receipt: Some(m.read_receipt),
+        delivery_receipt: Some(m.delivery_receipt),
         attachments: Some(up.attachments.unwrap_or_else(|| AttachmentsUp { here: m.attachments.iter().map(AttachmentUp::of).collect(), synced })),
         ..up
     })
@@ -472,6 +483,9 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         }
         if let Some(read_receipt) = change.read_receipt {
             state.read_receipt = read_receipt;
+        }
+        if let Some(delivery_receipt) = change.delivery_receipt {
+            state.delivery_receipt = delivery_receipt;
         }
         if let Some(importance) = change.importance {
             state.importance = importance;

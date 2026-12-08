@@ -453,6 +453,12 @@ msgstr "@{login} : {prs} PR fusionnées, {commits} commits, +{added} / −{del
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Un fichier .pst est en cours d'importation : réessayez une fois l'opération terminée"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Une copie Cci de « {subject} » a été envoyée sans accusé de réception : le serveur sortant ne les propose pas"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 msgid "A Digital signature shows that a message from {account} came from you and wasn't changed on the way."
@@ -2143,6 +2149,12 @@ msgstr "Demander à la liste de ne plus vous écrire. MailCraft vous demande d'a
 msgid "Ask to be told when the message is read"
 msgstr "Demander à être prévenu quand le message est lu"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Demander à être prévenu quand le message arrive dans la boîte du destinataire. Un compte JMAP ne le demande pas encore"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2573,6 +2585,12 @@ msgstr "Texte simple"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
 msgid "Bcc"
 msgstr "Cci"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Des copies Cci de « {subject} » ont été envoyées sans accusé de réception : le serveur sortant ne les propose pas"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15122,8 +15140,8 @@ msgstr "Signaler un problème"
 msgid "Request Responses"
 msgstr "Demander des réponses"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Demander un accusé de réception"
@@ -16605,6 +16623,18 @@ msgstr "Le critère de diffusion est"
 #, fuzzy
 msgid "Sent"
 msgstr "Envoyé"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "« {subject} » a été envoyé sans accusé de réception : le serveur sortant ne les propose pas"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "« {subject} » a été envoyé sans accusé de réception : un compte JMAP ne le demande pas encore"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25266,8 +25296,8 @@ msgstr "elle a deux exceptions du même type qui cherchent des choses différent
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "c'est un dessin d'un type qui n'est pas affiché (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "c'est un dessin (SVG) endommagé ou qui ne peut pas être affiché"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -30544,6 +30574,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "c'est un dessin d'un type qui n'est pas affiché (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

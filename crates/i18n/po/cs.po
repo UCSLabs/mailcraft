@@ -531,6 +531,12 @@ msgstr "@{login}: {prs} sloučených PR, {commits} commitů, +{added} / −{dele
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Probíhá import souboru .pst: zkuste to znovu, až skončí"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Skrytá kopie „{subject}“ odešla bez potvrzení o doručení: odchozí server je nenabízí"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2419,6 +2425,12 @@ msgstr "Požádat konferenci, aby vám přestala posílat poštu. MailCraft se n
 msgid "Ask to be told when the message is read"
 msgstr "Požádat o oznámení, až bude zpráva přečtena"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "Požádat o oznámení, až zpráva dorazí do schránky příjemce. Účet JMAP o to zatím nežádá"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2869,6 +2881,12 @@ msgstr "Základní text"
 #, fuzzy
 msgid "Bcc"
 msgstr "Skrytá kopie"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Skryté kopie „{subject}“ odešly bez potvrzení o doručení: odchozí server je nenabízí"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15697,8 +15715,8 @@ msgstr "Nahlásit problém"
 msgid "Request Responses"
 msgstr "Žádat o odpovědi"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Požadovat potvrzení o doručení"
@@ -17213,6 +17231,18 @@ msgstr "Citlivost je"
 #, fuzzy
 msgid "Sent"
 msgstr "Odesláno"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "Odesláno „{subject}“ bez potvrzení o doručení: odchozí server je nenabízí"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "Odesláno '{subject}' bez potvrzení o doručení: účet JMAP o to zatím nežádá"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25993,8 +26023,8 @@ msgstr "má dvě výjimky jednoho druhu, které hledají různé věci, a server
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "je to kresba druhu, který se nezobrazuje (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "jde o poškozenou kresbu (SVG) nebo ji nelze zobrazit"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31430,6 +31460,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "je to kresba druhu, který se nezobrazuje (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

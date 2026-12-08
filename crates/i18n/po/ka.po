@@ -529,6 +529,12 @@ msgstr "@{login}: შერწყმული PR: {prs}, კომიტი: {co
 msgid "A .pst file is being imported: try again when it is done"
 msgstr ".pst ფაილის იმპორტი მიმდინარეობს: სცადეთ, როცა დასრულდება"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}“-ის ფარული ასლი გაიგზავნა მიწოდების დადასტურების გარეშე: გამავალი სერვერი ამას არ გთავაზობთ"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2417,6 +2423,12 @@ msgstr "სთხოვეთ სიას, აღარ გამოგიგ�
 msgid "Ask to be told when the message is read"
 msgstr "შეტყობინების მოთხოვნა, როცა წერილს წაიკითხავენ"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "შეტყობინების მოთხოვნა, როცა წერილი მიმღების საფოსტო ყუთში მივა. JMAP ანგარიში ამას ჯერ არ ითხოვს"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2866,6 +2878,12 @@ msgstr "ძირითადი ტექსტი"
 #, fuzzy
 msgid "Bcc"
 msgstr "ფარული ასლი"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}“-ის ფარული ასლები გაიგზავნა მიწოდების დადასტურების გარეშე: გამავალი სერვერი ამას არ გთავაზობთ"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15673,8 +15691,8 @@ msgstr "პრობლემის მოხსენება"
 msgid "Request Responses"
 msgstr "პასუხების მოთხოვნა"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "მიწოდების დადასტურების მოთხოვნა"
@@ -17184,6 +17202,18 @@ msgstr "კონფიდენციალურობა არის"
 #, fuzzy
 msgid "Sent"
 msgstr "გაგზავნილი"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "„{subject}“ გაიგზავნა მიწოდების დადასტურების გარეშე: გამავალი სერვერი ამას არ გთავაზობთ"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' გაიგზავნა მიწოდების დადასტურების გარეშე: JMAP ანგარიში ამას ჯერ არ ითხოვს"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25936,8 +25966,8 @@ msgstr "მას აქვს ერთი სახის ორი გამ�
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "ეს ისეთი სახის ნახატია, რომელიც არ ჩანს (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "ეს ნახატი (SVG) დაზიანებულია ან მისი ჩვენება შეუძლებელია"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31228,6 +31258,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "ეს ისეთი სახის ნახატია, რომელიც არ ჩანს (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

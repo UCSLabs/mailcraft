@@ -531,6 +531,12 @@ msgstr "@{login}: {prs} birleştirilen PR, {commits} işleme, +{added} / −{del
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "Bir .pst dosyası içe aktarılıyor: tamamlandığında yeniden deneyin"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" iletisinin gizli kopyası teslim bilgisi olmadan gönderildi: giden posta sunucusu bunu sunmuyor"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2419,6 +2425,12 @@ msgstr "Listeden size posta göndermeyi durdurmasını isteyin. MailCraft önce 
 msgid "Ask to be told when the message is read"
 msgstr "İleti okunduğunda bildirilmesini iste"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "İleti alıcının posta kutusuna ulaştığında bildirilmesini iste. JMAP hesabı henüz bunu istemiyor"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2868,6 +2880,12 @@ msgstr "Temel Metin"
 #, fuzzy
 msgid "Bcc"
 msgstr "Gizli"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" iletisinin gizli kopyaları teslim bilgisi olmadan gönderildi: giden posta sunucusu bunu sunmuyor"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15675,8 +15693,8 @@ msgstr "Sorun Bildir"
 msgid "Request Responses"
 msgstr "Yanıt İste"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "Teslim Bilgisi İste"
@@ -17186,6 +17204,18 @@ msgstr "Duyarlılık"
 #, fuzzy
 msgid "Sent"
 msgstr "Gönderildi"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" teslim bilgisi olmadan gönderildi: giden posta sunucusu bunu sunmuyor"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' teslim bilgisi olmadan gönderildi: JMAP hesabı henüz bunu istemiyor"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25937,8 +25967,8 @@ msgstr "farklı şeyler arayan aynı türden iki istisnası var ve sunucu yalnı
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "gösterilmeyen türde bir çizimdir (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "hasarlı ya da gösterilemeyen bir çizim (SVG)"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31228,6 +31258,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "gösterilmeyen türde bir çizimdir (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

@@ -529,6 +529,12 @@ msgstr "@{login}: マージ済み PR {prs} 件、コミット {commits} 件、+{
 msgid "A .pst file is being imported: try again when it is done"
 msgstr ".pst ファイルをインポート中です。完了してからもう一度お試しください"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "「{subject}」のBCCコピーを配信確認なしで送信しました: 送信サーバーは対応していません"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2413,6 +2419,12 @@ msgstr "リストにメールの送信を停止するよう依頼します。Mai
 msgid "Ask to be told when the message is read"
 msgstr "メッセージが開封されたときに通知を要求する"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "メッセージが受信者のメールボックスに届いたときに通知を要求する。JMAP アカウントはまだ要求しない"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2861,6 +2873,12 @@ msgstr "基本テキスト"
 #, fuzzy
 msgid "Bcc"
 msgstr "BCC"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "「{subject}」のBCCコピーを配信確認なしで送信しました: 送信サーバーは対応していません"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15647,11 +15665,11 @@ msgstr "問題を報告"
 msgid "Request Responses"
 msgstr "応答の要求"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
-msgstr "配信確認を要求"
+msgstr "配信確認の要求"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
@@ -17153,6 +17171,18 @@ msgstr "秘密度が次の値"
 #, fuzzy
 msgid "Sent"
 msgstr "送信済み"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "「{subject}」を配信確認なしで送信しました: 送信サーバーは対応していません"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "「{subject}」を配信確認なしで送信しました: JMAP アカウントはまだ要求しません"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25873,8 +25903,8 @@ msgstr "異なる内容を探す同じ種類の例外が 2 つあり、サーバ
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "表示されない種類の図 (SVG) です"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "破損しているか表示できない図 (SVG) です"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31020,6 +31050,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "表示されない種類の図 (SVG) です"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

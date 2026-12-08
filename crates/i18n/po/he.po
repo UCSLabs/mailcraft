@@ -528,6 +528,12 @@ msgstr "@{login}: {prs} PRs ממוזגים, {commits} קומיטים, +{added} /
 msgid "A .pst file is being imported: try again when it is done"
 msgstr "מתבצע כעת ייבוא של קובץ .pst: יש לנסות שוב בסיום הייבוא"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "עותק מוסתר של \"{subject}\" נשלח בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
+
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
@@ -2416,6 +2422,12 @@ msgstr "בקשה מרשימת התפוצה להפסיק לשלוח דואר. Mai
 msgid "Ask to be told when the message is read"
 msgstr "בקשת אישור קריאה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr "בקשה לקבל הודעה כשההודעה מגיעה לתיבת הדואר של הנמען. חשבון JMAP עדיין לא מבקש זאת"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -2865,6 +2877,12 @@ msgstr "טקסט בסיסי"
 #, fuzzy
 msgid "Bcc"
 msgstr "עותק מוסתר"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "עותקים מוסתרים של \"{subject}\" נשלחו בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -15672,8 +15690,8 @@ msgstr "דווח על בעיה"
 msgid "Request Responses"
 msgstr "בקשת תגובות"
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. command label, ribbon
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Request a Delivery Receipt"
 msgstr "בקשת אישור מסירה"
@@ -17183,6 +17201,18 @@ msgstr "הרגישות היא"
 #, fuzzy
 msgid "Sent"
 msgstr "נשלח"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
+msgstr "\"{subject}\" נשלח בלי אישור מסירה: שרת הדואר היוצא אינו מציע זאת"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
+msgstr "'{subject}' נשלח בלי אישור מסירה: חשבון JMAP עדיין לא מבקש זאת"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -25936,8 +25966,8 @@ msgstr "יש לו שתי חריגות מסוג אחד שמחפשות דברים 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "מדובר באיור מסוג שאינו מוצג (SVG)"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "זהו איור (SVG) פגום או שלא ניתן להציג אותו"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31228,6 +31258,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "מדובר באיור מסוג שאינו מוצג (SVG)"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

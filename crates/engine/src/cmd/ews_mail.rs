@@ -603,7 +603,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let mut sent = 0;
     for done in &result.sent {
         let sent_at = s.now();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, Some(sent_at)) {
+        let mut notices = Vec::new();
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
+            refused.extend(notices);
             sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
             taken.updated += 1;
             s.graph_index = Default::default();
@@ -837,6 +839,10 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_refused_send_tests.rs"]
+mod refused_send_tests;
 
 #[cfg(test)]
 #[path = "ews_well_known_tests.rs"]

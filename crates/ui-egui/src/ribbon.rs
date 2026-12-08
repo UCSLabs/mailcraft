@@ -974,6 +974,7 @@ fn align_items(look: &Look, section: u8) -> [Item; 3] {
 fn message(app: &MailApp) -> Tab {
     let importance = app.session.compose.as_ref().map(|c| c.importance);
     let read_receipt = app.session.compose.as_ref().is_some_and(|c| c.read_receipt);
+    let delivery_receipt = app.session.compose.as_ref().is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let look = look_now(app);
     let painting = app.session.doc().is_some_and(|(b, _)| b.painter().is_some());
@@ -1038,11 +1039,20 @@ fn message(app: &MailApp) -> Tab {
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(4, 6),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(4, 6),
                 Item::small("clock", "Delay Delivery", "Do not deliver before a date and time", "compose.delay", no()).checked(delayed).at(4, 6),
             ],
         )
         .classic_rows(&[
-            &["compose.highImportance", "compose.readReceipt"],
+            &["compose.highImportance", "compose.readReceipt", "compose.deliveryReceipt"],
             &["compose.lowImportance", "compose.replyTo"],
             &["composeFollowUp", "compose.delay"],
         ]),
@@ -1080,6 +1090,7 @@ fn message(app: &MailApp) -> Tab {
 fn options(app: &MailApp) -> Tab {
     let compose = app.session.compose.as_ref();
     let read_receipt = compose.is_some_and(|c| c.read_receipt);
+    let delivery_receipt = compose.is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let sign = compose
         .is_some_and(|c| app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)));
@@ -1109,7 +1120,15 @@ fn options(app: &MailApp) -> Tab {
             "Tracking",
             vec![
                 Item::pending("compose.voting", "Use Voting Buttons", 1),
-                Item::pending("compose.deliveryReceipt", "Request a Delivery Receipt", 1),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(1, 3),
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(1, 3),

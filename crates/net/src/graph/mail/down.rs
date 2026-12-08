@@ -72,7 +72,7 @@ fn utc(t: mailcraft_model::time::Timestamp) -> String {
 }
 
 /// What is asked for of each message: what the message list needs (R3 spec S9).
-pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,changeKey,conversationId";
+pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,isDeliveryReceiptRequested,changeKey,conversationId";
 /// A message's size on the server (`PidTagMessageSize`), which Graph gives only as an extended
 /// property: what "Download messages in full" is held against. Asked for of a message by its id,
 /// never of a delta, which refuses it.
@@ -702,6 +702,8 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         preview: capped(value, "bodyPreview", MAX_PREVIEW),
         has_attachments: value.get("hasAttachments").and_then(Value::as_bool),
         draft: value.get("isDraft").and_then(Value::as_bool),
+        // Absent when the listing didn't ask: a draft already here keeps what it has.
+        delivery_receipt: value.get("isDeliveryReceiptRequested").and_then(Value::as_bool),
         cut,
         categories_cut,
     })))
@@ -732,6 +734,29 @@ mod tests {
         // A whole message whose isRead is text is read as it says.
         let whole = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z", "isRead": "true"});
         assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read));
+    }
+
+    #[test]
+    fn a_listing_reads_whether_a_draft_asks_for_a_delivery_receipt() {
+        assert!(super::FIELDS.split(',').any(|field| field == "isDeliveryReceiptRequested"));
+        let message = |asked| {
+            json!({
+                "id": ID,
+                "parentFolderId": "F",
+                "receivedDateTime": "2027-01-15T08:00:00Z",
+                "isDraft": true,
+                "isDeliveryReceiptRequested": asked,
+            })
+        };
+        let asked = |value| match entry_of(&value, "F") {
+            Some(Entry::Message(m)) => Some(m.delivery_receipt),
+            _ => None,
+        };
+        assert_eq!(asked(message(true)), Some(Some(true)));
+        assert_eq!(asked(message(false)), Some(Some(false)));
+        // Left out: the listing didn't say, and a draft already here keeps what it has.
+        let silent = json!({"id": ID, "parentFolderId": "F", "receivedDateTime": "2027-01-15T08:00:00Z", "isDraft": true});
+        assert_eq!(asked(silent), Some(None));
     }
 
     /// Whether it has attachments, as Graph says it; not said, or not as it should be, it is
