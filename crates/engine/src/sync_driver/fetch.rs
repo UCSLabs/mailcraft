@@ -165,6 +165,7 @@ pub fn needs_whole(s: &Session, id: &str, params: &Value) -> Option<Id> {
             | "mail.saveAllAttachments"
             | "mail.openAttachment"
             | "mail.viewSource"
+            | "mail.details"
             | "compose.attachItem"
             | DROP
     ) {
@@ -183,7 +184,7 @@ pub fn needs_whole(s: &Session, id: &str, params: &Value) -> Option<Id> {
     use crate::p;
     let named = match id {
         "mail.reply" | "mail.replyAll" | "mail.replyAndDelete" | "mail.editDraft" | "mail.resend" => p::message_strict(params).ok()?,
-        "mail.viewSource" | "mail.saveAllAttachments" | "compose.attachItem" => p::id_strict(params, "id").ok()?,
+        "mail.viewSource" | "mail.details" | "mail.saveAllAttachments" | "compose.attachItem" => p::id_strict(params, "id").ok()?,
         _ => p::message_strict(params).ok()?,
     };
     let message = named.or(selected)?;

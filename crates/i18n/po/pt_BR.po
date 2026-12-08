@@ -1665,6 +1665,12 @@ msgstr "Todas as contas"
 msgid "All day"
 msgstr "Dia inteiro"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Todas as linhas do cabeçalho"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4999,6 +5005,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Recortar não recebe parâmetros: recorta o que está selecionado"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5435,10 +5453,16 @@ msgid "Detail"
 msgstr "Detalhe"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Detalhes"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "Detalhes de {subject}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10784,6 +10808,12 @@ msgstr ""
 "Visualização\n"
 "da Mensagem"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "Detalhes da mensagem"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -13492,6 +13522,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Só o organizador da reunião pode mudar o horário."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Somente as linhas do topo vêm do seu servidor: as demais podem ser escritas pelo remetente."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -15908,6 +15944,12 @@ msgstr "Retornar Agora"
 msgid "Return Snoozed Mail"
 msgstr "Retornar Email Adiado"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Caminho de retorno"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16153,6 +16195,12 @@ msgstr "Certificado S/MIME"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "Impressão digital SHA-256"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17228,6 +17276,18 @@ msgstr "Remetente e assunto mostrados"
 msgid "Sender images"
 msgstr "Imagens do remetente"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "Endereço IP do remetente"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "Endereço IP do remetente (como o remetente escreveu)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17409,6 +17469,12 @@ msgstr "Certificado do Servidor"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Endereço do servidor (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Verificações do servidor"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18281,6 +18347,12 @@ msgid "Signed by:"
 msgstr "Assinado por:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Autenticado como"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18561,6 +18633,12 @@ msgstr "Espaço Ocupado pelo Email Antigo"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Espaço para email, no máximo"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Nível de spam (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20589,6 +20667,12 @@ msgstr "A mensagem é grande demais para baixar no telefone."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "A mensagem não está mais lá"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "A mensagem não informa de onde veio."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -24277,6 +24361,12 @@ msgid "Where"
 msgstr "Onde"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "De onde veio"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Where the calendars and contacts of {account} are kept"
@@ -26745,6 +26835,12 @@ msgstr "desconhecido até o primeiro Enviar/Receber"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "não enviado: {why}. Envie com \"confirmed\": true para enviar mesmo assim, ou com \"moveToBcc\": true para mover quem está fora da organização para Cco primeiro"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "não informado"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -29195,6 +29291,12 @@ msgid "you@example.org"
 msgstr "voce@exemplo.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "seu servidor"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30765,6 +30867,12 @@ msgstr[0] "{n} anotação"
 msgstr[1] "{n} anotações"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} de 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -31556,6 +31664,9 @@ msgstr "−Linhas"
 #~ msgstr "Usar relógio de 12 horas (3:05 PM)"
 
 #, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details é true ou false"
+
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "{address} é um grupo do Microsoft 365. O calendário dele abre quando o administrador da sua organização permitir que o MailCraft leia grupos (Group.Read.All); até lá, ele aguarda na sua lista."
 

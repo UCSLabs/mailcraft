@@ -1667,6 +1667,12 @@ msgstr "Tüm hesaplar"
 msgid "All day"
 msgstr "Tüm gün"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Tüm üst bilgi satırları"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -5001,6 +5007,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Kes parametre almaz: seçili olanı keser"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5437,10 +5455,16 @@ msgid "Detail"
 msgstr "Ayrıntı"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Ayrıntılar"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "{subject} ayrıntıları"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10788,6 +10812,12 @@ msgstr ""
 "İleti\n"
 "Önizleme"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "İleti Ayrıntıları"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -13497,6 +13527,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Toplantının saatini yalnızca düzenleyen değiştirebilir."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Yalnızca en üstteki satırlar kendi sunucunuzdan gelir: diğerlerini gönderen yazabilir."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -15913,6 +15949,12 @@ msgstr "Şimdi Geri Getir"
 msgid "Return Snoozed Mail"
 msgstr "Ertelenen Postayı Geri Getir"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Dönüş yolu"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16158,6 +16200,12 @@ msgstr "S/MIME sertifikası"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256 parmak izi"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17233,6 +17281,18 @@ msgstr "Gönderen ve konu gösterilir"
 msgid "Sender images"
 msgstr "Gönderen resimleri"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "Gönderenin IP adresi"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "Gönderenin IP adresi (gönderenin yazdığı gibi)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17414,6 +17474,12 @@ msgstr "Sunucu Sertifikası"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Sunucu adresi (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Sunucu denetimleri"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18286,6 +18352,12 @@ msgid "Signed by:"
 msgstr "İmzalayan:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Oturum açılan hesap"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18566,6 +18638,12 @@ msgstr "Eski Postaların Kapladığı Alan"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Posta için en fazla alan"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "İstenmeyen posta düzeyi (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20594,6 +20672,12 @@ msgstr "İleti telefona indirilemeyecek kadar büyük."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "İleti artık orada değil"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "İleti nereden geldiği hakkında hiçbir şey söylemiyor."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -24282,6 +24366,12 @@ msgid "Where"
 msgstr "Nerede"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Nereden geldiği"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Where the calendars and contacts of {account} are kept"
@@ -26750,6 +26840,12 @@ msgstr "ilk Gönder/Al işlemine kadar bilinmiyor"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "gönderilmedi: {why}. Yine de göndermek için \"confirmed\": true ile veya kuruluş dışındaki kişileri önce Gizli alanına taşımak için \"moveToBcc\": true ile gönderin"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "belirtilmemiş"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -29200,6 +29296,12 @@ msgid "you@example.org"
 msgstr "siz@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "sunucunuz"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30767,6 +30869,12 @@ msgid "{n} note"
 msgid_plural "{n} notes"
 msgstr[0] "{n} not"
 msgstr[1] "{n} not"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} / 9"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

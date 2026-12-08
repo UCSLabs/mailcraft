@@ -1665,6 +1665,12 @@ msgstr "Toate conturile"
 msgid "All day"
 msgstr "Toată ziua"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Toate rândurile antetului"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -5002,6 +5008,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Decuparea nu primește parametri: decupează ce este selectat"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5439,10 +5457,16 @@ msgid "Detail"
 msgstr "Detaliu"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Detalii"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "Detalii pentru {subject}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -10805,6 +10829,12 @@ msgstr ""
 "Previzualizare\n"
 "mesaj"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "Detaliile mesajului"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -13515,6 +13545,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Doar organizatorul întâlnirii îi poate schimba ora."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Doar rândurile de sus vin de la propriul server: celelalte le poate scrie expeditorul."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -15932,6 +15968,12 @@ msgstr "Returnare acum"
 msgid "Return Snoozed Mail"
 msgstr "Returnare e-mailuri amânate"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Cale de retur"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16177,6 +16219,12 @@ msgstr "Certificat S/MIME"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "Amprentă SHA-256"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17256,6 +17304,18 @@ msgstr "Se afișează expeditorul și subiectul"
 msgid "Sender images"
 msgstr "Imagini expeditor"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "Adresa IP a expeditorului"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "Adresa IP a expeditorului (așa cum l-a scris expeditorul)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17438,6 +17498,12 @@ msgstr "Certificat server"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Adresă server (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Verificările serverului"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18310,6 +18376,12 @@ msgid "Signed by:"
 msgstr "Semnat de:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Autentificat ca"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18590,6 +18662,12 @@ msgstr "Spațiul ocupat de e-mailurile mai vechi"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Spațiu pentru e-mailuri, cel mult"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Nivel de spam (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20621,6 +20699,12 @@ msgstr "Mesajul este prea mare pentru a fi descărcat pe telefon."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "Mesajul nu mai există"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "Mesajul nu spune de unde a venit."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -24330,6 +24414,12 @@ msgid "Where"
 msgstr "Unde"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "De unde a venit"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Where the calendars and contacts of {account} are kept"
@@ -26800,6 +26890,12 @@ msgstr "necunoscut până la prima Trimitere/primire"
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "netrimis: {why}. Trimite cu \"confirmed\": true pentru a-l trimite oricum, sau cu \"moveToBcc\": true pentru a muta mai întâi în Cci persoanele din afara organizației"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "nespecificat"
+
 #. what a command says
 #: crates/engine/src/cmd/format.rs
 #, fuzzy
@@ -29251,6 +29347,12 @@ msgid "you@example.org"
 msgstr "dvs@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "serverul dvs."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30922,6 +31024,12 @@ msgstr[1] "{n} note"
 msgstr[2] "{n} de note"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} din 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -32059,6 +32167,9 @@ msgstr "−Linii"
 #~ msgstr "Dublu clic pentru a deschide {name}; clic dreapta pentru a-l salva"
 
 #, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details este true sau false"
+
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "{address} este un grup Microsoft 365. Calendarul lui se deschide după ce administratorul organizației permite MailCraft să citească grupuri (Group.Read.All); până atunci așteaptă în lista dvs."
 

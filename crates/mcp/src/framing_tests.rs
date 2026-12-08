@@ -233,7 +233,7 @@ fn bare_marks(v: &Value, path: &str, out: &mut Vec<String>) {
 fn params(f: &Fixture, id: &str) -> Value {
     let (m, e, c, t) = (f.message, f.event, f.contact, f.task);
     match id {
-        "mail.get" | "mail.viewSource" | "mail.findFromSender" => json!({"id": m}),
+        "mail.get" | "mail.viewSource" | "mail.details" | "mail.findFromSender" => json!({"id": m}),
         "mail.list" => json!({"folder": f.session.mailbox.message(m).map(|x| x.folder), "query": "", "limit": 500}),
         "mail.findRelated" => json!({}),
         // A new item made of the message (#873); the task and contact forms are run in the test.
@@ -276,6 +276,7 @@ fn params(f: &Fixture, id: &str) -> Value {
 const REACHED: &[&str] = &[
     "mail.get",
     "mail.viewSource",
+    "mail.details",
     "mail.itemFromMessage",
     "mail.list",
     "mail.findRelated",
