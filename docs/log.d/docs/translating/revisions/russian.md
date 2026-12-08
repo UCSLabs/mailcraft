@@ -1,0 +1,1 @@
+| 2026-12-08 | minor | Russian as a preview language (`ru.po`, all entries drafts awaiting native-speaker review, with its three plural forms); File › Options names it Русский (предварительная версия) |
