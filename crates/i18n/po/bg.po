@@ -15294,7 +15294,7 @@ msgid ""
 "Favorites"
 msgstr ""
 "Премахни от\n"
-"Предпочитани"
+"Любими"
 
 #. command label, interface
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
@@ -15312,7 +15312,7 @@ msgstr "Премахни от речника"
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove from Favorites"
-msgstr "Премахни от Предпочитани"
+msgstr "Премахни от Любими"
 
 #. command label
 #: crates/engine/src/cmd/junk.rs
