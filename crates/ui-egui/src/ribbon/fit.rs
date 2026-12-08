@@ -211,7 +211,7 @@ fn priorities(which: &str) -> &'static [(&'static str, u8)] {
         "Home calendar" => {
             &[("New", 9), ("Arrange", 8), ("Go To", 7), ("Respond", 7), ("Appointment", 6), ("Manage Calendars", 4), ("Share", 3), ("Find", 2)]
         }
-        "Home people" => &[("New", 9), ("Delete", 8), ("Communicate", 7), ("Actions", 5), ("Share", 3)],
+        "Home people" => &[("New", 9), ("Delete", 8), ("Communicate", 7), ("Actions", 5), ("Share", 3), ("Send & Receive", 2)],
         "Home tasks" => &[("New", 9), ("Delete", 8), ("Manage Task", 7), ("Follow Up", 6), ("Tags", 5), ("Current View", 3)],
         "Message" => &[
             ("Send", 9),

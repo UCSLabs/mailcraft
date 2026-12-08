@@ -935,7 +935,9 @@ fn a_whole_empty_read_drops_a_forgotten_position() {
     let main = s.mailbox.main_contact_folder(account).unwrap();
     let stale = "https://graph.microsoft.com/v1.0/me/contactFolders/f/contacts/delta?$deltatoken=1";
     s.mailbox.contact_folders.iter_mut().filter(|f| f.id == main).for_each(|f| f.delta = stale.into());
-    run(&mut s, "sync.applyContacts", json!({"download": download(account, vec![])}));
+    // (What it no longer has, as the server says when asked: #2235.)
+    let empty = ContactsDownload { gone: vec!["c-bo".into(), "c-cy".into()], ..download(account, vec![]) };
+    run(&mut s, "sync.applyContacts", json!({"download": empty}));
     assert_eq!(s.mailbox.contact_folder(main).unwrap().delta, "");
     assert!(s.mailbox.contacts.values().all(|c| c.folder != main));
     // An incomplete one keeps it.
@@ -1021,4 +1023,137 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     let note = &s.mailbox.contact_changes[0];
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
+}
+
+/// A list of changes that left most of a folder out was taken for all of it, and kept as where
+/// the folder was read up to (#2214): a whole read brings every contact back and notes when it
+/// was read whole; Download Contacts Again makes the next round whole.
+#[test]
+fn a_whole_read_brings_back_what_a_list_of_changes_left_out_and_resync_asks_for_one() {
+    let (mut s, account) = session();
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    let mine = |s: &Session| s.mailbox.contacts.values().filter(|c| c.origin.account == account).count();
+    // What a list of changes said was all of it: Bo alone, with its position.
+    let partial = ContactsDownload { delta: "d-1".into(), read_at: NOW, gone: vec!["c-cy".into()], ..download(account, vec![person("c-bo", "Bo")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": partial}));
+    assert_eq!(mine(&s), 1);
+    // The folder read whole from its plain list: every contact is back.
+    let all: Vec<RemoteContact> = (0..40).map(|n| person(&format!("c-{n}"), &format!("P{n}"))).chain([person("c-bo", "Bo")]).collect();
+    let whole = ContactsDownload { delta: "d-2".into(), read_at: NOW + 60, ..download(account, all) };
+    run(&mut s, "sync.applyContacts", json!({"download": whole}));
+    assert_eq!(mine(&s), 41);
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((folder.delta.as_str(), folder.whole_at), ("d-2", NOW + 60));
+    // A round of changes that brings nothing loses nothing, and isn't a whole read.
+    let nothing = ContactsDownload { delta: "d-3".into(), complete: false, read_at: NOW + 120, ..download(account, vec![]) };
+    run(&mut s, "sync.applyContacts", json!({"download": nothing}));
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((mine(&s), folder.delta.as_str(), folder.whole_at), (41, "d-3", NOW + 60));
+    // Download Contacts Again: the position and the time are forgotten; the contacts and the
+    // changes waiting to go up stay.
+    let changes = s.mailbox.contact_changes.clone();
+    // (Read with the wide stretch a moment ago, as another account was.)
+    let other = account + 1_000;
+    s.driver.calendar.checked.insert(account, 5_000.0);
+    s.driver.calendar.checked.insert(other, 5_000.0);
+    assert!(!s.driver.calendar.directory_is_due(account, 6_000.0));
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"account": account}))["folders"], 1);
+    // Its contacts are due at once; the other account's wait their turn.
+    assert!(s.driver.calendar.directory_is_due(account, 6_000.0));
+    assert!(!s.driver.calendar.directory_is_due(other, 6_000.0));
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!((mine(&s), folder.delta.as_str(), folder.whole_at), (41, "", 0));
+    assert_eq!(s.mailbox.contact_changes, changes);
+    // Every account's, and one folder by its id.
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({}))["folders"], 1);
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"folder": main}))["folders"], 1);
+    assert_eq!(run(&mut s, "sync.resyncContacts", json!({"account": account, "folder": main}))["folders"], 1);
+}
+
+#[test]
+fn resync_refuses_what_names_nothing() {
+    let (mut s, account) = session();
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    for params in [
+        json!({"account": 0}),
+        json!({"account": "1"}),
+        json!({"account": null}),
+        json!({"account": -1}),
+        json!({"account": 999_999}),
+        json!({"folder": 999_999}),
+        json!({"folder": 1.5}),
+        json!({"account": account + 1, "folder": main}),
+    ] {
+        let before = s.mailbox.contact_folders.clone();
+        assert!(s.run("sync.resyncContacts", &params).is_err(), "{params}");
+        assert_eq!(s.mailbox.contact_folders, before, "{params}");
+    }
+}
+
+#[test]
+fn a_folder_kept_before_whole_reads_were_noted_loads_as_never_read_whole() {
+    let folder: mailcraft_model::contact_sync::ContactFolder =
+        serde_json::from_value(json!({"id": 3, "account": 2, "name": "Contacts", "writable": true, "delta": "d-1"})).unwrap();
+    assert_eq!((folder.delta.as_str(), folder.whole_at), ("d-1", 0));
+    assert!(!serde_json::to_string(&folder).unwrap().contains("wholeAt"));
+    let noted = mailcraft_model::contact_sync::ContactFolder { whole_at: NOW, ..folder };
+    let back: mailcraft_model::contact_sync::ContactFolder = serde_json::from_str(&serde_json::to_string(&noted).unwrap()).unwrap();
+    assert_eq!(back, noted);
+    assert_eq!(mailcraft_model::contact_sync::ContactFolder { whole_at: -9, ..noted }.tidied().unwrap().whole_at, 0);
+}
+
+/// Review of #2235: Microsoft Graph's whole list of a folder is paged by offset, and a contact
+/// moved or deleted elsewhere while it is read (one its list of changes is blind to) can leave out
+/// one that is still there. Being left out takes nothing away and makes nothing again: the folder
+/// keeps the one left out for the next read to ask for, and reads whole again; only the server's
+/// word for its id (gone) takes it away.
+#[test]
+fn a_contact_left_out_of_a_whole_list_is_kept_until_the_server_says() {
+    let (mut s, account) = session();
+    assert!(s.mailbox.account(account).unwrap().contacts_in_graph());
+    let main = s.mailbox.main_contact_folder(account).unwrap();
+    let (bo, cy) = (called(&s, "Bo"), called(&s, "Cy"));
+    // Cy changed here, not sent yet.
+    run(&mut s, "people.edit", json!({"id": cy, "notes": "Keep me"}));
+    // A whole list that leaves out Bo and Cy, said to be complete.
+    let whole = ContactsDownload { delta: "d-2".into(), read_at: NOW + 60, ..download(account, vec![]) };
+    run(&mut s, "sync.applyContacts", json!({"download": whole}));
+    // Both still here; Cy's change is still a change (not made again), and Bo waits to be asked for.
+    assert!(s.mailbox.contact(bo).is_some_and(|c| c.origin.id == "c-bo"));
+    assert!(s.mailbox.contact(cy).is_some_and(|c| c.origin.id == "c-cy" && c.notes == "Keep me"));
+    assert_eq!(notes(&s), [(cy, ContactChangeKind::Change, vec![ContactField::Notes])]);
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert_eq!(folder.unseen, ["c-bo"]);
+    // Not taken for a whole read: the next is whole again.
+    assert_eq!((folder.delta.as_str(), folder.whole_at), ("d-2", 0));
+    // A read that says nothing of Bo keeps him waiting.
+    let nothing = ContactsDownload { complete: false, ..download(account, vec![]) };
+    run(&mut s, "sync.applyContacts", json!({"download": nothing}));
+    assert_eq!(s.mailbox.contact_folder(main).unwrap().unseen, ["c-bo"]);
+    // Asked for, Bo is there: read, and no longer waiting.
+    let asked = ContactsDownload { complete: false, ..download(account, vec![person("c-bo", "Bo")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": asked}));
+    assert!(s.mailbox.contact(bo).is_some() && s.mailbox.contact_folder(main).unwrap().unseen.is_empty());
+    // Left out again, then the server says it has no such contact: gone.
+    let whole = ContactsDownload { delta: "d-3".into(), read_at: NOW + 120, ..download(account, vec![person("c-cy", "Cy")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": whole}));
+    assert!(s.mailbox.contact(bo).is_some());
+    let said = ContactsDownload { gone: vec!["c-bo".into()], read_at: NOW + 180, ..download(account, vec![person("c-cy", "Cy")]) };
+    run(&mut s, "sync.applyContacts", json!({"download": said}));
+    assert!(s.mailbox.contact(bo).is_none());
+    let folder = s.mailbox.contact_folder(main).unwrap();
+    assert!(folder.unseen.is_empty());
+    assert_eq!(folder.whole_at, NOW + 180);
+    // Cy, changed here, is never made again for being left out, however often: his change goes up,
+    // and only the server's answer that it has no such contact (404) makes him again.
+    for n in 0..3 {
+        let whole = ContactsDownload { read_at: NOW + 200 + n, ..download(account, vec![]) };
+        run(&mut s, "sync.applyContacts", json!({"download": whole}));
+        assert!(s.mailbox.contact(cy).is_some_and(|c| c.origin.id == "c-cy"));
+        assert_eq!(notes(&s), [(cy, ContactChangeKind::Change, vec![ContactField::Notes])]);
+    }
+    let op = upload(&mut s, account).ops.remove(0);
+    answer(&mut s, account, &op, ContactResult::Gone, "");
+    assert!(s.mailbox.contact(cy).is_some_and(|c| c.origin.id.is_empty() && c.notes == "Keep me"));
+    assert_eq!(notes(&s), [(cy, ContactChangeKind::Create, vec![])]);
 }

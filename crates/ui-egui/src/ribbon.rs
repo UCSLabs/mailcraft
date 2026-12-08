@@ -13,7 +13,7 @@ use std::sync::Arc;
 use egui::{Align2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::{CalView, Filter, Module, Pane, PeopleSort, SortBy, TaskFilter, TaskSort};
 use mailcraft_model::rich::Align;
-use mailcraft_model::{Account, Folder, FolderKind, Id, Importance};
+use mailcraft_model::{Account, AccountChoice, Folder, FolderKind, Id, Importance};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, medium, paint_clipped, regular, semibold};
@@ -808,8 +808,31 @@ fn home_people(app: &MailApp) -> Tab {
             ],
         ),
     ];
+    // Every contact read again from the server of the contacts shown (#2214): only where a server
+    // keeps them.
+    if let Some(params) = resync_params(app) {
+        groups.push(g("Send & Receive", vec![Item::big("sync", "Download\nContacts Again", "sync.resyncContacts", params).at(5, 5)]));
+    }
     groups.extend(find);
     Tab::of(groups)
+}
+
+/// What Download Contacts Again reads again: the folder People shows alone, else the folders of
+/// the account it shows, else every account's. `None` when no server keeps the contacts shown
+/// (On this computer, or no account's folder at all): the button isn't there.
+pub(crate) fn resync_params(app: &MailApp) -> Option<Value> {
+    let folders = &app.session.mailbox.contact_folders;
+    match app.session.view.people_account {
+        AccountChoice::Here => None,
+        AccountChoice::All => (!folders.is_empty()).then(|| json!({})),
+        AccountChoice::Account(account) => {
+            let shown = app.session.view.people_folder.filter(|id| folders.iter().any(|f| f.id == *id && f.account == account));
+            match shown {
+                Some(folder) => Some(json!({"account": account, "folder": folder})),
+                None => folders.iter().any(|f| f.account == account).then(|| json!({"account": account})),
+            }
+        }
+    }
 }
 
 /// What Merge Duplicates opens its dialog with: the contacts picked together in the list, when

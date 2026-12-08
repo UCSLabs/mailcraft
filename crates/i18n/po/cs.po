@@ -5637,6 +5637,22 @@ msgstr "Dvojitým kliknutím otevřete {name}"
 msgid "Download"
 msgstr "Stahování"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Download\n"
+"Contacts Again"
+msgstr ""
+"Stáhnout\n"
+"kontakty znovu"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Download Contacts Again"
+msgstr "Stáhnout kontakty znovu"
+
 #. command label
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
@@ -12122,6 +12138,12 @@ msgstr "Žádný příkaz neodpovídá."
 #, fuzzy
 msgid "No completed tasks yet."
 msgstr "Zatím žádné dokončené úkoly."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "No contacts folder is kept in step with a server"
+msgstr "Žádná složka kontaktů není synchronizována se serverem"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -29980,6 +30002,15 @@ msgid_plural "{n} contacts weren't moved, as they are still being sent to their 
 msgstr[0] "{n} kontakt nebyl přesunut, protože se stále odesílá na svůj server: {names}. Zkuste to znovu za chvíli."
 msgstr[1] "{n} kontakty nebyly přesunuty, protože se stále odesílají na své servery: {names}. Zkuste to znovu za chvíli."
 msgstr[2] "{n} kontaktů nebylo přesunuto, protože se stále odesílají na své servery: {names}. Zkuste to znovu za chvíli."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{n} contacts folder will be read again in full from its server"
+msgid_plural "{n} contacts folders will be read again in full from their servers"
+msgstr[0] "{n} složka kontaktů bude znovu celá načtena ze serveru"
+msgstr[1] "{n} složky kontaktů budou znovu celé načteny ze serverů"
+msgstr[2] "{n} složek kontaktů bude znovu celých načteno ze serverů"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

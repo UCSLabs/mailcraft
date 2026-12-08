@@ -127,6 +127,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"
+        | "sync.resyncContacts"
         | "ui.keepOffline"
         | "ui.connectMicrosoft"
         | "ui.automaticRepliesSignIn"
