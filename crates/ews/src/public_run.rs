@@ -28,7 +28,7 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
 use crate::directory;
-use crate::directory_run::{ContactsRoom, EventsRoom};
+use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom, take_versions};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -159,8 +159,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 };
                 let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
                     Ok(page) => page,
-                    // (The last request allowed found the server busy: what was found stands.)
-                    Err(Asked::Bad) if self.sends >= self.send_cap => return Ok((found, true)),
+                    // (The last request allowed brought no page: what was found stands.)
+                    Err(Asked::Bad | Asked::Code(_)) if self.sends >= self.send_cap => return Ok((found, true)),
                     // (A folder below the top that the owner may not look into is passed over.)
                     Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => break,
                     Err(other) => return Err(other),
@@ -253,6 +253,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // counted among the ones the room left short (#1270 review).)
         let mut unread: Vec<String> = Vec::new();
         let mut late_cals = 0usize;
+        // (Each picked calendar gets a share of the events left, so a full one can't leave the
+        // later picks unread for good; what the others leave goes to those cut short.)
+        let mut calendars_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Calendar).count();
+        let mut cut_calendars: Vec<CutCalendar> = Vec::new();
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let name = path_name("", &picked.name);
@@ -319,13 +323,27 @@ impl<E: HttpExchange> Run<'_, E> {
                         late_cals = late_cals.saturating_add(1);
                         continue;
                     }
-                    match self.read_events(&folder, &picked.id, from, to, true, known, events).await {
-                        Ok(download) => out.events.push(EventsDownload {
-                            account: request.account,
-                            email: request.email.clone(),
-                            group: GROUP.to_owned(),
-                            ..download
-                        }),
+                    let mut share = events.share(calendars_left);
+                    calendars_left = calendars_left.saturating_sub(1);
+                    let short =
+                        || CutCalendar { folder: folder.clone(), calendar: picked.id.clone(), group: GROUP.to_owned(), from, to, plain: true };
+                    if share.spent() {
+                        cut_calendars.push(short());
+                        continue;
+                    }
+                    match self.read_events(&folder, &picked.id, from, to, true, known, &mut share).await {
+                        Ok(download) => {
+                            events.take(&download.events);
+                            if !download.complete && share.spent() {
+                                cut_calendars.push(short());
+                            }
+                            out.events.push(EventsDownload {
+                                account: request.account,
+                                email: request.email.clone(),
+                                group: GROUP.to_owned(),
+                                ..download
+                            });
+                        }
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.)
                         Err(_) => out
@@ -354,7 +372,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
                     let (contacts, complete, retry, _listing) =
-                        match self.read_public_contacts(&folder, room, left, &std::collections::HashSet::new()).await {
+                        match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new()).await {
                             Ok(read) => read,
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => {
@@ -390,6 +408,15 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (The owner picked them and sees nothing without this: calendars the event room left
         // for the next run are said, as a failed read is (#1270 review).)
+        self.read_calendars_again(request, out, events, &cut_calendars).await?;
+        // (One that got no read at all waits too.)
+        let unread_cals = cut_calendars.iter().filter(|c| !out.events.iter().any(|d| d.group == GROUP && d.calendar == c.calendar)).count();
+        if unread_cals > 0
+            && let Some(list) = &mut out.calendars
+        {
+            list.complete = false;
+        }
+        late_cals = late_cals.saturating_add(unread_cals);
         if late_cals > 0 {
             out.errors.push(format!(
                 "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
@@ -441,11 +468,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 };
                 // (Who the book has already: contacts every earlier read of this run kept, so no
                 // round asks for anybody twice however the server orders its listing.)
-                let seen: std::collections::HashSet<String> = out
+                let seen: std::collections::HashMap<String, String> = out
                     .contacts
                     .iter()
                     .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
-                    .map(|d| d.contacts.iter().map(|c| c.id.clone()).collect())
+                    .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                     .unwrap_or_default();
                 let more = match self.read_public_contacts(&folder, room, left, &seen).await {
                     Ok(read) => read,
@@ -465,14 +492,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     if let Some(listing) = &listing {
                         book.contacts.retain(|c| listing.contains(c.id.as_str()));
                     }
-                    // (Servers list in whatever order they like: a contact an earlier read kept
-                    // may turn up in this one's range too, and is kept once.)
-                    let have: std::collections::HashSet<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
-                    let fresh: Vec<_> = contacts.into_iter().filter(|c| !have.contains(c.id.as_str())).collect();
-                    brought |= !fresh.is_empty();
-                    if !fresh.is_empty() {
-                        book.contacts.extend(fresh);
-                    }
+                    // (A contact an earlier read kept comes again only when it has changed
+                    // since, and then in place of the old one.)
+                    brought |= !contacts.is_empty();
+                    take_versions(&mut book.contacts, contacts);
                     book.complete |= complete;
                     if !book.complete {
                         still.push(picked);
@@ -529,7 +552,7 @@ impl<E: HttpExchange> Run<'_, E> {
         folder: &FolderInfo,
         room: &mut ContactsRoom,
         books_left: usize,
-        seen: &std::collections::HashSet<String>,
+        seen: &std::collections::HashMap<String, String>,
     ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>), Asked> {
         // (This book's share of what the run may still keep: a book that fills its share is read
         // again at the run's end, over just the books that filled theirs, so capacity the other
@@ -574,7 +597,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The entry the page before ended with: the step back asked for it again.)
                     continue;
                 }
-                if seen.contains(id.0.as_str()) {
+                if seen.get(id.0.as_str()) == Some(&id.1) {
                     // (Brought by the first read already: the second pass asks for nobody twice.)
                     continue;
                 }

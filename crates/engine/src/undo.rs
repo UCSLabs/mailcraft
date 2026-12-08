@@ -897,9 +897,7 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
     // [`events_stay`] keeps the event with it (#1270 review).)
     if !touched.changed_events.contains(&id)
         && then.calendar(e.calendar).is_none()
-        && let Some(c) = now.calendar(e.calendar)
-        && c.group == mailcraft_model::PUBLIC_GROUP
-        && then.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
+        && crate::cmd::public_folders::staying_calendars(then, now).iter().any(|c| c.id == e.calendar)
     {
         return false;
     }

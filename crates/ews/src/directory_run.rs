@@ -145,11 +145,14 @@ pub(crate) struct EventsRoom {
     /// What the account's own calendars leave for the picked public ones.
     reserve_events: usize,
     reserve_bytes: usize,
+    /// An event didn't fit: nothing more is taken until room is handed back. (What is left is
+    /// still counted, for the reads that come after.)
+    full: bool,
 }
 
 impl EventsRoom {
     pub(crate) fn new() -> EventsRoom {
-        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN, reserve_events: 0, reserve_bytes: 0 }
+        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN, reserve_events: 0, reserve_bytes: 0, full: false }
     }
 
     /// The run's room with a quarter kept back for the picked public calendars: own calendars
@@ -164,19 +167,37 @@ impl EventsRoom {
     pub(crate) fn give_back(&mut self, events: &[RemoteEvent]) {
         self.events = self.events.saturating_add(events.len());
         self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_add);
+        self.full = false;
+    }
+
+    /// What one of `calendars` reads may take of what is left.
+    pub(crate) fn share(&self, calendars: usize) -> EventsRoom {
+        let calendars = calendars.max(1);
+        EventsRoom {
+            events: self.events.checked_div(calendars).unwrap_or(0),
+            bytes: self.bytes.checked_div(calendars).unwrap_or(0),
+            ..EventsRoom::new()
+        }
+    }
+
+    /// Take the room of events read with a share of this one.
+    pub(crate) fn take(&mut self, events: &[RemoteEvent]) {
+        self.events = self.events.saturating_sub(events.len());
+        self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_sub);
     }
 
     /// The own calendars are read: what was kept back is the public calendars' now.
     pub(crate) fn release(&mut self) {
         self.reserve_events = 0;
         self.reserve_bytes = 0;
+        self.full = false;
     }
 
     /// Take one event's room: false when the run has read enough, and then the room is spent
     /// whole, so that nothing more is read in this run.
     fn spend(&mut self, event: &RemoteEvent) -> bool {
-        if self.events <= self.reserve_events || !self.spend_bytes(event_bytes(event)) {
-            self.events = self.events.min(self.reserve_events);
+        if self.full || self.events <= self.reserve_events || !self.spend_bytes(event_bytes(event)) {
+            self.full = true;
             return false;
         }
         self.events = self.events.saturating_sub(1);
@@ -187,7 +208,7 @@ impl EventsRoom {
     /// and then the room is spent whole.
     fn spend_bytes(&mut self, bytes: usize) -> bool {
         if bytes > self.bytes.saturating_sub(self.reserve_bytes) {
-            self.events = self.events.min(self.reserve_events);
+            self.full = true;
             return false;
         }
         self.bytes = self.bytes.saturating_sub(bytes);
@@ -197,8 +218,20 @@ impl EventsRoom {
     /// Whether no event at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
-        self.events <= self.reserve_events || self.bytes.saturating_sub(self.reserve_bytes) < event_bytes(&RemoteEvent::default())
+        self.full || self.events <= self.reserve_events || self.bytes.saturating_sub(self.reserve_bytes) < event_bytes(&RemoteEvent::default())
     }
+}
+
+/// A calendar a share of the run's room cut short or left unread: what it takes to read it again.
+pub(crate) struct CutCalendar {
+    pub(crate) folder: FolderInfo,
+    /// The id its events go by.
+    pub(crate) calendar: String,
+    /// The group of its download (empty: the account's own).
+    pub(crate) group: String,
+    pub(crate) from: i64,
+    pub(crate) to: i64,
+    pub(crate) plain: bool,
 }
 
 /// The bytes an event holds: the event itself, and every string and list kept of it.
@@ -267,6 +300,9 @@ pub async fn sync_directory<E: HttpExchange>(
             }
         }
     }
+    // (A listing asked for that the run never came to is one that couldn't be made, not one
+    // still on its way.)
+    out.public_browsed |= request.browse_public;
     out.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     out
 }
@@ -348,11 +384,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let public_calendars =
             request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Calendar).count();
         let mut events_room = EventsRoom::keeping_back(public_calendars);
-        let mut cut_calendars: Vec<(FolderInfo, String)> = Vec::new();
+        let mut cut_calendars: Vec<CutCalendar> = Vec::new();
+        // (Whether nothing but the room left the calendar list short of whole.)
+        let mut only_room = false;
         // The account's calendars: a refused or changed item is then read as the server has it.
         if request.calendars {
             match self.read_calendars(request, mailbox, out, &mut events_room, &mut cut_calendars).await {
-                Ok(()) => {}
+                Ok(room_alone) => only_room = room_alone,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
             }
@@ -375,16 +413,24 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The public folders' calendars and books the owner picked, and their listing when asked.
         if mailbox.is_none() {
+            let said = out.errors.len();
             self.public_folders(request, out, &mut room, &mut events_room).await?;
+            // (Anything the public folders left out is said, and keeps the list short of whole.)
+            only_room &= out.errors.len() == said;
         }
         // (The share of events kept for the public calendars is no longer needed: what they left
         // goes to the own calendars it cut short.)
-        if public_calendars > 0
-            && !cut_calendars.is_empty()
-            && !events_room.spent()
-            && let Err(Asked::Stop(stop)) = self.read_own_calendars_again(request, mailbox, out, &mut events_room, &cut_calendars).await
-        {
-            return Err(Asked::Stop(stop));
+        if public_calendars > 0 && !cut_calendars.is_empty() && !events_room.spent() {
+            if let Err(Asked::Stop(stop)) = self.read_calendars_again(request, out, &mut events_room, &cut_calendars).await {
+                return Err(Asked::Stop(stop));
+            }
+            let whole = |cut: &CutCalendar| out.events.iter().any(|d| d.group.is_empty() && d.calendar == cut.calendar && d.complete);
+            if only_room
+                && cut_calendars.iter().all(whole)
+                && let Some(list) = &mut out.calendars
+            {
+                list.complete = true;
+            }
         }
         // (The reservation did its work: what the picked books left standing comes back to the
         // account's own books, so an empty pick no longer keeps the last of every run's contacts
@@ -528,9 +574,10 @@ impl<E: HttpExchange> Run<'_, E> {
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut EventsRoom,
-        // The calendars the room cut short or left unread, with the id their events go by.
-        cut: &mut Vec<(FolderInfo, String)>,
-    ) -> Result<(), Asked> {
+        // The calendars the room cut short or left unread.
+        cut: &mut Vec<CutCalendar>,
+        // Answers whether nothing but the room left the list short of whole.
+    ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
         let mut list = CalendarsDownload {
             account: request.account,
@@ -538,8 +585,11 @@ impl<E: HttpExchange> Run<'_, E> {
             complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
             ..Default::default()
         };
+        let mut room_alone = list.complete;
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
+        let plain = mailbox.is_some();
+        let short = |folder: &FolderInfo, calendar: String| CutCalendar { folder: folder.clone(), calendar, group: String::new(), from, to, plain };
         for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
@@ -557,7 +607,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The run holds as many events as one run may: this calendar is left unread, and
                 // no list is taken as whole, so nothing here is removed for not being read.)
                 list.complete = false;
-                cut.push((folder.clone(), remote_id));
+                cut.push(short(folder, remote_id));
                 continue;
             }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
@@ -566,7 +616,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.account = request.account;
                     download.email = request.email.clone();
                     if !download.complete && room.spent() {
-                        cut.push((folder.clone(), remote_id));
+                        cut.push(short(folder, remote_id));
+                    } else {
+                        room_alone &= download.complete;
                     }
                     out.events.push(download);
                 }
@@ -577,6 +629,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (One calendar that can't be read keeps what is here of it; the others are read.)
                 Err(_) => {
                     list.complete = false;
+                    room_alone = false;
                     out.errors.push("Couldn't read a calendar from the server".to_owned());
                 }
             }
@@ -585,7 +638,7 @@ impl<E: HttpExchange> Run<'_, E> {
             list.complete = false;
         }
         out.calendars = Some(list);
-        Ok(())
+        Ok(room_alone)
     }
 
     /// The account's contacts, folder by folder, into `out`. A folder whose contacts can't be
@@ -654,27 +707,26 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
-    /// Read again the own calendars the share kept for the public ones cut short, with what those
-    /// left of the run's room: one that now brings more takes the cut read's place.
-    pub(crate) async fn read_own_calendars_again(
+    /// Read again the calendars a share of the room cut short, with what is left of it: one that
+    /// now brings more takes the cut read's place.
+    pub(crate) async fn read_calendars_again(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
-        mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut EventsRoom,
-        cut: &[(FolderInfo, String)],
+        cut: &[CutCalendar],
     ) -> Result<(), Asked> {
-        let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
-        for (folder, remote_id) in cut {
-            let at = out.events.iter().position(|d| d.group.is_empty() && d.calendar == *remote_id);
+        for short in cut {
+            let at = out.events.iter().position(|d| d.group == short.group && d.calendar == short.calendar);
             let had = at.and_then(|at| out.events.get(at)).map_or(&[][..], |d| d.events.as_slice());
             let mut again = *room;
             again.give_back(had);
             if again.spent() {
                 continue;
             }
-            let known: &[String] = request.series.iter().find(|ask| ask.calendar == *remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            let mut download = match self.read_events(folder, remote_id, from, to, mailbox.is_some(), known, &mut again).await {
+            let known: &[String] =
+                request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
+            let mut download = match self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await {
                 Ok(download) => download,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (The cut read stands.)
@@ -682,6 +734,7 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             download.account = request.account;
             download.email = request.email.clone();
+            download.group.clone_from(&short.group);
             match at.and_then(|at| out.events.get_mut(at)) {
                 Some(old) if download.complete || download.events.len() > old.events.len() => *old = download,
                 Some(_) => continue,
@@ -796,23 +849,20 @@ impl<E: HttpExchange> Run<'_, E> {
             }) else {
                 continue;
             };
-            let have: std::collections::HashSet<String> = download.contacts.iter().map(|c| c.id.clone()).collect();
-            let rest: Vec<(String, String)> = ids.iter().filter(|(id, _)| !have.contains(id)).cloned().collect();
+            let have: std::collections::HashMap<String, String> = download.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect();
+            // (Not read again only in the version the first pass has.)
+            let rest: Vec<(String, String)> = ids.iter().filter(|(id, key)| have.get(id) != Some(key)).cloned().collect();
             let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
             // (A contact the first pass brought that the second listing no longer names: the
             // download may carry it, but can't claim to be the book whole.)
-            let first_still_listed = have.iter().all(|id| listed_ids.contains(id));
+            let first_still_listed = have.keys().all(|id| listed_ids.contains(id));
             let read_again = self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await;
             let (contacts, whole, _capped, _hole) = match read_again {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => continue,
             };
-            for contact in contacts {
-                if !have.contains(contact.id.as_str()) {
-                    download.contacts.push(contact);
-                }
-            }
+            take_versions(&mut download.contacts, contacts);
             download.complete = whole_books && list_whole && whole && first_still_listed;
         }
         Ok(())
@@ -1540,6 +1590,17 @@ fn took(
         }
     }
     whole
+}
+
+/// Add `fresh` to `kept`: one already there is replaced by what was read of it now.
+pub(crate) fn take_versions(kept: &mut Vec<RemoteContact>, fresh: Vec<RemoteContact>) {
+    let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
+    for contact in fresh {
+        match at.get(&contact.id).and_then(|i| kept.get_mut(*i)) {
+            Some(old) => *old = contact,
+            None => kept.push(contact),
+        }
+    }
 }
 
 /// Cut `download` to what a download is taken with: one cut is not whole, so nothing cut is

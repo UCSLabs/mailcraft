@@ -75,6 +75,10 @@ struct PublicServer {
     /// Say it is busy to every other listing of the public folders, so that the
     /// last request the cap allows finds a busy server.
     busy: bool,
+    /// Answer the 200th listing of the public folders as a version the server doesn't know.
+    old_at_cap: bool,
+    /// Say it is busy to the 197th to 200th listing of the public folders.
+    busy_at_cap: bool,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -106,8 +110,15 @@ impl PublicServer {
             onepager: false,
             late_book: false,
             busy: false,
+            old_at_cap: false,
+            busy_at_cap: false,
             listings: Mutex::new(0),
         }
+    }
+
+    /// How many listings of the public folders were asked for.
+    fn listed_public(&self) -> usize {
+        self.asked().iter().filter(|b| b.contains("<m:FindFolder") && (b.contains("publicfoldersroot") || b.contains("Id=\"pf-"))).count()
     }
 
     fn asked(&self) -> Vec<String> {
@@ -207,6 +218,15 @@ impl HttpExchange for PublicServer {
             && self.asked().iter().filter(|b| b.contains("<m:FindFolder") && (b.contains("publicfoldersroot") || b.contains("Id=\"pf-"))).count() % 2
                 == 0
         {
+            Some(refused("FindFolder", "ErrorServerBusy"))
+        } else if find_folder && self.old_at_cap && body.contains("publicfoldersroot") && self.listed_public() == 200 {
+            Some(format!(
+                "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{}\"><s:Body><s:Fault><faultcode>a:ErrorInvalidServerVersion</faultcode><faultstring>No.</faultstring>\
+                 <detail><e:ResponseCode xmlns:e=\"{}\">ErrorInvalidServerVersion</e:ResponseCode></detail></s:Fault></s:Body></s:Envelope>",
+                crate::soap::SOAP,
+                crate::soap::ERRORS
+            ))
+        } else if find_folder && self.busy_at_cap && body.contains("publicfoldersroot") && (197..=200).contains(&self.listed_public()) {
             Some(refused("FindFolder", "ErrorServerBusy"))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
@@ -1169,4 +1189,45 @@ fn a_folder_page_that_does_not_say_it_is_the_last_has_not_ended() {
     let find = crate::folder::FindFolder::new(crate::DistinguishedFolder::PublicFoldersRoot, false, 0, 10);
     let page = find.answer(&crate::reply::Reply::parse(xml.as_bytes()).unwrap()).unwrap();
     assert!(page.last && !page.ended);
+}
+
+#[test]
+fn the_last_request_allowed_is_not_asked_again_in_an_older_version() {
+    let server = PublicServer { junk_forever: true, old_at_cap: true, ..PublicServer::new() };
+    let mut request = request();
+    request.calendars = false;
+    request.contacts = false;
+    request.browse_public = true;
+    let result = run(&server, &request);
+    assert_eq!(server.listed_public(), 200);
+    assert!(result.public_listing.is_some() && result.public_partial);
+}
+
+#[test]
+fn a_listing_the_run_never_came_to_is_said_to_have_been_tried() {
+    struct Down;
+    impl HttpExchange for Down {
+        fn exchange(&self, _: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            std::future::ready(Ok(HttpResponse::new(401, Vec::new())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut request = request();
+    request.browse_public = true;
+    let result = crate::standin::block_on(crate::sync_directory(&client, &Down, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.public_browsed && result.public_listing.is_none());
+}
+
+#[test]
+fn a_server_busy_for_the_last_time_at_the_cap_still_leaves_what_was_found() {
+    let server = PublicServer { junk_forever: true, busy_at_cap: true, ..PublicServer::new() };
+    let mut request = request();
+    request.calendars = false;
+    request.contacts = false;
+    request.browse_public = true;
+    let result = run(&server, &request);
+    assert_eq!(server.listed_public(), 200);
+    assert!(result.public_listing.is_some() && result.public_partial, "{:?}", result.errors);
+    assert_eq!(result.busy_for, None);
 }

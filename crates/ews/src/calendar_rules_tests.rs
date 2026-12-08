@@ -906,10 +906,20 @@ fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
-    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let mut room = crate::directory_run::EventsRoom { events: 5, ..crate::directory_run::EventsRoom::new() };
-    let cut = [(calendar_folder(), String::new())];
-    let Some(Ok(())) = crate::standin::block_on(run.read_own_calendars_again(&request, None, &mut out, &mut room, &cut)) else { panic!("not read") };
+    // One event kept by the cut read, and room for one more: only with the first one's place
+    // given back do both fit.
+    let had = mailcraft_model::remote::EventsDownload { events: vec![mailcraft_model::remote::RemoteEvent::default()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
     assert_eq!(out.events.len(), 1);
     assert_eq!(out.events[0].events.len(), 2);
     assert!(out.events[0].complete);

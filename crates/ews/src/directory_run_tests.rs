@@ -981,3 +981,40 @@ fn the_own_reads_stop_at_the_byte_reserve_too() {
     assert!(room.own_spent() && !room.spent());
     assert!(!ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small), ..ContactsRoom::new(1) }.own_spent());
 }
+
+/// A contact read again in a newer version takes the old one's place.
+#[test]
+fn a_contact_that_changed_between_two_reads_is_kept_in_its_newer_version() {
+    let contact = |id: &str, key: &str| RemoteContact { id: id.into(), change_key: key.into(), ..Default::default() };
+    let mut kept = vec![contact("a", "k1"), contact("b", "k1")];
+    take_versions(&mut kept, vec![contact("a", "k2"), contact("c", "k1")]);
+    let got: Vec<(&str, &str)> = kept.iter().map(|c| (c.id.as_str(), c.change_key.as_str())).collect();
+    assert_eq!(got, [("a", "k2"), ("b", "k1"), ("c", "k1")]);
+}
+
+/// Each picked public calendar gets its share, and what one didn't use is still there.
+#[test]
+fn each_picked_public_calendar_gets_a_share_of_the_events_left() {
+    let mut room = EventsRoom::new();
+    let mut share = room.share(2);
+    let small = RemoteEvent::default();
+    let mut taken = Vec::new();
+    while share.spend(&small) {
+        taken.push(small.clone());
+    }
+    assert_eq!(taken.len(), MAX_EVENTS_RUN / 2);
+    room.take(&taken);
+    assert!(!room.spent(), "the second one's half stands");
+}
+
+/// An event too big for the bytes left stops the reading, and takes no event places with it.
+#[test]
+fn an_event_that_does_not_fit_leaves_the_places_for_later_reads() {
+    let small = RemoteEvent::default();
+    let mut room = EventsRoom { events: 3, bytes: event_bytes(&small), ..EventsRoom::new() };
+    let big = RemoteEvent { description: "n".repeat(10), ..Default::default() };
+    assert!(!room.spend(&big) && room.spent() && !room.spend(&small));
+    room.give_back(std::slice::from_ref(&small));
+    assert!(!room.spent());
+    assert_eq!(room.events, 4);
+}

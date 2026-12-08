@@ -426,35 +426,52 @@ pub(crate) fn after_open_swap(mb: &mut Mailbox, before: &Mailbox, account: Id) {
     }
 }
 
+/// Whether the calendar `id` is a public folder's, whatever its rights say at the moment: it is
+/// only read.
+pub(crate) fn is_mirror(mb: &Mailbox, id: Id) -> bool {
+    mb.calendars.iter().any(|c| {
+        c.id == id && c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)
+    })
+}
+
+/// A server's calendar a sync has removed since the snapshot was taken.
+fn removed_since(c: &Calendar, now: &Mailbox) -> bool {
+    c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
+}
+
+/// The shown public folders' calendars of `now` that going back to `then` keeps, as far as the
+/// calendar table has room: one removed since gives up its place, and without one the public
+/// calendar waits for the next run. The undo and its preview both go by this.
+pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a Calendar> {
+    let freed = then.calendars.iter().filter(|c| removed_since(c, now)).count();
+    let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(then.calendars.len());
+    let shown = then.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.as_str())));
+    shown
+        .filter_map(|(account, id)| {
+            let public = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+            if then.calendars.iter().any(public) { None } else { now.calendars.iter().find(|c| public(c)) }
+        })
+        .take(room)
+        .collect()
+}
+
 /// The calendar and address-book folder a run made of a shown public folder after the step's
 /// snapshot: the mailbox the undo (or redo) goes back to still shows the folder, so they belong
 /// there too — and the run's events, which the undo merge keeps by the calendars it finds here,
 /// and its contacts, which it leaves as they are. Undoing the open itself stays unaffected: its
 /// snapshot shows no folder, and [`after_open_swap`] then takes the rest (#1270 review).
 pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox) {
+    let adding: Vec<Calendar> = staying_calendars(out, now).into_iter().cloned().collect();
+    for calendar in adding {
+        if out.calendars.len() >= super::remote::MAX_CALENDARS
+            && let Some(gone) = out.calendars.iter().find(|c| removed_since(c, now)).map(|c| c.id)
+        {
+            super::remote::forget_calendars(out, &[gone]);
+        }
+        out.calendars.push(calendar);
+    }
     let shown: Vec<(Id, String)> = out.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
     for (account, id) in shown {
-        let public = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
-        if out.calendars.iter().all(|c| !public(c))
-            && let Some(calendar) = now.calendars.iter().find(|c| public(c))
-        {
-            // (A full table: a server's calendar the snapshot has and a sync has removed since
-            // gives up its place; without one the public calendar waits for the next run.)
-            if out.calendars.len() >= super::remote::MAX_CALENDARS
-                && let Some(gone) = out
-                    .calendars
-                    .iter()
-                    .find(|c| {
-                        c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
-                    })
-                    .map(|c| c.id)
-            {
-                super::remote::forget_calendars(out, &[gone]);
-            }
-            if out.calendars.len() < super::remote::MAX_CALENDARS {
-                out.calendars.push(calendar.clone());
-            }
-        }
         let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
         if out.contact_folders.iter().all(|f| !book(f))
             && let Some(folder) = now.contact_folders.iter().find(|f| book(f))

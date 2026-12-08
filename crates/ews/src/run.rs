@@ -250,7 +250,14 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             self.sends = self.sends.saturating_add(1);
             let version = self.client.version();
-            let called = if once { self.client.call_once(self.exchange, operation).await } else { self.client.call(self.exchange, operation).await };
+            let called = if once {
+                self.client.call_once(self.exchange, operation).await
+            } else if self.sends >= self.send_cap {
+                // (The last request allowed: not asked once more in an older version either.)
+                self.client.call_single(self.exchange, operation).await
+            } else {
+                self.client.call(self.exchange, operation).await
+            };
             // (Asked once more in an older version: that was a request too.)
             if self.client.version() != version {
                 self.sends = self.sends.saturating_add(1);
@@ -272,11 +279,12 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
-                    if tries > BUSY_TRIES {
-                        return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
-                    }
+                    // (Nothing more may be sent: the caller keeps what it has.)
                     if self.sends >= self.send_cap {
                         return Err(Asked::Bad);
+                    }
+                    if tries > BUSY_TRIES {
+                        return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }
                     if !(self.wait)(back_off_ms) {
                         return Err(Asked::Stop(Stop::Cancelled));

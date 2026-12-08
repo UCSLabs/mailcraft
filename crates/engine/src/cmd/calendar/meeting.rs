@@ -330,11 +330,7 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
             Part::Series => None,
         };
         // (A public folder's calendar is only read: the forward would wait and never be sent.)
-        if s.mailbox
-            .calendars
-            .iter()
-            .any(|c| c.id == event.calendar && c.group == mailcraft_model::PUBLIC_GROUP && c.rights == mailcraft_model::Rights::Read)
-        {
+        if crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
             return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
         }
         remote::note_forward(s, &event, day, to.clone(), &note)?;

@@ -342,5 +342,11 @@ fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.failures.contains_key(&account));
+    assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
+    // Other days don't wait for it.
+    for _ in 0..8 {
+        a.session.run("view.next", &serde_json::json!({})).unwrap();
+    }
+    assert!(a.ews_calendar_tick_at(3.0));
 }

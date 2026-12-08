@@ -1360,3 +1360,76 @@ fn undo_adds_no_public_calendar_past_the_mailboxs_limit() {
     assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS);
     assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"));
 }
+
+#[test]
+fn the_undo_preview_names_a_public_event_a_full_calendar_table_has_no_place_for() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut then = s.mailbox.clone();
+    let mut now = s.mailbox.clone();
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    now.events.insert(880, std::sync::Arc::new(mailcraft_model::Event { id: 880, calendar: 5_000, ..Default::default() }));
+    assert!(!crate::undo::event_as_then(&then, &Default::default(), &now, 880), "kept while there is room");
+    while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, ..Default::default() });
+    }
+    assert!(crate::undo::event_as_then(&then, &Default::default(), &now, 880), "and named when there is none");
+}
+
+#[test]
+fn a_list_of_public_calendars_alone_tidies_no_local_calendar_away() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.mailbox.calendars.push(Calendar { id: 4_242, name: "Calendar".into(), ..Default::default() });
+    let mut only = result(account, None, true);
+    if let Some(list) = &mut only.calendars {
+        list.calendars.retain(|c| !c.main);
+    }
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &only).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 4_242), "{:?}", s.mailbox.calendars);
+}
+
+#[test]
+fn a_rename_in_the_part_of_a_name_that_is_not_shown_still_ends_the_yes() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let name = |middle: &str| format!("Team/{}{middle}{}", "a".repeat(115), "b".repeat(30));
+    let found = |middle: &str| vec![PublicFolder { id: "pf-holidays".into(), name: name(middle), kind: PublicFolderKind::Calendar }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found("X")), false)).unwrap();
+    let params = json!({"account": account, "id": "pf-holidays"});
+    let what = crate::agent::describe(&s, "publicFolders.open", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found("Y")), false)).unwrap();
+    assert_eq!(crate::agent::describe(&s, "publicFolders.open", &params), what, "the question reads the same");
+    assert!(shown.check(&s, "publicFolders.open", &params).is_err_and(|e| e.contains("has changed")));
+}
+
+#[test]
+fn events_stay_when_one_of_two_accounts_with_one_number_shows_the_folder() {
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.opened_public = Vec::new();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    s.mailbox.accounts.push(twin);
+    let bad: u64 = (1 << 53) + 13;
+    for id in ["pf-holidays", "pf-old"] {
+        s.mailbox.calendars.push(Calendar {
+            id: bad,
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            origin: Origin { account, id: id.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.mailbox.events.insert(881, std::sync::Arc::new(mailcraft_model::Event { id: 881, calendar: bad, title: "Kept".into(), ..Default::default() }));
+    s.mailbox.repair();
+    assert!(s.mailbox.events.values().any(|e| e.title == "Kept"), "{:?}", s.mailbox.events);
+}

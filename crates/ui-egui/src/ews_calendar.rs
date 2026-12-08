@@ -75,6 +75,9 @@ pub(crate) struct EwsCalendar {
     job: Option<Job>,
     read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
     failures: HashMap<Id, (u32, f64)>,
+    /// The stretch of each account's last read that came in part, how often in a row, and when:
+    /// only that stretch waits before it is read again.
+    partial: HashMap<Id, ((Timestamp, Timestamp), u32, f64)>,
 }
 
 impl MailApp {
@@ -134,6 +137,13 @@ impl MailApp {
             let (failures, at) = self.ews_calendar.failures.get(&account).copied().unwrap_or((0, 0.0));
             let patience = (FIRST_RETRY_MS * f64::from(1u32 << failures.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS);
             if failures > 0 && now - at < patience {
+                continue;
+            }
+            if let Some(((from, to), times, at)) = self.ews_calendar.partial.get(&account).copied()
+                && from <= window.0
+                && window.1 <= to
+                && now - at < (FIRST_RETRY_MS * f64::from(1u32 << times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
+            {
                 continue;
             }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
@@ -244,10 +254,8 @@ impl MailApp {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
         // (A list or a calendar that came in part leaves the days to be read again.)
-        let mut came_whole = result.errors.is_empty()
-            && result.busy_for.is_none()
-            && result.calendars.as_ref().is_none_or(|list| list.complete)
-            && result.events.iter().all(|download| download.complete);
+        let part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
+        let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)
@@ -264,8 +272,13 @@ impl MailApp {
                 return;
             }
         }
-        if came_whole {
+        if came_whole && part {
             self.ews_calendar.failures.remove(&account);
+            let times = self.ews_calendar.partial.get(&account).filter(|(stretch, ..)| *stretch == job.stretch).map_or(0, |(_, n, _)| *n);
+            self.ews_calendar.partial.insert(account, (job.stretch, times.saturating_add(1), now));
+        } else if came_whole {
+            self.ews_calendar.failures.remove(&account);
+            self.ews_calendar.partial.remove(&account);
             self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
         } else {
             self.ews_calendar_failed(account, now);

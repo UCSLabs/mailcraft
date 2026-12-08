@@ -73,6 +73,11 @@ impl Client {
         self.negotiated(exchange, operation, false).await
     }
 
+    /// [`Client::call`] as one request and no more: no second try in an older version.
+    pub(crate) async fn call_single<E: HttpExchange>(&self, exchange: &E, operation: &Element) -> Result<Reply, Error> {
+        self.send(exchange, self.request(operation)?, false).await
+    }
+
     /// [`Client::call`] for an operation that makes or sends something (`CreateItem`, `SendItem`,
     /// a move): the request is marked so that the program never sends it twice
     /// ([`HttpRequest::once`]), and an answer lost after it went out is [`TransportError::Lost`].

@@ -3478,7 +3478,10 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     merged.checked = mailbox.event_checks != before_checks;
     // And beside the server's calendar, the mailbox's own says where it lives, or goes.
     let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
-    settle_calendars(mailbox);
+    // (A public folder's events say nothing of the mailbox's own calendars.)
+    if download.group != mailcraft_model::PUBLIC_GROUP {
+        settle_calendars(mailbox);
+    }
     merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);
     Ok(merged)
 }
@@ -3504,7 +3507,7 @@ fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, ha
         // one of those that the owner didn't just do. The category stays here.)
         let own_meeting = !fresh.origin.guest && !fresh.attendees.is_empty();
         // (Nor in a public folder's calendar, which is only read: the change would wait for good.)
-        let mirror = mailbox.calendars.iter().any(|c| c.id == fresh.calendar && c.group == mailcraft_model::PUBLIC_GROUP && c.rights == Rights::Read);
+        let mirror = super::public_folders::is_mirror(mailbox, fresh.calendar);
         if !own_meeting && !mirror && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
             mailbox.event_changes.push(EventChange {
                 account,
@@ -3868,7 +3871,10 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         }
         dropped.extend(tidy_changes(mailbox));
     }
-    settle_calendars(mailbox);
+    // (A list of public calendars alone says nothing of the others: none of them is tidied away.)
+    if !no_main {
+        settle_calendars(mailbox);
+    }
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
     // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
     // its calendar is read at the group from now on, without asking at the address again.

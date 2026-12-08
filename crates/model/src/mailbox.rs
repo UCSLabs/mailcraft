@@ -6242,11 +6242,16 @@ impl Mailbox {
         // (A number only stale public calendars shared: their events go with them here, as no
         // later pass could tell whose they were and they would end up in the default calendar.)
         let mut only_stale: HashMap<Id, bool> = HashMap::new();
+        let shown: HashSet<(Id, &str)> = self
+            .accounts
+            .iter()
+            .filter(|a| a.kind == crate::AccountKind::Exchange)
+            .flat_map(|a| a.opened_public.iter().take(crate::MAX_PUBLIC_FOLDERS).map(move |o| (a.id, o.id.as_str())))
+            .collect();
+        let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
-            let stale = c.group == crate::PUBLIC_GROUP
-                && self.accounts.iter().any(|a| {
-                    a.id == c.origin.account && a.kind == crate::AccountKind::Exchange && !a.opened_public.iter().any(|o| o.id == c.origin.id)
-                });
+            let stale =
+                c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.as_str()));
             *only_stale.entry(c.id).or_insert(true) &= stale;
         }
         let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();
