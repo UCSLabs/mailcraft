@@ -35,3 +35,16 @@ fn russian_plurals_and_dates() {
         ("воскресенье, 11 октября 2026 г.".into(), "03.10.2025".into(), "21:05".into())
     );
 }
+
+/// A count in a context: the unit after the repeat editor's number field takes the form the
+/// number asks for, apart from the same English word elsewhere.
+#[test]
+fn a_count_in_a_context() {
+    const AFTER: &str = "repeat interval, after its number";
+    let forms: Vec<&str> = [1, 2, 5, 21].iter().map(|n| Lang::Russian.tcn(AFTER, *n, "week", "weeks")).collect();
+    assert_eq!(forms, ["неделю", "недели", "недель", "неделю"]);
+    assert_eq!(Lang::English.tcn(AFTER, 1, "week", "weeks"), "week");
+    assert_eq!(Lang::English.tcn(AFTER, 2, "week", "weeks"), "weeks");
+    // Without the entry in that context, English: never another entry's translation.
+    assert_eq!(Lang::Russian.tcn("no such context", 2, "week", "weeks"), "weeks");
+}

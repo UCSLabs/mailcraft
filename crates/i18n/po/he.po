@@ -6396,18 +6396,12 @@ msgstr[0] "כל {n} שעה"
 msgstr[1] "כל {n} שעות"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "כל {n} דקה"
 msgstr[1] "כל {n} דקות"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "כל {n} דקות"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16363,14 +16357,18 @@ msgstr "שמירת תיבת הדואר…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "שומר את תיבת הדואר… כותב {done} מתוך {total} גופי הודעות וקבצים מצורפים"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "שומר את תיבת הדואר… כותב {done} מתוך {n} גוף הודעה וקובץ מצורף"
+msgstr[1] "שומר את תיבת הדואר… כותב {done} מתוך {n} גופי הודעות וקבצים מצורפים"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "שומר את תיבת הדואר… {done} מתוך {total} הודעות"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "שומר את תיבת הדואר… {done} מתוך {n} הודעה"
+msgstr[1] "שומר את תיבת הדואר… {done} מתוך {n} הודעות"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22641,6 +22639,12 @@ msgstr "לא ניתן לאמת את החתימה הדיגיטלית של הוד�
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "פעולה זו מעבירה את הפעילות אל {when}, ב־{to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "פעולה זו מעבירה {n} פעילות אל {when}, ב־{to}."
@@ -25729,12 +25733,6 @@ msgstr "הכותרת מכילה {words}"
 msgid "high"
 msgstr "גבוהה"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "שעות"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26058,12 +26056,6 @@ msgstr "סימון כנקראה"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "להודעה {id} אין מקור שמור"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "דקות"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26760,6 +26752,42 @@ msgstr "הנמען מכיל {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "כתובת הנמען מכילה {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "יום"
+msgstr[1] "ימים"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "חודש"
+msgstr[1] "חודשים"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "שבוע"
+msgstr[1] "שבועות"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "שנה"
+msgstr[1] "שנים"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31190,6 +31218,21 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "כל {n} דקות"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "שומר את תיבת הדואר… כותב {done} מתוך {total} גופי הודעות וקבצים מצורפים"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "שומר את תיבת הדואר… {done} מתוך {total} הודעות"
+
+#~ msgid "hours"
+#~ msgstr "שעות"
+
+#~ msgid "minutes"
+#~ msgstr "דקות"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

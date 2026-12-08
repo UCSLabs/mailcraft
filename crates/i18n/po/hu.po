@@ -6386,18 +6386,12 @@ msgstr[0] "Óránként"
 msgstr[1] "{n} óránként"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Percenként"
 msgstr[1] "{n} percenként"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Minden {n} percben"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16335,14 +16329,18 @@ msgstr "Postafiók mentése…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "A postafiókát mentve… {done}-t írva {total} testekről és mellékletokról"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "A postafiók mentése… {done}/{n} üzenettörzs és melléklet írása"
+msgstr[1] "A postafiók mentése… {done}/{n} üzenettörzs és melléklet írása"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "A postafiókát megmentve… a {total} {done} üzenetei"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "A postafiók mentése… {done}/{n} üzenet"
+msgstr[1] "A postafiók mentése… {done}/{n} üzenet"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22609,6 +22607,12 @@ msgstr "Ez az üzenet digitális aláírása nem ellenőrizhető."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Ez áthelyezi a találkozót ide: {when}, ebbe: {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Ez {n} találkozót helyez át ide: {when}, ebbe: {to}."
@@ -25689,12 +25693,6 @@ msgstr "a fejléc tartalmazza: {words}"
 msgid "high"
 msgstr "magas"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "óra"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26018,12 +26016,6 @@ msgstr "olvasottnak jelölés"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "üzenet {id} nem eredeti"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "perc"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26720,6 +26712,42 @@ msgstr "a címzett tartalmazza: {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "a címzett címe tartalmazza: {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "nap"
+msgstr[1] "nap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "hónap"
+msgstr[1] "hónap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "hét"
+msgstr[1] "hét"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "év"
+msgstr[1] "év"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31150,6 +31178,21 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Minden {n} percben"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "A postafiókát mentve… {done}-t írva {total} testekről és mellékletokról"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "A postafiókát megmentve… a {total} {done} üzenetei"
+
+#~ msgid "hours"
+#~ msgstr "óra"
+
+#~ msgid "minutes"
+#~ msgstr "perc"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

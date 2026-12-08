@@ -6386,17 +6386,11 @@ msgid_plural "Every {n} hours"
 msgstr[0] "{n} 時間ごと"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "{n} 分ごと"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "{n} 分ごと"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16335,14 +16329,16 @@ msgstr "メールボックスを保存しています…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "メールボックスを保存しています… 本文と添付ファイル {done} / {total} 件を書き込み中"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "メールボックスを保存しています… 本文と添付ファイル {done} / {n} 件を書き込み中"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "メールボックスを保存しています… {done} / {total} 件のメッセージ"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "メールボックスを保存しています… {done} / {n} 件のメッセージ"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22593,6 +22589,12 @@ msgstr "このメッセージの電子署名を確認できません。"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "{to}の予定を {when}に移動します。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "{to}の予定 {n} 件を、最も早いものを {when}に、他のものを同じだけずらして移動します。"
@@ -25666,12 +25668,6 @@ msgstr "ヘッダーに{words}を含む"
 msgid "high"
 msgstr "高"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "時間"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -25995,12 +25991,6 @@ msgstr "開封済みにする"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "メッセージ {id}には元のメッセージが保存されていません"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "分"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26697,6 +26687,38 @@ msgstr "受信者に{words}を含む"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "受信者のアドレスに{words}を含む"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "日"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "か月"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "週間"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "年"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30983,6 +31005,21 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "{n} 分ごと"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "メールボックスを保存しています… 本文と添付ファイル {done} / {total} 件を書き込み中"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "メールボックスを保存しています… {done} / {total} 件のメッセージ"
+
+#~ msgid "hours"
+#~ msgstr "時間"
+
+#~ msgid "minutes"
+#~ msgstr "分"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

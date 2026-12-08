@@ -1532,7 +1532,11 @@ fn batch_question(app: &MailApp, id: &str, params: &Value, items: &[mailcraft_en
         let events = || items.iter().filter_map(|item| mb.event(item.id));
         let (timed, whole) = (events().any(|event| !event.all_day), events().any(|event| event.all_day));
         let when = if timed { when } else { crate::dates::long(start.date) };
-        let moves = if timed && whole {
+        // (One appointment is named without a count: in some languages the form for one also
+        // serves 21, 31…, where the earliest and the others have to be said.)
+        let moves = if n == 1 {
+            tl!("This moves the appointment to {when}, in {to}.").to_string()
+        } else if timed && whole {
             tln!(
                 n,
                 "This moves {n} appointment, the earliest with a time of day to {when} and the others by as much, in {to}.",

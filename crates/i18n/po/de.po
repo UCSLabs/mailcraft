@@ -6085,17 +6085,12 @@ msgstr[0] "Jede Stunde"
 msgstr[1] "Alle {n} Stunden"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Jede Minute"
 msgstr[1] "Alle {n} Minuten"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-msgid "Every {n} minutes"
-msgstr "Alle {n} Minuten"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -15479,14 +15474,18 @@ msgstr "Postfach wird gespeichert…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Postfach wird gespeichert… {done} von {total} Nachrichtentexten und Anlagen geschrieben"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Postfach wird gespeichert… {done} von {n} Nachrichtentext und Anlage geschrieben"
+msgstr[1] "Postfach wird gespeichert… {done} von {n} Nachrichtentexten und Anlagen geschrieben"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Postfach wird gespeichert… {done} von {total} Nachrichten"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Postfach wird gespeichert… {done} von {n} Nachricht"
+msgstr[1] "Postfach wird gespeichert… {done} von {n} Nachrichten"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -21439,6 +21438,12 @@ msgstr "Die digitale Signatur dieser Nachricht kann nicht überprüft werden."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Damit wird der Termin auf {when} verschoben, in {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Damit wird {n} Termin auf {when} verschoben, in {to}."
@@ -24383,11 +24388,6 @@ msgstr "die Kopfzeile enthält {words}"
 msgid "high"
 msgstr "hoch"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-msgid "hours"
-msgstr "Stunden"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "iCloud"
@@ -24694,11 +24694,6 @@ msgstr "als gelesen markieren"
 #: crates/engine/src/session.rs
 msgid "message {id} keeps no original"
 msgstr "Nachricht {id} enthält kein Original"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-msgid "minutes"
-msgstr "Minuten"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -25362,6 +25357,42 @@ msgstr "der Empfänger enthält {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "die Adresse des Empfängers enthält {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "Tag"
+msgstr[1] "Tage"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "Monat"
+msgstr[1] "Monate"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "Woche"
+msgstr[1] "Wochen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "Jahr"
+msgstr[1] "Jahre"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29598,6 +29629,21 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Alle {n} Minuten"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Postfach wird gespeichert… {done} von {total} Nachrichtentexten und Anlagen geschrieben"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Postfach wird gespeichert… {done} von {total} Nachrichten"
+
+#~ msgid "hours"
+#~ msgstr "Stunden"
+
+#~ msgid "minutes"
+#~ msgstr "Minuten"
 
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
 #~ msgstr "Microsoft konnte nicht erreicht werden, um den Kalender von {address} zu öffnen. Bitte versuchen Sie es gleich noch einmal."

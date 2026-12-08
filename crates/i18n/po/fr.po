@@ -6002,18 +6002,12 @@ msgstr[0] "Toutes les heures"
 msgstr[1] "Toutes les {n} heures"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Toutes les minutes"
 msgstr[1] "Toutes les {n} minutes"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Toutes les {n} minutes"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -15797,14 +15791,18 @@ msgstr "Enregistrement de la boîte aux lettres…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Enregistrement de la boîte aux lettres… écriture de {done} sur {total} corps de message et pièces jointes"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Enregistrement de la boîte aux lettres… écriture de {done} sur {n} corps de message et pièce jointe"
+msgstr[1] "Enregistrement de la boîte aux lettres… écriture de {done} sur {n} corps de message et pièces jointes"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Enregistrement de la boîte aux lettres… {done} messages sur {total}"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Enregistrement de la boîte aux lettres… {done} sur {n} message"
+msgstr[1] "Enregistrement de la boîte aux lettres… {done} sur {n} messages"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22029,6 +22027,12 @@ msgstr "La signature numérique de ce message ne peut pas être vérifiée."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Ceci déplace le rendez-vous à {when}, dans {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Ceci déplace {n} rendez-vous à {when}, dans {to}."
@@ -25064,11 +25068,6 @@ msgstr "l'en-tête contient {words}"
 msgid "high"
 msgstr "haute"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-msgid "hours"
-msgstr "heures"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "iCloud"
@@ -25387,12 +25386,6 @@ msgstr "le marquer comme lu"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "le message {id} ne conserve pas d'original"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minutes"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26089,6 +26082,42 @@ msgstr "le destinataire contient {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "l'adresse du destinataire contient {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "jour"
+msgstr[1] "jours"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "mois"
+msgstr[1] "mois"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "semaine"
+msgstr[1] "semaines"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "an"
+msgstr[1] "ans"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30506,6 +30535,21 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Toutes les {n} minutes"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Enregistrement de la boîte aux lettres… écriture de {done} sur {total} corps de message et pièces jointes"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Enregistrement de la boîte aux lettres… {done} messages sur {total}"
+
+#~ msgid "hours"
+#~ msgstr "heures"
+
+#~ msgid "minutes"
+#~ msgstr "minutes"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

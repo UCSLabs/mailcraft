@@ -6385,17 +6385,11 @@ msgid_plural "Every {n} hours"
 msgstr[0] "每 {n} 小时"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "每 {n} 分钟"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "每 {n} 分钟"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16328,14 +16322,16 @@ msgstr "正在保存邮箱…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "正在保存邮箱…正在写入正文和附件，已完成 {done}/{total}"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "正在保存邮箱…正在写入正文和附件，已完成 {done}/{n}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "正在保存邮箱…已处理 {done}/{total} 封邮件"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "正在保存邮箱…已处理 {done}/{n} 封邮件"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22582,6 +22578,12 @@ msgstr "无法验证此邮件的数字签名。"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "此操作将把约会移到 {when}，位于 {to}。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "此操作将移动 {n} 项约会：最早的一项移到 {when}，其余的移动相同的时长，位于 {to}。"
@@ -25661,12 +25663,6 @@ msgstr "邮件头包含 {words}"
 msgid "high"
 msgstr "高"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "小时"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -25990,12 +25986,6 @@ msgstr "标记为已读"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "邮件 {id} 未保留原件"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "分钟"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26692,6 +26682,38 @@ msgstr "收件人包含 {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "收件人地址包含 {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "天"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "个月"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "周"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "年"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30978,6 +31000,21 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "每 {n} 分钟"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "正在保存邮箱…正在写入正文和附件，已完成 {done}/{total}"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "正在保存邮箱…已处理 {done}/{total} 封邮件"
+
+#~ msgid "hours"
+#~ msgstr "小时"
+
+#~ msgid "minutes"
+#~ msgstr "分钟"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

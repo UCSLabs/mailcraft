@@ -6190,18 +6190,12 @@ msgstr[0] "Elk uur"
 msgstr[1] "Elke {n} uur"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Elke minuut"
 msgstr[1] "Elke {n} minuten"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Elke {n} minuten"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -15848,14 +15842,18 @@ msgstr "Bezig met opslaan van het postvak…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Bezig met opslaan van het postvak… {done} van {total} berichtteksten en bijlagen worden geschreven"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Bezig met opslaan van het postvak… {done} van {n} berichttekst en bijlage wordt geschreven"
+msgstr[1] "Bezig met opslaan van het postvak… {done} van {n} berichtteksten en bijlagen worden geschreven"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Bezig met opslaan van het postvak… {done} van {total} berichten"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Bezig met opslaan van het postvak… {done} van {n} bericht"
+msgstr[1] "Bezig met opslaan van het postvak… {done} van {n} berichten"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22037,6 +22035,12 @@ msgstr "De digitale ondertekening van dit bericht kan niet worden gecontroleerd.
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Hiermee wordt de afspraak verplaatst naar {when}, in {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Hiermee wordt {n} afspraak verplaatst naar {when}, in {to}."
@@ -25072,12 +25076,6 @@ msgstr "de koptekst bevat {words}"
 msgid "high"
 msgstr "hoog"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "uur"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -25400,12 +25398,6 @@ msgstr "als gelezen markeren"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "bericht {id} behoudt geen origineel"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minuten"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26102,6 +26094,42 @@ msgstr "de ontvanger bevat {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "het adres van de ontvanger bevat {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "dag"
+msgstr[1] "dagen"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "maand"
+msgstr[1] "maanden"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "week"
+msgstr[1] "weken"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "jaar"
+msgstr[1] "jaar"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -30520,6 +30548,21 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Elke {n} minuten"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Bezig met opslaan van het postvak… {done} van {total} berichtteksten en bijlagen worden geschreven"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Bezig met opslaan van het postvak… {done} van {total} berichten"
+
+#~ msgid "hours"
+#~ msgstr "uur"
+
+#~ msgid "minutes"
+#~ msgstr "minuten"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

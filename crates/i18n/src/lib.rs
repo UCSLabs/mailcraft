@@ -346,6 +346,17 @@ impl Lang {
             lang => catalogue(lang).and_then(|c| c.get_plural(one, n)).unwrap_or(english),
         }
     }
+
+    /// [`Lang::tn`] in `context` (`msgctxt`): a count whose English is also used, apart, as
+    /// another text ("day" after a number field against "day" on its own).
+    pub fn tcn<'a>(self, context: &str, n: u64, one: &'a str, other: &'a str) -> &'a str {
+        let english = if Rule::NotOne.index(n) == 0 { one } else { other };
+        match self {
+            Lang::English => english,
+            Lang::Pseudo => pseudo(english),
+            lang => catalogue(lang).and_then(|c| c.get_plural(&po::key(Some(context), one), n)).unwrap_or(english),
+        }
+    }
 }
 
 /// A language's catalogue, read once.

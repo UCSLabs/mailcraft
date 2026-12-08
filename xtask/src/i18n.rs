@@ -574,7 +574,7 @@ fn ribbon(toks: &[Tok], file: &str, texts: &mut Texts) {
     }
 }
 
-/// `tl!("…")`, `tlc!("context", "…")`, `tln!(n, "…", "…")`, `tl_later!("…")`, and a literal where
+/// `tl!("…")`, `tlc!("context", "…")`, `tln!(n, "…", "…")`, `tlnc!("context", n, "…", "…")`, `tl_later!("…")`, and a literal where
 /// a function translates that parameter.
 fn literals(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>>, consts: &BTreeMap<String, String>, texts: &mut Texts) {
     for i in 0..toks.len() {
@@ -595,6 +595,12 @@ fn literals(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>
                 && let (Some(context), Some(s)) = (lit(context), lit(s))
             {
                 add_in(texts, Some(context), s, None, file, "interface");
+            }
+        } else if is(toks, i, &["tlnc", "!", "("]) {
+            if let [context, _, one, other] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(one), Some(other)) = (lit(context), lit(one), lit(other))
+            {
+                add_in(texts, Some(context), one, Some(other), file, "interface");
             }
         } else if is(toks, i, &["tln", "!", "("]) {
             let a = args(toks, i + 2);
@@ -1035,6 +1041,7 @@ mod tests {
                 let a = tl!("Reply"); // tl!("not this")
                 let b = tln!(n, "{n} message", "{n} messages");
                 let f = tlc!("folder", "Archive");
+                let u = tlnc!("after a number", n, "day", "days");
                 mi(ui, "New Message", "mail.new");
                 let c = tl!(r#"Say "hi""#);
                 let g = tl!(NOTE);
@@ -1055,8 +1062,23 @@ mod tests {
         literals(&toks, "a.rs", &through, &consts, &mut texts);
         names(&toks, "a.rs", &mut texts);
         let ids: Vec<&str> = texts.keys().map(String::as_str).collect();
-        assert_eq!(ids, ["A named note", "Line two", "New Message", "Reply", "Say \"hi\"", "Today", "Upcoming", "folder\u{4}Archive", "{n} message"]);
+        assert_eq!(
+            ids,
+            [
+                "A named note",
+                "Line two",
+                "New Message",
+                "Reply",
+                "Say \"hi\"",
+                "Today",
+                "Upcoming",
+                "after a number\u{4}day",
+                "folder\u{4}Archive",
+                "{n} message"
+            ]
+        );
         assert_eq!(texts.get("{n} message").and_then(|f| f.plural.as_deref()), Some("{n} messages"));
+        assert_eq!(texts.get("after a number\u{4}day").and_then(|f| f.plural.as_deref()), Some("days"));
     }
 
     #[test]

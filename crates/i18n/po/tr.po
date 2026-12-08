@@ -6399,18 +6399,12 @@ msgstr[0] "Her {n} saatte bir"
 msgstr[1] "Her {n} saatte bir"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Her {n} dakikada bir"
 msgstr[1] "Her {n} dakikada bir"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Her {n} dakikada bir"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16366,14 +16360,18 @@ msgstr "Posta kutusu kaydediliyor…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Posta kutusu kaydediliyor… {done} / {total} gövde ve ek yazılıyor"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Posta kutusu kaydediliyor… {done} / {n} gövde ve ek yazılıyor"
+msgstr[1] "Posta kutusu kaydediliyor… {done} / {n} gövde ve ek yazılıyor"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Posta kutusu kaydediliyor… {done} / {n} ileti"
+msgstr[1] "Posta kutusu kaydediliyor… {done} / {n} ileti"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22644,6 +22642,12 @@ msgstr "Bu iletinin dijital imzası denetlenemiyor."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Bu işlem randevuyu {to} içinde {when} zamanına taşır."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Bu işlem {n} randevuyu {to} içinde {when} zamanına taşır."
@@ -25730,12 +25734,6 @@ msgstr "üstbilgi {words} içerir"
 msgid "high"
 msgstr "yüksek"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "saat"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26059,12 +26057,6 @@ msgstr "okundu olarak işaretle"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "{id} iletisinin özgün kopyası saklanmıyor"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "dakika"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26761,6 +26753,42 @@ msgstr "alıcı {words} içerir"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "alıcının adresi {words} içerir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "günde bir"
+msgstr[1] "günde bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "ayda bir"
+msgstr[1] "ayda bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "haftada bir"
+msgstr[1] "haftada bir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "yılda bir"
+msgstr[1] "yılda bir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31190,6 +31218,21 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Her {n} dakikada bir"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Posta kutusu kaydediliyor… {done} / {total} gövde ve ek yazılıyor"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Posta kutusu kaydediliyor… {done} / {total} ileti"
+
+#~ msgid "hours"
+#~ msgstr "saat"
+
+#~ msgid "minutes"
+#~ msgstr "dakika"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

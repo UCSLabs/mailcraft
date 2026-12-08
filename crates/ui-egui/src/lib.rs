@@ -36,6 +36,15 @@ macro_rules! tln {
     };
 }
 
+/// A count in a context: `tlnc!("after a number", n, "day", "days")` is [`tln!`] where the same
+/// English is also another text ([`i18n::tcn`]). All three are literals, for `cargo xtask i18n`.
+#[macro_export]
+macro_rules! tlnc {
+    ($context:expr, $n:expr, $one:expr, $other:expr) => {
+        $crate::i18n::tcn($context, $crate::i18n::Count::count($n), $one, $other)
+    };
+}
+
 /// An English UI string that reaches `tl!` later, through a variable: a label in a table, a
 /// constant, the reason a check gives. It is the literal itself; the mark is for `cargo xtask
 /// i18n`, which finds it as it finds `tl!("…")` (a bare literal there would never be translated).
@@ -6466,13 +6475,19 @@ impl MailApp {
         if !waited_for && (p.millis < SAVING_SHOWN_AFTER_MS || p.stage == SaveStage::Sweeping) {
             return None;
         }
-        let (done, total) = (p.done.to_string(), p.total.to_string());
+        let done = p.done.to_string();
         let text = match p.stage {
             SaveStage::Messages if p.total > 0 => {
-                i18n::fmt(tl!("Saving the mailbox… {done} of {total} messages"), &[("done", &done), ("total", &total)])
+                let text = tln!(p.total, "Saving the mailbox… {done} of {n} message", "Saving the mailbox… {done} of {n} messages");
+                i18n::fmt(&text, &[("done", &done)])
             }
             SaveStage::Content if p.total > 0 => {
-                i18n::fmt(tl!("Saving the mailbox… writing {done} of {total} bodies and attachments"), &[("done", &done), ("total", &total)])
+                let text = tln!(
+                    p.total,
+                    "Saving the mailbox… writing {done} of {n} body and attachment",
+                    "Saving the mailbox… writing {done} of {n} bodies and attachments"
+                );
+                i18n::fmt(&text, &[("done", &done)])
             }
             SaveStage::Sweeping => tl!("Tidying the mailbox's content folder…").to_string(),
             _ => tl!("Saving the mailbox…").to_string(),

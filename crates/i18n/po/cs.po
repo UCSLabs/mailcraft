@@ -6406,19 +6406,13 @@ msgstr[1] "Každé {n} hodiny"
 msgstr[2] "Každých {n} hodin"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Každou {n} minutu"
 msgstr[1] "Každé {n} minuty"
 msgstr[2] "Každých {n} minut"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Každých {n} minut"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16391,14 +16385,20 @@ msgstr "Ukládám poštovní schránku…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Ukládám poštovní schránku… zapisuji {done} z {total} těl zpráv a příloh"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Ukládám poštovní schránku… zapisuji {done} z {n} těla zprávy a přílohy"
+msgstr[1] "Ukládám poštovní schránku… zapisuji {done} z {n} těl zpráv a příloh"
+msgstr[2] "Ukládám poštovní schránku… zapisuji {done} z {n} těl zpráv a příloh"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Ukládám poštovní schránku… {done} z {total} zpráv"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Ukládám poštovní schránku… {done} z {n} zprávy"
+msgstr[1] "Ukládám poštovní schránku… {done} z {n} zpráv"
+msgstr[2] "Ukládám poštovní schránku… {done} z {n} zpráv"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22689,6 +22689,12 @@ msgstr "Digitální podpis této zprávy nelze ověřit."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Tím se událost přesune na {when}, v {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Tím se {n} událost přesune na {when}, v {to}."
@@ -25786,12 +25792,6 @@ msgstr "záhlaví obsahuje {words}"
 msgid "high"
 msgstr "vysoká"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "hodin"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26115,12 +26115,6 @@ msgstr "označit jako přečtené"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "zpráva {id} neuchovává originál"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minut"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26817,6 +26811,46 @@ msgstr "příjemce obsahuje {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa příjemce obsahuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "den"
+msgstr[1] "dny"
+msgstr[2] "dní"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "měsíc"
+msgstr[1] "měsíce"
+msgstr[2] "měsíců"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "týden"
+msgstr[1] "týdny"
+msgstr[2] "týdnů"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "rok"
+msgstr[1] "roky"
+msgstr[2] "let"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31391,6 +31425,21 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Každých {n} minut"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Ukládám poštovní schránku… zapisuji {done} z {total} těl zpráv a příloh"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Ukládám poštovní schránku… {done} z {total} zpráv"
+
+#~ msgid "hours"
+#~ msgstr "hodin"
+
+#~ msgid "minutes"
+#~ msgstr "minut"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

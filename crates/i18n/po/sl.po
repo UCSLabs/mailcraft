@@ -6419,7 +6419,7 @@ msgstr[2] "Vsake {n} ure"
 msgstr[3] "Vsakih {n} ur"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
@@ -6427,12 +6427,6 @@ msgstr[0] "Vsako {n} minuto"
 msgstr[1] "Vsaki {n} minuti"
 msgstr[2] "Vsake {n} minute"
 msgstr[3] "Vsakih {n} minut"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Vsakih {n} minut"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16422,14 +16416,22 @@ msgstr "Shranjevanje nabiralnika…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Shranjevanje nabiralnika… zapisovanje {done} od {total} teles in prilog"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Shranjevanje nabiralnika… zapisovanje {done} od {n} telesa in priloge"
+msgstr[1] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
+msgstr[2] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
+msgstr[3] "Shranjevanje nabiralnika… zapisovanje {done} od {n} teles in prilog"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Shranjevanje nabiralnika… {done} od {n} sporočila"
+msgstr[1] "Shranjevanje nabiralnika… {done} od {n} sporočil"
+msgstr[2] "Shranjevanje nabiralnika… {done} od {n} sporočil"
+msgstr[3] "Shranjevanje nabiralnika… {done} od {n} sporočil"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22740,6 +22742,12 @@ msgstr "Digitalnega podpisa tega sporočila ni mogoče preveriti."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "To premakne sestanek na {when}, v {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "To premakne {n} sestanek na {when}, v {to}."
@@ -25846,12 +25854,6 @@ msgstr "glava vsebuje {words}"
 msgid "high"
 msgstr "visoka"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "ure"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26175,12 +26177,6 @@ msgstr "označi jo kot prebrano"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "sporočilo {id} ne hrani izvirnika"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minut"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26877,6 +26873,50 @@ msgstr "prejemnik vsebuje {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "naslov prejemnika vsebuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "dan"
+msgstr[1] "dneva"
+msgstr[2] "dni"
+msgstr[3] "dni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "mesec"
+msgstr[1] "meseca"
+msgstr[2] "mesece"
+msgstr[3] "mesecev"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "teden"
+msgstr[1] "tedna"
+msgstr[2] "tedne"
+msgstr[3] "tednov"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "leto"
+msgstr[1] "leti"
+msgstr[2] "leta"
+msgstr[3] "let"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31595,6 +31635,21 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Vsakih {n} minut"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Shranjevanje nabiralnika… zapisovanje {done} od {total} teles in prilog"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Shranjevanje nabiralnika… {done} od {total} sporočil"
+
+#~ msgid "hours"
+#~ msgstr "ure"
+
+#~ msgid "minutes"
+#~ msgstr "minut"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

@@ -6406,19 +6406,13 @@ msgstr[1] "La fiecare {n} ore"
 msgstr[2] "La fiecare {n} de ore"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "În fiecare minut"
 msgstr[1] "La fiecare {n} minute"
 msgstr[2] "La fiecare {n} de minute"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "La fiecare {n} minute"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16389,14 +16383,20 @@ msgstr "Se salvează cutia poștală…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Se salvează cutia poștală… se scriu {done} din {total} corpuri și atașamente"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Se salvează cutia poștală… se scriu {done} din {n} corp și atașament"
+msgstr[1] "Se salvează cutia poștală… se scriu {done} din {n} corpuri și atașamente"
+msgstr[2] "Se salvează cutia poștală… se scriu {done} din {n} de corpuri și atașamente"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Se salvează cutia poștală… {done} din {total} mesaje"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Se salvează cutia poștală… {done} din {n} mesaj"
+msgstr[1] "Se salvează cutia poștală… {done} din {n} mesaje"
+msgstr[2] "Se salvează cutia poștală… {done} din {n} de mesaje"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22687,6 +22687,12 @@ msgstr "Semnătura digitală a acestui mesaj nu poate fi verificată."
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Aceasta mută programarea la {when}, în {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "Aceasta mută {n} programare la {when}, în {to}."
@@ -25781,12 +25787,6 @@ msgstr "antetul conține {words}"
 msgid "high"
 msgstr "mare"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "ore"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26110,12 +26110,6 @@ msgstr "marchează ca citit"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "mesajul {id} nu păstrează un original"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "minute"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26812,6 +26806,46 @@ msgstr "destinatarul conține {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa destinatarului conține {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "zi"
+msgstr[1] "zile"
+msgstr[2] "de zile"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "lună"
+msgstr[1] "luni"
+msgstr[2] "de luni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "săptămână"
+msgstr[1] "săptămâni"
+msgstr[2] "de săptămâni"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "an"
+msgstr[1] "ani"
+msgstr[2] "de ani"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31385,6 +31419,21 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "La fiecare {n} minute"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Se salvează cutia poștală… se scriu {done} din {total} corpuri și atașamente"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Se salvează cutia poștală… {done} din {total} mesaje"
+
+#~ msgid "hours"
+#~ msgstr "ore"
+
+#~ msgid "minutes"
+#~ msgstr "minute"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."

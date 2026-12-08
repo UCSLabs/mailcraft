@@ -6412,19 +6412,13 @@ msgstr[1] "Каждые {n} часа"
 msgstr[2] "Каждые {n} часов"
 
 #. interface
-#: crates/ui-egui/src/subscribed.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/subscribed.rs
 #, fuzzy
 msgid "Every {n} minute"
 msgid_plural "Every {n} minutes"
 msgstr[0] "Каждую {n} минуту"
 msgstr[1] "Каждые {n} минуты"
 msgstr[2] "Каждые {n} минут"
-
-#. interface
-#: crates/ui-egui/src/backstage.rs
-#, fuzzy
-msgid "Every {n} minutes"
-msgstr "Каждые {n} мин"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarMapping.kt
@@ -16396,14 +16390,20 @@ msgstr "Сохранение почтового ящика…"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
-msgstr "Сохранение почтового ящика… записано {done} из {total} текстов и вложений"
+msgid "Saving the mailbox… writing {done} of {n} body and attachment"
+msgid_plural "Saving the mailbox… writing {done} of {n} bodies and attachments"
+msgstr[0] "Сохранение почтового ящика… записано {done} из {n} текста и вложения"
+msgstr[1] "Сохранение почтового ящика… записано {done} из {n} текстов и вложений"
+msgstr[2] "Сохранение почтового ящика… записано {done} из {n} текстов и вложений"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
-msgid "Saving the mailbox… {done} of {total} messages"
-msgstr "Сохранение почтового ящика… {done} из {total} сообщений"
+msgid "Saving the mailbox… {done} of {n} message"
+msgid_plural "Saving the mailbox… {done} of {n} messages"
+msgstr[0] "Сохранение почтового ящика… {done} из {n} сообщения"
+msgstr[1] "Сохранение почтового ящика… {done} из {n} сообщений"
+msgstr[2] "Сохранение почтового ящика… {done} из {n} сообщений"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -22690,6 +22690,12 @@ msgstr "Не удаётся проверить цифровую подпись �
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "This moves the appointment to {when}, in {to}."
+msgstr "Встреча будет перенесена на {when} в {to}."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
 msgid_plural "This moves {n} appointments, the earliest to {when} and the others by as much, in {to}."
 msgstr[0] "{n} встреча будет перенесена в {to}: самая ранняя — на {when}, остальные — на столько же."
@@ -25783,12 +25789,6 @@ msgstr "заголовок содержит {words}"
 msgid "high"
 msgstr "высокая"
 
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "hours"
-msgstr "часов"
-
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26112,12 +26112,6 @@ msgstr "пометить как прочитанное"
 #, fuzzy
 msgid "message {id} keeps no original"
 msgstr "у сообщения {id} нет сохранённого оригинала"
-
-#. interface
-#: crates/ui-egui/src/reminders.rs
-#, fuzzy
-msgid "minutes"
-msgstr "минут"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -26814,6 +26808,46 @@ msgstr "получатель содержит {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "адрес получателя содержит {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "day"
+msgid_plural "days"
+msgstr[0] "день"
+msgstr[1] "дня"
+msgstr[2] "дней"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "month"
+msgid_plural "months"
+msgstr[0] "месяц"
+msgstr[1] "месяца"
+msgstr[2] "месяцев"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "week"
+msgid_plural "weeks"
+msgstr[0] "неделю"
+msgstr[1] "недели"
+msgstr[2] "недель"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat interval, after its number"
+msgid "year"
+msgid_plural "years"
+msgstr[0] "год"
+msgstr[1] "года"
+msgstr[2] "лет"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31388,4 +31422,19 @@ msgstr "−Двоичн."
 #, fuzzy
 msgid "−Lines"
 msgstr "−Строки"
+
+#~ msgid "Every {n} minutes"
+#~ msgstr "Каждые {n} мин"
+
+#~ msgid "Saving the mailbox… writing {done} of {total} bodies and attachments"
+#~ msgstr "Сохранение почтового ящика… записано {done} из {total} текстов и вложений"
+
+#~ msgid "Saving the mailbox… {done} of {total} messages"
+#~ msgstr "Сохранение почтового ящика… {done} из {total} сообщений"
+
+#~ msgid "hours"
+#~ msgstr "часов"
+
+#~ msgid "minutes"
+#~ msgstr "минут"
 
