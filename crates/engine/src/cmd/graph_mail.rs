@@ -24,7 +24,7 @@ use mailcraft_model::sync::{
     ChangeOutcome, FolderChange, FolderListing, GraphFetchRequest, GraphFetchResult, GraphFolder, GraphLink, GraphMailRequest, GraphMailResult,
     MAX_DRAFTS, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_PLACES, MessageOutcome, SendOutcome, SyncPhase,
 };
-use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, clean_name};
+use mailcraft_model::{AccountKind, Folder, FolderKind, Id, Mailbox, Queued, ServerFolder, listed_folder_name};
 use serde_json::{Value, json};
 
 use super::graph_down::{self, Down};
@@ -792,12 +792,14 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
     // The server's folders as this mailbox has them, by server id, as they are found or made.
     let mut here: HashMap<String, Id> =
         mb.folders.iter().filter(|f| f.account == account).filter_map(|f| f.server.as_ref().map(|s| (s.id.clone(), f.id))).collect();
+    // (Told once, before any is found: whether a name is one folder's doesn't change as they are.)
+    let alike = Alike::new(mb, account, listing, &here);
     // Parents come first; one whose parent isn't known (yet) goes at the top.
     for there in &listing.folders {
         if there.id.is_empty() || !listed.insert(there.id.as_str()) {
             continue;
         }
-        let Some(name) = clean_name(&there.name) else { continue };
+        let Some(name) = listed_folder_name(&there.name) else { continue };
         let parent_here = if there.parent.is_empty() { None } else { here.get(&there.parent).copied() };
         // A folder in one this account doesn't have (a calendar, contacts or tasks folder; one that
         // couldn't be read; the root when it couldn't be told) is at the top here, and is kept as
@@ -810,7 +812,7 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         } else {
             there
         };
-        let found = here.get(&there.id).copied().or_else(|| adopt(mb, account, there, parent_here, &name));
+        let found = here.get(&there.id).copied().or_else(|| adopt(mb, account, there, parent_here, &name, &alike));
         match found {
             Some(id) => {
                 if update(mb, id, there, &name, parent_here) {
@@ -889,10 +891,53 @@ fn release_outbox(mb: &mut Mailbox, account: Id, listing: &FolderListing, taken:
     }
 }
 
+/// What can't be told apart by name in one place (#454): the server's folders there that are one
+/// name once cleaned (`Reports` beside `Reports `), and the folders here waiting for their first
+/// listing since the account was switched from IMAP that are one name beside each other (as this
+/// version cleans the names an earlier one kept). Such a folder here was named after IMAP's list,
+/// cleaned, and numbered apart in the order IMAP listed them, so which of the server's folders it
+/// is can't be told: it isn't taken for any, and once a complete listing has come it goes as one
+/// the listing doesn't have does ([`super::graph_switch::sweep_unlisted`]), rather than its
+/// favourite mark and the rules that file into it going to another folder.
+struct Alike<'a> {
+    /// The server's folders, by id.
+    there: HashSet<&'a str>,
+    /// The folders here.
+    here: HashSet<Id>,
+}
+
+impl<'a> Alike<'a> {
+    /// `here`: the server's folders this mailbox has, by server id, before `listing` is taken in.
+    fn new(mb: &Mailbox, account: Id, listing: &'a FolderListing, here: &HashMap<String, Id>) -> Self {
+        // Each in the place `take_listing` gives it: under its parent when that is known by then,
+        // else at the top.
+        let (mut seen, mut placed): (HashSet<&str>, HashSet<&str>) = (HashSet::new(), HashSet::new());
+        let mut there: HashMap<(&str, String), HashSet<&str>> = HashMap::new();
+        for l in &listing.folders {
+            if l.id.is_empty() || !seen.insert(l.id.as_str()) {
+                continue;
+            }
+            let Some(name) = listed_folder_name(&l.name) else { continue };
+            let known = l.parent.is_empty() || placed.contains(l.parent.as_str()) || here.contains_key(&l.parent);
+            there.entry((if known { l.parent.as_str() } else { "" }, name.to_lowercase())).or_default().insert(l.id.as_str());
+            placed.insert(l.id.as_str());
+        }
+        let mut here: HashMap<(Option<Id>, String), Vec<Id>> = HashMap::new();
+        for f in mb.folders.iter().filter(|f| f.account == account && f.server.is_none() && f.awaiting_listing) {
+            here.entry((f.parent, f.name.to_lowercase())).or_default().push(f.id);
+        }
+        Alike {
+            there: there.into_values().filter(|ids| ids.len() > 1).flatten().collect(),
+            here: here.into_values().filter(|ids| ids.len() > 1).flatten().collect(),
+        }
+    }
+}
+
 /// A folder of this mailbox that a listed one is, though it has no server id yet: the special
 /// folder of its kind, or a folder made here of the same name in the same place (made on the
-/// server by a run whose answer was lost, or made in both places).
-fn adopt(mb: &Mailbox, account: Id, there: &GraphFolder, parent_here: Option<Id>, name: &str) -> Option<Id> {
+/// server by a run whose answer was lost, or made in both places, or kept from before the account
+/// was switched from IMAP when that name is one folder's in both places, `alike`).
+fn adopt(mb: &Mailbox, account: Id, there: &GraphFolder, parent_here: Option<Id>, name: &str, alike: &Alike) -> Option<Id> {
     let unsynced = |f: &&Folder| f.account == account && f.server.is_none();
     if there.kind != FolderKind::Custom {
         return mb.folders.iter().filter(unsynced).find(|f| f.kind == there.kind).map(|f| f.id);
@@ -905,7 +950,13 @@ fn adopt(mb: &Mailbox, account: Id, there: &GraphFolder, parent_here: Option<Id>
         .iter()
         .filter(unsynced)
         .find(|f| {
+            // One made here has on the server the name it was sent: one the server names
+            // otherwise, listed here by its name cleaned, is another folder, however alike (#454).
+            // (One from before the switch was named after IMAP's list, cleaned the same way: it is
+            // the server's folder of that name when only one is so named, there and here.)
             f.parent == parent_here
+                && (!there.name_cleaned || f.awaiting_listing)
+                && !(f.awaiting_listing && (alike.there.contains(there.id.as_str()) || alike.here.contains(&f.id)))
                 && f.name.to_lowercase() == name
                 && (f.kind == FolderKind::Custom || (exchange && f.kind == FolderKind::Archive && parent_here.is_none() && !f.awaiting_listing))
         })
@@ -982,3 +1033,7 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "graph_own_folder_tests.rs"]
 mod own_folder_tests;
+
+#[cfg(test)]
+#[path = "graph_folder_names_tests.rs"]
+mod folder_names_tests;

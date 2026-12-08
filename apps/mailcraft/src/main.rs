@@ -232,14 +232,12 @@ impl eframe::App for App {
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
-        let prev = self.0.ui.window;
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
-            let monitors = connected_monitors(ctx, frame);
-            if let Some(pos) = ctx.input(|i| take_rescue(&mut self.1, i.viewport(), &monitors)) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+            let (monitors, current) = connected_monitors(frame);
+            if let Some(pos) = take_rescue(&mut self.1, &monitors, current) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition((pos.to_vec2() / ctx.zoom_factor()).to_pos2()));
             }
         }
         // A window of its own about to open is put on a monitor that is connected (#286).
@@ -254,7 +252,9 @@ impl eframe::App for App {
         quit::on_frame(ctx, &mut self.0, self.6.available());
         self.6.after_frame(ctx);
     }
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Use the zoom that measured the viewport, before the pass applies a pending zoom change.
+        self.0.ui.window = WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor());
         // On Linux and the BSDs, the desktop's light or dark preference (`desktop_theme`), for
         // "Use system setting": winit has none there.
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -645,17 +645,19 @@ fn open_in_browser(url: &str) -> bool {
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 static DESKTOP_THEME: std::sync::OnceLock<desktop_theme::DesktopTheme> = std::sync::OnceLock::new();
 
-/// The monitors connected now, in the points the window's place is in, from the window eframe made
-/// (egui doesn't list them). None while there is no window; where the system lists none, none.
-fn connected_monitors(ctx: &egui::Context, frame: &eframe::Frame) -> Vec<egui::Rect> {
-    let Some(window) = frame.winit_window() else { return Vec::new() };
-    // As egui turns the window's own rect into points (`egui_winit::pixels_per_point`).
-    let pixels_per_point = ctx.zoom_factor() * window.scale_factor() as f32;
+/// The connected monitors and the current monitor's size, in the window's native logical points.
+fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::Vec2>) {
+    let Some(window) = frame.winit_window() else { return (Vec::new(), None) };
+    let scale = window.scale_factor();
     let listed = window.available_monitors().map(|m| {
         let (at, size) = (m.position(), m.size());
         ([at.x, at.y], [size.width, size.height])
     });
-    window_geometry::monitors_in_points(listed, pixels_per_point)
+    let current = window.current_monitor().map(|m| {
+        let size = m.size().to_logical::<f32>(scale);
+        egui::vec2(size.width, size.height)
+    });
+    (window_geometry::monitors_in_points(listed, scale as f32), current)
 }
 
 /// The monitors connected now, in the system's pixels with each one's scale, for the windows of
@@ -1849,7 +1851,7 @@ fn main() -> eframe::Result {
     graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
-    let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
+    let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
     }
@@ -1982,7 +1984,6 @@ fn main() -> eframe::Result {
                 }
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
-                app.ui.window = restored;
                 app.integrated_titlebar = cfg!(target_os = "macos");
                 for f in files {
                     app.open_from_system(&f);
@@ -1991,7 +1992,6 @@ fn main() -> eframe::Result {
             });
             let mut app =
                 MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
-            app.ui.window = restored;
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
             if let Some(port) = control_port

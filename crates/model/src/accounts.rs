@@ -16,6 +16,14 @@
 //!   the checks answer from are worked out in one place each, so no two of them contradict each
 //!   other, whatever a file says of an account.
 //! - [`Mailbox::suitable_account`] picks the account to do something with when none is named.
+//! - What an account is called is [`AccountRow::name_or_address`], and where two of one name must
+//!   be told apart [`AccountRow::address_or_name`].
+//! - Whose an address is: [`AccountRow::is_own_address`], [`Mailbox::account_row_with_own_address`],
+//!   [`Mailbox::is_owners`] and [`Mailbox::owners_addresses`].
+//! - Which accounts go together: the account whose sign-in reads a shared mailbox or an online
+//!   archive is [`AccountRow::sign_in_account`], an account's shared mailboxes are
+//!   [`Mailbox::shared_mailbox_rows`], and what goes with it when it is removed is
+//!   [`Mailbox::rows_removed_with`].
 //!
 //! New code that needs one of these yes-or-nos asks here, and doesn't look at [`Account::kind`]
 //! or [`Account::oauth`] to find out. Code that speaks to a server reads [`Account::kind`] and
@@ -36,20 +44,22 @@
 //! # let _ = (names, default, todo.count(), calendar);
 //! ```
 
+use std::collections::HashSet;
 use std::ops::Deref;
 
-use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, mailbox_address};
+use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, SenderAddress, mailbox_address};
 
 /// One account of the list: the account itself (its fields read as the account's: `row.id`,
 /// `row.email`), and what the list of accounts says of it. It is worked out when the row is made
-/// and holds nothing else of the mailbox but, for a shared mailbox, the account it is opened
-/// through. The mailbox can't change while a row is borrowed from it.
+/// and holds nothing else of the mailbox but the account whose sign-in reads it
+/// ([`AccountRow::sign_in_account`]). The mailbox can't change while a row is borrowed from it.
 #[derive(Clone, Copy, Debug)]
 pub struct AccountRow<'a> {
     account: &'a Account,
     is_default: bool,
-    /// The account whose sign-in reads it: itself, and for a shared mailbox the account it is
-    /// opened through, while that one is here and can open one.
+    /// The account whose sign-in reads it: itself; for a shared mailbox the account it is opened
+    /// through, while that one is here and can open one; for an online archive its account, while
+    /// that one is here and can have one.
     reader: Option<&'a Account>,
     /// Whether it is a shared mailbox with one of its calendars ticked.
     has_ticked_calendar: bool,
@@ -106,6 +116,27 @@ fn opens_shared_mailboxes(account: &Account) -> bool {
     has_mail_on_microsoft(account) && opens_others_calendars(account)
 }
 
+/// The other sender addresses of `account` that are used ([`Account::sender_addresses()`]):
+/// those that [`Account::sender_address`] finds. (One with spaces round it, as only a file may
+/// have it, isn't found.)
+fn senders(account: &Account) -> impl Iterator<Item = &SenderAddress> {
+    account.sender_addresses().filter(|s| s.email.trim() == s.email)
+}
+
+/// The addresses of `account`: its own, when it has one, then its other sender addresses that are
+/// used. [`Account::sends_as`] says yes to each.
+fn addresses(account: &Account) -> impl Iterator<Item = &str> {
+    let own = Some(account.email.trim()).filter(|own| !own.is_empty());
+    own.into_iter().chain(senders(account).map(|s| s.email.as_str()))
+}
+
+/// Whether `email` is the own address of `account`: the spaces round it and the letter case don't
+/// count, and an empty one is nobody's.
+fn is_own_address_of(account: &Account, email: &str) -> bool {
+    let email = email.trim();
+    !email.is_empty() && email.eq_ignore_ascii_case(account.email.trim())
+}
+
 impl<'a> AccountRow<'a> {
     /// The row of `account`, which is one of `mailbox`'s.
     fn new(mailbox: &'a Mailbox, account: &'a Account) -> Self {
@@ -113,11 +144,13 @@ impl<'a> AccountRow<'a> {
         // two accounts of a file may have one id.)
         let is_default = mailbox.default_account().is_some_and(|default| std::ptr::eq(default, account));
         let reader = match account.shared_of {
-            None => Some(account),
             Some(owner) => mailbox
                 .account(owner)
                 .filter(|_| owner != account.id && has_mail_on_microsoft(account) && mailbox_address(&account.email).is_some())
                 .filter(|owner| opens_shared_mailboxes(owner)),
+            // (An online archive has no sign-in of its own: its account's reads it.)
+            None if account.is_archive() => mailbox.archive_owner(account.id),
+            None => Some(account),
         };
         // (Each is worked out only for an account whose check asks, so that the row of any other
         // account doesn't go through every calendar and address book.)
@@ -145,6 +178,71 @@ impl<'a> AccountRow<'a> {
     /// Whether it is the default account ([`Mailbox::default_account`]).
     pub fn is_default(&self) -> bool {
         self.is_default
+    }
+
+    /// Whether a server keeps it ([`AccountKind::has_server`]): not one of this computer's, and not
+    /// of a kind this version doesn't know.
+    pub fn has_server(&self) -> bool {
+        self.account.kind.has_server()
+    }
+
+    /// Whether a Send/Receive can send the mail that waits in its Outbox: an account of a kind
+    /// that sends ([`AccountKind::sends_mail`]), with a sign-in to send it with
+    /// ([`AccountRow::sign_in_account`]; for a Microsoft account, one that signs in with Microsoft),
+    /// and for an IMAP account an outgoing server. So not a shared mailbox whose account can't read
+    /// it, and not an online archive, which has no Outbox: its account sends. (Whether new mail
+    /// waits in its Outbox at all is its kind's to say: [`AccountKind::sends_mail`].)
+    pub fn can_send_mail(&self) -> bool {
+        let reached = if has_mail_on_microsoft(self.account) { self.has_mail_read_from_microsoft() } else { self.reader.is_some() };
+        let has_outgoing = self.account.kind != AccountKind::Imap || self.account.outgoing.is_some();
+        self.account.kind.sends_mail() && !self.account.is_archive() && reached && has_outgoing
+    }
+
+    /// Whether the mail it keeps in full can be limited to its mail to keep offline, with older
+    /// mail as headers and a preview ([`AccountKind::has_offline_window`]).
+    pub fn can_limit_offline_mail(&self) -> bool {
+        self.account.kind.has_offline_window()
+    }
+
+    /// What a menu or a list calls it: its account name (Account Settings › Account name), or its
+    /// address while the name is empty (#1017); empty while it has neither. Both without the
+    /// spaces round them. (The folder pane's heading is its name alone.) Not for an online archive,
+    /// whose name is the one it is kept under, never shown: the window names it in its own
+    /// language (#1818).
+    pub fn name_or_address(&self) -> &'a str {
+        let name = self.account.name.trim();
+        if name.is_empty() { self.account.email.trim() } else { name }
+    }
+
+    /// What it is called where two accounts of one name must be told apart: its address, and its
+    /// name while it has none. Empty while it has neither.
+    pub fn address_or_name(&self) -> &'a str {
+        let email = self.account.email.trim();
+        if email.is_empty() { self.account.name.trim() } else { email }
+    }
+
+    /// Whether `email` is its own address: the spaces round it and the letter case don't count,
+    /// and an empty one is nobody's. Its other sender addresses aren't its own
+    /// ([`Account::sends_as`] counts them). [`Mailbox::is_own_address`] asks it of every account.
+    pub fn is_own_address(&self, email: &str) -> bool {
+        is_own_address_of(self.account, email)
+    }
+
+    /// The account whose sign-in reads it: itself (which may have no sign-in: one of this
+    /// computer's); for a shared mailbox, the account it is opened through; for an online archive,
+    /// its account ([`Mailbox::archive_owner`]). `None` for a shared mailbox whose owner is gone,
+    /// is itself or can't open one, and for one that can't be read: of another kind, or whose
+    /// address isn't an address; and for an online archive whose account is gone or can't have one.
+    /// ([`Mailbox::owner_of`] asks less of a shared mailbox's owner.)
+    pub fn sign_in_account(&self) -> Option<&'a Account> {
+        self.reader
+    }
+
+    /// The account whose Safe Senders and Blocked Senders, and whose categories, its mail goes by
+    /// ([`Mailbox::junk_owner`]): itself, or for a shared mailbox the account it names, which may
+    /// be gone ([`AccountRow::sign_in_account`] is `None` then).
+    pub fn junk_owner(&self) -> Id {
+        self.account.shared_of.unwrap_or(self.account.id)
     }
 
     /// Whether its calendar can be kept in step with a server: through Microsoft when it signs in
@@ -267,6 +365,60 @@ impl Mailbox {
     /// [`Mailbox::account_rows`] leaves out.
     pub fn account_row(&self, id: Id) -> Option<AccountRow<'_>> {
         self.account(id).map(|a| AccountRow::new(self, a))
+    }
+
+    /// The shared mailboxes opened through `account`, in the order they were added
+    /// ([`Mailbox::shared_mailboxes`]), as rows. Those that name it, whether or not its sign-in
+    /// reads them ([`AccountRow::sign_in_account`] says that): they go with it when it is removed.
+    pub fn shared_mailbox_rows(&self, account: Id) -> Vec<AccountRow<'_>> {
+        self.shared_mailboxes(account).into_iter().map(|a| AccountRow::new(self, a)).collect()
+    }
+
+    /// What [`Mailbox::remove_account`] removes with `account`, as rows: the account, then its
+    /// online archive, then, in the order they were added, the shared mailboxes opened through it
+    /// (whether or not the folder pane lists them under it) and, until [`Mailbox::repair`] gives
+    /// them ids of their own, another account with its id. Empty when there is no such account.
+    pub fn rows_removed_with(&self, account: Id) -> Vec<AccountRow<'_>> {
+        let Some(row) = self.account_row(account) else { return Vec::new() };
+        let goes =
+            |a: &&Account| !std::ptr::eq(*a, row.account) && (a.id == account || a.archive_of == Some(account) || a.shared_of == Some(account));
+        let mut going: Vec<&Account> = self.accounts.iter().filter(goes).collect();
+        // (Its online archive first, then its shared mailboxes in the order they were added.)
+        going.sort_by_key(|a| a.archive_of != Some(account));
+        std::iter::once(row).chain(going.into_iter().map(|a| AccountRow::new(self, a))).collect()
+    }
+
+    /// Every account down the folder pane ([`Mailbox::accounts_in_order`]), then all of them again
+    /// for those the pane's rows leave out: the online archives and, until [`Mailbox::repair`]
+    /// gives them ids of their own, one of two accounts with one id.
+    fn every_account(&self) -> impl Iterator<Item = &Account> {
+        self.accounts_in_order().into_iter().chain(self.accounts.iter())
+    }
+
+    /// The account whose own address is `email` ([`AccountRow::is_own_address`]), as a row: the
+    /// first down the folder pane, of any kind, a shared mailbox too (an online archive, which has
+    /// its account's address, comes after that account). Moving accounts in the pane changes which
+    /// of two with one address it is. Another account's sender address isn't it: several may send
+    /// from one.
+    pub fn account_row_with_own_address(&self, email: &str) -> Option<AccountRow<'_>> {
+        self.every_account().find(|a| is_own_address_of(a, email)).map(|a| AccountRow::new(self, a))
+    }
+
+    /// Whether `email` is one of the owner's addresses: an account's own, a shared mailbox's too,
+    /// or one of the sender addresses an account uses ([`Account::sends_as`]). Mail to any of them
+    /// is mail to the owner; which one a reply goes out from is not this function's to say.
+    /// [`Mailbox::is_own_address`] leaves the sender addresses out. Each account is looked at: for
+    /// many addresses, take [`Mailbox::owners_addresses`] once.
+    pub fn is_owners(&self, email: &str) -> bool {
+        self.accounts.iter().any(|a| a.sends_as(email))
+    }
+
+    /// The owner's addresses ([`Mailbox::is_owners`]), each once whatever its letter case: each
+    /// account's own and then its sender addresses, account by account down the folder pane, and
+    /// last those of the accounts the pane's rows leave out.
+    pub fn owners_addresses(&self) -> impl Iterator<Item = &str> {
+        let mut seen = HashSet::new();
+        self.every_account().flat_map(addresses).filter(move |address| seen.insert(address.to_ascii_lowercase()))
     }
 
     /// The account to do something with when none is named: `preferred` (the account in view, say)

@@ -165,7 +165,25 @@ pub fn select_target(s: &mut Session, v: &Value) -> Result<(Vec<Id>, u16), crate
 
 fn select(s: &mut Session, v: &Value) -> CmdResult {
     let open = p::bool(v, "open") == Some(true);
-    let (ids, copy) = select_target(s, v)?;
+    // (Asked first: a request that is refused leaves the list as it was, its conversation not opened.)
+    let target = select_target(s, v)?;
+    // A message of another folder that belongs to a conversation of the list in view (picked from
+    // the reading pane's list of its messages): the conversation opens, as when the owner opens
+    // it, to list that message under its row, and the list stays in the folder it is in; it
+    // doesn't go to the folder of that message.
+    if let Some(id) = p::id(v, "id")
+        && p::bool(v, "elsewhere") != Some(true)
+        && s.view.conversations
+        && s.view.sort == crate::SortBy::Date
+        && s.view.search.is_empty()
+        && s.mailbox.message(id).is_some_and(|m| m.folder != s.view.folder)
+        && !s.in_list(&[id]).contains(&id)
+    {
+        // (A conversation that can't be opened leaves it to the old way: the list goes to the
+        // message's folder, below.)
+        let _ = expand(s, &json!({"id": id}));
+    }
+    let (ids, copy) = target;
     // Opened in a window while it is the selection: marked, and the selection (the row it is on,
     // whether a conversation's row stands for the rest) left as it is.
     if open && !ids.is_empty() && s.sel.messages == ids {
@@ -1010,7 +1028,7 @@ fn toggle_flag(s: &mut Session, v: &Value) -> CmdResult {
 /// is put on or taken off, and whether it is put on. The agent gate reads them through this too
 /// (#661), so that the two never differ.
 pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(String, BTreeSet<Id>, bool), crate::CmdError> {
-    let name = mailcraft_model::clean_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
+    let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     // (Read without the list's cache: the agent gate asks this of a session it can't change.)
     let ids = super::targets_now(s, v)?;
     let all_have = ids.iter().filter_map(|id| s.mailbox.message(*id)).all(|m| m.has_category(&name));
@@ -1028,6 +1046,9 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
         spelled.insert(account, super::category::spelled(s, account, &name, on)?);
     }
     each(s, v, |m| {
+        if on && super::category::has_own_spelling(&m.categories, &name) {
+            return;
+        }
         m.categories.retain(|c| !mailcraft_model::sync::same_category(c, &name));
         if on {
             m.categories.push(spelled.get(&m.account).unwrap_or(&name).clone());

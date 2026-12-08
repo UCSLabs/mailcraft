@@ -169,16 +169,12 @@ fn importance_name(importance: Importance) -> &'static str {
     }
 }
 
-/// The categories in an answer, capped.
+/// The categories in an answer, capped, each as the server spells it, as a listing gives them
+/// (`down.rs`): the server knows a category only by that, and what goes back to it is merged
+/// into this list (#454).
 fn categories_of(body: &Value) -> Option<Vec<String>> {
     let all = body.get("categories")?.as_array()?;
-    Some(
-        all.iter()
-            .filter_map(Value::as_str)
-            .take(MAX_CATEGORIES)
-            .map(|c| c.chars().filter(|c| !c.is_control()).take(MAX_CATEGORY).collect())
-            .collect(),
-    )
+    Some(all.iter().filter_map(Value::as_str).take(MAX_CATEGORIES).map(|c| c.chars().take(MAX_CATEGORY).collect()).collect())
 }
 
 /// The outcome of a refusal for good, when `status` is one.
@@ -661,3 +657,7 @@ impl Up<'_, '_, '_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "category_up_tests.rs"]
+mod category_up_tests;

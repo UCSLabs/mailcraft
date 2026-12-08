@@ -29,6 +29,8 @@ mailcraft-link = { path = "../crates/link" }
 mailcraft-mime = { path = "../crates/mime" }
 mailcraft-mime-model = { path = "../crates/mime-model" }
 mailcraft-model = { path = "../crates/model" }
+# The autoconfig document (`autoconfig`): the one reader of its own in the crate with the sockets.
+mailcraft-net = { path = "../crates/net" }
 mailcraft-openpgp = { path = "../crates/openpgp" }
 mailcraft-proto = { path = "../crates/proto" }
 mailcraft-pst = { path = "../crates/pst" }
@@ -159,6 +161,13 @@ bench = false
 [[bin]]
 name = "link"
 path = "fuzz_targets/link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "autoconfig"
+path = "fuzz_targets/autoconfig.rs"
 test = false
 doc = false
 bench = false
