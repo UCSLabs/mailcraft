@@ -2079,7 +2079,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     if !e.origin.guest {
         return None;
     }
-    let organizer = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).filter(|who| !who.is_empty());
+    let organizer = e.organizer.as_ref().map(|who| who.shown_name(80)).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     match id {

@@ -23,3 +23,15 @@ fn a_name_written_back_quoted_reads_back_the_same() {
     assert_eq!(Address::parse("\"O\\\"Brien, Pat\""), Some(Address::new("", "O\"Brien, Pat")));
     assert_eq!(Address::parse("\"a@example.org\""), Some(Address::new("", "a@example.org")));
 }
+
+#[test]
+fn a_name_shown_is_cleaned_and_one_that_shows_nothing_gives_way_to_the_address() {
+    let who = |name: &str, email: &str| Address { name: name.into(), email: email.into() };
+    // (#454) One line, without what shows nothing, cut with an ellipsis.
+    assert_eq!(who("Dana\nLevi\u{200b}", "dana@example.org").shown_name(200), "Dana Levi");
+    assert_eq!(who("Dana Levi", "dana@example.org").shown_name(5), "Dana…");
+    // A name of nothing that shows is none: the address is shown instead.
+    assert_eq!(who("\u{200b}\u{202e}\u{3164} ", "billing@pay.example").shown_name(200), "billing@pay.example");
+    assert_eq!(who("", "billing@pay.example").shown_name(200), "billing@pay.example");
+    assert_eq!(who("\u{200b}", "\u{202e}").shown_name(200), "");
+}

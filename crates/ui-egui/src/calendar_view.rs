@@ -2504,7 +2504,7 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         let count = ev.attendees.len();
         let people = tln!(count, "{n} attendee", "{n} attendees");
         match &ev.organizer {
-            Some(who) => line(ui, &format!("{} · {people}", crate::i18n::fmt(tl!("Organizer: {name}"), &[("name", clip_text(who.display(), 100))]))),
+            Some(who) => line(ui, &format!("{} · {people}", crate::i18n::fmt(tl!("Organizer: {name}"), &[("name", &who.shown_name(100))]))),
             None => line(ui, &people),
         };
     }

@@ -87,6 +87,17 @@ impl Address {
         if self.name.is_empty() { &self.email } else { &self.name }
     }
 
+    /// [`Address::display`] as a name is shown (#454): the name cleaned and cut to at most `max`
+    /// characters ([`mailcraft_names::shown`]), or the address, so cleaned, when the name shows
+    /// nothing. Empty when neither shows anything.
+    pub fn shown_name(&self, max: usize) -> String {
+        [self.name.as_str(), self.email.as_str()]
+            .into_iter()
+            .map(|text| mailcraft_names::shown(text, max))
+            .find(|text| !text.is_empty())
+            .unwrap_or_default()
+    }
+
     /// `Name <a@b>` (the name quoted when it needs it), or just the address.
     pub fn full(&self) -> String {
         if self.name.is_empty() {

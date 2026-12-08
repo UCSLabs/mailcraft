@@ -1481,13 +1481,15 @@ mod event {
                 job.append("; ", 0.0, plain.clone());
             }
             let known = who.is_valid();
-            let name: String = if !who.name.is_empty() || !known || !look_up {
-                who.display().to_string()
-            } else {
-                let contact = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.name()).filter(|name| !name.trim().is_empty());
-                contact.unwrap_or_else(|| who.email.clone())
-            };
-            let name: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect();
+            // As names are shown (#454): a name that shows nothing is none.
+            let shown = |text: &str| crate::forms::kit::shown(text, 120);
+            let mut name = shown(&who.name);
+            if name.is_empty() && known && look_up {
+                name = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| shown(&c.name())).unwrap_or_default();
+            }
+            if name.is_empty() {
+                name = shown(&who.email);
+            }
             let format = if known {
                 egui::TextFormat { underline: egui::Stroke::new(1.0, t.text_dim), ..plain.clone() }
             } else {

@@ -114,6 +114,8 @@ const SHOWN_NAMES: usize = 50;
 const SHOWN_CATEGORIES: usize = 8;
 /// Most of a message's Gmail labels shown in the reading pane (#1153).
 const SHOWN_LABELS: usize = 16;
+/// Most characters of a sender's name the reading pane shows, as the message list does (#454).
+const SHOWN_NAME: usize = mailcraft_engine::columns::SHOWN_NAME;
 
 /// The widest a picture in a message's body is shown, in points. Its text fills the pane, as
 /// Outlook's does, and as the body of a reply being written does above the original (#47).
@@ -621,15 +623,15 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     let room = ui.available_width();
                     let external = warnings::external(app, m);
                     let tag_room = if external { warnings::external_tag_width(ui, &t) + TAG_GAP } else { 0.0 };
-                    let has_address = !m.from.name.is_empty();
+                    // The name as names are shown (#454): the address beside it, or in its place
+                    // when the name shows nothing.
+                    let named = crate::forms::kit::shown(&m.from.name, SHOWN_NAME);
+                    let has_address = !named.is_empty();
+                    let shown_name = if has_address { named } else { m.from.shown_name(SHOWN_NAME) };
                     let looks_like_address = mailcraft_model::confusables::as_seen(&m.from.name, 1_000).contains('@');
-                    let name = egui::RichText::new(m.from.display().to_string()).font(semibold(13.0)).color(if looks_like_address {
-                        t.orange
-                    } else {
-                        t.text
-                    });
+                    let name = egui::RichText::new(shown_name.clone()).font(semibold(13.0)).color(if looks_like_address { t.orange } else { t.text });
                     let address_text = format!("<{}>", m.from.email);
-                    let name_width = ui.painter().layout_no_wrap(m.from.display().to_string(), semibold(13.0), t.text).size().x;
+                    let name_width = ui.painter().layout_no_wrap(shown_name, semibold(13.0), t.text).size().x;
                     let address_width = ui.painter().layout_no_wrap(address_text.clone(), regular(11.5), t.text_dim).size().x;
                     let address_on_own_line = has_address && name_width + ADDRESS_GAP + address_width + tag_room > room;
 
@@ -770,7 +772,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
                 let Some(other) = app.session.mailbox.message(*id) else { continue };
                 let label = format!(
                     "{} · {}",
-                    other.from.display(),
+                    other.from.shown_name(SHOWN_NAME),
                     crate::dates::list_label(other.date, app.session.now(), app.session.offset_at(other.date), app.session.prefs.twelve_hour)
                 );
                 let button = ui.add_enabled(
