@@ -1480,11 +1480,11 @@ pub(crate) fn follow_search(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
-/// The keywords the Search tab adds to a search: who it is from and what its subject says (both
-/// typed after), and the ones that stand alone.
 /// The most printable characters a search keeps (`view.search`).
 pub(crate) const SEARCH_MAX_CHARS: usize = 2_000;
 
+/// The keywords the Search tab adds to a search: who it is from and what its subject says (both
+/// typed after), and the ones that stand alone.
 pub(crate) const SEARCH_KEYWORDS: [&str; 6] = ["from:", "subject:", "has:attachment", "is:unread", "is:flagged", "received:\"this week\""];
 
 fn search_tokens(query: &str) -> (impl Iterator<Item = &str>, bool) {
