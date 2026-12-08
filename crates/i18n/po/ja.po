@@ -25474,12 +25474,6 @@ msgstr "{host}へのセキュリティで保護された接続を確立できま
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host}に接続できませんでした: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "日"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25997,12 +25991,6 @@ msgstr "メッセージ {id}には元のメッセージが保存されていま�
 #, fuzzy
 msgid "mismatch"
 msgstr "不一致"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "month"
-msgstr "か月"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -26605,6 +26593,258 @@ msgid "on"
 msgstr "曜日:"
 
 #. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "第5金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "第5月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "第5土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "第5日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "第5木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "第5火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "第5水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "第1金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "第1月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "第1土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "第1日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "第1木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "第1火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "第1水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "第4金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "第4月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "第4土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "第4日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "第4木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "第4火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "第4水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "最終金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "最終月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "最終土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "最終日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "最終木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "最終火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "最終水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "第2金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "第2月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "第2土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "第2日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "第2木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "第2火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "第2水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "第3金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "第3月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "第3土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "第3日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "第3木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "第3火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "第3水曜日"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "only a message you sent can be sent again"
@@ -26817,6 +27057,224 @@ msgctxt "repeat interval, after its number"
 msgid "year"
 msgid_plural "years"
 msgstr[0] "年"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr "、{date}まで"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] "、{n} 回"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "毎日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "毎日（{days}）"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "毎月{day}日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "毎月{on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "毎週{days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "毎年{month}{day}日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "毎年{month}の{on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "{n} 日ごと"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "{n} 日ごと（{days}）"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "{n} か月ごとの{day}日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "{n} か月ごとの{on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "{n} 週間ごとの{days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "{n} 年ごとの{month}{day}日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "{n} 年ごとの{month}の{on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "{nth}{days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "金曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "月曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "土曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "日曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "木曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "火曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "水曜日"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "第5"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "第1"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "第4"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "最終"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "第2"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "第3"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28870,12 +29328,6 @@ msgstr "サーバー上のルールを変更するための許可を待ってい
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "横にあるメールボックス ファイルを削除できなかったため、保持されました。一緒に削除してください"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "week"
-msgstr "週間"
-
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -29042,12 +29494,6 @@ msgstr "この MailCraft はインストーラー (.msi) でインストール�
 #, fuzzy
 msgid "working offline"
 msgstr "オフライン作業中"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "年"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -31152,6 +31598,18 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "day"
+#~ msgstr "日"
+
+#~ msgid "month"
+#~ msgstr "か月"
+
+#~ msgid "week"
+#~ msgstr "週間"
+
+#~ msgid "year"
+#~ msgstr "年"
 
 #~ msgid "Every {n} minutes"
 #~ msgstr "{n} 分ごと"

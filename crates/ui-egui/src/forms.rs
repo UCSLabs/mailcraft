@@ -1872,7 +1872,7 @@ mod event {
                     if let Some((from, first)) = from.and_then(|from| Some((from, self.first_day(from)?)))
                         && let Some(rule) = self.as_repeat().rule(first)
                     {
-                        let words = rule.describe(first);
+                        let words = rule.describe_in(crate::i18n::current(), first);
                         let words = if first == from {
                             words
                         } else {
@@ -2852,7 +2852,10 @@ mod event {
         fn recurrence_line(&self, twelve: bool) -> Option<String> {
             let start = self.series_start();
             let rule = self.repeat.rule(start)?;
-            let words = crate::i18n::fmt(tl!("{rule}, from {day}"), &[("rule", &rule.describe(start)), ("day", &crate::dates::medium(start))]);
+            let words = crate::i18n::fmt(
+                tl!("{rule}, from {day}"),
+                &[("rule", &rule.describe_in(crate::i18n::current(), start)), ("day", &crate::dates::medium(start))],
+            );
             match (self.all_day, parse_clock(&self.start_time), parse_clock(&self.end_time)) {
                 (false, Some((h, m)), Some((eh, em))) => {
                     Some(format!("{words}, {} – {}", crate::dates::time(h, m, twelve), crate::dates::time(eh, em, twelve)))

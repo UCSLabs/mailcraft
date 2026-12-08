@@ -25660,12 +25660,6 @@ msgstr "varne povezave z {host} ni bilo mogoče vzpostaviti: {reason}"
 msgid "couldn't reach {host}: {reason}"
 msgstr "{host} ni bilo mogoče doseči: {reason}"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "day"
-msgstr "dan"
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26183,12 +26177,6 @@ msgstr "sporočilo {id} ne hrani izvirnika"
 #, fuzzy
 msgid "mismatch"
 msgstr "neujemanje"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "month"
-msgstr "mesec"
 
 #. date and time
 #: crates/i18n/src/date.rs
@@ -26791,6 +26779,258 @@ msgid "on"
 msgstr "ob"
 
 #. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Friday"
+msgstr "peti petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Monday"
+msgstr "peti ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Saturday"
+msgstr "peto soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Sunday"
+msgstr "peto nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Thursday"
+msgstr "peti četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Tuesday"
+msgstr "peti torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fifth Wednesday"
+msgstr "peto sredo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Friday"
+msgstr "prvi petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Monday"
+msgstr "prvi ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Saturday"
+msgstr "prvo soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Sunday"
+msgstr "prvo nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Thursday"
+msgstr "prvi četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Tuesday"
+msgstr "prvi torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the first Wednesday"
+msgstr "prvo sredo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Friday"
+msgstr "četrti petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Monday"
+msgstr "četrti ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Saturday"
+msgstr "četrto soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Sunday"
+msgstr "četrto nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Thursday"
+msgstr "četrti četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Tuesday"
+msgstr "četrti torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the fourth Wednesday"
+msgstr "četrto sredo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Friday"
+msgstr "zadnji petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Monday"
+msgstr "zadnji ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Saturday"
+msgstr "zadnjo soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Sunday"
+msgstr "zadnjo nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Thursday"
+msgstr "zadnji četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Tuesday"
+msgstr "zadnji torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the last Wednesday"
+msgstr "zadnjo sredo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Friday"
+msgstr "drugi petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Monday"
+msgstr "drugi ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Saturday"
+msgstr "drugo soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Sunday"
+msgstr "drugo nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Thursday"
+msgstr "drugi četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Tuesday"
+msgstr "drugi torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the second Wednesday"
+msgstr "drugo sredo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Friday"
+msgstr "tretji petek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Monday"
+msgstr "tretji ponedeljek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Saturday"
+msgstr "tretjo soboto"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Sunday"
+msgstr "tretjo nedeljo"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Thursday"
+msgstr "tretji četrtek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Tuesday"
+msgstr "tretji torek"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgid "on the third Wednesday"
+msgstr "tretjo sredo"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "only a message you sent can be sent again"
@@ -27015,6 +27255,248 @@ msgstr[0] "leto"
 msgstr[1] "leti"
 msgstr[2] "leta"
 msgstr[3] "let"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ", do {date}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ", {n}-krat"
+msgstr[1] ", {n}-krat"
+msgstr[2] ", {n}-krat"
+msgstr[3] ", {n}-krat"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr "Vsak dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr "Vsak dan, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr "Vsak mesec, {day}. dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr "Vsak mesec {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr "Vsak teden {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr "Vsako leto, {day}. {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr "Vsako leto {on_nth} v mesecu {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] "Vsak {n} dan"
+msgstr[1] "Vsaka {n} dneva"
+msgstr[2] "Vsake {n} dni"
+msgstr[3] "Vsakih {n} dni"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] "Vsak {n} dan, {days}"
+msgstr[1] "Vsaka {n} dneva, {days}"
+msgstr[2] "Vsake {n} dni, {days}"
+msgstr[3] "Vsakih {n} dni, {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] "Vsak {n} mesec, {day}. dan"
+msgstr[1] "Vsaka {n} meseca, {day}. dan"
+msgstr[2] "Vsake {n} mesece, {day}. dan"
+msgstr[3] "Vsakih {n} mesecev, {day}. dan"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] "Vsak {n} mesec {on_nth}"
+msgstr[1] "Vsaka {n} meseca {on_nth}"
+msgstr[2] "Vsake {n} mesece {on_nth}"
+msgstr[3] "Vsakih {n} mesecev {on_nth}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] "Vsak {n} teden {days}"
+msgstr[1] "Vsaka {n} tedna {days}"
+msgstr[2] "Vsake {n} tedne {days}"
+msgstr[3] "Vsakih {n} tednov {days}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] "Vsako {n} leto, {day}. {month}"
+msgstr[1] "Vsaki {n} leti, {day}. {month}"
+msgstr[2] "Vsaka {n} leta, {day}. {month}"
+msgstr[3] "Vsakih {n} let, {day}. {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] "Vsako {n} leto {on_nth} v mesecu {month}"
+msgstr[1] "Vsaki {n} leti {on_nth} v mesecu {month}"
+msgstr[2] "Vsaka {n} leta {on_nth} v mesecu {month}"
+msgstr[3] "Vsakih {n} let {on_nth} v mesecu {month}"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr "{nth} {days} v mesecu"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr "ob petkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr "ob ponedeljkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr "ob sobotah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr "ob nedeljah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr "ob četrtkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr "ob torkih"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr "ob sredah"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr "5."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr "1."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr "4."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr "zadnji"
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr "2."
+
+#. what a command says
+#: crates/model/src/calendar.rs
+#, fuzzy
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr "3."
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29074,12 +29556,6 @@ msgstr "čaka na vaše dovoljenje za spremembo pravil na strežniku"
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr "obdržano, ker datoteke poštnega predala poleg njega ni bilo mogoče odstraniti: odstranite ju skupaj"
 
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "week"
-msgstr "teden"
-
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -29246,12 +29722,6 @@ msgstr "ta kopija MailCraft ni bila nameščena z namestitvenim programom (.msi)
 #, fuzzy
 msgid "working offline"
 msgstr "delo brez povezave"
-
-#. name
-#: crates/model/src/calendar.rs
-#, fuzzy
-msgid "year"
-msgstr "leto"
 
 #. what a command says
 #: crates/engine/src/cmd/react.rs
@@ -31782,6 +32252,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#~ msgid "day"
+#~ msgstr "dan"
+
+#~ msgid "month"
+#~ msgstr "mesec"
+
+#~ msgid "week"
+#~ msgstr "teden"
+
+#~ msgid "year"
+#~ msgstr "leto"
 
 #~ msgid "Every {n} minutes"
 #~ msgstr "Vsakih {n} minut"

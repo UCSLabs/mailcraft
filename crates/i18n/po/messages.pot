@@ -21175,11 +21175,6 @@ msgstr ""
 msgid "couldn't reach {host}: {reason}"
 msgstr ""
 
-#. name
-#: crates/model/src/calendar.rs
-msgid "day"
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "delete it"
@@ -21611,11 +21606,6 @@ msgstr ""
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "mismatch"
-msgstr ""
-
-#. name
-#: crates/model/src/calendar.rs
-msgid "month"
 msgstr ""
 
 #. date and time
@@ -22121,6 +22111,216 @@ msgid "on"
 msgstr ""
 
 #. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fifth Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the first Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the fourth Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the last Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the second Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgid "on the third Wednesday"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "only a message you sent can be sent again"
 msgstr ""
@@ -22303,6 +22503,202 @@ msgid "year"
 msgid_plural "years"
 msgstr[0] ""
 msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid ", until {date}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid ", {n} time"
+msgid_plural ", {n} times"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every day"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every day on {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every month on day {day}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every month {on_nth}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every week on {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every year on {month} {day}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every year {on_nth} of {month}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} day"
+msgid_plural "Every {n} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} day on {days}"
+msgid_plural "Every {n} days on {days}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} month on day {day}"
+msgid_plural "Every {n} months on day {day}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} month {on_nth}"
+msgid_plural "Every {n} months {on_nth}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} week on {days}"
+msgid_plural "Every {n} weeks on {days}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} year on {month} {day}"
+msgid_plural "Every {n} years on {month} {day}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule"
+msgid "Every {n} year {on_nth} of {month}"
+msgid_plural "Every {n} years {on_nth} of {month}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on the nth of several weekdays"
+msgid "on the {nth} {days}"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Friday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Monday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Saturday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Sunday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Thursday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Tuesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: on these weekdays"
+msgid "Wednesday"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "fifth"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "first"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "fourth"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "last"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "second"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/calendar.rs
+msgctxt "repeat rule: ordinal"
+msgid "third"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -24017,11 +24413,6 @@ msgstr ""
 msgid "was kept because the mailbox file beside it could not be removed: remove them together"
 msgstr ""
 
-#. name
-#: crates/model/src/calendar.rs
-msgid "week"
-msgstr ""
-
 #. date and time
 #: crates/i18n/src/date.rs
 msgctxt "weekday, one or two letters"
@@ -24162,11 +24553,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "working offline"
-msgstr ""
-
-#. name
-#: crates/model/src/calendar.rs
-msgid "year"
 msgstr ""
 
 #. what a command says

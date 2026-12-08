@@ -833,9 +833,9 @@ fn constants(toks: &[Tok], out: &mut BTreeMap<String, String>) {
 /// with a backtick in it names a parameter: it is for an agent, and stays English.
 fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usize>>, consts: &BTreeMap<String, String>, texts: &mut Texts) {
     const KIND: &str = "what a command says";
-    let mut say = |s: &str, plural: Option<&str>| {
+    let mut say_in = |context: Option<&str>, s: &str, plural: Option<&str>| {
         if !s.contains('`') {
-            add(texts, s, plural, file, KIND);
+            add_in(texts, context, s, plural, file, KIND);
         }
     };
     // A literal or a constant, as it is or `.into()`, `.to_string()`.
@@ -858,17 +858,30 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
         };
         if let Some(open) = open {
             if let Some(s) = args(toks, open).first().and_then(|a| text(a)) {
-                say(&s, None);
+                say_in(None, &s, None);
             }
         } else if is(toks, i, &[".", "t", "("]) {
             if let Some(s) = args(toks, i + 2).first().and_then(|a| text(a)) {
-                say(&s, None);
+                say_in(None, &s, None);
+            }
+        } else if is(toks, i, &[".", "tc", "("]) {
+            // `lang.tc(CONTEXT, "…")`: a text in a context, the context a literal or a constant.
+            if let [context, s] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(s)) = (text(context), text(s))
+            {
+                say_in(Some(&context), &s, None);
+            }
+        } else if is(toks, i, &[".", "tcn", "("]) {
+            if let [context, _, one, other] = args(toks, i + 2).as_slice()
+                && let (Some(context), Some(one), Some(other)) = (text(context), lit(one), lit(other))
+            {
+                say_in(Some(&context), one, Some(other));
             }
         } else if is(toks, i, &[".", "tn", "("]) {
             if let [_, one, other] = args(toks, i + 2).as_slice()
                 && let (Some(one), Some(other)) = (lit(one), lit(other))
             {
-                say(one, Some(other));
+                say_in(None, one, Some(other));
             }
         } else if let Some(Tok::Ident(name)) = toks.get(i)
             && toks.get(i + 1) == Some(&Tok::Punct('('))
@@ -880,7 +893,7 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
                 if at.contains(&if method { k + 1 } else { k })
                     && let Some(s) = lit(a)
                 {
-                    say(s, None);
+                    say_in(None, s, None);
                 }
             }
         }
@@ -894,10 +907,10 @@ fn engine_says(toks: &[Tok], file: &str, through: &BTreeMap<String, BTreeSet<usi
                 let body = end + 6;
                 for t in toks.get(body..close(toks, body)).unwrap_or_default() {
                     match t {
-                        Tok::Str(s) => say(s, None),
+                        Tok::Str(s) => say_in(None, s, None),
                         Tok::Ident(n) => {
                             if let Some(s) = consts.get(n) {
-                                say(s, None);
+                                say_in(None, s, None);
                             }
                         }
                         Tok::Punct(_) => {}
@@ -1205,7 +1218,10 @@ mod tests {
                 let s = lang.tn(n, "{n} message", "{n} messages");
                 let u = lang.t("Up to date");
                 let o = lang.t(ORIGINAL);
+                let w = lang.tc(RULE, "Every day");
+                let p = lang.tcn("repeat rule", n, "Every {n} day", "Every {n} days");
             }
+            const RULE: &str = "repeat rule";
         "#;
         let toks = lex(src);
         let (mut says, mut consts) = (BTreeMap::new(), BTreeMap::new());
@@ -1222,12 +1238,15 @@ mod tests {
                 "no message selected",
                 "no such paragraph",
                 "not yet",
+                "repeat rule\u{4}Every day",
+                "repeat rule\u{4}Every {n} day",
                 "the mailbox is busy",
                 "which keeps its settings",
                 "{n} message",
                 "{who} was added later, {then}"
             ]
         );
+        assert_eq!(texts.get("repeat rule\u{4}Every {n} day").and_then(|f| f.plural.as_deref()), Some("Every {n} days"));
     }
 
     #[test]

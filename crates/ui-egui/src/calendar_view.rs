@@ -2509,7 +2509,7 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         };
     }
     if let Some(rule) = &ev.recurrence {
-        line(ui, &rule.describe(ev.start.date));
+        line(ui, &rule.describe_in(crate::i18n::current(), ev.start.date));
     }
     if !ev.categories.is_empty() {
         let names: Vec<&str> = ev.categories.iter().take(6).map(|c| clip_text(c, 60)).collect();
