@@ -1111,6 +1111,12 @@ msgstr "账户签名"
 msgid "Accounts"
 msgstr "账户"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "快速操作"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4818,6 +4824,12 @@ msgstr "国家"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "创建快速操作"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5109,6 +5121,12 @@ msgid ""
 msgstr ""
 "删除\n"
 "文件夹"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "删除快速操作"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5988,6 +6006,12 @@ msgid ""
 msgstr ""
 "编辑\n"
 "任务"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "编辑快速操作"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8042,7 +8066,7 @@ msgid "Hold Unsent Mail"
 msgstr "保留未发送的邮件"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "首页"
@@ -10390,6 +10414,12 @@ msgstr "根据这些信息创建签名"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "在账户日历中创建一个日期为一年后的测试约会，更改并删除该约会，然后显示服务器的响应。"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "管理快速操作"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11112,6 +11142,12 @@ msgstr "将“{name}”移动到："
 #, fuzzy
 msgid "Move Account"
 msgstr "移动账户"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "移动快速操作"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15876,6 +15912,12 @@ msgstr "规则：使用当前登录信息无法读取服务器上的规则"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "规则：等待您的许可，以便将规则保存在服务器上"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "运行快速操作"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18410,6 +18452,18 @@ msgstr "状态栏·文件"
 #, fuzzy
 msgid "Status:"
 msgstr "状态："
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "快速操作“{name}”的第 {n} 步失败，未做任何更改：{why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "快速操作“{name}”的第 {n} 步已没有可处理的邮件（之前的步骤已将其移走）；未做任何更改"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25082,6 +25136,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "签名图片须为 PNG、JPEG 或 GIF（许多邮件程序无法显示其他格式）"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "写入的步骤没有可写入的快速操作答复或转发邮件；未做任何更改"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
@@ -25209,6 +25269,12 @@ msgstr[0] "还有 {n} 个文件夹"
 msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "还有 {n} 项，本次未合并"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "另一个快速操作已使用 Ctrl+Shift+{key}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -25986,6 +26052,12 @@ msgstr "需要至少两个邮箱（共享邮箱也算）"
 #, fuzzy
 msgid "never"
 msgstr "从不"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "没有 ID 为 {id} 的快速操作"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26800,6 +26872,12 @@ msgstr "主题包含 {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "主题或正文包含 {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "该快速操作已不存在"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28132,6 +28210,12 @@ msgstr "其各自的日历"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "已有 50 个保存的搜索"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "已有 {n} 个快速操作"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

@@ -1113,6 +1113,12 @@ msgstr "アカウントの署名"
 msgid "Accounts"
 msgstr "アカウント"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "アクション ショートカット"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4820,6 +4826,12 @@ msgstr "国/地域"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "アクション ショートカットの作成"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5110,6 +5122,12 @@ msgid ""
 msgstr ""
 "フォルダーの\n"
 "削除"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "アクション ショートカットの削除"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5989,6 +6007,12 @@ msgid ""
 msgstr ""
 "タスクの\n"
 "編集"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "アクション ショートカットの編集"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8045,7 +8069,7 @@ msgid "Hold Unsent Mail"
 msgstr "未送信のメールを保留"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "ホーム"
@@ -10393,6 +10417,12 @@ msgstr "この詳細から署名を作成する"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "今日から 1 年後の日付でテスト用の予定を 1 件、アカウントの予定表に作成し、変更してから削除して、サーバーの応答を表示します"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "アクション ショートカットの管理"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11115,6 +11145,12 @@ msgstr "「{name}」の移動先:"
 #, fuzzy
 msgid "Move Account"
 msgstr "アカウントの移動"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "アクション ショートカットの移動"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15883,6 +15919,12 @@ msgstr "ルール: このサインインではサーバーのルールを読み�
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "ルール: サーバーに保存する許可を待っています"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "アクション ショートカットの実行"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18421,6 +18463,18 @@ msgstr "ステータス バー · ファイル"
 #, fuzzy
 msgid "Status:"
 msgstr "状態:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "アクション ショートカット「{name}」のステップ {n} が失敗したため、何も変更されませんでした: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "アクション ショートカット「{name}」のステップ {n} で対象のメッセージが残っていません (前のステップで移動されました)。何も変更されませんでした"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25087,6 +25141,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "署名に使用できる画像は PNG、JPEG、GIF です (他の形式は表示できないメール プログラムが多くあります)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "書き込むステップに、アクション ショートカットの返信または転送のメッセージがありません。何も変更されませんでした"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
@@ -25214,6 +25274,12 @@ msgstr[0] "他 {n} 個のフォルダー"
 msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "他 {n} 件 (現在は統合されていません)"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "別のアクション ショートカットに Ctrl+Shift+{key} が既に割り当てられています"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -25991,6 +26057,12 @@ msgstr "メールボックスが 2 つ以上必要です (共有メールボッ�
 #, fuzzy
 msgid "never"
 msgstr "なし"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "ID {id} のアクション ショートカットはありません"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26805,6 +26877,12 @@ msgstr "件名に{words}を含む"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "件名または本文に{words}を含む"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "そのアクション ショートカットはもうありません"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28137,6 +28215,12 @@ msgstr "各自の予定表"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "保存済みの検索はすでに50件あります"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "アクション ショートカットは既に {n} 個あります"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

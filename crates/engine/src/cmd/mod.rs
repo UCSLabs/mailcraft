@@ -9,6 +9,9 @@ mod account_color_tests;
 mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
+pub mod action_shortcuts;
+#[cfg(test)]
+mod action_shortcuts_tests;
 #[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
@@ -285,6 +288,7 @@ pub fn registry() -> Registry {
     v.extend(item_from_message::specs());
     v.extend(notes::specs());
     v.extend(rules::specs());
+    v.extend(action_shortcuts::specs());
     v.extend(rules_remote::specs());
     v.extend(junk::specs());
     v.extend(unsubscribe::specs());

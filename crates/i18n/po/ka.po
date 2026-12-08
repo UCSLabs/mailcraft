@@ -1113,6 +1113,12 @@ msgstr "ანგარიშის ხელმოწერა"
 msgid "Accounts"
 msgstr "ანგარიშები"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "სწრაფი მოქმედებები"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4825,6 +4831,12 @@ msgstr "ქვეყანა"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "სწრაფი მოქმედების შექმნა"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5116,6 +5128,12 @@ msgid ""
 msgstr ""
 "საქაღალდის\n"
 "წაშლა"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "სწრაფი მოქმედების წაშლა"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5996,6 +6014,12 @@ msgid ""
 msgstr ""
 "დავალების\n"
 "რედაქტირება"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "სწრაფი მოქმედების რედაქტირება"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8064,7 +8088,7 @@ msgid "Hold Unsent Mail"
 msgstr "გაუგზავნელი ფოსტის შეჩერება"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "მთავარი"
@@ -10415,6 +10439,12 @@ msgstr "ხელმოწერის შექმნა ამ დეტალ
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "ქმნის ერთ სატესტო ჩანაწერს დღეიდან ერთი წლის შემდეგ თქვენი ანგარიშის კალენდარში, ცვლის მას, ისევ შლის და აჩვენებს, რა უპასუხა სერვერმა"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "სწრაფი მოქმედებების მართვა"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11138,6 +11168,12 @@ msgstr "„{name}“-ის გადატანა:"
 #, fuzzy
 msgid "Move Account"
 msgstr "ანგარიშის გადატანა"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "სწრაფი მოქმედების გადატანა"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15909,6 +15945,12 @@ msgstr "წესები: სერვერის წესები ამ �
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "წესები: ელოდება თქვენს ნებართვას, რომ სერვერზე შეინახოს"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "სწრაფი მოქმედების გაშვება"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18452,6 +18494,18 @@ msgstr "სტატუსის ზოლი · ფაილი"
 #, fuzzy
 msgid "Status:"
 msgstr "მდგომარეობა:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "სწრაფი მოქმედების „{name}“ ნაბიჯი {n} ვერ შესრულდა და არაფერი შეცვლილა: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "სწრაფი მოქმედების „{name}“ ნაბიჯ {n}-ს აღარ დარჩა შეტყობინება (წინა ნაბიჯმა ისინი გადაიტანა); არაფერი შეცვლილა"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25147,6 +25201,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "ხელმოწერის სურათები არის PNG, JPEG ან GIF (ბევრი საფოსტო პროგრამა სხვა ტიპებს ვერ აჩვენებს)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "ჩამწერ ნაბიჯს არ აქვს სწრაფი მოქმედების პასუხის ან გადაგზავნის შეტყობინება, რომელშიც ჩაწეროს; არაფერი შეცვლილა"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
@@ -25277,6 +25337,12 @@ msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "და კიდევ {n}, ახლა არ შერწყმულა"
 msgstr[1] "და კიდევ {n}, ახლა არ შერწყმულა"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "სხვა სწრაფ მოქმედებას უკვე აქვს Ctrl+Shift+{key}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26054,6 +26120,12 @@ msgstr "საჭიროა მინიმუმ ორი საფოსტ
 #, fuzzy
 msgid "never"
 msgstr "არასდროს"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "არცერთ სწრაფ მოქმედებას არ აქვს ID {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26868,6 +26940,12 @@ msgstr "თემა შეიცავს {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "თემა ან ტექსტი შეიცავს {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "ეს სწრაფი მოქმედება აღარ არსებობს"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28200,6 +28278,12 @@ msgstr "თავ-თავიანთ კალენდრებში"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "უკვე შენახულია 50 ძიება"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "უკვე არის {n} სწრაფი მოქმედება"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

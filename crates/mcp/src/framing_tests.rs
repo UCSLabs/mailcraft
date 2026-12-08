@@ -959,6 +959,12 @@ const WRITTEN_PARAMS: &[&str] = &[
     "failure",
     "removed",
     "unknown",
+    // Action Shortcuts (#2335): a step's command id and an icon's name, words of the program's
+    // own (each checked against its list), and `quickSteps.manage`'s answer listing them.
+    "command",
+    "commands",
+    "icon",
+    "icons",
     // `compose.sign`'s answer: the label of the key the account signs with (#30). The key itself
     // is chosen only in the window (`account.setSigning` is never an agent's).
     "key",

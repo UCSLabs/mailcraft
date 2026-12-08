@@ -1115,6 +1115,12 @@ msgstr "Semnătura contului"
 msgid "Accounts"
 msgstr "Conturi"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Acțiuni rapide"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4828,6 +4834,12 @@ msgstr "Țară"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Creați o acțiune rapidă"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5120,6 +5132,12 @@ msgid ""
 msgstr ""
 "Ștergere\n"
 "dosar"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Ștergeți acțiunea rapidă"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -6001,6 +6019,12 @@ msgid ""
 msgstr ""
 "Editare\n"
 "sarcină"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Editați acțiunea rapidă"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8079,7 +8103,7 @@ msgid "Hold Unsent Mail"
 msgstr "Reținere e-mail netrimis"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Pornire"
@@ -10433,6 +10457,12 @@ msgstr "Creați semnătura din aceste detalii"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "Creează o programare de test peste un an de azi în calendarul contului, o modifică și o șterge din nou, apoi arată ce a răspuns serverul"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Gestionați acțiunile rapide"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11157,6 +11187,12 @@ msgstr "Mută „{name}” în:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Mutare cont"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Mutați acțiunea rapidă"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15931,6 +15967,12 @@ msgstr "Reguli: regulile de pe server nu pot fi citite cu această conectare"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Reguli: se așteaptă permisiunea dvs. de a le păstra pe server"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Rulați acțiunea rapidă"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18479,6 +18521,18 @@ msgstr "Bara de stare · Fișier"
 #, fuzzy
 msgid "Status:"
 msgstr "Stare:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "Pasul {n} al acțiunii rapide „{name}” a eșuat și nu s-a modificat nimic: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "Pentru pasul {n} al acțiunii rapide „{name}” nu a mai rămas niciun mesaj (un pas anterior le-a mutat); nu s-a modificat nimic"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25197,6 +25251,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "imaginile unei semnături sunt PNG, JPEG sau GIF (multe programe de e-mail nu pot afișa alte tipuri)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "un pas care scrie nu are niciun mesaj din răspunsul sau redirecționarea acțiunii rapide în care să scrie; nu s-a modificat nimic"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
@@ -25330,6 +25390,12 @@ msgid_plural "and {n} more, not merged now"
 msgstr[0] "și încă {n}, neîmbinat acum"
 msgstr[1] "și încă {n}, neîmbinate acum"
 msgstr[2] "și încă {n}, neîmbinate acum"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "o altă acțiune rapidă are deja Ctrl+Shift+{key}"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26106,6 +26172,12 @@ msgstr "necesită cel puțin două cutii poștale (o cutie partajată se pune la
 #, fuzzy
 msgid "never"
 msgstr "niciodată"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "nicio acțiune rapidă nu are id-ul {id}"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26920,6 +26992,12 @@ msgstr "subiectul conține {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "subiectul sau corpul conține {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "acea acțiune rapidă nu mai există"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28251,6 +28329,12 @@ msgstr "propriile lor calendare"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "există deja 50 de căutări salvate"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "există deja {n} acțiuni rapide"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs

@@ -1116,6 +1116,12 @@ msgstr "A fiók aláírása"
 msgid "Accounts"
 msgstr "Fiókok"
 
+#. ribbon location
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Action Shortcuts"
+msgstr "Gyorsműveletek"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4820,6 +4826,12 @@ msgstr "Ország"
 msgid "Courier New"
 msgstr "Courier New"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Create Action Shortcut"
+msgstr "Gyorsművelet létrehozása"
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
@@ -5107,6 +5119,12 @@ msgid ""
 "Delete\n"
 "Folder"
 msgstr "Mappa törlése"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Delete Action Shortcut"
+msgstr "Gyorsművelet törlése"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -5987,6 +6005,12 @@ msgid ""
 msgstr ""
 "Feladat\n"
 "szerkesztése"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Edit Action Shortcut"
+msgstr "Gyorsművelet szerkesztése"
 
 #. command label
 #: crates/engine/src/cmd/people.rs
@@ -8045,7 +8069,7 @@ msgid "Hold Unsent Mail"
 msgstr "A nem küldött levelek megtartása"
 
 #. interface, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/action_shortcuts.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/category.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/gmail_move.rs crates/engine/src/cmd/junk.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Home"
 msgstr "Kezdőlap"
@@ -10396,6 +10420,12 @@ msgstr "Aláírás létrehozása ezekből az adatokból"
 msgid "Makes one test appointment a year from today in your account's calendar, changes it and deletes it again, and shows what the server answered"
 msgstr "A fiók naptárában a mai naptól számított egy évre létrehoz egy próbaidőpontot, majd módosítja és törli. Megmutatja a kiszolgáló válaszait."
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Manage Action Shortcuts"
+msgstr "Gyorsműveletek kezelése"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -11117,6 +11147,12 @@ msgstr "„{name}” áthelyezése ide:"
 #, fuzzy
 msgid "Move Account"
 msgstr "Fiók áthelyezése"
+
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Move Action Shortcut"
+msgstr "Gyorsművelet áthelyezése"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15880,6 +15916,12 @@ msgstr "Szabályok: a szerver szabályait nem lehet ezzel a bejelentkezéssel ol
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Szabályok: az engedélyére várva, hogy a szerveren tartsa őket"
 
+#. command label
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Run Action Shortcut"
+msgstr "Gyorsművelet futtatása"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -18419,6 +18461,18 @@ msgstr "Állapotsor · Fájl"
 #, fuzzy
 msgid "Status:"
 msgstr "Állapot:"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” failed, and nothing was changed: {why}"
+msgstr "A(z) „{name}” gyorsművelet {n}. lépése nem sikerült, és semmi sem változott: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "Step {n} of the Action Shortcut “{name}” has no message left to act on (an earlier step moved them away); nothing was changed"
+msgstr "A(z) „{name}” gyorsművelet {n}. lépéséhez nem maradt üzenet (egy korábbi lépés áthelyezte őket); semmi sem változott"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25107,6 +25161,12 @@ msgid "a signature's pictures are PNG, JPEG or GIF (many mail programs can't sho
 msgstr "az aláírás képei PNG, JPEG vagy GIF (sok levelezőprogram nem mutathat más típusú)"
 
 #. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "a step that writes has no message of the shortcut's Reply or Forward to write in; nothing was changed"
+msgstr "egy író lépésnek nincs üzenete a gyorsművelet válaszából vagy továbbításából, amelybe írhatna; semmi sem változott"
+
+#. what a command says
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "a task needs a title"
@@ -25237,6 +25297,12 @@ msgid "and {n} more, not merged now"
 msgid_plural "and {n} more, not merged now"
 msgstr[0] "és még {n}, amelyek most nem lesznek egyesítve"
 msgstr[1] "és még {n}, amelyek most nem lesznek egyesítve"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "another Action Shortcut has Ctrl+Shift+{key} already"
+msgstr "egy másik gyorsműveletnek már Ctrl+Shift+{key} a billentyűje"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -26014,6 +26080,12 @@ msgstr "legalább két postafiók szükséges (a megosztott postafiók is szám�
 #, fuzzy
 msgid "never"
 msgstr "Soha"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "no Action Shortcut has id {id}"
+msgstr "nincs gyorsművelet {id} azonosítóval"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
@@ -26828,6 +26900,12 @@ msgstr "a tárgy tartalmazza: {words}"
 #, fuzzy
 msgid "subject or body contains {words}"
 msgstr "a tárgy vagy a szöveg tartalmazza: {words}"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "that Action Shortcut is gone"
+msgstr "ez a gyorsművelet már nem létezik"
 
 #. what a command says
 #: crates/model/src/archive.rs
@@ -28160,6 +28238,12 @@ msgstr "a saját naptáraik"
 #, fuzzy
 msgid "there are already 50 saved searches"
 msgstr "már 50 mentett keresés van"
+
+#. what a command says
+#: crates/engine/src/cmd/action_shortcuts.rs
+#, fuzzy
+msgid "there are already {n} Action Shortcuts"
+msgstr "már {n} gyorsművelet van"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
