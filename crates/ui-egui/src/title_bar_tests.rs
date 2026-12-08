@@ -85,7 +85,8 @@ fn the_tick_is_for_a_run_that_went_well() {
     super::sync_bar_rest(h.state(), &ctx);
     assert!(!super::sync_went_well(h.state(), &ctx), "no run finished");
     // A run was going on, and has finished without a problem.
-    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(super::SYNC_WELL), (true, None::<String>)));
+    let cut = h.state().sync_cut_short;
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(super::SYNC_WELL), (true, None::<String>, cut)));
     h.state_mut().session.sync_status = "Done — 10:42".into();
     super::sync_bar_rest(h.state(), &ctx);
     assert!(super::sync_went_well(h.state(), &ctx));
@@ -95,31 +96,78 @@ fn the_tick_is_for_a_run_that_went_well() {
 }
 
 /// What the card look's title row offers to click (Working Offline, Send/Receive problems) is never
-/// cut off where the search box leaves the status less room than it needs: the status bar at the
-/// window's foot says it all instead. (Its words alone may end in an ellipsis.)
+/// cut off where the search box leaves the status less room than it needs, and what Send/Receive
+/// says keeps room to be read and clicked: the status bar at the window's foot says it all
+/// instead. (Its words alone may end in an ellipsis.)
 #[test]
 fn what_the_title_row_offers_to_click_is_never_cut_off() {
+    for offline in [false, true] {
+        let mut h = testing::window("view.mail");
+        h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+        let added = h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
+        let id = added["id"].as_u64().unwrap();
+        h.state_mut().keep_sync_problems(id, &["Couldn't open \"Projects\": the server said no".to_string()]);
+        h.state_mut().session.sync_status = "Done with a problem at 10:42".into();
+        if offline {
+            h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+        }
+        let (mut in_title, mut at_foot) = (false, false);
+        for width in (640..=1280).rev().step_by(20) {
+            h.set_size(egui::vec2(width as f32, 700.0));
+            h.run_steps(3);
+            let t = crate::theme::Tokens::get(&h.ctx);
+            let foot = crate::chrome::shows_status_bar(h.state(), &t, &h.ctx);
+            (in_title, at_foot) = (in_title || !foot, at_foot || foot);
+            let shapes = h.output().shapes.clone();
+            let links: &[&str] = if offline { &["Working Offline", "Send/Receive problems"] } else { &["Send/Receive problems"] };
+            for label in links {
+                let drawn = shapes.iter().find(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == *label));
+                let drawn = drawn.unwrap_or_else(|| panic!("{width}: {label} is said whole"));
+                assert!(drawn.clip_rect.contains_rect(drawn.shape.visual_bounding_rect()), "{width}: {label} is cut off");
+            }
+            // (In the title row: the status bar at the foot has its own room.)
+            let said = h.state().hit.rect("syncStatus", 0).expect("what Send/Receive says");
+            assert!(foot || said.width() >= 60.0, "{width}, offline {offline}: what Send/Receive says has {} points", said.width());
+        }
+        assert!(at_foot, "offline {offline}: the status bar where the title row hasn't the room");
+        assert!(offline || in_title, "the title row says it where it has the room");
+    }
+}
+
+/// A run cut short has no tick, though it found no problem: here its worker goes without a last
+/// answer ("Send/Receive stopped unexpectedly"), and so does each run of the round after it.
+/// Called off, it is cut short too.
+#[test]
+fn a_run_cut_short_has_no_tick() {
+    use std::sync::{Arc, Mutex, mpsc};
     let mut h = testing::window("view.mail");
     h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
-    let added = h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
-    let id = added["id"].as_u64().unwrap();
-    h.state_mut().keep_sync_problems(id, &["Couldn't open \"Projects\": the server said no".to_string()]);
-    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
-    let (mut in_title, mut at_foot) = (false, false);
-    for width in (640..=1280).rev().step_by(20) {
-        h.set_size(egui::vec2(width as f32, 700.0));
+    h.state_mut().execute("account.add", json!({"email": "owner@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
+    // A host whose run goes on until it is let go of, then ends without a last answer.
+    let sender: Arc<Mutex<Option<mpsc::Sender<mailcraft_model::sync::SyncResult>>>> = Arc::default();
+    let kept = sender.clone();
+    h.state_mut().services.sync = Some(Box::new(move |_| {
+        let (tx, rx) = mpsc::channel();
+        if let Ok(mut slot) = kept.lock() {
+            *slot = Some(tx);
+        }
+        rx
+    }));
+    h.state_mut().execute("ui.sync", json!({"password": "x"})).unwrap();
+    h.run_steps(3);
+    assert!(h.state().syncing(), "the run is under way");
+    // Let go of it, and of each run the round goes on to after it, until none is left.
+    for _ in 0..20 {
+        drop(sender.lock().unwrap().take());
         h.run_steps(3);
-        let t = crate::theme::Tokens::get(&h.ctx);
-        let foot = crate::chrome::shows_status_bar(h.state(), &t, &h.ctx);
-        (in_title, at_foot) = (in_title || !foot, at_foot || foot);
-        let shapes = h.output().shapes.clone();
-        for label in ["Working Offline", "Send/Receive problems"] {
-            let drawn = shapes.iter().find(|c| matches!(&c.shape, egui::Shape::Text(t) if t.galley.text() == label));
-            let drawn = drawn.unwrap_or_else(|| panic!("{width}: {label} is said whole"));
-            assert!(drawn.clip_rect.contains_rect(drawn.shape.visual_bounding_rect()), "{width}: {label} is cut off");
+        if !h.state().syncing() {
+            break;
         }
     }
-    assert!(in_title && at_foot, "the title row says it where it has the room, the status bar where it hasn't");
+    let ctx = h.ctx.clone();
+    assert!(!h.state().syncing() && !h.state().has_sync_problems());
+    assert_eq!(h.state().session.sync_status, "Send/Receive stopped unexpectedly");
+    assert!(!super::sync_went_well(h.state(), &ctx), "no tick beside it");
 }
 
 /// The title row measures its tabs by the names it shows: while a message is being written in the

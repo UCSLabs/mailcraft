@@ -2363,6 +2363,10 @@ pub struct MailApp {
     /// the account, its name, when, and the lines, as texts said in the interface's language
     /// when they are shown (#872).
     sync_problems: Vec<(Id, String, String, Vec<mailcraft_i18n::Text>)>,
+    /// How many Send/Receive runs were cut short (called off, or their worker gone without a last
+    /// answer): a run that ended while this changed didn't go well, though it found no problem
+    /// (the card look's tick, [`chrome::sync_bar_rest`]).
+    pub(crate) sync_cut_short: u64,
     /// The problem texts the log has had from each account's last run (`problem_log`).
     logged_problems: problem_log::ProblemLog,
     /// Send/Receive Progress, when it is open ([`sync_panel`]).
@@ -2621,6 +2625,7 @@ impl MailApp {
             hit: Default::default(),
             reminders: Default::default(),
             sync_problems: Vec::new(),
+            sync_cut_short: 0,
             logged_problems: Default::default(),
             sync_panel: None,
             by_hand: false,
@@ -3851,6 +3856,7 @@ impl MailApp {
                 // The run stops at the next safe place; what it brought stays. The rest of a
                 // round that was under way is called off with it.
                 self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.sync_cut_short = self.sync_cut_short.wrapping_add(1);
                 self.stop_ews_extras();
                 self.pause_fetch();
                 self.session.driver.round.queue.clear();
@@ -5782,6 +5788,7 @@ impl MailApp {
                     self.session.end_run_unfinished(*whose);
                     (self.sync_rx, self.sync_password) = (None, None);
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
+                    self.sync_cut_short = self.sync_cut_short.wrapping_add(1);
                     return;
                 }
             };

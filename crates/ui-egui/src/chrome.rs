@@ -664,6 +664,9 @@ pub const STATUS_BAR_H: f32 = 30.0;
 pub(crate) const STATUS_TEXT: f32 = 12.0;
 /// The bar a Send/Receive under way fills, in the status bar.
 const SYNC_BAR: egui::Vec2 = egui::Vec2::new(120.0, 6.0);
+/// The least room what Send/Receive says keeps where it stands (its whole width when shorter):
+/// enough to be read in part and clicked for Send/Receive Progress.
+const SYNC_SHOWN_LEAST: f32 = 64.0;
 /// The most of the bar's width a message at its left takes, so the right side keeps room.
 const STATUS_MSG_SHARE: f32 = 0.45;
 
@@ -900,7 +903,18 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
         {
             let _ = app.run("ui.cancelSync", json!({}));
         }
-        controls = start - ui.min_rect().min.x;
+        // (With the room what it says needs, to be read and clicked: all of it, or
+        // SYNC_SHOWN_LEAST of it, the rest ending in an ellipsis.)
+        let font = regular(STATUS_TEXT);
+        let natural = match &shown_sync {
+            SyncShown::Bar { label, .. } => text_width(ui.painter(), label, &font, 0.0, t.text_dim).min(220.0) + 8.0 + SYNC_BAR.x,
+            SyncShown::Text(said) => {
+                text_width(ui.painter(), said, &font, 0.0, t.text_dim) + if !pane_switch && sync_went_well(app, ui.ctx()) { 20.0 } else { 0.0 }
+            }
+            SyncShown::Nothing => 0.0,
+        };
+        let gaps = 6.0 + 2.0 * ui.spacing().item_spacing.x;
+        controls = start - ui.min_rect().min.x + gaps + natural.min(SYNC_SHOWN_LEAST);
         ui.add_space(6.0);
         // What Send/Receive is doing, or did: a click shows it account by account.
         let shown = match &shown_sync {
@@ -1033,18 +1047,21 @@ pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
     if crate::opening::ahead_label(app).is_none() {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
     }
-    // Whether the run that last finished went well, and what it said then (the tick's).
+    // Whether the run that last finished went well, and what it said then (the tick's): not one
+    // cut short while it ran (called off, or its worker gone: [`MailApp::sync_cut_short`]), though
+    // it found no problem.
     let id = egui::Id::unique(SYNC_WELL);
-    let (was_syncing, said) = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(id)).unwrap_or_default();
+    let (was_syncing, said, cut) = ctx.data(|d| d.get_temp::<(bool, Option<String>, u64)>(id)).unwrap_or_default();
     let syncing = app.syncing();
+    let cut = if syncing && !was_syncing { app.sync_cut_short } else { cut };
     let said = if syncing {
         None
-    } else if was_syncing && !app.has_sync_problems() {
+    } else if was_syncing && !app.has_sync_problems() && app.sync_cut_short == cut {
         Some(app.session.sync_status.clone())
     } else {
         said
     };
-    ctx.data_mut(|d| d.insert_temp(id, (syncing, said)));
+    ctx.data_mut(|d| d.insert_temp(id, (syncing, said, cut)));
 }
 
 /// Where what the last Send/Receive said is kept when it finished without a problem.
@@ -1053,7 +1070,7 @@ const SYNC_WELL: &str = "sync_finished_well";
 /// Whether what Send/Receive says now is what a run said that finished without a problem: the
 /// card look's title bar puts a tick before it (not before a cancelled sign-in, say).
 fn sync_went_well(app: &MailApp, ctx: &egui::Context) -> bool {
-    let said = ctx.data(|d| d.get_temp::<(bool, Option<String>)>(egui::Id::unique(SYNC_WELL))).and_then(|(_, said)| said);
+    let said = ctx.data(|d| d.get_temp::<(bool, Option<String>, u64)>(egui::Id::unique(SYNC_WELL))).and_then(|(_, said, _)| said);
     !app.syncing() && !app.has_sync_problems() && said.is_some_and(|said| !said.is_empty() && said == app.session.sync_status)
 }
 
