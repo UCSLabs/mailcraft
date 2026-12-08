@@ -53,6 +53,9 @@ pub(crate) struct IdleWatches {
     /// What each running watch was started with ([`MailApp::idle_key`]): when it changes, the
     /// watch is stopped and made anew.
     keys: HashMap<Id, u64>,
+    /// The JMAP secret each running watch signed in with (memory only), so that a refusal forgets
+    /// that one and keeps one typed since (#2555 review).
+    used: HashMap<Id, String>,
     /// When (the session's clock, seconds) an account may be watched again, and, for a JMAP account,
     /// what its watch was started with: once its server, its address or its secret change, the wait
     /// is over.
@@ -66,6 +69,7 @@ impl IdleWatches {
             watch.stop.store(true, Ordering::Relaxed);
         }
         self.keys.clear();
+        self.used.clear();
         self.retry.clear();
     }
 
@@ -114,6 +118,7 @@ impl MailApp {
                 watch.stop.store(true, Ordering::Relaxed);
             }
             self.idle.keys.remove(&id);
+            self.idle.used.remove(&id);
         }
         // What the running ones say.
         let mut arrived = Vec::new();
@@ -142,6 +147,7 @@ impl MailApp {
         for (id, end) in ended {
             self.idle.running.remove(&id);
             let key = self.idle.keys.remove(&id);
+            let used = self.idle.used.remove(&id);
             let jmap = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Jmap);
             // A JMAP account whose server turned its secret down is treated as a run that was turned
             // down: the secret is forgotten, the owner is told as a run tells them, and the account
@@ -149,7 +155,8 @@ impl MailApp {
             // for nothing else: once that clears it, it is listened to again.
             if jmap && end == Some(IdleEnd::Refused) {
                 self.idle.retry.remove(&id);
-                self.jmap_secret_refused(id);
+                // (Without a secret of its own to name, fail closed: the one in memory goes.)
+                self.jmap_secret_refused(id, used.as_deref());
                 let name = self.session.mailbox.account(id).map(|a| a.name.clone()).unwrap_or_default();
                 let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
                 self.status(said.in_lang(crate::i18n::current()));
@@ -192,6 +199,9 @@ impl MailApp {
                 self.idle_request(id).zip(self.services.idle.as_ref()).map(|(request, start)| start(request))
             };
             if let Some(watch) = watch {
+                if jmap && let Some(secret) = self.jmap_secret(id).filter(|s| !s.is_empty()) {
+                    self.idle.used.insert(id, secret);
+                }
                 self.idle.running.insert(id, watch);
                 self.idle.keys.insert(id, key);
             }

@@ -398,6 +398,10 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         _ => {
             a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
+            // An account that only lives here has nothing to sign in to (#1556).
+            if a.kind == AccountKind::Local {
+                a.sign_in_needed = false;
+            }
         }
     }
     // An account of a kind that may have no calendar and contacts server (one that only lives
@@ -1163,10 +1167,62 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a), "signInNeeded": a.sign_in_needed})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
+}
+
+/// Note whether `account` has to be signed in again (#1556): its server turned the sign-in down
+/// or it ran out (`true`), or a sign-in went through (`false`). The one mark every kind of
+/// account has ([`mailcraft_model::Account::sign_in_needed`]); a shared mailbox's is its owner's,
+/// whose sign-in reads it. It is the server's word, not a change of the owner's: no Undo step, and
+/// the file keeps it. Answers whether it changed.
+pub fn note_sign_in_needed(s: &mut Session, account: Id, needed: bool) -> bool {
+    let Some(whose) = marked(&s.mailbox, account) else { return false };
+    let Ok(a) = s.mailbox.account_mut(whose) else { return false };
+    if a.sign_in_needed == needed || (needed && !a.kind.has_server()) {
+        return false;
+    }
+    a.sign_in_needed = needed;
+    s.mailbox_changed();
+    true
+}
+
+/// The account whose mark a sign-in of `account` is ([`note_sign_in_needed`]): a shared mailbox's
+/// owner, else the account itself.
+fn marked(mb: &Mailbox, account: Id) -> Option<Id> {
+    mb.account(account).map(|a| a.shared_of.filter(|owner| *owner != a.id).unwrap_or(a.id))
+}
+
+/// Who the account `a` signs in as (#1556): its kind, address and user name, the server the sign-in
+/// goes to and the provider of a sign-in on a page. Two accounts (or one before and after an edit)
+/// with the same are the same sign-in; what a server said of one is said of the other. Never
+/// written anywhere, nor logged: it names the address.
+pub fn sign_in_identity(a: &Account) -> String {
+    let lower = |text: &str| text.trim().to_lowercase();
+    let incoming = a.incoming.as_ref().map(|server| lower(&server.host));
+    let ews = a.ews.as_ref().map(|server| (server.url.trim().to_string(), lower(&server.username)));
+    let jmap = a.jmap.as_ref().map(|server| server.session.trim().to_string());
+    let provider = a.oauth.as_ref().map(|oauth| oauth.provider);
+    format!("{:?}", (a.kind, lower(&a.email), lower(a.login()), incoming, ews, jmap, provider))
+}
+
+/// Who a sign-in of `account` is for now: the [`sign_in_identity`] of the account that carries its
+/// mark. A run records it when it starts, and what it finds of the sign-in counts only while the
+/// account still signs in as that ([`note_sign_in_needed_as`]).
+pub fn signer(mb: &Mailbox, account: Id) -> Option<String> {
+    marked(mb, account).and_then(|whose| mb.account(whose)).map(sign_in_identity)
+}
+
+/// [`note_sign_in_needed`] for what a run that signed in as `signer` ([`signer`], when it started)
+/// found: nothing changes when the account has signed in as somebody else since (its address,
+/// user name or server edited while the run was under way), whose sign-in the run says nothing of.
+pub fn note_sign_in_needed_as(s: &mut Session, account: Id, signer_then: &str, needed: bool) -> bool {
+    if signer(&s.mailbox, account).as_deref() != Some(signer_then) {
+        return false;
+    }
+    note_sign_in_needed(s, account, needed)
 }
 
 /// Most changes one synchronisation is asked to push; a longer backlog goes up over several runs.

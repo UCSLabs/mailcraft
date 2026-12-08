@@ -1097,6 +1097,12 @@ msgstr ""
 "Setări\n"
 "cont"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "Probleme cu conturile"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -7790,6 +7796,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google nu a acceptat parola. Un cont cu verificare în doi pași are nevoie de o parolă de aplicație: creați una pe pagina Parole pentru aplicații a Google, apoi lipiți-o aici în locul parolei obișnuite."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google necesită o nouă conectare. Folosiți Trimitere/primire pentru a vă reconecta."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -9978,6 +9990,12 @@ msgstr "E-mailurile nu pot fi importate în Mesaje de trimis: ar fi trimise. Ale
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "E-mailurile apar pe măsură ce sunt citite. Anulare păstrează ce a intrat deja; importul din nou al fișierului aduce restul."
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "E-mailurile acestor conturi nu sosesc până nu vă conectați din nou."
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -17987,7 +18005,7 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "Conectare din nou pentru răspunsuri automate"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Conectați-vă din nou"
@@ -21367,6 +21385,12 @@ msgstr "Autentificarea nu a reușit."
 msgid "The sign-in didn't work. Try again."
 msgstr "Autentificarea nu a funcționat. Încercați din nou."
 
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "Conectarea pentru {email} a expirat. Folosiți Trimitere/primire pentru a vă conecta din nou."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -21879,6 +21903,12 @@ msgstr "Acest cont nu are un server de e-mail prin care să trimită răspunsul.
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Acest cont nu are conectare cu Microsoft"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "Acest cont trebuie conectat din nou: e-mailurile lui nu sosesc până nu faceți asta. Faceți clic pentru a vă conecta."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29900,6 +29930,15 @@ msgid_plural "{n} accounts have one"
 msgstr[0] "{n} cont are una"
 msgstr[1] "{n} conturi au una"
 msgstr[2] "{n} de conturi au una"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "{n} cont trebuie conectat din nou"
+msgstr[1] "{n} conturi trebuie conectate din nou"
+msgstr[2] "{n} de conturi trebuie conectate din nou"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

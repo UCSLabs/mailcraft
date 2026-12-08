@@ -1097,6 +1097,12 @@ msgstr ""
 "Ustawienia\n"
 "konta"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "Problemy z kontami"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -7794,6 +7800,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google nie przyjął hasła. Konto z weryfikacją dwuetapową wymaga hasła aplikacji: utwórz je na stronie Google z hasłami aplikacji, a następnie wklej je tutaj zamiast zwykłego hasła."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google wymaga ponownego zalogowania. Użyj Wyślij/Odbierz, aby połączyć się ponownie."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -9982,6 +9994,12 @@ msgstr "Poczty nie można zaimportować do Skrzynki nadawczej: zostałaby wysła
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "Poczta jest importowana w miarę odczytu. Anulowanie zachowuje to, co już zaimportowano; ponowny import pliku sprowadzi resztę."
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "Poczta tych kont nie dociera, dopóki nie zalogujesz się ponownie."
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -17991,7 +18009,7 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "Zaloguj się ponownie dla odpowiedzi automatycznych"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Zaloguj się ponownie"
@@ -21371,6 +21389,12 @@ msgstr "Logowanie nie powiodło się."
 msgid "The sign-in didn't work. Try again."
 msgstr "Logowanie nie powiodło się. Spróbuj ponownie."
 
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "Logowanie do {email} wygasło. Użyj Wyślij/Odbierz, aby zalogować się ponownie."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -21883,6 +21907,12 @@ msgstr "To konto nie ma serwera poczty, przez który można wysłać odpowiedź.
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "To konto nie ma logowania przez Microsoft"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "To konto wymaga ponownego zalogowania: jego poczta nie dociera, dopóki tego nie zrobisz. Kliknij, aby się zalogować."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29908,6 +29938,15 @@ msgid_plural "{n} accounts have one"
 msgstr[0] "{n} konto ma podpis"
 msgstr[1] "{n} konta mają podpis"
 msgstr[2] "{n} kont ma podpis"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "{n} konto wymaga ponownego zalogowania"
+msgstr[1] "{n} konta wymagają ponownego zalogowania"
+msgstr[2] "{n} kont wymaga ponownego zalogowania"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

@@ -129,7 +129,7 @@ impl<S: Read + Write> Smtp<S> {
     /// AUTH PLAIN when offered, else AUTH LOGIN. 535 and friends → `ProtoError::Auth`.
     pub fn auth(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         if user.contains('\0') || password.contains('\0') {
-            return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
+            return Err(ProtoError::Unsent(said!("the user name or password has a character that can't be sent")));
         }
         self.secrets.add(password);
         if self.ext.auth_plain {
@@ -162,7 +162,7 @@ impl<S: Read + Write> Smtp<S> {
             let reply = self.secret_command(&encoded, "***")?;
             return self.signed_in(&reply);
         }
-        Err(ProtoError::Auth(said!("the server offers no way to sign in with a password")))
+        Err(ProtoError::Unsent(said!("the server offers no way to sign in with a password")))
     }
 
     /// AUTH XOAUTH2: an OAuth access token in place of a password. A server that doesn't offer
@@ -170,7 +170,7 @@ impl<S: Read + Write> Smtp<S> {
     pub fn auth_xoauth2(&mut self, user: &str, token: &str) -> Result<(), ProtoError> {
         let payload = xoauth2(user, token)?;
         if !self.ext.auth_xoauth2 {
-            return Err(ProtoError::Auth(said!("the server offers no way to sign in with an access token")));
+            return Err(ProtoError::Unsent(said!("the server offers no way to sign in with an access token")));
         }
         self.secrets.add(token);
         self.secrets.add(&payload);

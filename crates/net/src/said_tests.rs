@@ -26,9 +26,12 @@ fn a_server_that_takes_no_password_here_is_said_as_before() {
     let account = account(Some(imap.port), None, Security::None);
     let result = crate::sync(&SyncRequest { account: account.clone(), password: PASSWORD.into(), ..Default::default() });
     assert_eq!(result.errors, ["Couldn't check for new mail: sign-in failed: the server doesn't take a password on this connection"]);
+    // (Nothing went to the server, so it turned nothing down: signing in again wouldn't mend it,
+    // and the password is kept, #1556 review.)
+    assert_eq!(result.auth_refused, Some(false));
     let error = test_account(&account, PASSWORD).unwrap_err();
     assert_eq!(error.to_string(), "sign-in failed: the server doesn't take a password on this connection");
-    assert!(error.is_refused_sign_in());
+    assert!(!error.is_refused_sign_in());
 }
 
 #[test]

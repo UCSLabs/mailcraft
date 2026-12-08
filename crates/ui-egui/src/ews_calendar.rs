@@ -66,6 +66,8 @@ struct Job {
     stretch: (Timestamp, Timestamp),
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
+    /// The password the read went with (memory only): a refusal forgets this one, not one typed since.
+    secret: String,
 }
 
 /// The job in flight, the stretches each account's calendar was read for and when, and the reads
@@ -144,8 +146,8 @@ impl MailApp {
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
-            let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx, secret });
             return true;
         }
         false
@@ -231,7 +233,7 @@ impl MailApp {
         let account = job.account;
         if result.auth_refused {
             // As a Send/Receive does: the next one asks for the password again.
-            self.ews_password_refused(account);
+            self.ews_password_refused(account, Some(&job.secret));
             return;
         }
         if !result.untrusted.is_empty() {

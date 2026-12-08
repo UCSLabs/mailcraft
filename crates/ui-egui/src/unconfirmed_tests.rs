@@ -344,6 +344,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         signing: _,
         encryption: _,
         mute_desktop_mail: _,
+        sign_in_needed: _,
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,

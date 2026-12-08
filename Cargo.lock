@@ -3345,6 +3345,7 @@ dependencies = [
  "mailcraft-i18n",
  "mailcraft-model",
  "mailcraft-net",
+ "mailcraft-proto",
  "mailcraft-time",
  "serde_json",
 ]

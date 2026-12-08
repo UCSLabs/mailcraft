@@ -73,9 +73,12 @@ fn imap_run(store: &Store) -> (MailApp, u64, Pipe<SyncResult>) {
     (a, id, pipe)
 }
 
+/// A piece at `stage` with `errors`; one that names a refused sign-in says so itself, as
+/// `mailcraft-net` does (the window never reads it from the words, #1556).
 fn piece(account: u64, stage: SyncStage, errors: &[&str]) -> SyncResult {
+    let refused = errors.iter().any(|e| e.contains("refused the sign-in"));
     let errors = errors.iter().map(|e| e.to_string()).collect();
-    SyncResult { account, partial: true, step: Some(SyncStep::new(stage, "Inbox", 0, 0)), errors, ..Default::default() }
+    SyncResult { account, partial: true, step: Some(SyncStep::new(stage, "Inbox", 0, 0)), errors, auth_refused: Some(refused), ..Default::default() }
 }
 
 fn send<T>(a: &mut MailApp, pipe: &Pipe<T>, piece: T) {
@@ -150,7 +153,12 @@ fn an_imap_password_the_run_had_refused_is_not_kept_and_a_refusal_later_forgets_
     send(
         &mut a,
         &pipe,
-        SyncResult { account: id, errors: vec!["Couldn't open \"Inbox\": the server refused the sign-in".into()], ..Default::default() },
+        SyncResult {
+            account: id,
+            errors: vec!["Couldn't open \"Inbox\": the server refused the sign-in".into()],
+            auth_refused: Some(true),
+            ..Default::default()
+        },
     );
     assert_eq!(kept(&a, &store, id), None);
     assert!(!a.passwords.contains_key(&id), "the next Send/Receive asks");

@@ -901,9 +901,10 @@ pub struct SyncResult {
     /// piece of an answer: the problems since the piece before. In English: what the CLI, MCP
     /// and the log read.
     pub errors: Vec<String>,
-    /// An authoritative authentication verdict from the host. `Some(false)` keeps a
-    /// service/transport failure from being mistaken for refusal by its wording.
-    /// `None` retains legacy host/provider token-expiry classification.
+    /// An authoritative authentication verdict from the host: `Some(true)` when the server turned
+    /// the sign-in down (or let go of a token part-way). `None` is no verdict (a host that said
+    /// nothing of it, a run that never reached a server): never taken for a refusal, and never
+    /// read from the words of `errors` either (#1556).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth_refused: Option<bool>,
     /// The same problems as texts the window says in its language, for those a host said that

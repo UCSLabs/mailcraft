@@ -429,6 +429,14 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) 
     Ok(a.name.clone())
 }
 
+/// Whether a piece of an Exchange run, said to be for `email` at `url` signing in as `username`, is
+/// for `account` as it is now: the engine takes in no other. One for the address, server or name the
+/// account had before (it was edited while the run was under way) says nothing of its sign-in
+/// either (#1556).
+pub fn run_is_for(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) -> bool {
+    receiving(mb, account, email, url, username).is_ok()
+}
+
 /// Take in a piece of what an Exchange run brought back (pieces come in the order the run made
 /// them, each whole in itself): the folder list, then the pages of the folders, and at the end of a
 /// run that went well, the messages that a fresh read left out are removed. Not an undo step: the

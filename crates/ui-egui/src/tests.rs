@@ -683,10 +683,14 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
         synced2.lock().unwrap().push((req.access_token.clone(), req.password.clone()));
-        let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
-        errors.extend(error2.lock().unwrap().take());
+        let refused = refuse2.load(Ordering::Relaxed);
+        let mut errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+        // (The run says a refusal itself, as `mailcraft-net` does: a token let go of part-way too.)
+        let ended = error2.lock().unwrap().take();
+        let spent = ended.as_deref().is_some_and(|e| e.contains("AccessTokenExpired"));
+        errors.extend(ended);
         let (tx, rx) = mpsc::channel();
-        tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+        tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused || spent), ..Default::default() }).unwrap();
         rx
     }));
     let (asked2, answer2, waiting2) = (asked.clone(), answer.clone(), waiting.clone());
@@ -820,9 +824,11 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
             synced.lock().unwrap().push((req.password.clone(), req.access_token.clone()));
-            let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
+            let refused = refuse.load(Ordering::Relaxed);
+            let errors = if refused { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
-            tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
+            // (The run says the refusal itself, as `mailcraft-net` does.)
+            tx.send(SyncResult { account: req.account.id, errors, auth_refused: Some(refused), ..Default::default() }).unwrap();
             rx
         }));
         let renewals = renewals.clone();

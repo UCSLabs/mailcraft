@@ -545,12 +545,15 @@ fn graph_sending_reserving(mut request: GraphRequest, zone: &str, renew: Renew<'
         let refresh = out.tokens.as_ref().map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| request.refresh.clone());
         // A token renewed part-way that is somebody else's: nothing more goes with it.
         let foreign: std::cell::RefCell<Option<mailcraft_model::sync::Tokens>> = std::cell::RefCell::new(None);
+        // A renewal part-way that the sign-in itself refused (#1556): the owner is to sign in again.
+        let refused_renewal = std::cell::Cell::new(false);
         let again = || {
             let got = if mail.shared && !mail.sends.is_empty() {
-                renew_send(&request.oauth, &refresh)?
+                renew_send(&request.oauth, &refresh)
             } else {
-                renew(&request.oauth, &refresh, request.favorites_scopes)?
+                renew(&request.oauth, &refresh, request.favorites_scopes)
             };
+            let got = got.inspect_err(|e| refused_renewal.set(e.is_refused_sign_in()))?;
             if refused_for_sign_in(&request, Some(&got.tokens)).is_some() {
                 *foreign.borrow_mut() = Some(got.tokens);
                 return Err(NetError::Config("the renewed sign-in is another account's".into()));
@@ -575,6 +578,13 @@ fn graph_sending_reserving(mut request: GraphRequest, zone: &str, renew: Renew<'
                 None => result = Some(piece),
             },
         });
+        // (What came before it came with a sign-in that worked, and is kept; the run says the
+        // sign-in was refused all the same, so nothing takes the mail that came as proof it went
+        // through.)
+        if refused_renewal.get() {
+            log::info!("graph mail: the sign-in was refused when the token was renewed part-way");
+            out.sign_in_refused = true;
+        }
         if let Some(result) = result {
             log::info!(
                 "graph folders: {} of {} changes answered, {} folders listed, complete: {}, {} problems",

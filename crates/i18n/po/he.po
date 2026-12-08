@@ -1094,6 +1094,12 @@ msgstr ""
 "הגדרות\n"
 "חשבון"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "בעיות בחשבון"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -7774,6 +7780,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google לא קיבלה את הסיסמה. חשבון עם אימות דו־שלבי דורש סיסמה לאפליקציה: יש ליצור סיסמה בדף ״סיסמאות לאפליקציות״ של Google, ולאחר מכן להדביק אותה כאן במקום הסיסמה הרגילה."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google דורש כניסה חדשה. השתמש בשליחה/קבלה כדי להתחבר מחדש."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -9960,6 +9972,12 @@ msgstr "אי אפשר לייבא דואר לתיבת הדואר היוצא, מפ
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "ההודעות מיובאות תוך כדי קריאתן. ביטול ישאיר את מה שכבר יובא; ייבוא חוזר של הקובץ יוסיף את השאר."
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "הדואר של חשבונות אלה לא יגיע עד שתיכנס מחדש."
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -17959,7 +17977,7 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "התחברות מחדש עבור תשובות אוטומטיות"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "כניסה מחדש"
@@ -21330,6 +21348,12 @@ msgstr "הכניסה לא הושלמה."
 msgid "The sign-in didn't work. Try again."
 msgstr "הכניסה לא הצליחה. יש לנסות שוב."
 
+#. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "תוקף הכניסה של {email} פג. השתמש בשליחה/קבלה כדי להיכנס מחדש."
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -21841,6 +21865,12 @@ msgstr "לחשבון זה אין שרת דואר שדרכו ניתן לשלוח 
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "לחשבון זה אין כניסה באמצעות Microsoft"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "יש להיכנס מחדש לחשבון זה: הדואר שלו לא יגיע עד שתעשה זאת. לחץ כדי להיכנס."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -29840,6 +29870,14 @@ msgid "{n} account has one"
 msgid_plural "{n} accounts have one"
 msgstr[0] "ל־{n} חשבון יש"
 msgstr[1] "ל־{n} חשבונות יש"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "יש להיכנס מחדש לחשבון {n}"
+msgstr[1] "יש להיכנס מחדש ל-{n} חשבונות"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

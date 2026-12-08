@@ -332,6 +332,9 @@ mod shared_mailboxes;
 mod shared_permission;
 #[cfg(test)]
 mod shared_permission_tests;
+mod sign_in_needed;
+#[cfg(test)]
+mod sign_in_needed_tests;
 #[cfg(test)]
 mod signature_close_tests;
 #[cfg(test)]
@@ -2188,6 +2191,17 @@ pub struct MailApp {
     ews_extra_checked: f64,
     /// A piece of the run in flight said the server refused the sign-in.
     sync_refused: bool,
+    /// Who the account of the run in flight signed in as when it started
+    /// ([`mailcraft_engine::cmd::account::signer`]): what the run finds of its sign-in counts only
+    /// while the account still signs in as that (#1556).
+    sync_signer: Option<String>,
+    /// The same for the Graph job in flight (`graph_rx`): its account's, or a shared mailbox's
+    /// owner's.
+    graph_signer: Option<String>,
+    /// The password the run in flight (IMAP, JMAP or Exchange) went with, kept to its end, unlike
+    /// `sync_password`: a refusal forgets the password in memory only while it is still this one
+    /// (#1556 review).
+    sync_sent: Option<String>,
     /// Something went wrong in some piece of the Exchange server run under way (an error, a folder
     /// it couldn't read, a piece refused): an online archive's run is judged by the whole run,
     /// never by its last piece alone (#1834 review).
@@ -2535,6 +2549,9 @@ impl MailApp {
             ews_push_checked: 0.0,
             ews_extra_checked: 0.0,
             sync_refused: false,
+            sync_signer: None,
+            graph_signer: None,
+            sync_sent: None,
             ews_run_trouble: false,
             ews_run_said: false,
             ews_run_stopped: false,
@@ -4603,6 +4620,7 @@ impl MailApp {
                 let opening = self.session.openings();
                 let rx = self.hand_graph(account, ask)?;
                 self.graph_rx = Some((account, quiet, false, opening, rx));
+                self.graph_signer = self.signer(account);
                 return Ok(json!({"pending": "graph", "account": account}));
             }
             // What Graph sent, or couldn't say whether it sent, is not sent again by SMTP.
@@ -4629,13 +4647,16 @@ impl MailApp {
         self.sync_run = Some((account, None, false, quiet));
         // (A refusal said by a run whose thread ended before its last piece is not this run's.)
         self.sync_refused = false;
+        self.sync_signer = self.signer(account);
         self.sync_password = Some(request.password.clone()).filter(|password| !password.is_empty());
+        self.sync_sent = self.sync_password.clone();
         let opening = self.session.openings();
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let rx = match self.hand_imap(account, request) {
             Ok(rx) => rx,
             Err(why) => {
                 (self.sync_run, self.sync_password) = (None, None);
+                self.sync_sign_in_over();
                 return Err(why);
             }
         };
@@ -4717,6 +4738,7 @@ impl MailApp {
         self.graph_pieces_taken = 0;
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.graph_signer = self.signer(account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true}))
     }
@@ -5086,10 +5108,11 @@ impl MailApp {
             }
         };
         self.graph_rx = None;
+        let signer = self.graph_signer.take();
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {
-            self.graph_pieces_taken = 0;
-            return self.finish_inbox_pass(account, result);
+            let streamed = std::mem::take(&mut self.graph_pieces_taken) > 0;
+            return self.finish_inbox_pass(account, result, streamed, signer.as_deref());
         }
         // What was handed to Microsoft and whose answer was lost may have gone: held for the
         // owner, never sent again by itself (AU3-26).
@@ -5144,7 +5167,7 @@ impl MailApp {
         let after_sign_in = self.graph_after_sign_in.take() == Some(account);
         // A shared mailbox's run is its mail alone (#70).
         if self.session.mailbox.account(account).is_some_and(|a| a.is_shared()) {
-            return self.finish_shared_mail(account, quiet, result);
+            return self.finish_shared_mail(account, quiet, result, streamed, signer.as_deref());
         }
         // The Favorites as Outlook has them, when they came along ([`favorites_sync`]).
         self.take_in_favorites(account, &mut result);
@@ -5218,8 +5241,23 @@ impl MailApp {
             // No token for the mail: Microsoft wants the owner's say-so for it, or the sign-in has
             // run out. There is no IMAP leg to ask instead, so the owner is asked here (#124).
             if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
+                // (A permission still to be given is no sign-in that ran out.)
+                if !result.consent_needed {
+                    self.note_sign_in_needed_as(account, signer.as_deref(), true);
+                }
+                // What the run met before it was turned down (a renewal part-way through mail that
+                // came a piece at a time) is its problems now, not the last run's (#1556 review).
+                errors.dedup();
+                self.note_sync_problems(account, &errors, true);
                 self.graph_mail_needs_sign_in(account, quiet, after_sign_in, result.consent_needed);
                 return;
+            }
+            // The mail came, and no sign-in was refused on its way (a renewal part-way, #306): the
+            // sign-in went through (#1556). Mail that came before a refusal is no proof of it.
+            if result.sign_in_refused {
+                self.note_sign_in_needed_as(account, signer.as_deref(), true);
+            } else if result.mail.is_some() || streamed {
+                self.note_sign_in_needed_as(account, signer.as_deref(), false);
             }
             let status = self.session.sync_status.clone();
             match result.mail.take() {
@@ -5385,6 +5423,8 @@ impl MailApp {
             // "Connect calendar and contacts": the token is Graph's; the next run uses it.
             match answer {
                 Ok(tokens) => {
+                    // Signed in on the page: the account is (#1556).
+                    self.note_sign_in_needed(account, false);
                     if !tokens.refresh.is_empty() {
                         self.remember("refresh", account, &tokens.refresh);
                         if let Some(mail) = self.tokens.get_mut(&account) {
@@ -5430,6 +5470,7 @@ impl MailApp {
         }
         match answer {
             Ok(tokens) => {
+                self.note_sign_in_needed(account, false);
                 self.remember("refresh", account, &tokens.refresh);
                 self.tokens.insert(account, tokens);
                 if let Err(e) = self.start_sync(&json!({"account": account})) {
@@ -5452,6 +5493,12 @@ impl MailApp {
                     // merely because the sign-in window was closed or the network failed.
                     tokens.access.clear();
                 }
+                // The provider no longer takes the account's sign-in: said until one goes
+                // through (#1556). (Not a page closed by itself, nor the provider out of reach.)
+                let email = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
+                if approval::needs_sign_in(&e, &email, !asked_for, !on_the_page) {
+                    self.note_sign_in_needed(account, true);
+                }
                 self.session.sync_status.clear();
                 self.note_sync_problems(account, std::slice::from_ref(&e), false);
                 self.sign_in_came_to_nothing(account, &e, asked_for);
@@ -5472,7 +5519,8 @@ impl MailApp {
             let dialog = dialogs::Dialog::open("account", self, &json!({"id": account, "page": "approval"}));
             self.set_dialog(dialog);
         }
-        self.status(tl!(error));
+        let email = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
+        self.status(approval::said_in_language(error, &email));
     }
 
     /// Whether the last Send/Receive of any account had problems.
@@ -5697,6 +5745,7 @@ impl MailApp {
                 log::info!("send/receive, account {whose}: the answer is for a mailbox that is no longer open; let go of");
                 self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                 (self.sync_rx, self.sync_run, self.sync_password, self.sync_refused) = (None, None, None, false);
+                self.sync_sign_in_over();
                 self.sync_totals = Default::default();
                 // Its accounts are other accounts: what the log said of the old ones isn't theirs.
                 self.logged_problems = Default::default();
@@ -5707,9 +5756,16 @@ impl MailApp {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     log::warn!("send/receive: the run stopped without an answer (its thread ended early)");
-                    self.logged_problems.end_run(*whose, "mail");
-                    self.session.end_run_unfinished(*whose);
+                    let whose = *whose;
+                    self.logged_problems.end_run(whose, "mail");
+                    self.session.end_run_unfinished(whose);
                     (self.sync_rx, self.sync_password) = (None, None);
+                    // A piece said the sign-in was turned down before it stopped (#1556): the
+                    // password goes as at a run's end, so the next try asks again.
+                    if std::mem::take(&mut self.sync_refused) {
+                        self.forget_refused_sign_in(whose);
+                    }
+                    self.sync_sign_in_over();
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -5730,18 +5786,28 @@ impl MailApp {
             let last = pieces.last().is_some_and(|piece| !piece.partial);
             let downloading = pieces.iter().any(|piece| !piece.folders.is_empty());
             let signed_in = pieces.iter().any(|piece| piece.step.as_ref().is_some_and(|step| step.stage.signed_in()));
-            let refused = pieces.iter().any(|piece| {
-                piece.auth_refused.unwrap_or_else(|| {
-                    piece.errors.iter().any(|e| {
-                        let e = e.to_lowercase();
-                        // Microsoft's word for a token that ran out during the run.
-                        e.contains("sign-in") || e.contains("sign in") || e.contains("accesstokenexpired")
-                    })
-                })
-            });
+            // (Pieces of a run for the sign-in the account had before, its address, user name or
+            // server edited while the run was under way, say nothing of its sign-in now.)
+            let ours =
+                self.runs_sign_in(account)
+                    && self.session.mailbox.account(account).is_some_and(|a| {
+                        pieces.iter().all(|piece| piece.email.is_empty() || a.email.trim().eq_ignore_ascii_case(piece.email.trim()))
+                    });
+            // Only the run's own verdict says the sign-in was turned down, never the words of a
+            // problem: a setting that kept it from going ("a Microsoft sign-in is only used
+            // with…") is no refusal that signing in again would mend (#1556 review).
+            let refused = ours && pieces.iter().any(|piece| piece.auth_refused == Some(true));
             self.sync_refused |= refused;
+            // Said as soon as it is known, even when the run ends without its last piece (#1556).
+            if refused {
+                self.note_sign_in_needed(account, true);
+            }
             if signed_in {
                 self.keep_accepted_password(account);
+                // The server let the run in: the sign-in went through (#1556).
+                if ours && !self.sync_refused {
+                    self.note_sign_in_needed(account, false);
+                }
             }
             for piece in &pieces {
                 self.note_said_problems(account, piece.problems(), false);
@@ -5786,17 +5852,7 @@ impl MailApp {
             }
             let totals = std::mem::take(&mut self.sync_totals);
             if std::mem::take(&mut self.sync_refused) {
-                // Forget the password so the next try asks again, and the access token so the
-                // next try renews it (the refresh token stays for that).
-                self.passwords.remove(&account);
-                if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-                    let key = Self::secret_key("password", a);
-                    store.delete(&key);
-                    self.secret_cache.remove(&key);
-                }
-                if let Some(tokens) = self.tokens.get_mut(&account) {
-                    tokens.access.clear();
-                }
+                self.forget_refused_sign_in(account);
             } else if totals.errors.is_empty() {
                 // It went through: this password is worth remembering, if no piece said so before
                 // (a run called off may have been before it signed in, and proves nothing).
@@ -5807,11 +5863,38 @@ impl MailApp {
                 self.note_sync_problems(account, &[], true);
             }
             self.sync_password = None;
+            self.sync_sign_in_over();
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
             self.status(summary);
             self.note_pushed(account);
             self.graph_switch_after_sync(account, totals.errors.is_empty() && !totals.stopped);
             return;
+        }
+    }
+
+    /// A run of `account` was turned down: said until a sign-in goes through (#1556), and the
+    /// password is forgotten so the next try asks again, and the access token so the next try
+    /// renews it (the refresh token stays for that). Only while the account still signs in as
+    /// the run did ([`Self::runs_sign_in`]): one edited since (another address, user name or
+    /// server) keeps the password and the mark it has, which the refusal said nothing of. With the
+    /// same sign-in, a password typed while the run was under way hasn't been tried, and is kept
+    /// for the next run ([`Self::forget_password_turned_down`]); the account is marked all the
+    /// same, and the system's copy goes, which only ever holds a password a server took before.
+    fn forget_refused_sign_in(&mut self, account: Id) {
+        if !self.runs_sign_in(account) {
+            log::info!("send/receive, account {account}: the sign-in turned down was the one it had before an edit; nothing forgotten");
+            return;
+        }
+        self.note_sign_in_needed(account, true);
+        let used = self.sync_sent.clone();
+        self.forget_password_turned_down(account, used.as_deref());
+        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
+            let key = Self::secret_key("password", a);
+            store.delete(&key);
+            self.secret_cache.remove(&key);
+        }
+        if let Some(tokens) = self.tokens.get_mut(&account) {
+            tokens.access.clear();
         }
     }
 

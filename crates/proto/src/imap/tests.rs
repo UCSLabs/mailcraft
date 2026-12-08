@@ -107,7 +107,7 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
 
     // Nothing at all is sent when it can't be.
     let mut s = Script::new("A0001 OK welcome\r\n");
-    assert!(matches!(Imap::resume(&mut s).login("ada", "nul\0"), Err(ProtoError::Auth(_))));
+    assert!(matches!(Imap::resume(&mut s).login("ada", "nul\0"), Err(ProtoError::Unsent(_))));
     assert_eq!(s.sent(), "");
 }
 
@@ -115,7 +115,7 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
 fn no_password_for_a_server_that_disabled_login() {
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED] ready\r\nA0001 OK welcome\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::Unsent(_))));
     assert_eq!(s.sent(), "");
 }
 
@@ -240,7 +240,7 @@ fn a_token_or_name_that_cannot_be_sent_is_refused() {
     for (user, token) in
         [("ada", ""), ("ada", "tok\r\nA0002 LOGOUT"), ("ada", "tok\x01"), ("ada\x01auth=Bearer x", "tok"), ("a\0da", "tok"), ("ada\n", "tok")]
     {
-        assert!(matches!(imap.authenticate_xoauth2(user, token), Err(ProtoError::Auth(_))), "{user:?} {token:?}");
+        assert!(matches!(imap.authenticate_xoauth2(user, token), Err(ProtoError::Unsent(_))), "{user:?} {token:?}");
     }
     assert!(!imap.is_authenticated());
     assert_eq!(s.sent(), "");
@@ -1213,4 +1213,35 @@ fn a_mailbox_named_twice_has_the_flags_of_both() {
     merge_flags(&mut full, vec!["\\haschildren".into()]);
     assert_eq!(full.len(), MAX_FLAGS);
     assert!(full.iter().any(|f| f == "\\haschildren") && !full.iter().any(|f| f.eq_ignore_ascii_case("\\HasNoChildren")), "{full:?}");
+}
+
+/// A sign-in the server let go of part-way is known by its code or its BYE, never by words: a
+/// refusal that only says them, or a BYE that doesn't, is what it was (#1556 review).
+#[test]
+fn a_sign_in_let_go_of_is_known_by_the_code_or_the_bye() {
+    let signed_in = "A0001 OK [CAPABILITY IMAP4rev1] welcome\r\n";
+    let ended = |answer: &str| {
+        let mut s = Script::new(format!("{signed_in}{answer}"));
+        let mut imap = Imap::resume(&mut s);
+        imap.login("ada", "hunter2").unwrap();
+        imap.list().unwrap_err()
+    };
+    assert!(matches!(ended("A0002 NO [AUTHENTICATIONFAILED] token expired\r\n"), ProtoError::SignInEnded(_)));
+    assert!(matches!(ended("* BYE Session invalidated - AccessTokenExpired\r\n"), ProtoError::SignInEnded(_)));
+    assert!(matches!(ended("A0002 NO [TRYCREATE] [AUTHENTICATIONFAILED] AccessTokenExpired\r\n"), ProtoError::Rejected(_)));
+    assert!(matches!(ended("* BYE [AUTHENTICATIONFAILED] shutting down\r\n"), ProtoError::Io(_)));
+    // Before a sign-in, the same code is no sign-in let go of.
+    let mut s = Script::new("A0001 NO [AUTHENTICATIONFAILED] who are you\r\n");
+    assert!(matches!(Imap::resume(&mut s).list().unwrap_err(), ProtoError::Rejected(_)));
+}
+
+/// What keeps a sign-in from going out is ours, not the server's verdict (#1556 review).
+#[test]
+fn a_sign_in_that_never_went_out_is_unsent() {
+    let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 LOGINDISABLED] ready\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::Unsent(_))));
+    assert!(matches!(imap.login("ada\0", "hunter2"), Err(ProtoError::Unsent(_))));
+    assert!(matches!(imap.authenticate_xoauth2("ada", ""), Err(ProtoError::Unsent(_))));
+    assert!(!s.sent().contains("LOGIN"));
 }

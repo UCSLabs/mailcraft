@@ -212,7 +212,9 @@ fn blank(request: &SyncRequest) -> SyncResult {
     SyncResult {
         account: request.account.id,
         email: request.account.email.clone(),
-        auth_refused: request.account.oauth.is_none().then_some(false),
+        // (The run's own verdict, for a password and a token alike: the window never reads the
+        // sign-in's fate from the words of a problem, #1556.)
+        auth_refused: Some(false),
         ..Default::default()
     }
 }
@@ -321,10 +323,12 @@ impl Run<'_> {
         self.handed_over = Instant::now();
     }
 
-    /// Definitive refusals are monotonic. OAuth otherwise keeps its existing provider
-    /// token-expiry classification; only password runs start with a known false verdict.
+    /// Definitive refusals are monotonic: a sign-in the server turned down, or (signed in on a
+    /// provider's page) a token the server let go of part-way ([`NetError::is_spent_token`]). Only
+    /// an answer of the server's counts: a setting that keeps the run from going (a token for
+    /// another provider's server, no server at all) is no refusal, however it is worded (#1556).
     fn note_auth_error(&mut self, error: &NetError) {
-        if error.is_refused_sign_in() {
+        if error.is_refused_sign_in() || (self.request.account.oauth.is_some() && error.is_spent_token()) {
             self.out.auth_refused = Some(true);
         }
     }

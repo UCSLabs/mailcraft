@@ -143,7 +143,7 @@ fn session(request: &SyncRequest, stop: &AtomicBool, timing: Timing, reconnected
     let mut imap = match open_imap_with(&request.account, request.secret(), &Patience::default(), Some(stop)) {
         Ok(imap) => imap,
         // Nothing to show the server, or the server said no to it: the same again says no again.
-        Err(NetError::Proto(ProtoError::Auth(_)) | NetError::Config(_)) => return Over::Refused,
+        Err(NetError::Proto(ProtoError::Auth(_) | ProtoError::Unsent(_)) | NetError::Config(_)) => return Over::Refused,
         Err(_) => return Over::Dropped { idled: false },
     };
     let over = idle_on(&mut imap, stop, timing, reconnected, note);

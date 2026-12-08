@@ -151,6 +151,8 @@ impl MailApp {
         self.session.driver.sending.forget_gate();
         (self.sync_run, self.inbox_run, self.graph_after_sign_in, self.shared_check_next) = (None, None, None, None);
         (self.sync_password, self.sync_refused, self.graph_pieces_taken) = (None, false, 0);
+        self.sync_sign_in_over();
+        self.graph_signer = None;
         self.sync_totals = Default::default();
         self.graph_problems.clear();
         self.session.driver.round.queue.clear();
