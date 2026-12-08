@@ -7,7 +7,7 @@
 //! once it has closed (the mailbox and the settings saved), [`on_exit`] installs it:
 //!
 //! - **Windows:** the `.msi` is installed by Windows Installer (`msiexec /i <file> /passive
-//!   /norestart`), whose administrator prompt comes once per update. That can't happen while
+//!   /norestart`), whose administrator prompt comes only for a machine-wide update. That can't happen while
 //!   MailCraft runs (its own file is in use), so a copy of this program, in the data folder,
 //!   waits for this one to have gone ([`FINISH_UPDATE`], [`finish`]), checks the file again,
 //!   runs the installer, keeps the `.msi` for going back and starts MailCraft again when it was
@@ -48,7 +48,7 @@ use mailcraft_model::update::Version;
 use mailcraft_ui_egui::updates::{OnExit, UpdateStart};
 use serde_json::{Value, json};
 
-use crate::install::Install;
+use crate::install::{Install, MsiScope};
 
 /// Started with this, MailCraft waits for the version it replaced to have gone before it opens
 /// the mailbox.
@@ -364,13 +364,14 @@ fn msiexec_program() -> PathBuf {
     PathBuf::from(root).join("System32").join("msiexec.exe")
 }
 
-/// `msiexec /i <msi> /passive /norestart /log <log>`: progress shown, no questions but Windows'
-/// own administrator prompt, never a restart of the computer.
-pub fn msiexec(msi: &Path, log: &Path) -> Run {
-    Run::new(
-        msiexec_program(),
-        &[OsStr::new("/i"), msi.as_os_str(), OsStr::new("/passive"), OsStr::new("/norestart"), OsStr::new("/log"), log.as_os_str()],
-    )
+/// Keep the registered MSI context; Windows asks for elevation only for a machine copy.
+pub fn msiexec(msi: &Path, log: &Path, scope: MsiScope) -> Run {
+    let mut args = vec![OsStr::new("/i"), msi.as_os_str(), OsStr::new("/passive"), OsStr::new("/norestart"), OsStr::new("/log"), log.as_os_str()];
+    match scope {
+        MsiScope::Machine => args.extend([OsStr::new("CRAFT_SCOPE=machine"), OsStr::new("ALLUSERS=1"), OsStr::new("MSIINSTALLPERUSER=")]),
+        MsiScope::User => args.extend([OsStr::new("CRAFT_SCOPE=user"), OsStr::new("ALLUSERS=2"), OsStr::new("MSIINSTALLPERUSER=1")]),
+    }
+    Run::new(msiexec_program(), &args)
 }
 
 pub fn hdiutil_attach(dmg: &Path, mountpoint: &Path) -> Run {
@@ -415,6 +416,7 @@ pub struct Job {
     pub to: String,
     /// Going back to a kept version.
     pub back: bool,
+    pub scope: MsiScope,
     /// The program to start once it is installed.
     pub start: Option<PathBuf>,
 }
@@ -429,6 +431,11 @@ impl Job {
             self.from.clone().into(),
             self.to.clone().into(),
             if self.back { "back" } else { "forward" }.into(),
+            match self.scope {
+                MsiScope::User => "user",
+                MsiScope::Machine => "machine",
+            }
+            .into(),
         ];
         if let Some(start) = &self.start {
             args.push(start.clone().into_os_string());
@@ -439,7 +446,7 @@ impl Job {
     /// The job its arguments (after the program's name) say, when they say one.
     pub fn parse(args: &[OsString]) -> Option<Job> {
         let text = |i: usize| args.get(i).and_then(|a| a.to_str());
-        if text(0) != Some(FINISH_UPDATE) || args.len() > 7 {
+        if text(0) != Some(FINISH_UPDATE) || args.len() > 8 {
             return None;
         }
         let msi = PathBuf::from(args.get(1)?);
@@ -453,7 +460,12 @@ impl Job {
             from: version(text(3))?,
             to: version(text(4))?,
             back,
-            start: args.get(6).map(PathBuf::from).filter(|p| p.is_absolute()),
+            scope: match text(6)? {
+                "user" => MsiScope::User,
+                "machine" => MsiScope::Machine,
+                _ => return None,
+            },
+            start: args.get(7).map(PathBuf::from).filter(|p| p.is_absolute()),
             msi,
         };
         (job.msi.is_absolute() && job.msi.extension() == Some(OsStr::new("msi"))).then_some(job)
@@ -485,7 +497,7 @@ fn install_msi(job: &Job, folders: &Folders, run: &mut dyn FnMut(&Run) -> Option
             return false;
         }
     };
-    let code = run(&msiexec(&handed.path, &folders.helper().join("install.log")));
+    let code = run(&msiexec(&handed.path, &folders.helper().join("install.log"), job.scope));
     // (The copy is held open until here, and its folder deleted after.)
     drop(handed);
     code.is_some_and(|c| MSI_DONE.contains(&c))
@@ -923,6 +935,11 @@ pub fn target(install: Install) -> Option<PathBuf> {
 pub fn on_exit(folders: &Folders, install: Install, what: OnExit, verified: Option<Verified>, mailbox: Option<&Path>) -> Result<(), String> {
     let running = env!("CARGO_PKG_VERSION");
     let target = target(install).ok_or("this copy doesn't update itself")?;
+    let msi_scope = if install == Install::Msi {
+        Some(crate::install::msi_scope(&target).ok_or("this installation scope could not be determined")?)
+    } else {
+        None
+    };
     // Held from here until this program has gone: another start leaves what is beside the app
     // alone meanwhile ([`clear_leftovers`]), and a new version waits for it.
     if !hold_lock(folders) {
@@ -939,8 +956,15 @@ pub fn on_exit(folders: &Folders, install: Install, what: OnExit, verified: Opti
             write_record(folders, &Record { from: running.into(), to: to.clone(), back: false, settled: false }).map_err(|e| e.kind().to_string())?;
             let started = match install {
                 Install::Msi => {
-                    let job =
-                        Job { msi: verified.path, sha256: verified.sha256, from: running.into(), to, back: false, start: restart.then_some(target) };
+                    let job = Job {
+                        msi: verified.path,
+                        sha256: verified.sha256,
+                        from: running.into(),
+                        to,
+                        back: false,
+                        scope: msi_scope.ok_or("missing MSI scope")?,
+                        start: restart.then_some(target),
+                    };
                     return windows_helper(folders, &job);
                 }
                 Install::AppImage => {
@@ -973,7 +997,15 @@ pub fn on_exit(folders: &Folders, install: Install, what: OnExit, verified: Opti
             let started = match install {
                 Install::Msi => {
                     let sha256 = kept.sha256.ok_or("the kept installer has no checksum")?;
-                    let job = Job { msi: file, sha256, from: running.into(), to, back: true, start: Some(target) };
+                    let job = Job {
+                        msi: file,
+                        sha256,
+                        from: running.into(),
+                        to,
+                        back: true,
+                        scope: msi_scope.ok_or("missing MSI scope")?,
+                        start: Some(target),
+                    };
                     return windows_helper(folders, &job);
                 }
                 Install::AppImage => {

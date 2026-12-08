@@ -166,7 +166,7 @@ the one the signed list gives for its name, and its version is newer than the ru
 the program carries real keys, it downloads nothing.
 
 Such a file is installed when the owner presses Restart to update or quits: on Windows by Windows
-Installer (`msiexec /i <file> /passive /norestart`, from a copy of the program in the data folder
+Installer (`msiexec /i <file> /passive /norestart` with the registered installation scope, from a copy of the program in the data folder
 once MailCraft has gone), on macOS by attaching the disk image read-only and swapping the app (it
 must pass `codesign --verify` when the running app is signed), and for an AppImage by renaming the
 new file over the old. Windows Installer and `hdiutil` are given a copy of the file in a folder
@@ -174,7 +174,7 @@ made for it alone, checked against the signed list's SHA-256 as it is opened, ne
 itself. So a release's packages must keep their names
 (`mailcraft-<version>-<os>-<arch>.<ext>`), the `.dmg` must hold the app at its top, and the `.msi`
 must keep its `UpgradeCode` and `AllowDowngrades` (going back installs the older `.msi` over the
-newer). An organisation installs the `.msi` with `DISABLEAUTOMATICUPDATES=1` to turn updating by
+newer). An organisation installs the `.msi` with `ALLUSERS=1 DISABLEAUTOMATICUPDATES=1` to turn updating by
 itself off for every user of the computer.
 
 **On macOS a copy doesn't install updates by itself for now** (#497): it says a new version is
@@ -340,9 +340,15 @@ MailCraft, and where each part stands:
 
 ## What the installers do
 
-- **Windows (`.msi`, WiX 5):** per-machine install into Program Files, a Start Menu shortcut, an
-  App Paths entry, and the registrations that let the owner choose MailCraft in Settings › Default
-  apps for `mailto:` links and `.eml`, `.ics` and `.vcf` files ("Open with" for `.mbox`). It never
+- **Windows (`.msi`, WiX 5):** dual-scope installation: the current account under
+  `Programs\ArtCraft\MailCraft`, or Everyone under Program Files. Upgrades retain the registered
+  context and exact folder, including legacy machine installs. Interactive setup offers both
+  scopes, the current account first for a new copy. A silent run that names no scope is
+  per-machine, as older versions' updaters (which pass none) need; `ALLUSERS=2 MSIINSTALLPERUSER=1`
+  installs for the current account without administrator permission. The installer refuses
+  cross-context copies. Registrations use that scope.
+  It creates a Start Menu shortcut, an App Paths entry, and the registrations that let the owner
+  choose MailCraft in Settings › Default apps for `mailto:` links and `.eml`, `.ics` and `.vcf` files ("Open with" for `.mbox`). It never
   takes a type over from another program; only MailCraft's own `.mailcraft` opens with it by
   default. `mailcraft.exe` is a Windows program with no console window; `mailcraft-cli.exe` is the
   console program. The portable `.zip` holds the same two files and registers nothing.

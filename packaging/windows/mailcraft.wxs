@@ -7,8 +7,9 @@
     wix build mailcraft.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
       -d Version=1.2.3 -d BinDir=... -d IconPath=... -d LicenseRtf=... -o out.msi
 
-  Per-machine install into Program Files with a Start Menu shortcut. The installer shows the
-  standard WiX dialogs: welcome + license, progress, and a finish page.
+  Dual-scope install with a Start Menu shortcut: the wizard offers the current account first;
+  `ALLUSERS=2 MSIINSTALLPERUSER=1` on the command line installs for the current account silently.
+  The installer shows the standard WiX dialogs: welcome + license, progress, and a finish page.
 
   UpgradeCode and the component GUIDs below belong to MailCraft alone. Never copy them from (or
   into) a sibling Craft app: Windows Installer treats every package sharing an UpgradeCode as one
@@ -25,6 +26,12 @@
       Compressed="yes"
       Language="1033">
     <SummaryInformation Description="MailCraft mail and calendar" Manufacturer="MailCraft contributors" />
+    <!-- Scope="perMachine" (ALLUSERS=1) is only the default when nothing chooses: older versions'
+         updaters run `msiexec /i … /passive` with no scope, basic UI skips the wizard, and Windows
+         Installer fixes the context (and asks for elevation) when the run starts, so only a
+         per-machine default keeps their machine-wide copies updating. The package is still
+         dual-scope: the wizard's Only for me and `ALLUSERS=2 MSIINSTALLPERUSER=1` install per-user. -->
+    <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
     <!-- Any other version replaces the one installed: a newer one, the same X.Y.Z (successive
          pre-releases of one X.Y.Z replace each other; MSI versions are numeric, so 1.2.3-rc.1 and
          1.2.3-rc.2 are both 1.2.3; AllowDowngrades takes in AllowSameVersionUpgrades) and an
@@ -58,14 +65,16 @@
     </UI>
 
     <!-- An organisation turns MailCraft's updating by itself off for every user of the computer
-         by installing with DISABLEAUTOMATICUPDATES=1
-         (`msiexec /i mailcraft-….msi DISABLEAUTOMATICUPDATES=1`): the policy value the program
+         by installing for everyone with ALLUSERS=1 DISABLEAUTOMATICUPDATES=1
+         (`msiexec /i mailcraft-….msi ALLUSERS=1 DISABLEAUTOMATICUPDATES=1`): the policy value the program
          reads (HKLM\Software\Policies\MailCraft, DisableAutomaticUpdates = 1) is written, and
          removed again with the program. A Group Policy can set the same value instead. -->
     <Property Id="DISABLEAUTOMATICUPDATES" Secure="yes" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="MailCraft" />
+      <Directory Id="CraftSuiteFolder" Name="ArtCraft">
+        <Directory Id="INSTALLFOLDER" Name="MailCraft" />
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
@@ -88,7 +97,8 @@
           </Shortcut>
         </File>
 
-        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe" Value="[#MailcraftExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe" Value="[#MailcraftExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
       </Component>
 
       <!-- What MailCraft opens. Each file type gets a MailCraft ProgId (name, icon, open command)
@@ -101,50 +111,50 @@
            file or link to the window that is already open (apps/mailcraft/src/single_instance.rs).
            Removed again on uninstall. -->
       <Component Id="MailcraftFileTypes" Guid="D5E14B14-1BE0-4E96-A849-E5F04AC4D6BB">
-        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="MailCraft" Value="Software\MailCraft\Capabilities" Type="string" KeyPath="yes" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities" Name="ApplicationName" Value="MailCraft" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities" Name="ApplicationDescription" Value="Mail, calendar, contacts and tasks; opens messages, calendar files and contact cards." Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities" Name="ApplicationIcon" Value="&quot;[#MailcraftExe]&quot;,0" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe" Name="FriendlyAppName" Value="MailCraft" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="MailCraft" Value="Software\MailCraft\Capabilities" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities" Name="ApplicationName" Value="MailCraft" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities" Name="ApplicationDescription" Value="Mail, calendar, contacts and tasks; opens messages, calendar files and contact cards." Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities" Name="ApplicationIcon" Value="&quot;[#MailcraftExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe" Name="FriendlyAppName" Value="MailCraft" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
 
         <ProgId Id="MailCraft.Message" Description="Email Message" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Message\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.eml\OpenWithProgids" Name="MailCraft.Message" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".eml" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".eml" Value="MailCraft.Message" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Message\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.eml\OpenWithProgids" Name="MailCraft.Message" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".eml" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".eml" Value="MailCraft.Message" Type="string" />
 
         <ProgId Id="MailCraft.Calendar" Description="iCalendar File" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Calendar\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.ics\OpenWithProgids" Name="MailCraft.Calendar" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".ics" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".ics" Value="MailCraft.Calendar" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Calendar\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.ics\OpenWithProgids" Name="MailCraft.Calendar" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".ics" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".ics" Value="MailCraft.Calendar" Type="string" />
 
         <ProgId Id="MailCraft.Contact" Description="vCard File" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Contact\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.vcf\OpenWithProgids" Name="MailCraft.Contact" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".vcf" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".vcf" Value="MailCraft.Contact" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Contact\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.vcf\OpenWithProgids" Name="MailCraft.Contact" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".vcf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".vcf" Value="MailCraft.Contact" Type="string" />
 
         <ProgId Id="MailCraft.MailFolder" Description="Mail Folder File" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.MailFolder\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.mbox\OpenWithProgids" Name="MailCraft.MailFolder" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".mbox" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.MailFolder\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mbox\OpenWithProgids" Name="MailCraft.MailFolder" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".mbox" Value="" Type="string" />
 
         <ProgId Id="MailCraft.Mailbox" Description="MailCraft Mailbox" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Mailbox\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.mailcraft\OpenWithProgids" Name="MailCraft.Mailbox" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".mailcraft" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".mailcraft" Value="MailCraft.Mailbox" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\.mailcraft" Value="MailCraft.Mailbox" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Mailbox\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mailcraft\OpenWithProgids" Name="MailCraft.Mailbox" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\mailcraft.exe\SupportedTypes" Name=".mailcraft" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities\FileAssociations" Name=".mailcraft" Value="MailCraft.Mailbox" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.mailcraft" Value="MailCraft.Mailbox" Type="string" />
 
         <!-- mailto: links. `URL Protocol` marks the ProgId as a link handler. -->
         <ProgId Id="MailCraft.Url.mailto" Description="MailCraft Mail Link" Icon="MailcraftExe" IconIndex="0" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Url.mailto" Name="URL Protocol" Value="" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\Classes\MailCraft.Url.mailto\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
-        <RegistryValue Root="HKLM" Key="Software\MailCraft\Capabilities\URLAssociations" Name="mailto" Value="MailCraft.Url.mailto" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Url.mailto" Name="URL Protocol" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\MailCraft.Url.mailto\shell\open\command" Value="&quot;[#MailcraftExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\MailCraft\Capabilities\URLAssociations" Name="mailto" Value="MailCraft.Url.mailto" Type="string" />
       </Component>
-      <Component Id="MailcraftUpdatePolicy" Guid="3B0C9E57-5A2D-4F0B-9C0E-7D8E2F61A4C3" Condition="DISABLEAUTOMATICUPDATES = 1">
+      <Component Id="MailcraftUpdatePolicy" Guid="3B0C9E57-5A2D-4F0B-9C0E-7D8E2F61A4C3" Condition="ALLUSERS = 1 AND DISABLEAUTOMATICUPDATES = 1">
         <RegistryValue Root="HKLM" Key="Software\Policies\MailCraft" Name="DisableAutomaticUpdates" Value="1" Type="integer" KeyPath="yes" />
       </Component>
       <Component Id="MailcraftCli">
