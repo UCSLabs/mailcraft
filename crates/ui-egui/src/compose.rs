@@ -3,7 +3,7 @@
 //! Writing a message: recipients, subject, attachments and the body, in place of the reading pane.
 
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
-use mailcraft_engine::ComposeMode;
+use mailcraft_engine::{BodyFormat, ComposeMode};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular};
@@ -288,7 +288,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     if let Some(warning) = app.session.compose.as_ref().map(|c| c.signature_file_warning.clone()).filter(|w| !w.is_empty()) {
         ui.colored_label(t.orange, warning);
     }
-    if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
+    if app.session.compose.as_ref().is_some_and(|c| c.format == BodyFormat::Plain && c.has_pictures()) {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
             if ui.button(tl!("Switch to HTML")).clicked() {
@@ -442,7 +442,13 @@ fn maybe_edit_quote_on_open(app: &mut MailApp) {
     if !app.session.prefs.edit_original || app.session.signature_edit.is_some() {
         return;
     }
-    let Some(id) = app.session.compose.as_ref().filter(|c| c.quote.is_some() && !c.dirty && c.body.undo_len() == 0).map(|c| c.id) else {
+    let Some(id) = app
+        .session
+        .compose
+        .as_ref()
+        .filter(|c| c.quote.is_some() && c.format == BodyFormat::Html && !c.dirty && c.body.undo_len() == 0 && !c.body.can_redo())
+        .map(|c| c.id)
+    else {
         return;
     };
     if app.quote_auto_edited.contains(&id) {

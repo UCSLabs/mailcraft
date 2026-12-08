@@ -391,6 +391,39 @@ fn opening_edit_quote_is_refused_once_the_message_was_edited() {
     assert!(compose(&s).quote.is_some());
 }
 
+/// Save Draft clears the changed mark and leaves Redo. Opening must still refuse to fold the
+/// original in: Redo then puts the typed text back, and the original is still carried below it.
+#[test]
+fn opening_edit_quote_is_refused_when_body_has_redo_history() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "compose.type", json!({"text": "Thanks"}));
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(compose(&s).body.undo_len(), 0);
+    assert!(compose(&s).body.can_redo());
+    assert!(!compose(&s).body.plain().contains("Thanks"));
+
+    run(&mut s, "compose.saveDraft", json!({}));
+    {
+        let c = compose(&s);
+        assert!(!c.dirty);
+        assert_eq!(c.body.undo_len(), 0);
+        assert!(c.body.can_redo());
+        assert!(c.quote.is_some());
+    }
+
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert!(compose(&s).quote.is_some());
+
+    run(&mut s, "compose.redo", json!({}));
+    let plain = compose(&s).body.plain();
+    assert!(plain.contains("Thanks"), "{plain}");
+    assert!(compose(&s).quote.is_some());
+}
+
 /// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
 #[test]
 fn edit_original_option_defaults_off_and_can_be_toggled() {

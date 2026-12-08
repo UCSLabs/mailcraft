@@ -123,7 +123,7 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
     let (mode, draft) = s.compose.as_ref().map(|c| (c.mode, c.draft)).unwrap_or_default();
     let forward = keeps_forward_files(s, mode, draft);
     let (c, quote) = the_quote(s)?;
-    if opening && (c.dirty || c.body.undo_len() > 0) {
+    if opening && (c.dirty || c.body.undo_len() > 0 || c.body.can_redo()) {
         return Err(fail("the message was already edited"));
     }
     let parts = parts_of(c, &quote);
