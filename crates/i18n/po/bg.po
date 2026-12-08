@@ -20388,7 +20388,7 @@ msgstr "Съобщенията от текущата папка като .mbox"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
 msgid "The most mail this phone keeps, all accounts together. Past it the oldest mail goes back to its headers, then off the phone. Nothing is deleted from the server."
-msgstr "Максималният брой писма, които този телефон пази общо за всички акаунти. Над тази граница най-старите писма остават само като заглавки, а след това се премахват от телефона. От сървъра не се изтрива нищо."
+msgstr "Максималният обем писма, които този телефон пази общо за всички акаунти. Над тази граница най-старите писма остават само като заглавки, а след това се премахват от телефона. От сървъра не се изтрива нищо."
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
@@ -31046,4 +31046,3 @@ msgstr "−Двоични"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Редове"
-
