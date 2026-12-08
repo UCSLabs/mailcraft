@@ -72,7 +72,7 @@ crates/mime/src/message.rs 2  # the type itself; the field's type
 crates/mobile/src/platform.rs 1  # a notification's body (not a message's)
 crates/model/src/search.rs 3  # inline test; a search term's body
 crates/model/src/signature.rs 6  # a signature's rich body; a signature's own body; a signature's text hashed and compared
-crates/net/src/graph/rules.rs 6  # a Graph rule's request body; a request's body; replies read; a rule's change as sent, echoed back
+crates/net/src/graph/rules.rs 7  # a Graph rule's request body; a request's body; replies read (a locked rule's move too); a rule's change as sent, echoed back
 crates/net/src/graph/standin.rs 3  # the Graph stand-in server (a test server); the fake Graph server's bodies; its events' bodies
 crates/net/src/graph/standin/messages.rs 1  # the Graph stand-in server (a test server)
 crates/openpgp/src/armour.rs 5  # an armour reader's own Body type (and an Option of it)
