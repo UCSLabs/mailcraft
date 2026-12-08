@@ -102,6 +102,8 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
                 mime: None,
                 discard: String::new(),
             },
+            // No draft on the server. A delivery receipt is not a header: the network side makes
+            // this MIME into a draft, sets the flag, and sends that, instead of `sendMail`.
             _ => SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: String::new() },
         })
         .collect()
@@ -184,12 +186,23 @@ pub fn waiting_at(mb: &Mailbox, now: i64, account: Id) -> usize {
 /// Take in what became of one message sent. Whether anything changed; a line for the owner when
 /// it is held.
 pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) -> bool {
-    send_done_at(mb, account, done, lang, said, None)
+    let mut notices = Vec::new();
+    let changed = send_done_at(mb, account, done, lang, said, &mut notices, None);
+    said.extend(notices);
+    changed
 }
 
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them
 /// from the moment it went (#948), and one whose copy the server files in Sent Items waits for it.
-pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft_i18n::Lang, said: &mut Vec<String>, now: Option<i64>) -> bool {
+pub fn send_done_at(
+    mb: &mut Mailbox,
+    account: Id,
+    done: &SendDone,
+    lang: mailcraft_i18n::Lang,
+    said: &mut Vec<String>,
+    notices: &mut Vec<String>,
+    now: Option<i64>,
+) -> bool {
     let mut changed = false;
     // Whether the owner queued it here, as it stood before the answer: `draft_done` may take away
     // the pending change that alone says so of a draft begun elsewhere without a marker (#738).
@@ -232,6 +245,10 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
     // there whether or not it went, and one still marked may have gone too (the server may send it
     // and fail to change the copy), so the mark never says that it did not go.
     let jmap = kind == Some(mailcraft_model::AccountKind::Jmap);
+    // A delivery receipt is not asked on this path. Said when the message goes, as an IMAP account
+    // is told when its server offers no delivery status notifications. A notice, not a refusal:
+    // the send went, and what is still queued goes with the next run.
+    let asked_delivery = jmap && m.delivery_receipt;
     let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
     let subject = if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject };
     let couldnt = |why: &str| {
@@ -242,6 +259,12 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
         // Gone: the server files it in Sent Items, and that copy comes down. What it answers or
         // forwards is marked so now (#154).
         SendOutcome::Sent => {
+            if asked_delivery {
+                notices.push(mailcraft_i18n::fmt(
+                    lang.t("Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"),
+                    &[("subject", &subject)],
+                ));
+            }
             // A clear copy a lost save may have left of a message that went Encrypted is still
             // looked for after the message is gone from here (CodeRabbit on #1116).
             changed |= super::graph_drafts::keep_marker(mb, account, done.message, now.unwrap_or_default());
@@ -250,6 +273,23 @@ pub fn send_done_at(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcr
             // again (E8).
             if !done.draft_left.is_empty() {
                 let queued = Queued::DeleteMessage { account, id: done.draft_left.clone(), kept: None };
+                if !mb.queued.contains(&queued) {
+                    mb.queued.push(queued);
+                }
+                changed = true;
+            }
+            // An Exchange server account's copy of a refused send that a listing of Drafts took for
+            // this message, possibly while the send was under way (then the send did not name it,
+            // it was not known when the send was made up): taken away here as well, or it would
+            // stay in Drafts and come down as a draft of its own once the message is gone. (An
+            // Exchange run says nothing of the draft it named, `done.draft` is empty, so one it
+            // did take away is asked for again: the server answers "not found", which is as good.)
+            if kind == Some(mailcraft_model::AccountKind::Exchange)
+                && let Some(copy) =
+                    mb.message(done.message).and_then(|m| m.server.as_ref()).filter(|s| !s.gone && !s.id.is_empty()).map(|s| s.id.clone())
+                && done.draft_left != copy
+            {
+                let queued = Queued::DeleteMessage { account, id: copy, kept: None };
                 if !mb.queued.contains(&queued) {
                     mb.queued.push(queued);
                 }

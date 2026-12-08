@@ -155,6 +155,21 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
     let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
+    // What was sent from here as MIME and turned away (or is being sent): a server that refuses a
+    // send (Send As denied, say) may have kept what it was given in Drafts, under an id this
+    // mailbox has never seen. That copy, listed, is the same message, taken by its Message-ID: not
+    // a second one beside the message held in the Outbox. (One copy for each send it refused.)
+    // (Of an Exchange server account alone: a Microsoft account's server keeps no such copy.)
+    let in_drafts =
+        mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts) && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange);
+    let refused_waiting: Vec<(String, Id)> = match mb.folder_of_kind(account, FolderKind::Outbox) {
+        Some(outbox) if in_drafts => mb
+            .messages_in(outbox)
+            .filter(|m| m.account == account && (!m.held.is_empty() || m.sending) && !m.message_id.is_empty())
+            .map(|m| (m.message_id.clone(), m.id))
+            .collect(),
+        _ => Vec::new(),
+    };
     // The server's copies of messages being moved out of the account are not new mail.
     let mut moving_out: HashSet<String> =
         mb.messages.values().filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.clone())).collect();
@@ -176,6 +191,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         }
     }
     for id in &page.removed {
+        mb.release_refused_copy(account, id);
         let Some(m) = index.find(mb, account, id) else {
             // Being moved out of the account, and gone from where it was: a refused move has
             // nothing to go back to there, unless it turns up in another folder (#451).
@@ -221,7 +237,25 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         if there.server.id.is_empty() {
             continue;
         }
-        match index.find(mb, account, &there.server.id) {
+        let mut found = index.find(mb, account, &there.server.id);
+        // The copy of a refused send that the owner changed in another program since it was taken
+        // for a held message: no longer that message's. It is let go, and comes down as the draft
+        // it is there; Send Again then names no copy and takes none away (#2231 review).
+        let mut released = in_drafts && found.is_some_and(|m| edited_elsewhere(mb, account, m, there));
+        if released {
+            found = None;
+        }
+        // A further copy set aside, changed in another program since: a draft of the owner's now.
+        if found.is_none()
+            && let Some(key) = mb.refused_copy(account, &there.server.id)
+            && !key.is_empty()
+            && !there.server.change_key.is_empty()
+            && key != there.server.change_key
+        {
+            mb.release_refused_copy(account, &there.server.id);
+            released = true;
+        }
+        match found {
             Some(m) => {
                 if update(mb, account, m, folder, &page.folder, there, answers) {
                     down.changed += 1;
@@ -236,6 +270,9 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     (out.folder, out.left, out.listing) = (page.folder.clone(), false, false);
                 }
             }
+            // A further copy of a refused send, set aside while its message was held: not a draft of
+            // the owner's, though the message has gone since.
+            None if mb.refused_copy(account, &there.server.id).is_some() => {}
             None => {
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
@@ -247,6 +284,36 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // only when the server says so (`update`), and is a draft again when moved back.
                 if sent_items {
                     message.draft = false;
+                }
+                // The server's copy of a message held in the Outbox, kept in Drafts when it refused
+                // the send: its id is put on the message held, which stays the one message it was.
+                // It is marked as a draft saved from here, so that it is not taken for mail the
+                // server put in the Outbox (`graph_send::from_server`), and so that the send, when
+                // the owner sends it again and the server takes it, takes this copy away. A message
+                // that has such a copy already (a second send refused, a second copy kept) has no
+                // new message in the other: it stays the one it was, with the copy it knows.
+                if !released && let Some((_, mine)) = refused_waiting.iter().find(|(id, _)| *id == message.message_id) {
+                    let mine = *mine;
+                    // (A copy a listing afresh marked gone and has yet to read, in a page to come, is
+                    // still the one the message knows: a further copy listed first must not replace it
+                    // before its version is checked.)
+                    let known = mb.message(mine).is_some_and(|m| m.server.as_ref().is_some_and(|s| !s.gone || s.folder == page.folder));
+                    if known {
+                        // Kept apart from the message, which may go before a listing afresh.
+                        mb.set_aside_refused_copy(account, &there.server.id, &there.server.change_key);
+                    } else {
+                        let tag = mb.draft_tag();
+                        if let Ok(m) = mb.message_mut(mine) {
+                            m.server = message.server.clone();
+                            let sd = m.server_draft.get_or_insert_with(Default::default);
+                            if sd.marker.is_empty() {
+                                sd.marker = super::graph_drafts::marker(&tag, mine, u64::from(sd.saves));
+                            }
+                        }
+                        index.note(mb, account, &there.server.id, mine);
+                        down.changed += 1;
+                    }
+                    continue;
                 }
                 // Mail the account had, moved into the Inbox or Junk E-mail on another device,
                 // where an Exchange server gives it a new id: the lists sort it as any new mail,
@@ -317,6 +384,25 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     }
 }
 
+/// Whether `there` is the server's copy of a refused send that a held message of `account`'s
+/// Outbox was given, and that the server now lists with another change key: changed in another
+/// program since it was taken for the message (#2231 review). If so, the message lets go of it
+/// (its server id and its mark as a draft saved from here), and it stays what it was, held.
+fn edited_elsewhere(mb: &mut Mailbox, account: Id, id: Id, there: &GraphMessage) -> bool {
+    let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+    let Some(m) = mb.message(id) else { return false };
+    // (Not asked whether it is `gone`: a listing afresh marks what was there so before it reads.)
+    let changed =
+        m.server.as_ref().is_some_and(|s| !s.change_key.is_empty() && !there.server.change_key.is_empty() && s.change_key != there.server.change_key);
+    if !(changed && Some(m.folder) == outbox && !m.draft && !super::graph_send::from_server(m) && (!m.held.is_empty() || m.sending)) {
+        return false;
+    }
+    if let Ok(m) = mb.message_mut(id) {
+        (m.server, m.server_draft) = (None, None);
+    }
+    true
+}
+
 /// A message the server has and this mailbox hasn't: its headers and preview.
 pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage) -> Message {
     let server = ServerMessage { folder: server_folder.to_string(), gone: false, ..there.server.clone() };
@@ -338,6 +424,8 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         importance: server.importance,
         categories: server.categories.clone(),
         draft: there.draft.unwrap_or(false),
+        // Only a draft the owner saved. A request in mail that comes in is never taken up.
+        delivery_receipt: there.draft == Some(true) && there.delivery_receipt == Some(true),
         server: Some(server),
         unfetched: true,
         attachments_on_server: there.has_attachments.unwrap_or(false),
@@ -380,7 +468,20 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     if unfiled && !last.gone && was_here.and_then(|was| mb.folder(was)).is_some_and(|was| was.kind == FolderKind::Sent) {
         return false;
     }
-    let follows = !unfiled && (last.gone || was_here.is_none_or(|was| m.folder == was));
+    // A message queued here (held, being sent, or a draft saved from here that was sent) stays in
+    // the Outbox, where the owner can send it again: the server may list its copy in Drafts (a send
+    // it refused leaves one), and following it there would take it out of the send's reach. Never
+    // the server's own mail (`sync.holdSends` holds that too, in a shared mailbox's Outbox): sent
+    // from elsewhere, it follows the server into Sent Items. (A copy taken for a held message
+    // carries its marker, so it is not the server's.)
+    let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
+    // (Of an Exchange server account alone: a Microsoft account's messages follow the server as
+    // they did.)
+    let queued = Some(m.folder) == outbox
+        && mb.account(account).is_some_and(|a| a.kind == AccountKind::Exchange)
+        && !super::graph_send::from_server(m)
+        && (!m.held.is_empty() || m.sending || m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()));
+    let follows = !unfiled && !queued && (last.gone || was_here.is_none_or(|was| m.folder == was));
     let in_drafts = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Drafts);
     // Only of a JMAP account: a Microsoft server keeps a follow-up's dates and "complete" itself.
     let flag_bit_alone = mb.account(account).is_some_and(|a| a.kind == AccountKind::Jmap);
@@ -421,6 +522,16 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     }
     if m.importance == last.importance {
         m.importance = now.importance;
+    }
+    // A delivery receipt is not a header. A draft takes the flag the listing says, and a change
+    // still waiting to go up stays. A toggle in an open message is not on the message until it is
+    // saved, and that save marks the draft pending, so a listing cannot land between the two.
+    // Mail that comes in never sets it.
+    if there.draft == Some(true)
+        && let Some(asked) = there.delivery_receipt
+        && !m.server_draft.as_ref().is_some_and(|d| d.pending)
+    {
+        m.delivery_receipt = asked;
     }
     // (Its categories are the server's, and what a listing left out of them stays left out; its
     // recipients and subject are the listing's only until it is fetched.)
@@ -943,6 +1054,10 @@ fn keeps_whole(mb: &Mailbox, account: Id) -> Option<u64> {
     let a = mb.owner_of(account).or(mb.account(account))?;
     a.download_in_full.limit()
 }
+
+#[cfg(test)]
+#[path = "graph_down_delivery_receipt_tests.rs"]
+mod delivery_receipt_tests;
 
 #[cfg(test)]
 #[path = "graph_down_size_tests.rs"]
