@@ -1174,6 +1174,15 @@ pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
 }
 
+/// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID
+/// written as Graph writes it (`4f2a9c1e-7b3d-4e8a-9c5f-2d6b8e1a3c7f`, lower or upper case), so
+/// that it can stand as one segment of a path, `/groups/{id}/…` (#2353). `None` for anything else.
+pub fn group_id(id: &str) -> Option<String> {
+    let id = id.trim();
+    let fits = id.len() == 36 && id.bytes().enumerate().all(|(at, b)| if matches!(at, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() });
+    fits.then(|| id.to_ascii_lowercase())
+}
+
 /// Why a calendar that was asked for by address couldn't be read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1188,9 +1197,13 @@ pub enum OpenedWhy {
     NoPermission,
     /// It couldn't be asked just now (no connection, busy): nothing is known.
     Unreachable,
-    /// The address is a Microsoft 365 group's (Graph's `ErrorGroupIsUsedInNonGroupURI`): a
-    /// group's calendar is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
+    /// The address is a group's (Graph's `ErrorGroupIsUsedInNonGroupURI`) that isn't a Microsoft
+    /// 365 group with a calendar of its own: a distribution list, say (#2353).
     IsGroup,
+    /// The address is a Microsoft 365 group's, and the account's sign-in doesn't carry the
+    /// permission to read groups (`Group.Read.All`), which an organisation's administrator gives
+    /// (#2353). It is kept, and read once the permission is there.
+    GroupPermission,
 }
 
 /// A calendar opened by address that the server wouldn't give, and why.
@@ -1228,6 +1241,10 @@ pub struct RemoteCalendar {
     /// The services a meeting in it may be held online with, when the server said.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub online_providers: Option<Vec<OnlineProvider>>,
+    /// For a calendar opened by the address of a Microsoft 365 group (#2353): the group's id in
+    /// Graph ([`group_id`]), which its calendar is read through. Empty for every other calendar.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group_id: String,
 }
 
 /// An account's calendars, as its server lists them.
@@ -1242,8 +1259,8 @@ pub struct CalendarsDownload {
     pub complete: bool,
     pub calendars: Vec<RemoteCalendar>,
     /// Calendars the owner opened by address that the server wouldn't give (#70): one that was
-    /// never read is taken off the list of those opened, with the reason said; one that was
-    /// read before stays as it is.
+    /// never read is taken off the list of those opened, with the reason said, unless it waits
+    /// for a permission or the server couldn't be asked; one that was read before stays as it is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<OpenedRefusal>,
 }
@@ -1273,6 +1290,11 @@ impl CalendarsDownload {
             calendar.name = line(&calendar.name, MAX_NAME);
             calendar.group = line(&calendar.group, MAX_NAME);
             calendar.owner = calendar.owner.as_ref().and_then(|owner| owner.cleaned());
+            // (A group's id only on a calendar opened by address, and only one that is an id.)
+            calendar.group_id = match opened_address(&calendar.id) {
+                Some(_) => group_id(&calendar.group_id).unwrap_or_default(),
+                None => String::new(),
+            };
             if let Some(allowed) = &mut calendar.online_providers {
                 allowed.dedup();
                 allowed.truncate(8);

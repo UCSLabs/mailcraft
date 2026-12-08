@@ -2814,7 +2814,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 *reading = None;
             }
             let open = window(ctx, tl!("Open Shared Calendar"), 420.0, |ui| {
-                ui.label(tl!("The e-mail address of the person whose calendar you want to open"));
+                ui.label(tl!("The e-mail address of the person or Microsoft 365 group whose calendar you want to open"));
                 let field = egui::TextEdit::singleline(address).hint_text("colleague@example.org").desired_width(f32::INFINITY);
                 let resp = crate::text_menu::field(ui.add_enabled(reading.is_none(), field));
                 if reading.is_none() && error.is_empty() {

@@ -932,6 +932,35 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
 /// calendar and contact servers, keeping things in step with Outlook, to-dos kept only here,
 /// automatic replies, and messages left out, each with what the owner can do about it.
 fn account_lines(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &mailcraft_model::Account, indent: f32) {
+    // Which account new mail is written from, and the way to choose another (#775): with two
+    // accounts of the owner's at least, on each that can be the default.
+    let own_accounts = app.session.mailbox.accounts.iter().filter(|o| !o.is_shared()).count();
+    if own_accounts > 1 {
+        let mb = &app.session.mailbox;
+        let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
+            Some(true)
+        } else if mb.default_refusal(a).is_none() {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(is_default) = line {
+            crate::rtl::line(ui, |ui| {
+                ui.add_space(indent);
+                if is_default {
+                    ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
+                        .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
+                } else if ui
+                    .link(tl!("Set as default"))
+                    .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
+                    .clicked()
+                {
+                    let _ = app.run("account.setDefault", json!({"id": a.id}));
+                }
+            });
+            ui.add_space(4.0);
+        }
+    }
     // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
     // again is on the line of the account it is opened through.
     if a.is_shared()

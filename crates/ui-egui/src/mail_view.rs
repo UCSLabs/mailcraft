@@ -1239,11 +1239,15 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let unread = row.unread > 0;
     // The strip down the left edge is a switch between read and unread. It sits on top of the
     // row, so a click there changes the mark and leaves the selection alone.
+    let read_switch = |ui: &mut Ui, at: Rect, tag: &'static str| {
+        ui.interact(at, ui.scope_id().with((tag, key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if unread {
+            tl!("Mark as read")
+        } else {
+            tl!("Mark as unread")
+        })
+    };
     let strip = Rect::from_min_max(rect.min, pos2(rect.min.x + READ_STRIP, rect.max.y));
-    let read_resp = ui
-        .interact(strip, ui.scope_id().with(("msg_read", key)), Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(if unread { tl!("Mark as read") } else { tl!("Mark as unread") });
+    let read_resp = read_switch(ui, strip, "msg_read");
     app.hit.add("messageRead", row.id, strip);
     let one = app.session.prefs.one_line || in_columns;
     let line1 = if one { rect.center().y } else { rect.min.y + SENDER_Y };
@@ -1268,10 +1272,16 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     };
     let lift = row_tightening(app.session.prefs.tight_spacing, t.dense, one) / 2.0 - drop;
     let (line1, line2) = if one { (line1, line2) } else { (line1 - lift, line2 - lift) };
-    // A conversation's row has an arrow between the read switch and the text (#503): a click opens
-    // or closes it, as Right and Left do.
+    // The unread dot (8.5..15.5 from the row's edge) extends a few points past `strip` (0..12), so
+    // clicking or hovering its right half works as the read switch too while staying clear of a
+    // conversation's arrow (17..29, #2475).
+    let dot_resp = read_switch(ui, Rect::from_min_max(pos2(strip.max.x, line1 - 11.0), pos2(rect.min.x + 16.5, line1 + 11.0)), "msg_read_dot");
+    let read_hovered = read_resp.hovered() || dot_resp.hovered();
+    let read_clicked = read_resp.clicked() || dot_resp.clicked();
+    // A conversation's row has an arrow centered between the unread dot and the text (#503, #2475):
+    // a click opens or closes it, as Right and Left do.
     let conversation = row.conversation();
-    let arrow_rect = Rect::from_min_max(pos2(strip.max.x, line1 - 11.0), pos2(rect.min.x + TEXT_LEFT, line1 + 11.0));
+    let arrow_rect = Rect::from_min_max(pos2(rect.min.x + 17.0, line1 - 11.0), pos2(rect.min.x + 29.0, line1 + 11.0));
     let arrow = conversation.then(|| {
         let tip = if row.open { tl!("Hide the messages of this conversation") } else { tl!("Show the messages of this conversation") };
         app.hit.add("conversationArrow", row.id, arrow_rect);
@@ -1310,7 +1320,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let body = Rect::from_min_max(pos2(rect.min.x + ROW_INSET, rect.min.y), pos2(rect.max.x, rect.max.y - 1.0));
     let follow_up = FollowUp::of(&m, &app.session);
     let flag_tint = matches!(follow_up, FollowUp::Flagged | FollowUp::Overdue);
-    let hovered = resp.hovered() || read_resp.hovered() || arrow.as_ref().is_some_and(egui::Response::hovered) || quick.is_some();
+    let hovered = resp.hovered() || read_hovered || arrow.as_ref().is_some_and(egui::Response::hovered) || quick.is_some();
     // The row's layers, bottom up; its coloured text (an unread sender in the accent's colour, an
     // overdue one in red, "[Draft]") is fitted to what they make, which no one colour of the
     // palette is (#1657).
@@ -1359,12 +1369,14 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         app.hit.add("messageOverdue", row.id, body);
     }
     // Unread wears a dot in the accent; under the pointer a read message shows a ring, so the
-    // switch can be found.
-    let dot = pos2(body.min.x + 13.0, line1);
+    // switch can be found. Placed at body.min.x + 10 (8.5..15.5 from the row's edge) so it clears
+    // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
+    let dot = pos2(body.min.x + 10.0, line1);
     if unread {
-        p.circle_filled(dot, 4.0, t.accent);
-    } else if read_resp.hovered() {
-        p.circle_stroke(dot, 3.5, Stroke::new(1.2, t.selection_edge_unfocused));
+        p.circle_filled(dot, 3.5, t.accent);
+        app.hit.add("messageUnreadDot", row.id, Rect::from_center_size(dot, vec2(7.0, 7.0)));
+    } else if read_hovered {
+        p.circle_stroke(dot, 3.0, Stroke::new(1.2, t.selection_edge_unfocused));
     }
     // (In the card look the rows are parted by their own air, not by lines.)
     if !selected && !t.cards {
@@ -1462,7 +1474,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
         let _ = app.run(command, json!({"id": row.id}));
         return;
     }
-    if read_resp.clicked() {
+    if read_clicked {
         // A conversation is read once all of it is; its newest message makes it unread again.
         let (command, ids) = if unread { ("mail.markRead", row.members.clone()) } else { ("mail.markUnread", vec![row.id]) };
         let _ = app.run(command, json!({"ids": ids}));
