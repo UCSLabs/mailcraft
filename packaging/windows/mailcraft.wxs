@@ -7,8 +7,9 @@
     wix build mailcraft.wxs -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext
       -d Version=1.2.3 -d BinDir=... -d IconPath=... -d LicenseRtf=... -o out.msi
 
-  Dual-scope install (current user by default) with a Start Menu shortcut. The installer shows the
-  standard WiX dialogs: welcome + license, progress, and a finish page.
+  Dual-scope install with a Start Menu shortcut: the wizard offers the current account first;
+  `ALLUSERS=2 MSIINSTALLPERUSER=1` on the command line installs for the current account silently.
+  The installer shows the standard WiX dialogs: welcome + license, progress, and a finish page.
 
   UpgradeCode and the component GUIDs below belong to MailCraft alone. Never copy them from (or
   into) a sibling Craft app: Windows Installer treats every package sharing an UpgradeCode as one
@@ -21,10 +22,15 @@
       Manufacturer="MailCraft contributors"
       Version="$(var.Version)"
       UpgradeCode="647FB3CC-7876-4DC8-84D9-CE2DD295D1C7"
-      Scope="perUserOrMachine"
+      Scope="perMachine"
       Compressed="yes"
       Language="1033">
     <SummaryInformation Description="MailCraft mail and calendar" Manufacturer="MailCraft contributors" />
+    <!-- Scope="perMachine" (ALLUSERS=1) is only the default when nothing chooses: older versions'
+         updaters run `msiexec /i … /passive` with no scope, basic UI skips the wizard, and Windows
+         Installer fixes the context (and asks for elevation) when the run starts, so only a
+         per-machine default keeps their machine-wide copies updating. The package is still
+         dual-scope: the wizard's Only for me and `ALLUSERS=2 MSIINSTALLPERUSER=1` install per-user. -->
     <?include $(sys.SOURCEFILEDIR)install-policy.wxi?>
     <!-- Any other version replaces the one installed: a newer one, the same X.Y.Z (successive
          pre-releases of one X.Y.Z replace each other; MSI versions are numeric, so 1.2.3-rc.1 and

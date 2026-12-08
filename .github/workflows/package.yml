@@ -317,6 +317,28 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "$scope uninstall failed ($($p.ExitCode))" }
             if (Test-Path (Join-Path $dir 'mailcraft.exe')) { throw 'uninstall left mailcraft.exe behind' }
           }
+      - name: Update a 0.16.0 machine-wide copy the way its own updater does
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          # 0.16.0's updater runs `msiexec /i <msi> /passive /norestart /log <log>` and names no scope (#2492).
+          $old = Join-Path $env:RUNNER_TEMP 'mailcraft-0.16.0-windows-x64.msi'
+          Invoke-WebRequest -Uri 'https://github.com/UCSLabs/mailcraft/releases/download/v0.16.0/mailcraft-0.16.0-windows-x64.msi' -OutFile $old
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $old).Hash -ne 'CA6DE3898EF4A8885B59FAC87D0C92BD24112804A2784AC387390805A3B4A927') { throw '0.16.0 MSI checksum mismatch' }
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$old`"", '/qn', '/norestart') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "0.16.0 install failed ($($p.ExitCode))" }
+          $appPath = 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe'
+          $before = (Get-ItemProperty "HKLM:\$appPath").'(default)'
+          $msi = (Get-Item dist/release/*.msi).FullName
+          $log = Join-Path $env:RUNNER_TEMP 'update-from-0.16.0.log'
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/passive', '/norestart', '/log', "`"$log`"") -Wait -PassThru
+          if ($p.ExitCode -notin 0, 3010) { Get-Content $log -Tail 60; throw "update from 0.16.0 failed ($($p.ExitCode))" }
+          if ((Get-ItemProperty "HKLM:\$appPath").'(default)' -ne $before -or -not (Test-Path -LiteralPath $before)) { throw "the update moved the program from $before" }
+          if (Get-ItemProperty "HKCU:\$appPath" -ErrorAction SilentlyContinue) { throw 'the update installed a per-user copy' }
+          $entry = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'MailCraft' })
+          if ($entry.Count -ne 1 -or $entry[0].DisplayVersion -eq '0.16.0') { throw 'expected one updated machine-wide MailCraft' }
+          $p = Start-Process msiexec.exe -ArgumentList @('/x', $entry[0].PSChildName, '/qn', '/norestart') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed ($($p.ExitCode))" }
 
   # Compiles the two macOS programs for both architectures. No signing secret, no environment.
   macos-build:

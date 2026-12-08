@@ -340,12 +340,13 @@ MailCraft, and where each part stands:
 
 ## What the installers do
 
-- **Windows (`.msi`, WiX 5):** dual-scope installation, defaulting to the current account under
-  `Programs\ArtCraft\MailCraft`; Everyone installs under Program Files. Upgrades retain the
-  registered context and exact folder, including legacy machine installs. Interactive setup offers
-  both scopes; silent machine updates use `ALLUSERS=1`. An existing machine installation must
-  select Everyone or pass `ALLUSERS=1` for the first upgrade from older versions, whose self-updater
-  did not supply scope. The installer refuses cross-context copies. Registrations use that scope.
+- **Windows (`.msi`, WiX 5):** dual-scope installation: the current account under
+  `Programs\ArtCraft\MailCraft`, or Everyone under Program Files. Upgrades retain the registered
+  context and exact folder, including legacy machine installs. Interactive setup offers both
+  scopes, the current account first for a new copy. A silent run that names no scope is
+  per-machine, as older versions' updaters (which pass none) need; `ALLUSERS=2 MSIINSTALLPERUSER=1`
+  installs for the current account without administrator permission. The installer refuses
+  cross-context copies. Registrations use that scope.
   It creates a Start Menu shortcut, an App Paths entry, and the registrations that let the owner
   choose MailCraft in Settings › Default apps for `mailto:` links and `.eml`, `.ics` and `.vcf` files ("Open with" for `.mbox`). It never
   takes a type over from another program; only MailCraft's own `.mailcraft` opens with it by

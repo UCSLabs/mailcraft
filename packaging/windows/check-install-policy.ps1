@@ -82,8 +82,9 @@ try {
   foreach ($required in @('CRAFT_SCOPE','CRAFT_USER_DIR','CRAFT_MACHINE_DIR','DISABLEAUTOMATICUPDATES')) {
     if ($required -notin $secureProperties) { throw "$required must survive elevation." }
   }
-  if ($properties['ALLUSERS'] -ne '2' -or $properties['MSIINSTALLPERUSER'] -ne '1') {
-    throw 'Policy regression: new packages must default to the per-user dual-scope context.'
+  # Older updaters pass no scope and basic UI skips the wizard: only a per-machine default updates their copies.
+  if ($properties['ALLUSERS'] -ne '1' -or $properties.ContainsKey('MSIINSTALLPERUSER')) {
+    throw 'Policy regression: a run that names no scope must stay per-machine (ALLUSERS=1, no MSIINSTALLPERUSER).'
   }
   if ($properties['UpgradeCode'].Trim('{}') -ne $policy.upgradeCode) { throw 'The existing upgrade identity must not change.' }
   $directories = @{}
@@ -267,11 +268,15 @@ try {
   $events = @(Read-Rows $database 'SELECT `Event`, `Argument`, `Condition`, `Ordering` FROM `ControlEvent` WHERE `Dialog_` = ''CraftScopeDlg'' AND `Control_` = ''Next'' ORDER BY `Ordering`' 4)
   # Model the full-UI upgrade entry with an existing machine-wide copy. Run
   # the actual preference action, then the compiled Next events before discovery.
+  $preference = @(Read-Rows $database 'SELECT `Condition` FROM `InstallUISequence` WHERE `Action` = ''CraftPreferMachineScope''' 1)[0]
+  # A new copy offers Only for me first, although the package default is ALLUSERS=1.
+  Set-SessionProperty $session 'ALLUSERS' '1'
+  Set-SessionProperty $session 'CRAFT_USER_DIR' ''
+  Set-SessionProperty $session 'CRAFT_MACHINE_DIR' ''
+  if ($session.EvaluateCondition($preference[0]) -ne 0) { throw 'A new full-UI install must offer Only for me first.' }
   Set-SessionProperty $session 'ALLUSERS' '2'
   Set-SessionProperty $session 'CRAFT_SCOPE' 'user'
-  Set-SessionProperty $session 'CRAFT_USER_DIR' ''
   Set-SessionProperty $session 'CRAFT_MACHINE_DIR' 'E:\Existing machine app'
-  $preference = @(Read-Rows $database 'SELECT `Condition` FROM `InstallUISequence` WHERE `Action` = ''CraftPreferMachineScope''' 1)[0]
   if ($session.EvaluateCondition($preference[0]) -ne 1 -or $session.DoAction('CraftPreferMachineScope') -ne 1 -or
       (Get-SessionProperty $session 'CRAFT_SCOPE') -ne 'machine') {
     throw 'Full-UI machine upgrades must initially select the existing machine context.'

@@ -26,7 +26,9 @@
   <Property Id="CRAFT_M_EXE" Secure="yes"><RegistrySearch Id="CRAFT_MLegacyExe" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\mailcraft.exe" Type="file"><FileSearch Id="CRAFT_MLegacyFile" Name="mailcraft.exe" /></RegistrySearch></Property>
   <SetProperty Id="CRAFT_MACHINE_DIR" Action="CraftMFromLegacyExe" Value="[CRAFT_M_EXEFOLDER]" After="CraftMFromPATH" Sequence="both" Condition="NOT CRAFT_MACHINE_DIR AND CRAFT_M_EXEFOLDER AND CRAFT_M_EXE" />
   <Property Id="CRAFT_MACHINE_DIR" Secure="yes" />
-  <SetProperty Id="CRAFT_SCOPE" Action="CraftPreferMachineScope" Value="machine" After="CraftMFromLegacyExe" Sequence="ui" Condition="ALLUSERS = 1 OR (CRAFT_MACHINE_DIR AND NOT CRAFT_USER_DIR)" />
+  <!-- ALLUSERS is 1 by default (mailcraft.wxs), so it can't say what was asked for: a new copy offers Only for me
+       first, an existing machine-wide one Everyone; CRAFT_SCOPE=machine on the command line picks Everyone. -->
+  <SetProperty Id="CRAFT_SCOPE" Action="CraftPreferMachineScope" Value="machine" After="CraftMFromLegacyExe" Sequence="ui" Condition="CRAFT_MACHINE_DIR AND NOT CRAFT_USER_DIR" />
   <SetProperty Id="INSTALLFOLDER" Action="CraftRestoreUserFolder" Value="[CRAFT_USER_DIR]" Before="CostInitialize" Sequence="both" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1 AND CRAFT_USER_DIR" />
   <!-- The wizard can change the context after Windows Installer has already resolved Program Files for the first one.
        Give the new-install folder explicitly so Everyone never lands in the profile and Only for me never lands in Program Files. -->
