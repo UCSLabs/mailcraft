@@ -78,6 +78,54 @@ pub(super) fn type_in(h: &mut Window, text: &str) {
     h.run_steps(2);
 }
 
+/// A new message with the keyboard in the Subject line, the last of the header's text lines.
+fn in_the_subject() -> Window {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut a = app();
+    a.execute("mail.new", json!({})).unwrap();
+    a.execute("compose.set", json!({"body": ""})).unwrap();
+    let mut h = window(a);
+    h.run_steps(3);
+    // The Subject is the last line of the header.
+    let lines: Vec<_> = h.query_all_by_role(egui::accesskit::Role::TextInput).map(|n| n.rect()).collect();
+    let subject = lines.iter().max_by(|a, b| a.min.y.total_cmp(&b.min.y)).expect("a line").center();
+    h.event(Event::PointerMoved(subject));
+    h.event(Event::PointerButton { pos: subject, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    h.step();
+    h.event(Event::PointerButton { pos: subject, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+    h.run_steps(2);
+    h
+}
+
+/// Tab from the Subject stops once on the quiet Bcc link, then goes into the body; the Tab that
+/// arrives there types no tab.
+#[test]
+fn tab_from_the_subject_stops_on_the_bcc_link_then_enters_the_body_without_a_tab() {
+    let mut h = in_the_subject();
+    let subject = h.ctx.memory(|m| m.focused());
+    assert!(subject.is_some() && !editor::has_focus(&h.ctx), "the keyboard is in the Subject");
+    key(&mut h, Key::Tab);
+    let link = h.ctx.memory(|m| m.focused());
+    assert!(link.is_some() && link != subject && !editor::has_focus(&h.ctx), "the Bcc link has the keyboard, drawn");
+    key(&mut h, Key::Tab);
+    assert!(editor::has_focus(&h.ctx), "the keyboard is in the body after the link");
+    assert_eq!(plain(&h), "", "no tab typed");
+}
+
+/// Enter on the Bcc link shows the line, and the keyboard goes into it.
+#[test]
+fn enter_on_the_bcc_link_shows_the_bcc_line_with_the_keyboard_in_it() {
+    let mut h = in_the_subject();
+    key(&mut h, Key::Tab);
+    assert!(!h.state().bcc_shown());
+    key(&mut h, Key::Enter);
+    assert!(h.state().bcc_shown(), "the Bcc line is shown");
+    let id = h.state().session.compose_id().unwrap();
+    assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "bcc"))), "the keyboard is in the Bcc line");
+    assert_eq!(plain(&h), "", "nothing typed in the body");
+}
+
 pub(super) fn plain(h: &Window) -> String {
     h.state().session.compose.as_ref().unwrap().body.plain()
 }
@@ -1175,4 +1223,52 @@ fn a_signature_from_a_linked_file_has_no_edit_as_text_link() {
     h.run_steps(2);
     assert!(h.state().hit.rect("composeSignature", 0).is_some(), "the file signature is not shown");
     assert!(h.state().hit.rect("composeSignatureAsText", 0).is_none());
+}
+
+/// Edit original, above the original of a reply in HTML, makes it part of the text, where the
+/// keyboard reaches it; Remove original leaves it out; undo puts it back (#1006).
+#[test]
+fn the_original_of_a_reply_is_edited_or_removed_from_the_links_above_it() {
+    let mut a = app();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.is_some()).map(|m| m.id).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    let quote = |h: &Window| h.state().session.compose.as_ref().unwrap().quote.is_some();
+    let before = plain(&h);
+    assert!(quote(&h));
+    let edit = h.state().hit.rect("composeEditQuote", 0).unwrap();
+    click(&mut h, edit.center());
+    assert!(!quote(&h) && plain(&h).len() > before.len(), "{:?}", plain(&h));
+    assert!(h.state().hit.rect("composeEditQuote", 0).is_none() && h.state().hit.rect("composeRemoveQuote", 0).is_none());
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(quote(&h) && plain(&h) == before);
+    let remove = h.state().hit.rect("composeRemoveQuote", 0).unwrap();
+    click(&mut h, remove.center());
+    assert!(!quote(&h) && plain(&h) == before);
+}
+
+/// After Edit original or Remove original, Ctrl+Z (the body's undo) puts the original back.
+/// Each link is focused, then activated with Enter, the way the keyboard does it.
+#[test]
+fn the_keyboard_puts_the_original_back_after_edit_or_remove() {
+    use egui_kittest::kittest::Queryable;
+    for label in ["Edit original", "Remove original"] {
+        let mut a = app();
+        let id = a.session.mailbox.messages.values().find(|m| m.body.html.is_some()).map(|m| m.id).unwrap();
+        a.execute("mail.reply", json!({"id": id})).unwrap();
+        let mut h = window(a);
+        h.run_steps(2);
+        let before = plain(&h);
+        assert!(h.state().session.compose.as_ref().unwrap().quote.is_some(), "{label}");
+        h.get_by_label(label).focus();
+        h.key_press(Key::Enter);
+        h.run_steps(2);
+        assert!(h.state().session.compose.as_ref().unwrap().quote.is_none(), "Enter ran {label}");
+        key_with(&mut h, Modifiers::COMMAND, Key::Z);
+        h.run_steps(2);
+        assert!(h.state().session.compose.as_ref().unwrap().quote.is_some(), "{label}");
+        assert_eq!(plain(&h), before, "{label}");
+    }
 }

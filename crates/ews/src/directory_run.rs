@@ -179,6 +179,7 @@ pub async fn sync_directory<E: HttpExchange>(
         wait,
         shape: crate::items::Shape::Full,
         flag_lacking: false,
+        preview_lacking: false,
         read_unsaid: false,
         own: Default::default(),
         reread_folders: false,

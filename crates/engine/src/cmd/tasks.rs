@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Tasks: to-do items.
 
-use mailcraft_model::{AccountChoice, Id, Importance, Mailbox, Message, Origin, Task, clean_name};
+use mailcraft_model::{AccountChoice, Id, Importance, Mailbox, Message, Origin, Task};
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
@@ -340,7 +340,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
 /// (#661), so that the two never differ.
 pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Id, String, Id, bool), CmdError> {
     let id = target(s, v)?;
-    let name = clean_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
+    let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     let t = s.mailbox.task(id).ok_or_else(|| failed!("no task with id {id}", id))?;
     let (account, has) = (t.origin.account, t.categories.iter().any(|x| mailcraft_model::sync::same_category(x, &name)));
     Ok((id, name, account, p::bool(v, "value").unwrap_or(!has)))
@@ -350,6 +350,9 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
     let (id, name, account, on) = categorizing(s, v)?;
     // The to-do takes the spelling of its account's list; a new name joins that list.
     let spelling = super::category::spelled(s, account, &name, on)?;
+    if on && let Some(t) = s.mailbox.task(id).filter(|t| super::category::has_own_spelling(&t.categories, &name)) {
+        return Ok(json!({"id": id, "categories": t.categories}));
+    }
     let t = s.mailbox.task_mut(id)?;
     t.categories.retain(|x| !mailcraft_model::sync::same_category(x, &name));
     if on {

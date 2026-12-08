@@ -49,6 +49,29 @@ fn settings_written_come_back_whole() {
 }
 
 #[test]
+fn scaled_interface_restores_the_saved_native_window() {
+    let s = Scratch::new("window-zoom");
+    let path = s.file("ui.json", r#"{"interfaceSize":125,"window":{"position":[80,40],"width":800,"height":500,"monitor":[1536,864]}}"#);
+    let (ui, unread) = read_prefs(&path);
+    assert_eq!(unread, None);
+    let ui = ui.unwrap();
+    let window = ui.restored_window().unwrap();
+    let builder = window.apply(egui::ViewportBuilder::default());
+    assert_eq!(builder.inner_size, Some(egui::vec2(1000.0, 625.0)));
+    assert_eq!(builder.position, Some(egui::pos2(100.0, 50.0)));
+    assert_eq!(window.monitor, Some([1920.0, 1080.0]));
+
+    let mut app = MailApp::new(Session::new(mailcraft_model::Mailbox::default()), Default::default());
+    app.apply_prefs(ui);
+    assert_eq!(app.ui.window, Some(window));
+    app.ui.interface_size = mailcraft_ui_egui::theme::InterfaceSize::from_percent(200.0).unwrap();
+    write_prefs(&path, &app.prefs()).unwrap();
+    let disk = read_prefs(&path).0.unwrap();
+    assert_eq!(disk.window.unwrap().width, 500.0);
+    assert_eq!(disk.restored_window(), Some(window));
+}
+
+#[test]
 fn a_good_file_is_read_and_a_missing_one_is_nothing_to_say() {
     let s = Scratch::new("good");
     let path = s.file("ui.json", r#"{"theme": "dark", "view": {"sort": "from"}}"#);

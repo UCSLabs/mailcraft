@@ -423,7 +423,7 @@ fn what_is_not_an_event_of_its_own_is_passed_over() {
         (500, 100_000, 500, Some(40_320))
     );
     assert!(wordy.title.starts_with("Budget  review") && wordy.end >= wordy.start && wordy.start.date.year == 9999);
-    assert_eq!(wordy.organizer, Some(Address { name: "Bo  Bcc: eve@example.org".into(), email: String::new() }));
+    assert_eq!(wordy.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new() }));
     assert!(s.mailbox.clone().repair().is_empty());
 }
 
@@ -2527,7 +2527,7 @@ fn every_calendar_of_the_account_is_a_calendar_here() {
         [
             ("Calendar", "", "My Calendars", false, true),
             ("Team", "cal-team", "My Calendars", false, false),
-            ("Holidays  in Wonderland", "cal-holidays", "Other Calendars", true, false)
+            ("Holidays in Wonderland", "cal-holidays", "Other Calendars", true, false)
         ]
     );
     // The main one is the calendar events came into before there was a list; colours are the server's.
@@ -2582,7 +2582,7 @@ fn every_calendar_of_the_account_is_a_calendar_here() {
     push_done(&mut s, account);
 
     // A calendar the account may only read refuses every change, in plain words.
-    let read_only = "The calendar \"Holidays  in Wonderland\" can only be read: its owner hasn't let this account change it.";
+    let read_only = "The calendar \"Holidays in Wonderland\" can only be read: its owner hasn't let this account change it.";
     let holiday = event_called(&s, account, "h-1").id;
     for (command, params) in [
         ("calendar.new", json!({"title": "Mine", "start": "2026-10-26T10:00", "calendar": holidays})),

@@ -3135,3 +3135,6 @@ fn each_bcc_copy_has_a_message_id_of_its_own() {
 // (Sending from an account's other addresses, #797: its own file, with these helpers.)
 #[path = "sender_address_tests.rs"]
 mod sender_address_tests;
+// (What the client calls itself in EHLO, #1885: its own file, with these helpers.)
+#[path = "ehlo_tests.rs"]
+mod ehlo_tests;
