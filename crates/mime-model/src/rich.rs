@@ -391,7 +391,7 @@ pub struct ImgRef {
 /// a block that is only `<br>` stays an empty paragraph. [`from_html`] still starts a paragraph
 /// at each `<br>`. Never for received mail.
 pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    let (marked, claimed) = mark_pictures(html, claim);
+    let (marked, claimed) = mark_pictures(html, true, claim);
     read(&marked, claimed, true, true, true)
 }
 
@@ -411,7 +411,7 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
     if html.len() > mailcraft_html::MAX_INPUT {
         return None;
     }
-    let (marked, claimed) = mark_pictures(html, claim);
+    let (marked, claimed) = mark_pictures(html, true, claim);
     // A mark can be longer than the tag it replaces, and the read then cuts the tail.
     if marked.len() > mailcraft_html::MAX_INPUT {
         return None;
@@ -428,7 +428,7 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
 /// ([`Reader::paragraph`]). No more pictures are taken than a text can hold
 /// ([`mailcraft_model::rich::MAX_CHARS`], one each); a picture past them is left out, as one
 /// `claim` does not take.
-fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Claimed) {
+fn mark_pictures(html: &str, decode_cid: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Claimed) {
     // No more than the reading after this looks at.
     let html = cut(html, mailcraft_html::MAX_INPUT_WITH_PICTURES).replace(OBJECT, "");
     let lower = html.to_ascii_lowercase();
@@ -455,7 +455,7 @@ fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (
         };
         out.push_str(html.get(at..start).unwrap_or(""));
         let tag = html.get(after..end).unwrap_or("");
-        match img_ref(tag).filter(|_| taken < mailcraft_model::rich::MAX_CHARS).and_then(|img| claim(&img)) {
+        match img_ref(tag, decode_cid).filter(|_| taken < mailcraft_model::rich::MAX_CHARS).and_then(|img| claim(&img)) {
             Some(id) => {
                 out.push_str(&format!("{OBJECT}{id}{OBJECT}"));
                 give(&mut claimed, id);
@@ -497,10 +497,10 @@ fn tag_end(html: &str, from: usize, max: usize) -> Result<usize, usize> {
 }
 
 /// The `src`, `width` and `alt` of an `<img>` whose attributes are `attrs`, when `src` is a `cid:`.
-fn img_ref(attrs: &str) -> Option<ImgRef> {
+fn img_ref(attrs: &str, decode_cid: bool) -> Option<ImgRef> {
     let (src, mut img) = img_parts(attrs)?;
     let cid = src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..))?;
-    img.cid = cid.to_string();
+    img.cid = if decode_cid { mailcraft_html::unescape(cid) } else { cid.to_string() };
     Some(img)
 }
 
@@ -629,7 +629,9 @@ pub fn data_pictures_as_cid(html: &str) -> (String, Vec<DataImg>) {
 /// that address). Links hold to what a reader follows, as in [`from_html`], and `tables` says
 /// whether the cells of a table stay an editor object, as in [`from_html_for_compose`].
 pub fn from_html_with_pasted_pictures(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    let (marked, claimed) = mark_pictures(html, claim);
+    // The IDs generated for this paste are literal. An escaped ID from the original HTML
+    // must not become a match for one of them.
+    let (marked, claimed) = mark_pictures(html, false, claim);
     read(&marked, claimed, tables, false, false)
 }
 
