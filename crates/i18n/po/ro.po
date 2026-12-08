@@ -5081,6 +5081,12 @@ msgstr "Implicit"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Default account"
+msgstr "Cont implicit"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Default spelling language"
 msgstr "Limba implicită a verificării ortografice"
 
@@ -11769,6 +11775,12 @@ msgstr "E-mail nou"
 msgid "New mail Gmail puts in Social, Promotions, Updates or Forums arrives without an alert, unless a rule of yours shows one for it."
 msgstr "E-mailurile noi pe care Gmail le pune în Rețele sociale, Promoții, Actualizări sau Forumuri sosesc fără alertă, cu excepția cazului în care o regulă de-a dvs. afișează una pentru ele."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "New mail is written from this account when no other account is in view"
+msgstr "Mesajele noi sunt scrise din acest cont când niciun alt cont nu este afișat"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -17249,6 +17261,18 @@ msgstr "Configurare…"
 #, fuzzy
 msgid "Set a filter first"
 msgstr "Setați mai întâi un filtru"
+
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Set as Default Account"
+msgstr "Setează ca cont implicit"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Set as default"
+msgstr "Setează ca implicit"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -24247,6 +24271,12 @@ msgstr "Scrie"
 #, fuzzy
 msgid "Write a Note with the Response…"
 msgstr "Scrie o notă împreună cu răspunsul…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Write new mail from this account when no other account is in view"
+msgstr "Scrie mesajele noi din acest cont când niciun alt cont nu este afișat"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
