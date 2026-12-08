@@ -240,7 +240,10 @@ impl MailApp {
         let signer = started_as.map(|(_, signer)| signer.id);
         if changed {
             log::warn!("calendar, account {account}: the account's sign-in changed while the job ran; its answer is let go of");
-            result = GraphResult { account, ..Default::default() };
+            // (But for what the server said to the changes that went up: they went, and are
+            // settled, or they would go again.)
+            result =
+                GraphResult { account, uploaded: result.uploaded.take(), contacts_uploaded: result.contacts_uploaded.take(), ..Default::default() };
         }
         // A shared mailbox's calendars (#70): their own token, and their own permission.
         let shared = self.session.mailbox.account(account).is_some_and(mailcraft_model::Account::is_shared);
@@ -286,7 +289,8 @@ impl MailApp {
         }
         // What the engine keeps of the answer (the owner's permission among it); the words and the
         // dialogs are the window's, below.
-        let came = calendar_job::came(&result, !errors.is_empty());
+        let mut came = calendar_job::came(&result, !errors.is_empty());
+        came.let_go = changed;
         let taken = self.session.calendar_answered(account, carried, started, now_ms(), &came);
         if taken.consent_asked {
             self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
@@ -455,8 +459,10 @@ impl MailApp {
         // A check that started before the account's sign-in changed keeps no token (#2328).
         let signer = self.calendar.check_signer.take();
         if !self.signs_in_as_when_started(signer.as_ref()) {
-            log::warn!("calendar check, account {account}: the account's sign-in changed while it ran; its token is not kept");
+            log::warn!("calendar check, account {account}: the account's sign-in changed while it ran; its answer is not kept");
             result.tokens = None;
+            result.token_refused = false;
+            result.consent_needed = false;
         }
         if result.token_refused {
             self.graph_tokens.remove(&account);

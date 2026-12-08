@@ -155,3 +155,57 @@ fn a_calendar_answer_for_a_removed_account_is_not_taken() {
     a.poll_calendar();
     assert!(!a.tokens.contains_key(&id) && !a.graph_tokens.contains_key(&id));
 }
+
+/// CodeRabbit on #2330: a check of the calendar connection that started before the sign-in
+/// changed keeps nothing of its answer: not its token, nor a refusal of the token the account has
+/// now, nor a call for permission.
+#[test]
+fn a_calendar_check_after_the_sign_in_changed_changes_nothing() {
+    use crate::{CalendarCheckRequest, CalendarCheckResult};
+    let (mut a, id, _) = calendar_window();
+    let held: Arc<Mutex<Option<mpsc::Sender<CalendarCheckResult>>>> = Arc::default();
+    let hold = held.clone();
+    a.services.check_calendar = Some(Box::new(move |_: CalendarCheckRequest| {
+        let (tx, rx) = mpsc::channel();
+        *hold.lock().unwrap() = Some(tx);
+        rx
+    }));
+    a.execute("ui.checkCalendar", json!({"confirmed": true})).unwrap();
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    let tokens =
+        Tokens { access: "check-access".into(), refresh: "check-refresh".into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() };
+    let graph = a.graph_tokens.get(&id).cloned();
+    held.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .send(CalendarCheckResult { account: id, tokens: Some(tokens), token_refused: true, consent_needed: true, ..Default::default() })
+        .unwrap();
+    a.poll_calendar_check();
+    assert_eq!(a.graph_tokens.get(&id).cloned(), graph, "the account's Graph token is as it was");
+    assert!(a.tokens.get(&id).is_none_or(|t| t.refresh != "check-refresh"));
+    assert!(!a.session.driver.calendar.consent_needed.contains(&id), "no call for permission");
+}
+
+/// CodeRabbit on #2330: what the server said to the changes that went up with a job whose answer
+/// is let go of still settles them: they went, and would go again (a forward twice) if not.
+#[test]
+fn a_calendar_answer_let_go_of_still_settles_the_changes_that_went_up() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind, EventOp, EventOutcome, EventResult, EventsUploaded};
+    let (mut a, id, held) = calendar_window();
+    a.session.mailbox.event_changes.push(EventChange {
+        account: id,
+        kind: EventChangeKind::Delete,
+        event: 999,
+        remote: "r-1".into(),
+        ..Default::default()
+    });
+    assert!(a.calendar_tick_at(true, 0.0), "a calendar job started");
+    a.execute("account.edit", json!({"id": id, "tenant": "contoso.example"})).unwrap();
+    let op = EventOp { kind: EventChangeKind::Delete, event: 999, remote: "r-1".into(), ..Default::default() };
+    let uploaded =
+        EventsUploaded { account: id, outcomes: vec![EventOutcome { op, result: EventResult::Done, ..Default::default() }], ..Default::default() };
+    held.lock().unwrap().take().unwrap().send(GraphResult { account: id, uploaded: Some(uploaded), ..Default::default() }).unwrap();
+    a.poll_calendar();
+    assert!(a.session.mailbox.event_changes.iter().all(|c| c.event != 999), "the deletion that went is settled");
+}

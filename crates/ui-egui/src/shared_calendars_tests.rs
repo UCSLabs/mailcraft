@@ -353,6 +353,7 @@ fn a_shared_mailboxs_answer_after_it_names_another_mailbox_is_not_taken() {
         events: Some(events(shared, "", "Stand-up")),
         ..Default::default()
     });
+    let perm = app.session.driver.calendar.shared_perm.get(&shared).cloned();
     assert!(tick(&mut app));
     // Meanwhile it names another mailbox (its owner and the owner's sign-in are as they were).
     app.session.mailbox.accounts.iter_mut().find(|a| a.id == shared).unwrap().email = "elsewhere@example.org".into();
@@ -360,4 +361,6 @@ fn a_shared_mailboxs_answer_after_it_names_another_mailbox_is_not_taken() {
     assert!(!app.session.mailbox.events.values().any(|e| e.title == "Stand-up"), "nothing taken in");
     assert!(!app.shared_calendar_tokens.contains_key(&shared));
     assert_eq!(app.tokens.get(&owner).map(|t| t.refresh.as_str()), Some("ref-1"), "the owner's refresh token is as it was");
+    // The answer let go of says nothing of the owner's permission (CodeRabbit on #2330).
+    assert_eq!(app.session.driver.calendar.shared_perm.get(&shared).cloned(), perm, "the permission is as it was");
 }
