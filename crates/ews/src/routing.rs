@@ -95,8 +95,12 @@ fn replicas_of(folders: &[FolderId]) -> Element {
 }
 
 /// For each folder asked about, in order, the GUID of the mailbox that holds its items.
-fn read_replicas(reply: &Reply) -> Result<Vec<Option<String>>, Error> {
+pub(crate) fn read_replicas(reply: &Reply, asked: usize) -> Result<Vec<Option<String>>, Error> {
     let messages = reply.messages("GetFolder")?;
+    // (More or fewer answers than questions: which is whose can't be told.)
+    if messages.len() != asked {
+        return Err(Error::Unexpected);
+    }
     Ok(messages.iter().map(|message| message.ok().ok().and_then(replica_guid)).collect())
 }
 
@@ -158,7 +162,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         self.route = Some(hierarchy);
         let get = replicas_of(&folders);
-        let replicas = self.ask(&get, &|reply| read_replicas(reply)).await;
+        let replicas = self.ask(&get, &|reply| read_replicas(reply, folders.len())).await;
         self.route = None;
         let replicas = match replicas {
             Ok(replicas) => replicas,

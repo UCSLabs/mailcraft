@@ -923,7 +923,7 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
     // (A deep path: the leaf name tells the folders apart, so a long ancestor path must give way
     // before it is cut away — two folders sharing that path would otherwise ask the same
     // question (#1270 review).)
-    let deep = format!("{}/Holidays", "Annual leave planning ".repeat(6));
+    let deep = format!("{} / Holidays", "Annual leave planning ".repeat(6));
     let found = vec![PublicFolder { id: "pf-holidays".into(), name: deep, kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
     let params = json!({"account": account, "id": "pf-holidays"});
@@ -937,7 +937,7 @@ fn a_rename_beyond_the_shown_text_is_another_question() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let renamed = vec![PublicFolder {
         id: "pf-holidays".into(),
-        name: format!("{}/On call", "Annual leave planning ".repeat(6)),
+        name: format!("{} / On call", "Annual leave planning ".repeat(6)),
         kind: PublicFolderKind::Calendar,
     }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
@@ -953,14 +953,14 @@ fn two_long_names_shown_alike_are_still_two_questions() {
     // the tail as well, so the questions read apart (#1365 review); the binding to the whole
     // folder guards the rest.)
     let stem = "Annual leave planning ".repeat(6);
-    let found = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-AAA"), kind: PublicFolderKind::Calendar }];
+    let found = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team / {stem}-AAA"), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found), false)).unwrap();
     let params = json!({"account": account, "id": "pf-holidays"});
     let what = crate::agent::describe(&s, "publicFolders.open", &params);
     let shown = crate::agent::bind::Shown::new(&s, "publicFolders.open", &params, &what).unwrap();
     assert!(shown.check(&s, "publicFolders.open", &params).is_ok(), "unchanged");
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    let renamed = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team/{stem}-BBB"), kind: PublicFolderKind::Calendar }];
+    let renamed = vec![PublicFolder { id: "pf-holidays".into(), name: format!("Team / {stem}-BBB"), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(renamed), false)).unwrap();
     let after = crate::agent::describe(&s, "publicFolders.open", &params);
     assert_ne!(after, what, "a name differing only past the head cut shows its tail: two questions, not one");
@@ -1401,7 +1401,7 @@ fn a_list_of_public_calendars_alone_tidies_no_local_calendar_away() {
 fn a_rename_in_the_part_of_a_name_that_is_not_shown_still_ends_the_yes() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    let name = |middle: &str| format!("Team/{}{middle}{}", "a".repeat(115), "b".repeat(30));
+    let name = |middle: &str| format!("Team / {}{middle}{}", "a".repeat(115), "b".repeat(30));
     let found = |middle: &str| vec![PublicFolder { id: "pf-holidays".into(), name: name(middle), kind: PublicFolderKind::Calendar }];
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(found("X")), false)).unwrap();
     let params = json!({"account": account, "id": "pf-holidays"});
@@ -1500,4 +1500,20 @@ fn a_subscription_the_undo_keeps_is_counted_against_the_calendar_limit() {
     assert!(subscribed.is_subscribed());
     now.calendars.push(subscribed);
     assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
+}
+
+#[test]
+fn a_slash_in_a_parent_folders_own_name_stays_with_it() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let asked = |s: &mut Session, parent: &str| {
+        let name = format!("{} / {parent}/Team / {}", "x".repeat(60), "y".repeat(90));
+        let found = vec![PublicFolder { id: "pf-holidays".into(), name, kind: PublicFolderKind::Calendar }];
+        s.run("publicFolders.list", &json!({"account": account})).unwrap();
+        crate::cmd::ews_directory::apply_ews_directory(s, &result(account, Some(found), false)).unwrap();
+        crate::agent::describe(s, "publicFolders.open", &json!({"account": account, "id": "pf-holidays"}))
+    };
+    let ops = asked(&mut s, "Ops");
+    assert!(ops.contains("Ops/Team"), "{ops}");
+    assert_ne!(ops, asked(&mut s, "Lab"));
 }

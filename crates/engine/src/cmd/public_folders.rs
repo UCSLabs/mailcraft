@@ -294,9 +294,10 @@ fn shown_name(text: &str) -> String {
     if text.chars().count() <= 120 {
         return text.to_owned();
     }
-    let mut parts: Vec<&str> = text.split('/').collect();
-    // (A lone leaf keeps its full 120; with ancestors behind it, "…/" leaves room at the front.)
-    let leaf_cap = if parts.len() > 1 { 118 } else { 120 };
+    // (Split where the listing joined them: a slash in a folder's own name is part of it.)
+    let mut parts: Vec<&str> = text.split(" / ").collect();
+    // (A lone leaf keeps its full 120; with ancestors behind it, "… / " leaves room at the front.)
+    let leaf_cap = if parts.len() > 1 { 116 } else { 120 };
     let leaf_full = parts.pop().unwrap_or("");
     // (A shortened leaf shows both its ends and says it was shortened: two folders whose names
     // share a long prefix must not read as one question, and the tail tells them apart (#1365
@@ -314,8 +315,8 @@ fn shown_name(text: &str) -> String {
     let mut ancestors: Vec<&str> = Vec::new();
     let mut dropped = false;
     for part in parts.into_iter().rev() {
-        let add = part.chars().count().saturating_add(1);
-        if used.saturating_add(add) > 118 {
+        let add = part.chars().count().saturating_add(3);
+        if used.saturating_add(add) > 116 {
             dropped = true;
             break;
         }
@@ -323,8 +324,8 @@ fn shown_name(text: &str) -> String {
         used = used.saturating_add(add);
     }
     ancestors.reverse();
-    let stem = if ancestors.is_empty() { leaf } else { format!("{}/{leaf}", ancestors.join("/")) };
-    if dropped { format!("…/{stem}") } else { stem }
+    let stem = if ancestors.is_empty() { leaf } else { format!("{} / {leaf}", ancestors.join(" / ")) };
+    if dropped { format!("… / {stem}") } else { stem }
 }
 
 /// What a directory run brought of the public folders, taken in after its calendars and contacts:

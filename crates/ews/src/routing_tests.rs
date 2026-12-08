@@ -32,3 +32,16 @@ fn settings_an_answer_doesnt_give_whole_make_no_route() {
     assert_eq!(hierarchy_of(answer(&one("PublicFolderInformation", "tree@example.org")).as_bytes()), None);
     assert_eq!(hierarchy_of(b"not xml <"), None);
 }
+
+#[test]
+fn a_replica_reply_of_another_length_than_asked_says_nothing_of_any_folder() {
+    let one =
+        "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Folders/></m:GetFolderResponseMessage>";
+    let xml = format!(
+        "<s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetFolderResponse><m:ResponseMessages>{one}\
+         </m:ResponseMessages></m:GetFolderResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(xml.as_bytes()).unwrap();
+    assert_eq!(read_replicas(&reply, 1).unwrap(), [None]);
+    assert!(read_replicas(&reply, 2).is_err());
+}

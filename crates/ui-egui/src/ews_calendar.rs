@@ -68,6 +68,26 @@ struct Job {
     rx: Receiver<EwsDirectoryResult>,
 }
 
+/// A read that came in part: its stretch, how often in a row, when, and the stretches inside it
+/// read whole since.
+#[derive(Debug, Default)]
+struct PartialRead {
+    stretch: (Timestamp, Timestamp),
+    times: u32,
+    at: f64,
+    whole_since: Vec<(Timestamp, Timestamp)>,
+}
+
+impl PartialRead {
+    /// Whether `window` still waits for this read's retry at `now`.
+    fn holds(&self, window: (Timestamp, Timestamp), now: f64) -> bool {
+        let covers = |(from, to): (Timestamp, Timestamp)| from <= window.0 && window.1 <= to;
+        covers(self.stretch)
+            && !self.whole_since.iter().any(|read| covers(*read))
+            && now - self.at < (FIRST_RETRY_MS * f64::from(1u32 << self.times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
+    }
+}
+
 /// The job in flight, the stretches each account's calendar was read for and when, and the reads
 /// that came to nothing.
 #[derive(Default)]
@@ -75,9 +95,9 @@ pub(crate) struct EwsCalendar {
     job: Option<Job>,
     read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
     failures: HashMap<Id, (u32, f64)>,
-    /// The stretches of each account's reads that came in part (at most [`MAX_READ`]), how often
-    /// in a row, and when: only those wait before they are read again.
-    partial: HashMap<Id, Vec<((Timestamp, Timestamp), u32, f64)>>,
+    /// The reads of each account that came in part (at most [`MAX_READ`]): only their days wait
+    /// before they are read again.
+    partial: HashMap<Id, Vec<PartialRead>>,
 }
 
 impl MailApp {
@@ -139,13 +159,7 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
-            if self.ews_calendar.partial.get(&account).is_some_and(|parts| {
-                parts.iter().any(|((from, to), times, at)| {
-                    *from <= window.0
-                        && window.1 <= *to
-                        && now - at < (FIRST_RETRY_MS * f64::from(1u32 << times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
-                })
-            }) {
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.holds(window, now))) {
                 continue;
             }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
@@ -175,7 +189,13 @@ impl MailApp {
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
         // (Whoever read them: days now read whole wait for nothing any more.)
         if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
-            parts.retain(|((start, end), ..)| !(from <= *start && *end <= to));
+            parts.retain(|part| !(from <= part.stretch.0 && part.stretch.1 <= to));
+            for part in parts.iter_mut() {
+                part.whole_since.push((from, to));
+                if part.whole_since.len() > MAX_READ {
+                    part.whole_since.remove(0);
+                }
+            }
         }
         let read = self.ews_calendar.read.entry(account).or_default();
         read.retain(|(_, _, at)| now - at < FRESH_MS);
@@ -281,9 +301,9 @@ impl MailApp {
         if came_whole && part {
             self.ews_calendar.failures.remove(&account);
             let parts = self.ews_calendar.partial.entry(account).or_default();
-            let times = parts.iter().find(|(stretch, ..)| *stretch == job.stretch).map_or(0, |(_, n, _)| *n);
-            parts.retain(|(stretch, ..)| *stretch != job.stretch);
-            parts.push((job.stretch, times.saturating_add(1), now));
+            let times = parts.iter().find(|part| part.stretch == job.stretch).map_or(0, |part| part.times);
+            parts.retain(|part| part.stretch != job.stretch);
+            parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new() });
             if parts.len() > MAX_READ {
                 parts.remove(0);
             }

@@ -1031,3 +1031,15 @@ fn an_event_that_does_not_fit_leaves_the_places_for_later_reads() {
     assert!(!room.spent());
     assert_eq!(room.events, 4);
 }
+
+/// A replacement that shrinks makes the room one that grows needs, whatever order they come in.
+#[test]
+fn a_shrinking_replacement_makes_room_for_a_growing_one() {
+    let contact =
+        |id: &str, key: &str, notes: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact("a", "k1", 0), contact("b", "k1", 20)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    let mut room = ContactsRoom { contacts: 0, bytes: 10, ..ContactsRoom::new(0) };
+    assert!(room.adopt(&mut kept, &old, vec![contact("a", "k2", 20), contact("b", "k2", 0)], true));
+    assert_eq!(room.bytes, 10);
+}

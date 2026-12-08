@@ -255,17 +255,17 @@ impl<E: HttpExchange> Run<'_, E> {
                 return Err(Asked::Stop(Stop::Cancelled));
             }
             self.sends = self.sends.saturating_add(1);
-            let version = self.client.version();
+            let mut again = false;
             let called = if once {
                 self.client.call_once(self.exchange, operation).await
             } else if self.sends >= self.send_cap {
                 // (The last request allowed: not asked once more in an older version either.)
                 self.client.call_single(self.exchange, operation, self.route.as_ref()).await
             } else {
-                self.client.call_routed(self.exchange, operation, self.route.as_ref()).await
+                self.client.call_routed(self.exchange, operation, self.route.as_ref(), &mut again).await
             };
             // (Asked once more in an older version: that was a request too.)
-            if self.client.version() != version {
+            if again {
                 self.sends = self.sends.saturating_add(1);
             }
             let outcome = match called {

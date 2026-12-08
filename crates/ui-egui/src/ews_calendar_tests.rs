@@ -371,3 +371,20 @@ fn days_a_send_receive_read_wait_no_longer_for_an_earlier_part() {
     a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
     assert!(a.ews_calendar.partial.get(&account).is_none_or(Vec::is_empty));
 }
+
+/// Days read whole since don't wait for an older read of a longer stretch that came in part.
+#[test]
+fn days_read_whole_inside_a_partial_stretch_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 + 1, window.1 - 1, 2.0);
+    let parts = &a.ews_calendar.partial[&account];
+    assert!(!parts.iter().any(|part| part.holds((window.0 + 1, window.1 - 1), 3.0)));
+    assert!(parts.iter().any(|part| part.holds(window, 3.0)), "the rest still waits");
+}

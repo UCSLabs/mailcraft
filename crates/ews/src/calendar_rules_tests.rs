@@ -926,3 +926,18 @@ fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
     assert_eq!(out.events[0].events.len(), 2);
     assert!(out.events[0].complete);
 }
+
+/// A server that names no versions: an event read to know what it is isn't read a second time.
+#[test]
+fn an_event_without_a_version_is_read_and_counted_once() {
+    let single = r#"<t:CalendarItem><t:ItemId Id="a"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let named = r#"<t:CalendarItem><t:ItemId Id="a"/></t:CalendarItem>"#;
+    let server = Script::new(&[view(named), whole(&[Some(single.to_owned())]), view(named)]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.len(), 1);
+}

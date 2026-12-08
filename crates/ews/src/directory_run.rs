@@ -135,6 +135,10 @@ impl ContactsRoom {
         }
         let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
         let mut fitted = true;
+        // (Those that shrink first: what they free is there for those that grow.)
+        let mut fresh = fresh;
+        let grows = |c: &RemoteContact| kept_bytes(c) > old.get(&c.id).copied().unwrap_or(0);
+        fresh.sort_by_key(grows);
         for contact in fresh {
             let Some(held) = at.get(&contact.id).and_then(|i| kept.get_mut(*i)) else { continue };
             let before = kept_bytes(held);
@@ -1211,8 +1215,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.complete = false;
                     break 'pages;
                 }
-                match read_already.iter().position(|event| event.id == item.id && event.change_key == item.change_key && !item.change_key.is_empty())
-                {
+                // (One a server names no version of, neither then nor now, is the one just read:
+                // reading it again would count it twice against the run's room.)
+                match read_already.iter().position(|event| event.id == item.id && event.change_key == item.change_key) {
                     Some(at) => reused.push(read_already.swap_remove(at)),
                     None => listed.push(item.id),
                 }
