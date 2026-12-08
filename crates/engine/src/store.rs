@@ -165,6 +165,15 @@ pub fn blob_dir(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Where the documents a calendar server sent are kept as they came (#209, ADR 0026): `<file>.dav`
+/// beside the mailbox file, a folder for each account, a file for each resource named by a hash of
+/// its address. Never named by anything the server wrote.
+pub fn dav_dir(path: &Path) -> PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".dav");
+    path.with_file_name(name)
+}
+
 /// Where the word index of the mailbox file at `path` is kept: `<file>.words` beside the file it
 /// stands for ([`crate::words`]).
 pub fn words_file(path: &Path) -> PathBuf {
@@ -194,13 +203,33 @@ impl Reader {
 
 /// The file a mailbox path stands for: itself, or where it leads when it is a link. A mailbox
 /// kept somewhere else through a link stays there, with its content beside it, instead of the
-/// link being replaced by a file the first time it is saved.
-fn resolve(path: &Path) -> PathBuf {
+/// link being replaced by a file the first time it is saved. That holds for a link to a file not
+/// made yet too (a mailbox started through a link): its first save makes the file where the link
+/// leads, and the lock taken before then is the one beside that file (#2432).
+pub(crate) fn resolve(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| leads_to(path)),
         _ => path.to_path_buf(),
     }
 }
+
+/// Where the link `path` leads when there is nothing at its end: link by link, a relative one
+/// read from its own folder. Links that go round lead nowhere, and the link itself is kept.
+fn leads_to(path: &Path) -> PathBuf {
+    let mut at = path.to_path_buf();
+    // (A bound, as the system's own following has one.)
+    for _ in 0..MAX_LINKS {
+        let Ok(to) = fs::read_link(&at) else { return at };
+        at = match at.parent() {
+            Some(dir) => dir.join(to),
+            None => to,
+        };
+    }
+    path.to_path_buf()
+}
+
+/// The most links [`leads_to`] follows.
+const MAX_LINKS: usize = 32;
 
 // ---- names ----
 
@@ -3227,6 +3256,10 @@ fn save_locked(mut st: MutexGuard<'_, State>, shared: &Shared, path: &Path, mail
     if seq < st.newest {
         return Ok(Saved { unchanged: true, ..Saved::default() });
     }
+    // (Nothing of an online archive is written: it is read from its server while connected, #1818.
+    // Worked out only for a save that writes, #1834 review.)
+    let on_disk = mailbox.for_disk();
+    let mailbox: &Mailbox = &on_disk;
     // (The header blocks of messages held in memory, an Undo step, taken through this mailbox's own
     // `Shared`: the file a link leads to has another.)
     let held = lock(&shared.held).kept_blocks();
@@ -3253,9 +3286,24 @@ pub fn save_single(path: &Path, mailbox: &Mailbox) -> Result<u64, String> {
 /// the source mailbox alive throughout the write; no fully loaded copy or whole-file buffer.
 pub(crate) fn save_single_with(path: &Path, mailbox: &Mailbox, load: impl Fn(Id) -> Result<Arc<Message>, String>) -> Result<u64, String> {
     let shared = shared(path);
+    // (A copy of the mailbox holds nothing of its online archives either, #1818.)
+    let on_disk = mailbox.for_disk();
     let mut st = lock(&shared.state);
     let mut file = AtomicFile::create(&resolve(path)).map_err(|e| format!("{}: {e}", path.display()))?;
-    let bytes = export::write(&mut file, mailbox, load, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
+    // (A message `load` brings is as the mailbox in memory has it: one whose move into an online
+    // archive the server hasn't made is written where `for_disk` put it back, #1834 review.)
+    let placed = |id: Id| -> Result<Arc<Message>, String> {
+        let m = load(id)?;
+        match on_disk.message(id) {
+            Some(there) if (there.account, there.folder) != (m.account, m.folder) => {
+                let mut m = Arc::unwrap_or_clone(m);
+                m.lies_in(there.folder, there.account, there.uid, there.synced);
+                Ok(Arc::new(m))
+            }
+            _ => Ok(m),
+        }
+    };
+    let bytes = export::write(&mut file, &on_disk, placed, MAX_MAILBOX_JSON).map_err(|e| format!("{}: {e}", path.display()))?;
     file.commit().map_err(|e| format!("{}: {e}", path.display()))?;
     // The file is another one now: nothing known about the old one holds, and a state of it
     // still waiting to be written has had its turn.

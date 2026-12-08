@@ -52,6 +52,7 @@ pub(crate) fn why_words(why: OpenedWhy, address: &str) -> String {
         OpenedWhy::NoSuchPerson => tl!("There's no mailbox at {address}, or its calendar can't be reached through Microsoft."),
         OpenedWhy::NoPermission => tl!("MailCraft isn't allowed to read other people's calendars yet."),
         OpenedWhy::Unreachable => tl!("Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."),
+        OpenedWhy::IsGroup => tl!("{address} is a Microsoft 365 group. MailCraft can't open a group's calendar yet."),
     };
     crate::i18n::fmt(words, &[("address", address)])
 }
@@ -148,7 +149,11 @@ impl MailApp {
         );
         let ask = Question::new(tl!("Calendar Listed Twice"), text, tl!("Hide the Copy"), json!({"hide": true}))
             .or(tl!("Keep Both"), json!({"hide": false}));
-        self.set_dialog(Some(Dialog::Confirm { command: "calendar.hideListedCopy".to_string(), params: json!({"address": address}), ask }));
+        self.set_dialog(Some(Dialog::Confirm {
+            command: "calendar.hideListedCopy".to_string(),
+            params: json!({"address": address}),
+            ask: Box::new(ask),
+        }));
     }
 
     /// The server lists the calendar of the person at `address` too: offer, once, to remove the
@@ -161,7 +166,11 @@ impl MailApp {
             &[("name", name)],
         );
         let ask = Question::new(tl!("Calendar Listed Twice"), text, tl!("Remove"), Value::Null);
-        self.set_dialog(Some(Dialog::Confirm { command: "calendar.removeShared".to_string(), params: json!({"address": address}), ask }));
+        self.set_dialog(Some(Dialog::Confirm {
+            command: "calendar.removeShared".to_string(),
+            params: json!({"address": address}),
+            ask: Box::new(ask),
+        }));
     }
 
     /// A calendar job found that the sign-in doesn't cover reading other people's calendars: when

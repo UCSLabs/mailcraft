@@ -297,7 +297,7 @@ fn an_answer_for_a_mailbox_closed_since_is_let_go_of() {
     answers.lock().unwrap().push_back(covered(owner, &["Red category", "Made in Outlook"]));
     assert!(app.categories_tick_at(0.0));
     assert_eq!(jobs.lock().unwrap().len(), 1);
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.poll_categories();
     assert!(!app.category_sync.busy());
     assert!(!app.session.mailbox.category_writes.contains(&owner), "the other mailbox's server is not this one's");
@@ -315,7 +315,7 @@ fn what_was_known_of_the_categories_goes_with_the_mailbox_it_was_known_of() {
     let (mut app, owner, _, _, _) = window();
     app.category_sync.perm.insert(owner, Permission::Declined);
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert_eq!(app.category_sync.perm.get(&owner), None);
 }
@@ -419,7 +419,7 @@ fn the_one_question_put_or_turned_down_goes_with_the_mailbox_it_was_for() {
     app.sync_asking.insert(owner);
     app.sync_declined.insert(owner);
     let other = app.session.mailbox.clone();
-    app.session.replace_mailbox(other);
+    app.session.replace_mailbox(other, None);
     app.drop_secrets_if_replaced();
     assert!(app.sync_asking.is_empty() && app.sync_declined.is_empty());
 }

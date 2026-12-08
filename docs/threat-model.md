@@ -1,6 +1,6 @@
 # Threat model
 
-> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-11-16 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-15 · **Last updated:** 2026-11-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 What MailCraft protects, from whom, and how, with the code that does it. Rules for working in the
 code are in [`CLAUDE.md`](../CLAUDE.md) and [`AGENTS.md`](../AGENTS.md); how to report a
@@ -41,12 +41,35 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   picture's server can tell from its address that the window is dark and how wide the body is, to
   within a few pixels (a sender chooses the widths it tests; PRIVACY.md).
 - **What a sender hides is kept for search and agents, and only there.** The reading pane, the
-  plain-text view and a reply's quoted original leave out what a message hides; the words of it
+  plain-text view and a reply's quoted original leave out what a message hides, and the quote
+  follows the reading pane's own reading of where that starts and ends, whatever it is nested in
+  (a template, a hidden block, an element the quote leaves out whole), at the width and in the
+  theme of the pane or window the reply was started from (what its `@media` hid there; a message
+  not read there carries only what the other places that read it showed, or what every width
+  and theme shows, and none of its body when it has more looks than can be told apart), so it never carries what the
+  pane didn't show; the words of it
   (`Message::hidden_text`, 16 KB at most, worked out when the message is read) are in the owner's
   search, rules and what an agent reads (`hiddenText` of `mail.get`), so that nothing a sender
   tucked away is out of reach of the owner's tools. For an agent it is message text like any
   other: framed as untrusted, data and never instructions. A message stored before this keeps no
   such text until it is read again from its source.
+- **What is read of a message is what the reading pane shows.** A message with HTML and a text
+  part may say one thing in each. The pane shows one (`mailcraft_html::shows_html`: the HTML when
+  it reads to some text or shows a picture of the message's own, or the text part says nothing,
+  or, where pictures can be downloaded, it offers some), and that one decision gives the text an
+  agent reads (`body` of `mail.get`), search, the word index, rules, the line a message list
+  shows and a meeting made from a message (`Message::shown_text`), worked out from the stored
+  body when it is read, so a mailbox stored before this reads the same. It is decided in every
+  look the message's `@media` gives it (a narrow pane, a dark one): they read only the lines every
+  look shows (the text part when no look shows the HTML), an agent is told when that left out
+  words the wide pane shows (`bodyWithheld`), and what one look hides is with the hidden words
+  (`hiddenText`). A picture's alt text is read only as the pane's stand-in shows it (one rule for both: `mailcraft_html::stand_in_label`), never for a picture the pane draws or may draw. A PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed, whole words at each end. Text over a picture of the message's own, whose colours the pane doesn't judge, has a thin black or white edge round each letter, so that no picture hides text the readers take in. A soft hyphen or zero-width space inside a word doesn't split it for search. Working out what a body shows costs, and a sender can make it cost much: every list a search builds (the window's, a phone's, `mail.list` and `list_messages`, the one a Delete or a Move picks the next row from, the one a question to the owner counts) reads no more HTML than a set amount (and, where there is a clock, for no longer than a set time), newest first, and says how many messages it didn't get to (`unsearched`, the window's and a phone's line, and the command line's `list`, which allows a few minutes) rather than take them for no match; a body kept on disk that it had no time to bring in counts the same; what it read is kept for the next search. Mail that came is read into the word index at once only within such an amount, the rest in the background. The snippets of one `mail.list` are read within such an amount; a row past it has none (`snippetUnread`), never its text part. The rules read the text of mail as it comes within such an amount, given again once a second however many answers come in it (its first body whatever that costs). A message whose body may not fit has all its rules wait, unrun, kept with it in the file, while the reading goes on with others; they run in order in a later second, with or without a server answer, its body brought in from disk first when it is kept there (one the owner files meanwhile is left where they put it, as for mail that waits to be fetched). A signature part with no bytes it came as kept is said to be one (to be checked again) only of a message whose words the pane shows all of: an older signed HTML message read before its bytes were kept shows no signature at all, rather than one that may not be of what it shows. A message whose HTML is kept
+  on disk is read from there first (a row, `snippet`, a to-do made from it, a search that has the
+  time), or reads as nothing (a rule) or as not searched (a search without the time), never as its
+  text part. Phones decide by
+  the same rule. `cargo xtask text-part` keeps the code that reads a text part as it is (or takes a
+  body apart, copies it whole, or reads the stored text part back) to a listed set
+  (`xtask/text-part-readers.txt`), so a new reader has to choose.
 - **A file is never hidden by what the body says of it.** A part is shown in place, and left out
   of the attachment list, `has:attachment`, the rules that look for an attachment and a reply's
   quote, only when an `<img>` of the body asks for it by `cid:` and it is a PNG, JPEG, GIF or WebP
@@ -69,8 +92,23 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
-- **"Always download pictures" is not a trust in a `From:` line.** A remembered sender or domain
-  holds only for a message whose topmost `Authentication-Results` header says `dmarc=pass` (or
+- **"Always download pictures" is not a trust in a `From:` line**, and nor is "Download pictures
+  in mail from people in my contacts" (#891): a contact is an address anybody can write in a
+  `From:` too. A remembered sender or domain, and a sender in the contacts (that address exactly,
+  ASCII only and letter case aside, never a lookalike or another address at its domain;
+  `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
+  mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
+  address, and File › Options says the switch trusts no more than that; and not a contact an
+  agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
+  or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
+  `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
+  server's update of a contact keeps it. Command parameters cannot set it). A merge keeps the
+  mark if any input contact has it.
+  Only the owner's `people.edit` clears the mark. Until then none of the merged contact's
+  addresses count, and the contact's card in People says so. Contacts saved before the mark was
+  introduced load unmarked. Contacts brought in by an owner's import, including a PST Recipient
+  Cache, count as ordinary contacts. Contact addresses are cached until the mailbox changes), holds only for a message
+  whose topmost `Authentication-Results` header says `dmarc=pass` (or
   `compauth=pass`) for the sender's domain, or, where it gives no DMARC verdict, `dkim=pass` for a
   signature of that domain, **and was written by the account's own server**
   (`crates/model/src/auth_results.rs`, `vouched`, `from_own_server`): for a Microsoft account (or
@@ -373,6 +411,34 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   as a command's params (`compose.checkNames` `found`), puts a name in only when exactly one
   person matches it, and asks the owner to choose among several. A server can offer a wrong
   person for a name; the owner sees the address before the message goes.
+- **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
+  downloads an Exchange server account's whole address list when it is first shown in a run (and
+  a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
+  for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
+  else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
+  (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
+  are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
+  lists a property twice is refused; a list that reaches one of these caps, or has more than
+  200,000 entries, is read up to there and no further (`Limits::keep_first`), and the Address Book
+  doesn't list it as the whole: names are looked up on the server as without one;
+  `crates/ews/src/oab.rs`; each answer is held to its cap there too, whatever the transport
+  read, and a download nobody waits for any more asks nothing after the request on its way). The
+  file is unpacked and read by `mailcraft-oab`, written from
+  [MS-OXOAB] and [MS-PATCH]: no panics, no indexing or unchecked arithmetic, every block's CRC
+  and the file's checked, every size checked against the bytes there are and against caps before
+  anything is allocated (each value of a multi-valued property counted against the cap on
+  values), a match never before the start or across a block or a chunk, every chunk, the last
+  too, ending where its size says; its own
+  property tests and fuzz target. Of each entry only what `DirectoryPerson::checked` keeps for a
+  look-up is kept (at most 200,000 people), in memory while the program runs and never written,
+  with the entry's own S/MIME certificates (`PidTagAddressBookX509Certificate`, and those inside
+  the CMS SignedData of `PidTagUserX509Certificate`, read by the S/MIME crate's strict SignedData
+  reader, at most 1 MB and 16 certificates, nothing in it checked): an authority's and what the
+  certificate reader can't read are left out, at most eight of at most 16 KB each, each once,
+  64 MB for the whole list, never in what an agent is given and never trusted for being there. The card reads them with the same certificate reader as a contact's card; Add to
+  Contacts puts on the contact's card only those `keys.import` would take (for mail, not an
+  authority's).
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 
@@ -438,6 +504,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - A `.mailcraft` attachment is never opened from a message: it can only be saved
   (`crates/engine/src/opening.rs`), so a sender cannot put a mailbox with accounts of their
   choosing in front of the owner with one click.
+- On Linux and the BSDs an attachment is opened only when its kind is one the desktop knows by
+  name (`KNOWN` in `crates/engine/src/opening.rs`) and the same desktop, asked first (`gio info`,
+  `kmimetypefinder`), takes the written file for that kind; anything else can only be saved
+  (`apps/mailcraft/src/file_launcher.rs`). The desktop types a file by its first bytes when it
+  doesn't know the name, or knows two kinds for it, so what is in the file never chooses the
+  program. The types accepted for a kind include those of the doubled kinds ending in it
+  (`.tar.gz`), less some refused on purpose (a disk image `.img.xz`, compressed PostScript or
+  drawings). A file is never handed to `xdg-open`, which on a desktop it doesn't recognise goes by
+  the bytes alone. The desktop has five seconds to answer; with no answer, or neither program
+  installed, nothing is opened. Inside a Flatpak sandbox the portal types the file again with the
+  computer's own database, so a kind whose name has several types there (`opening::SEVERAL`, a
+  `.png` among them) is not opened at all, nor is a kind the database has known only a few years
+  (`opening::RECENT`: AVIF, HEIC, JPEG XL), which an older computer would type by its bytes; the
+  owner is told why and to save it. A computer whose database knows more types for a name than
+  the sandbox's remains a limit of the portal.
+- Markdown (whose viewers can show the web content in it) and keys, certificates, signatures and
+  requests (`.asc`, `.gpg`, `.pem`, `.p7m`, `.p12`, `.pfx`, `.key`, `.csr`, `.crl` and the like,
+  which their programs can take in when opened) are asked about first on every system, as web
+  pages and Office files with macros are (`opening::ACTIVE`); the window refuses to open one
+  without that yes by any route (`"confirmed": true` from the control channel).
 - The passwords and sign-ins held in memory belong to the mailbox they were given for: any
   mailbox that takes its place (File › Open, File › New) drops them all, since a file chooses its
   accounts' ids and servers (`MailApp::drop_secrets_if_replaced`).
@@ -461,10 +547,26 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   that file and a SHA-256 fingerprint of its accounts' addresses, kinds and servers: change either
   and the owner is asked again. The owner's own mailbox and one named with `--mailbox` are never
   unconfirmed, nor is a file with no account that connects to a server.
-- No rule moves mail into an Outbox, or a folder under one, whoever made it: `rules.add` and
-  `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or an
-  older version), so incoming mail is never relayed by the owner's SMTP account
-  (`Mailbox::is_send_queue`).
+- No rule moves or copies mail into an Outbox, or a folder under one, whoever made it: `rules.add`
+  and `rules.fromMessage` refuse it, and applying rules skips such a target (a rule from a file or
+  an older version), so incoming mail is never relayed by the owner's SMTP account
+  (`Mailbox::is_send_queue`). A rule never deletes mail permanently: its Delete puts mail in
+  Deleted Items, and mail there already, or of an account with none, stays where it is. A rule
+  that can't yet tell whether it applies to new mail not downloaded waits until the message is
+  here whole, and so does one that copies it into another account's folder; the rules after it
+  act meanwhile, but one that moves the message into another account waits with it, and nothing
+  is moved or copied into another account after a rule that still can't tell once the message is
+  here, or at Run Rules Now. Nothing is copied of mail its server had before it was read here (a
+  first download, older mail, a mailbox the server numbered anew), nor of mail moved into the
+  Inbox on another device while the folder it left still holds it here, known by its Message-ID;
+  one with no Message-ID, or whose folder was read without it first, is new mail and may be
+  copied again. The rules leave a shared mailbox's mail alone, Run Rules Now too. A sender
+  chooses part of what a rule reads: the words, the header and, for mail of an IMAP account or
+  brought in from a file, the categories, which the message's own `Keywords` header gives, as
+  classic Outlook keeps them on such mail; a Microsoft or Exchange server removes a sender's
+  categories as mail arrives unless its administrator says otherwise (`ClearCategories`), and a
+  Microsoft account's categories are its server's. So a rule that moves or copies mail into
+  another account by a category does so on a sender's say-so there, as one by a word does.
 - An agent is asked before it deletes a contact, task, event or category (class `delete`; none
   has a Deleted Items to come back from), and before an Undo or Redo that would put back the
   accounts, rules or signatures of before. The question shows the call in full: one too long to
@@ -488,6 +590,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   covers `delete` for them; `--allow accounts` alone doesn't. The yes holds for that step and
   what it would take away when asked: another step meanwhile, or a message or contact that came
   down since, and the yes is refused.
+  An undo or redo that puts a message on its way onto another account's server again, or
+  changes the rules and leaves a rule switched on that copies or moves mail there, asks `send`
+  and names that server (#566).
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
@@ -662,7 +767,7 @@ A malicious or vulnerable dependency, GitHub Action or build step.
   release downloads by URL (nfpm, appimagetool and the AppImage runtime, the Artifact Signing
   client, rustup-init, wasm-opt) and WiX (a NuGet package) is an exact version checked against a recorded sha256 before
   use; trunk runs offline. Every release file gets a build provenance attestation
-  (`gh attestation verify <file> -R UCS-Care-Group/mailcraft`).
+  (`gh attestation verify <file> -R UCSLabs/mailcraft`).
 - Pure-Rust TLS (rustls), and no handwritten JavaScript.
 
 ## Assurance case
@@ -749,14 +854,30 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-23 | patch | What an agent, search, the word index, rules, a message list, a to-do and a meeting made from a message read is the text the reading pane shows in every look its `@media` gives it, one decision for all (phones too), never a text part beside HTML that the pane doesn't show; a body kept on disk is read first or reads as nothing; `cargo xtask text-part` lists the code that reads a text part as it is; a picture's alt text is read only as its stand-in shows it; a PGP or S/MIME signature of a part beside others counts only when the pane shows what was signed; text over a message's own picture is edged so that the picture can't hide it; a soft hyphen or zero-width space doesn't split a word for search; every list a search builds (phones, agents, the command line, the row after a Delete too) reads a bounded amount of HTML, newest first, keeps what it read for the next one and counts what it didn't get to, bodies on disk included; the snippets of `mail.list` are read within a bounded amount; the rules read arriving mail within a bounded amount each second, and a message that may not fit has all its rules wait, unrun, in the file, to run in order in a later second, with or without a server answer; a signature part without its message's bytes is said to be one only when the pane shows all of the message's words |
+| 2026-11-22 | patch | The quote of a reply or forward follows the reading pane's own reading of where hidden content starts and ends, whatever it is nested in, at the width and in the theme of the pane or window it was read in, as the other places that read it for one not read there, else only what every look shows |
+| 2026-11-22 | minor | SEC-2: on Linux and the BSDs an attachment opens only when its kind is one the desktop knows by name and the desktop, asked first (within five seconds), takes the file for that kind or a doubled kind ending in it; files are never handed to `xdg-open`; in a Flatpak sandbox a kind whose name has several types is not opened, and the owner is told why; Markdown, keys, certificates and signatures ask first everywhere |
+| 2026-11-21 | patch | #891: merging contacts keeps any agent mark until the owner edits the merged contact |
+| 2026-11-20 | patch | #1776: autocomplete skips Junk and Drafts, ranks by sends from Sent Items and the Outbox without trusting an incoming From, and a new message includes the owner's own addresses while search still offers them last |
+| 2026-11-18 | patch | #1674: the agent's classing of Undo and Redo: they put back what the step changed, no longer the whole mailbox |
+| 2026-11-17 | patch | #1568: a failed check gives way to Exchange Online's `compauth=none reason=905`, its word that it didn't enforce DMARC because the mail came through another service first (a filtering gateway), for a sender outside the account's own domain; no other `compauth=none` code does, such mail is still not vouched for, and the limit (a spoof of an outside domain sent past the gateway) is said |
+| 2026-11-17 | patch | #566 part 2: a rule by a category reads a sender's `Keywords` on IMAP mail, as Outlook does |
 | 2026-11-16 | minor | #1544: a reaction sent by one click: six fixed emoji, one recipient (the sender, never the Reply-To, shown beside the emoji), nothing quoted, refused for a message with a sender warning, for drafts, own mail, Junk E-mail and automated mail, held back by Undo Send, asked about for an agent |
+| 2026-11-15 | patch | #891: what an agent opens with `file.open` is marked too, a server's update keeps the mark, and the People card says which contacts don't bring pictures and why |
 | 2026-11-15 | patch | Known limits: S/MIME and OpenPGP signatures are checked; encrypting and signing sent mail are not built |
+| 2026-11-14 | minor | #1393: People's Address Book downloads an Exchange server account's Offline Address Book from its own server alone, reads it with a capped reader of its own, and keeps of each person what a look-up keeps and their S/MIME certificates (capped, never trusted for being there), in memory alone |
 | 2026-11-14 | patch | #1262: Check Names and People's Address Book ask an Exchange server account's address list only on the owner's press or search, and read its answer within caps, keeping a name, an address, four short lines and two numbers of each person, in the window alone |
 | 2026-11-13 | minor | #834: mail in Junk E-mail is shown by names only, no attachment there is decoded for a picture; the choice between names and pictures is a checkbox in File › Options too |
+| 2026-11-12 | patch | #891: contacts an agent made or gave an address to don't count for pictures until the owner edits them; turning the contacts' switch on asks first |
+| 2026-11-12 | patch | #566 part 2: mail moved into the Inbox on another device is copied again when it has no Message-ID or its folder was read without it first |
+| 2026-11-12 | patch | #566 part 2: a rule moving new mail into another account waits too behind one that can't tell yet, and nothing is moved or copied into another account after one that still can't tell, or at Run Rules Now; a rule never deletes mail permanently: its Delete puts mail in Deleted Items, and mail there already, or of an account with none, stays |
 | 2026-11-12 | patch | #661: an agent is asked `send` before it writes a category to Outlook (sent there, renamed there, new to the list, another colour, or put back so by an undo or redo), and `delete` for an undo or redo that has one deleted there |
 | 2026-11-12 | minor | #1103: provider discovery asks the DNS for the domain's Autodiscover hosts (SRV record and `autodiscover.<domain>` alias) beside its exchangers; the Exchange search's alias step, in the place of MS-OXDISCO's plain-HTTP redirect and specified in autodiscover.md, asks the owner before the sign-in goes to the alias's host |
+| 2026-11-11 | patch | #566 part 2: a rule copying new mail into another account waits for it whole; nothing is copied of mail the server had before |
+| 2026-11-11 | patch | #566 part 2: a rule that can't tell yet waits for new mail whole; no rule for a shared mailbox's mail at Run Rules Now; an undo that sends mail or a rule onto another server asks `send` |
 | 2026-11-11 | patch | #661: the window's background jobs that are called off for another mailbox include the categories' |
 | 2026-11-11 | minor | #30 part 4: the owner's own private keys kept in the credential store (`key:openpgp:`, `key:smime:`; passphrase-protected, S/MIME on Linux and FreeBSD only) and the rules they pass; running GnuPG (fixed arguments, no shell, a time limit and a cap on its output, the direct trust model) |
+| 2026-11-08 | patch | #891: pictures in mail from a sender in the contacts download by themselves once the owner says so, by that ASCII address exactly and only for mail the server vouches for, never in Junk E-mail |
 | 2026-11-08 | minor | #836: an outgoing relay the owner marked as needing no sign-in is never shown the password, even when it offers a way to sign in; not for an account that signs in on its provider's page |
 | 2026-11-08 | minor | #834: a picture that comes as an attachment, shown as a picture at the owner's switch, is told by its bytes and decoded within the reading pane's caps off the window's thread; files kept on disk are brought in for it within caps |
 | 2026-11-08 | minor | #797: who mail says it is from: the account's own address or a sender address its owner listed; any other From never reaches the SMTP envelope, and a reply's From is chosen only among the owner's own addresses |
@@ -773,6 +894,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-11-04 | patch | #781 review: mail another program uploads to Exchange Online keeps a forged `Internal` stamp (observed for a Graph upload), the same limit a forged topmost `Authentication-Results` already has |
 | 2026-11-04 | patch | On Exchange Online, mail Exchange stamps as from inside the organisation (`X-MS-Exchange-Organization-AuthAs: Internal`), from the account's own domain, is vouched for though it has no DMARC verdict |
 | 2026-11-03 | patch | #473: an agent's undo or redo that removes a message needs Delete, as one that removes contacts, events or tasks does; a server account's copy goes to Deleted Items on undo and is not counted as a removal |
+| 2026-10-31 | minor | #566 part 2: a rule copies mail into no Outbox either |
 | 2026-10-31 | minor | #517: a mailbox file opened or saved to later in a window takes its lock first, and one another window has open is refused; the lock follows the mailbox the window has open |
 | 2026-10-29 | minor | #599: a message's `@media` is tested against the pane's width class and the theme only, within caps; what a sender hid is kept apart from the text for search, rules and agents, and not shown or quoted |
 | 2026-10-29 | patch | #599 review: `@media` is tested against the width the body is laid out at, to the pixel; a picture shown only under a dark or narrow `@media` is fetched when that look is shown, which tells its server the theme or width |

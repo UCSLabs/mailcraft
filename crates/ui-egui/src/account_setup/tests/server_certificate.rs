@@ -24,6 +24,7 @@ fn certificate(outgoing: bool) -> AccountCheckRefusal {
             not_before: 1_700_000_000,
             not_after: 2_300_000_000,
             changed: false,
+            cloud_archive: false,
         }),
     }
 }

@@ -81,6 +81,9 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         background: false,
         messages: graph_up::message_changes(s, account, MAX_MESSAGE_CHANGES).0,
         drafts,
+        // (Looked for once an hour, with the full sweep, and at the first run after the mailbox is opened.)
+        bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
+        clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
         // Mail moved or copied here from another mailbox of the same owner's (#70).
         places: super::graph_place::place_changes(s, account, MAX_PLACES).0,
@@ -94,6 +97,19 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         rename: s.mailbox.mail_rename(account),
     })
 }
+
+/// The Message-IDs of what waits in `account`'s Outbox: the messages whose Bcc copies' drafts are
+/// not to be taken away. `None` (no clean-up this time) when there are more than
+/// [`MAX_BCC_KEEP`]: a list that left one out would let its copy be taken away while it waits.
+fn outbox_message_ids(s: &Session, account: Id) -> Option<Vec<String>> {
+    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return Some(Vec::new()) };
+    let ids: Vec<String> =
+        s.mailbox.messages_in(outbox).filter(|m| !m.message_id.is_empty()).map(|m| m.message_id.clone()).take(MAX_BCC_KEEP + 1).collect();
+    (ids.len() <= MAX_BCC_KEEP).then_some(ids)
+}
+
+/// The most Outbox messages a Bcc copies' clean-up is run with ([`outbox_message_ids`]).
+pub(crate) const MAX_BCC_KEEP: usize = 1_000;
 
 /// How long after a full sweep of an account's folders the next one is due (#276).
 pub const FULL_SWEEP_EVERY: i64 = 60 * 60;
@@ -253,6 +269,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
+    super::graph_send::hold_kept_encrypted(s, account);
     serde_json::to_value(graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))
 }
 
@@ -282,6 +299,11 @@ pub fn graph_fetch_request(s: &Session, account: Id, message: Option<Id>, most: 
 
 /// Take in messages fetched whole. Not an undo step.
 pub fn apply_graph_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
+    // (The rules read bodies within a budget: `with_rule_work`.)
+    super::with_rule_work(s, |s| take_fetch(s, result))
+}
+
+fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let account = result.account;
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if !result.email.is_empty() && !a.email.trim().eq_ignore_ascii_case(result.email.trim()) {
@@ -294,6 +316,20 @@ pub fn apply_graph_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult
     let taken: Vec<Id> =
         result.fetched.iter().filter_map(|f| graph_down::take_fetched_as(&mut s.mailbox, &mut index, account, &f.id, &f.mime)).collect();
     s.graph_index = index;
+    // New mail its rules couldn't tell of from what its server listed: they have their say now
+    // that it is here whole (#566), a Microsoft account's and an Exchange server account's alike
+    // (and a JMAP account's, whose runs don't yet put new mail through the rules as it arrives).
+    // Those a rule shows a desktop alert for now are named, for the window to show it.
+    let clock = s.rule_clock();
+    let alerted = |s: &Session, id: Id| s.mailbox.message(id).is_some_and(|m| m.rule_alert);
+    let mut alerts = Vec::new();
+    for id in &taken {
+        let before = alerted(s, *id);
+        s.mailbox.run_rules_due(*id, &clock);
+        if !before && alerted(s, *id) {
+            alerts.push(*id);
+        }
+    }
     // Older than its mail to keep offline (the owner opened it): whole until the mailbox is
     // opened again (#143).
     let window = mailcraft_model::OfflineWindow::of(&s.mailbox, s.now());
@@ -312,7 +348,7 @@ pub fn apply_graph_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult
     s.sync_progress.counted_as(&s.mailbox, account, counts, now);
     let graph_down::FullCounts { all, waiting, large } = counts;
     Ok(
-        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": result.errors, "offline": result.offline, "busyFor": result.busy_for}),
+        json!({"fetched": taken, "missing": result.missing.len(), "failed": result.failed.len(), "waiting": waiting, "large": large, "all": all, "errors": result.errors, "offline": result.offline, "busyFor": result.busy_for, "alerts": alerts}),
     )
 }
 
@@ -365,7 +401,8 @@ pub(super) fn mark_own(mb: &mut Mailbox, account: Id, own: &[String]) {
 /// reached it yet. The undo history stays: undoing a change that reached the server is another
 /// change, which the next run sends (R3.5, [`crate::undo`]).
 pub fn apply_graph_mail(s: &mut Session, result: GraphMailResult) -> CmdResult {
-    let mut taken = apply_graph_news(s, result);
+    // (The rules read bodies within a budget: `with_rule_work`.)
+    let mut taken = super::with_rule_work(s, |s| apply_graph_news(s, result));
     let said = super::snooze::after(s);
     super::snooze::tell(&mut taken, said);
     taken
@@ -401,6 +438,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
                 _ => taken.updated += 1,
             }
+            // A message's server id is new or gone (a copy's, say): where each message is, is
+            // looked at afresh, as for an Exchange server account (#566).
+            s.graph_index = Default::default();
         }
     }
     // What was made here from another mailbox of the same owner's (#70).
@@ -421,6 +461,13 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
             taken.updated += 1;
             // A draft's server id is new or gone: where each message is, is looked at afresh.
             s.graph_index = Default::default();
+        }
+    }
+    // The clear copies looked for of messages sent Encrypted (#30 part 7).
+    for looked in &result.cleared {
+        let now = s.now();
+        if super::graph_drafts::clear_copies_done(&mut s.mailbox, account, looked, now, s.interface_language, &mut refused) {
+            taken.updated += 1;
         }
     }
     // What was sent (R3.4.2): gone from the Outbox, or held there with what happened.
@@ -446,12 +493,14 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         }
     }
     // Mail down (R3.2): each page with its link; what is still gone once every folder is done.
-    let mut down = Down::default();
+    let mut down = Down::of_run(s, account);
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
         graph_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down);
     }
     s.graph_index = index;
+    // (The Inbox pass is a download of its own for what the account had.)
+    down.end_piece(s, account, result.partial && !result.inbox_pass_end);
     // The conversations of mail listed before they were asked for (#795).
     let threaded = super::thread_ids::take(&mut s.mailbox, account, &result.threads);
     // A renamed category, given to the mail that isn't kept here (#851): what is done no longer
@@ -490,7 +539,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
     }
     // A shared mailbox is named as its server names it, once its Sent Items say so (#70).
     let named = s.mailbox.name_shared_from_sent(account);
-    if taken != Taken::default() || down != Down::default() || !result.pages.is_empty() || named || threaded || renamed {
+    if taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || named || threaded || renamed {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.

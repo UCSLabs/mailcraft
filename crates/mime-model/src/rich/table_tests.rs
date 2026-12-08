@@ -92,7 +92,9 @@ fn empty_rows_obey_the_html_table_row_limit() {
         BlockKind::Table(table) => Some(table),
         _ => None,
     });
-    assert_eq!(table.unwrap().rows.len(), MAX_TABLE_ROWS);
+    // (Past the cap the grid isn't given: the pane's read leaves the empty rows out, and its one
+    // cell is a paragraph.)
+    assert!(table.is_none_or(|table| !table.compose_grid && table.rows.len() <= MAX_TABLE_ROWS));
     assert_eq!(from_html_for_compose(&html).to_plain(), "First");
 }
 
@@ -247,4 +249,112 @@ fn deeply_nested_tables_and_giant_spans_remain_bounded() {
     assert!(!saved.contains("danger()"));
     assert!(!saved.contains("9999999"));
     assert!(saved.matches("<table").count() <= 2);
+}
+
+#[test]
+fn a_hidden_link_on_white_space_in_a_pasted_table_is_not_sent() {
+    let html = r#"<table><td></tbody><a href="https://example.org/SECRET"><table style="display:none" role="presentation"><table></table></table></tr>&nbsp;<a href="https://example.org/ok">visible</a>"#;
+    let saved = to_html(&from_html_for_compose(html));
+    assert!(!saved.contains("example.org/SECRET"), "{saved}");
+    assert!(saved.contains("visible"), "{saved}");
+}
+
+/// A draft's own table with every cell empty shows nothing, as the reading pane shows nothing of
+/// it, and so doesn't come back when the draft is reopened.
+#[test]
+fn a_drafts_table_with_every_cell_empty_does_not_come_back() {
+    let cell = r#"<td colspan="1" rowspan="1" align="left"></td>"#;
+    let html = format!(
+        r#"<table data-mailcraft-grid="1" border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse"><tr>{cell}{cell}</tr><tr>{cell}{cell}</tr></table>"#
+    );
+    let saved = to_html(&from_html_with_pictures(&html, &mut |_| None));
+    assert!(!saved.contains("<table"), "{saved}");
+}
+
+/// Cells whose text the reading pane hides give the table sent no shape of theirs: no spans, no
+/// header cell, no empty rows.
+#[test]
+fn hidden_cells_give_the_table_sent_no_shape() {
+    let html = r#"<table><tr><td>Hi</td></tr><tr><th style="font-size:0" colspan="7" rowspan="3" align="right">SECRET</th></tr><tr><td style="visibility:hidden" colspan="5">S2</td></tr></table>"#;
+    let draft = html.replace("<table", r#"<table data-mailcraft-grid="1""#);
+    for saved in [to_html(&from_html_for_compose(html)), to_html(&from_html_with_pictures(&draft, &mut |_| None))] {
+        for word in ["SECRET", "S2", "colspan=\"7\"", "colspan=\"5\"", "rowspan=\"3\"", "<th", "<tr></tr>"] {
+            assert!(!saved.contains(word), "{word}: {saved}");
+        }
+        assert!(saved.contains("Hi"), "{saved}");
+    }
+}
+
+/// A size, a font or a list number the reading pane doesn't give a word isn't sent with it.
+#[test]
+fn a_look_the_pane_doesnt_give_a_word_is_not_sent() {
+    for (html, word) in [
+        (
+            r##"<table><td><td colspan="2">A<td> </span><tbody><button>B</button><p style="font-size:61px"></td></td><font color="#2662ca" face="F"> C <sup>D</sup>"##,
+            "font-size:24pt",
+        ),
+        (r#"<table>A<font face="X"> <td><img alt="P" src="https://e.example/p.png" width="20" height="20"><font face="Y"><tfoot>B"#, "font-family:x"),
+    ] {
+        let saved = to_html(&from_html_for_compose(html));
+        assert!(!saved.contains(word), "{word}: {saved}");
+    }
+    // (The pane bullets the word: it is no item of the numbered list.)
+    let saved = to_html(&from_html_for_compose("<ol start=123><li>safe</li></ol><table><ol start=123><tr><td></tbody><li>word"));
+    assert!(saved.contains("<ul style=\"margin-top:0;margin-bottom:0\"><li>word"), "{saved}");
+}
+
+/// A grid table of 2,048 cells read while a million different pictures are still to take: each
+/// cell is read without a copy of them (#2414).
+#[test]
+fn cells_are_read_without_a_copy_of_the_pictures_to_take() {
+    let row = format!("<tr>{}</tr>", "<td>x</td>".repeat(8));
+    let html = format!(r#"<table data-mailcraft-grid="1">{}</table>"#, row.repeat(MAX_PASTED_CELLS / 8));
+    let blocks = mailcraft_html::parse_text_with_tables(&html, Some(super::safe_link));
+    let claimed: super::Claimed = (0..1_000_000).map(|id| (id, 1)).collect();
+    let mut reader = super::Reader { out: Vec::new(), claimed, copies: usize::MAX, tables: true, keep_breaks: true, lines: 0 };
+    let started = std::time::Instant::now();
+    reader.blocks(&blocks);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    assert_eq!(reader.claimed.len(), 1_000_000);
+    let table = reader.out.iter().flat_map(|p| &p.runs).find_map(|run| run.table.as_deref());
+    assert_eq!(table.map(|t| t.rows().len()), Some(MAX_PASTED_CELLS / 8));
+}
+
+/// Grid tables of 16,384 cells before hundreds of thousands of one picture, as much as is read
+/// with its tables: the tables and every picture come back.
+#[test]
+fn many_cells_before_many_pictures_come_back() {
+    let row = format!("<tr>{}</tr>", "<td>x</td>".repeat(8));
+    let table = format!(r#"<table data-mailcraft-grid="1">{}</table>"#, row.repeat(MAX_PASTED_CELLS / 8));
+    const PICTURES: usize = 200_000;
+    let html = format!("{}<div>{}</div>", table.repeat(8), r#"<img src="cid:a">"#.repeat(PICTURES));
+    let draft = from_html_with_pictures(&html, &mut |img| (img.cid == "a").then_some(7));
+    let runs = || draft.paragraphs().iter().flat_map(|p| &p.runs);
+    assert_eq!(runs().filter(|run| run.table.is_some()).count(), 8);
+    assert_eq!(runs().filter(|run| run.picture == Some(7)).count(), PICTURES);
+}
+
+/// No more pictures are taken than a text holds, however many the HTML writes.
+#[test]
+fn no_more_pictures_are_taken_than_a_text_holds() {
+    use mailcraft_model::rich::MAX_CHARS;
+
+    let mut asked = 0usize;
+    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &mut |_| {
+        asked += 1;
+        Some(7)
+    });
+    assert_eq!((asked, claimed.get(&7).copied()), (MAX_CHARS, Some(MAX_CHARS)));
+}
+
+/// A picture in a cell leaves its table out and is read in the text, once for each time it was
+/// written, the cells before it as text too; the same picture later is still taken.
+#[test]
+fn a_picture_in_a_cell_is_given_back_for_the_text() {
+    let html = r#"<table data-mailcraft-grid="1"><tr><td>a</td><td><img src="cid:p"></td></tr></table><div><img src="cid:p"></div>"#;
+    let draft = from_html_with_pictures(html, &mut |img| (img.cid == "p").then_some(3));
+    let runs: Vec<_> = draft.paragraphs().iter().flat_map(|p| &p.runs).collect();
+    assert!(runs.iter().all(|run| run.table.is_none()));
+    assert_eq!(runs.iter().filter(|run| run.picture == Some(3)).count(), 2);
+    assert!(draft.to_plain().contains('a'));
 }

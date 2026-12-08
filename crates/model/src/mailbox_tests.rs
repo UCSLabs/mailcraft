@@ -114,6 +114,32 @@ fn messages_move_copy_and_delete_in_two_steps() {
 }
 
 #[test]
+fn an_unfetched_message_cannot_be_copied_to_another_account() {
+    // A copy into another account loses the server identity its body would be fetched by, so an
+    // account whose window thins old mail refuses it — the refusal the pre-Zimbra guard made for
+    // a Microsoft and an Exchange server account, kept.
+    let (mut mb, local) = mailbox();
+    let target = mb.folder_of_kind(local, FolderKind::Archive).unwrap();
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        let account = mb.add_account(Account { email: format!("ada@{kind:?}.example"), kind, ..Default::default() });
+        let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+        let held = mb.count(target);
+        assert!(mb.copy_message(m, target).is_err(), "{kind:?}");
+        assert_eq!(mb.count(target), held, "{kind:?}");
+        mb.message_mut(m).unwrap().unfetched = false;
+        assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
+    }
+    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
+    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
+    // server when it can be).
+    let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
+    let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
+    let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    assert!(mb.copy_message(m, target).is_ok());
+}
+
+#[test]
 fn snapshots_share_messages_until_one_changes() {
     let (mut mb, _) = mailbox();
     let inbox = mb.inbox().unwrap();
@@ -154,7 +180,7 @@ fn rules_run_on_new_mail() {
             id: 1,
             name: "Digest".into(),
             enabled: true,
-            conditions: vec![Condition::SubjectContains("digest".into())],
+            conditions: vec![Condition::SubjectContains(vec!["digest".into()])],
             actions: vec![Action::MoveTo(news), Action::MarkRead, Action::Categorize("Blue category".into())],
             stop: true,
             ..Default::default()
@@ -163,7 +189,7 @@ fn rules_run_on_new_mail() {
             id: 2,
             name: "Flag Bob".into(),
             enabled: true,
-            conditions: vec![Condition::FromContains("bob".into())],
+            conditions: vec![Condition::FromContains(vec!["bob".into()])],
             actions: vec![Action::Flag],
             stop: false,
             ..Default::default()
@@ -172,21 +198,21 @@ fn rules_run_on_new_mail() {
             id: 3,
             name: "Gone".into(),
             enabled: true,
-            conditions: vec![Condition::SubjectContains("hello".into())],
+            conditions: vec![Condition::SubjectContains(vec!["hello".into()])],
             actions: vec![Action::MoveTo(4242), Action::Delete],
             stop: false,
             ..Default::default()
         },
     ];
     let digest = mb.add_message(mail(inbox, "Weekly Digest", 1)).unwrap();
-    assert_eq!(mb.apply_rules(digest), ["Digest"]);
+    assert_eq!(mb.apply_rules(digest, &utc_clock()), ["Digest"]);
     let m = mb.message(digest).unwrap();
     assert_eq!((m.folder, m.read, m.flag, m.categories.len()), (news, true, FlagStatus::None, 1));
     let hello = mb.add_message(mail(inbox, "Hello", 2)).unwrap();
-    assert_eq!(mb.apply_rules(hello), ["Flag Bob", "Gone"]);
+    assert_eq!(mb.apply_rules(hello, &utc_clock()), ["Flag Bob", "Gone"]);
     let m = mb.message(hello).unwrap();
     assert_eq!((m.flag, mb.folder(m.folder).map(|f| f.kind)), (FlagStatus::Flagged, Some(FolderKind::Deleted)));
-    assert!(mb.apply_rules(4242).is_empty());
+    assert!(mb.apply_rules(4242, &utc_clock()).is_empty());
 }
 
 #[test]
@@ -1207,6 +1233,10 @@ fn a_switch_to_ask_before_deleting_a_conversation_this_version_cant_read_still_o
     assert!(said.skip_conversation_question);
 }
 
+fn utc_clock() -> RuleClock {
+    RuleClock { now: 0, zone: crate::time::Zone::fixed(0).unwrap(), due_hour: 17 }
+}
+
 /// Exchange's stamp that mail came from inside the organisation is its server's word, or a
 /// sender's own where no Exchange removed it: it doesn't go with the mail onto another account's
 /// server, where it would vouch for it (#781).
@@ -1245,6 +1275,104 @@ fn exchange_stamps_saved_before_781_vouch_for_nothing() {
     mb.message_mut(a).unwrap().fresh_stamps = true;
     assert!(vouched(&mb));
     assert!(vouched(&from_json(&saved(&mb), usize::MAX).unwrap()));
+}
+
+#[test]
+fn a_saved_search_from_a_file_is_tidied() {
+    let (mut mb, _) = mailbox();
+    mb.search_favorites = vec![
+        SearchFavorite { id: 0, name: "Gone".into(), query: "x".into(), scope: "folder".into(), folder: 0 },
+        SearchFavorite { id: 4, name: "  Ada\n".into(), query: "from:ada\u{1}".into(), scope: "inbox".into(), folder: 9_999_999 },
+        SearchFavorite { id: 4, name: "Again".into(), query: "y".into(), scope: "everywhere".into(), folder: 0 },
+    ];
+    mb.repair();
+    assert_eq!(mb.search_favorites.len(), 1);
+    let kept = &mb.search_favorites[0];
+    assert_eq!((kept.id, kept.name.as_str(), kept.query.as_str(), kept.scope.as_str(), kept.folder), (4, "Ada", "from:ada", "folder", 0));
+    let written = serde_json::to_string(&mb).unwrap();
+    assert!(written.contains("searchFavorites"));
+    mb.search_favorites.clear();
+    assert!(!serde_json::to_string(&mb).unwrap().contains("searchFavorites"));
+}
+
+#[test]
+fn repair_forgets_a_saved_search_folder_once_that_folder_is_gone() {
+    let (mut mb, account) = mailbox();
+    let kept = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let gone = mb.add_folder(account, None, "Old").unwrap();
+    mb.folders.iter_mut().find(|f| f.id == gone).unwrap().account = 9_999;
+    mb.search_favorites = vec![
+        SearchFavorite { id: 4, name: "Here".into(), query: "from:ada".into(), scope: "folder".into(), folder: kept },
+        SearchFavorite { id: 5, name: "There".into(), query: "from:bob".into(), scope: "folder".into(), folder: gone },
+    ];
+    mb.repair();
+    assert!(mb.folder(gone).is_none());
+    assert_eq!(mb.search_favorites.iter().find(|f| f.name == "Here").unwrap().folder, kept);
+    assert_eq!(mb.search_favorites.iter().find(|f| f.name == "There").unwrap().folder, 0);
+}
+
+#[test]
+fn removing_a_folder_clears_a_saved_search_that_named_it() {
+    let (mut mb, account) = mailbox();
+    let kept = mb.inbox().unwrap();
+    let gone = mb.add_folder(account, None, "Old").unwrap();
+    mb.search_favorites = vec![
+        SearchFavorite { id: 4, name: "Here".into(), query: "a".into(), scope: "folder".into(), folder: kept },
+        SearchFavorite { id: 5, name: "There".into(), query: "b".into(), scope: "folder".into(), folder: gone },
+    ];
+    mb.remove_folders(&[gone]);
+    assert_eq!(mb.search_favorites[0].folder, kept);
+    assert_eq!(mb.search_favorites[1].folder, 0);
+}
+
+#[test]
+fn repair_drops_a_saved_search_with_nothing_to_search_for() {
+    let (mut mb, account) = mailbox();
+    let folder = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    mb.search_favorites = vec![
+        SearchFavorite { id: 4, name: "Blank".into(), query: "  \n".into(), scope: "folder".into(), folder },
+        SearchFavorite { id: 5, name: "Kept".into(), query: "from:ada".into(), scope: "folder".into(), folder },
+    ];
+    mb.repair();
+    assert_eq!(mb.search_favorites.len(), 1);
+    assert_eq!(mb.search_favorites[0].name, "Kept");
+}
+
+/// A damaged entry does not take one of the 50 slots from a real search that follows it.
+#[test]
+fn repair_keeps_a_real_saved_search_that_sits_past_fifty_damaged_ones() {
+    let (mut mb, _) = mailbox();
+    mb.search_favorites = (0..MAX_SEARCH_FAVORITES)
+        .map(|_| SearchFavorite { id: 0, name: "Gone".into(), query: "x".into(), scope: "folder".into(), folder: 0 })
+        .collect();
+    mb.search_favorites.push(SearchFavorite { id: 4, name: "Kept".into(), query: "from:ada".into(), scope: "folder".into(), folder: 0 });
+    mb.repair();
+    assert_eq!(mb.search_favorites.len(), 1);
+    assert_eq!(mb.search_favorites[0].name, "Kept");
+    mb.search_favorites = (1..=u64::try_from(MAX_SEARCH_FAVORITES).unwrap_or(50) + 1)
+        .map(|id| SearchFavorite { id, name: format!("S{id}"), query: "from:ada".into(), scope: "folder".into(), folder: 0 })
+        .collect();
+    mb.repair();
+    assert_eq!(mb.search_favorites.len(), MAX_SEARCH_FAVORITES);
+    assert_eq!(mb.search_favorites.last().unwrap().id, u64::try_from(MAX_SEARCH_FAVORITES).unwrap_or(50));
+}
+
+#[test]
+fn removing_an_account_clears_a_saved_search_that_named_its_folder() {
+    let (mut mb, account) = mailbox();
+    let kept = mb.inbox().unwrap();
+    let other = mb.add_account(Account { email: "ada@mail.example".into(), kind: AccountKind::Imap, ..Default::default() });
+    let shared = mb.add_account(Account { email: "team@mail.example".into(), kind: AccountKind::Imap, shared_of: Some(other), ..Default::default() });
+    let other_inbox = mb.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    let shared_inbox = mb.folder_of_kind(shared, FolderKind::Inbox).unwrap();
+    mb.search_favorites = vec![
+        SearchFavorite { id: 4, name: "Here".into(), query: "a".into(), scope: "folder".into(), folder: kept },
+        SearchFavorite { id: 5, name: "There".into(), query: "b".into(), scope: "folder".into(), folder: other_inbox },
+        SearchFavorite { id: 6, name: "Shared".into(), query: "c".into(), scope: "folder".into(), folder: shared_inbox },
+    ];
+    mb.remove_account(other).unwrap();
+    assert_eq!(mb.search_favorites.iter().map(|f| f.folder).collect::<Vec<_>>(), vec![kept, 0, 0]);
+    assert_ne!(account, other);
 }
 
 #[test]
@@ -1307,4 +1435,17 @@ fn left_out_counts_the_messages_given_up_on_for_one_account() {
     mb.folders.push(Folder { id: 6, account: 1, failing: [(4, given_up), (5, 0)].into(), ..Default::default() });
     mb.folders.push(Folder { id: 7, account: 2, failing: [(1, given_up)].into(), ..Default::default() });
     assert_eq!((mb.left_out(1), mb.left_out(2), mb.left_out(3)), (3, 1, 0));
+}
+
+/// One wrongly typed saved search in a damaged file costs that entry, not the whole mailbox.
+#[test]
+fn a_wrongly_typed_saved_search_is_skipped_and_the_mailbox_still_opens() {
+    let (mut mb, _) = mailbox();
+    mb.search_favorites = vec![SearchFavorite { id: 4, name: "Ada".into(), query: "from:ada".into(), scope: "folder".into(), folder: 0 }];
+    let mut value = serde_json::to_value(&mb).unwrap();
+    let list = value["searchFavorites"].as_array_mut().unwrap();
+    list.insert(0, serde_json::json!({ "id": "x", "name": "Bad", "query": "y" }));
+    let opened = from_json(value.to_string().as_bytes(), usize::MAX).expect("one bad saved search must not stop the mailbox opening");
+    assert_eq!(opened.search_favorites.len(), 1);
+    assert_eq!(opened.search_favorites[0].name, "Ada");
 }

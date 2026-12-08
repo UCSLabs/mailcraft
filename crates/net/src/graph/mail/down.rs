@@ -568,7 +568,7 @@ fn expired(body: &[u8]) -> bool {
 
 /// A link of a page that may be followed (on Graph itself, where the token belongs), as it was
 /// given and as it is followed.
-fn link_of(graph: &Graph<'_>, json: &Value, name: &str) -> Option<(String, Url)> {
+pub(super) fn link_of(graph: &Graph<'_>, json: &Value, name: &str) -> Option<(String, Url)> {
     let link = json.get(name)?.as_str()?;
     let url = Url::parse_within(link, http::MAX_LONG_URL).ok().filter(|url| graph.base.same_server(url))?;
     Some((link.to_string(), url))
@@ -658,6 +658,13 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         .and_then(Value::as_array)
         .map(|all| all.iter().filter_map(Value::as_str).take(MAX_CATEGORIES).map(|c| c.chars().take(255).collect()).collect())
         .unwrap_or_default();
+    // Past what is kept of a list, or a recipient left out, what it said is left out; and so is the
+    // end of a subject past what is kept of one (#566).
+    let listed = |name: &str| value.get(name).and_then(Value::as_array).map_or(0, Vec::len);
+    let (to, cc) = (people(value, "toRecipients"), people(value, "ccRecipients"));
+    let cut =
+        to.len() < listed("toRecipients") || cc.len() < listed("ccRecipients") || capped(value, "subject", MAX_TEXT + 1).chars().count() > MAX_TEXT;
+    let categories_cut = listed("categories") > MAX_CATEGORIES;
     let server = ServerMessage {
         id,
         folder: folder.to_string(),
@@ -688,13 +695,15 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         message_id: capped(value, "internetMessageId", MAX_TEXT),
         subject: capped(value, "subject", MAX_TEXT),
         from: value.get("from").and_then(address_of).unwrap_or_default(),
-        to: people(value, "toRecipients"),
-        cc: people(value, "ccRecipients"),
+        to,
+        cc,
         sent: when("sentDateTime").unwrap_or(received),
         received,
         preview: capped(value, "bodyPreview", MAX_PREVIEW),
-        has_attachments: value.get("hasAttachments").and_then(Value::as_bool).unwrap_or(false),
+        has_attachments: value.get("hasAttachments").and_then(Value::as_bool),
         draft: value.get("isDraft").and_then(Value::as_bool),
+        cut,
+        categories_cut,
     })))
 }
 
@@ -723,5 +732,23 @@ mod tests {
         // A whole message whose isRead is text is read as it says.
         let whole = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z", "isRead": "true"});
         assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read));
+    }
+
+    /// Whether it has attachments, as Graph says it; not said, or not as it should be, it is
+    /// none, which changes nothing of what is kept (#575).
+    #[test]
+    fn has_attachments_is_what_graph_says_and_none_when_it_doesnt() {
+        let has = |value: serde_json::Value| {
+            let mut entry = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z"});
+            entry["hasAttachments"] = value;
+            match entry_of(&entry, "F") {
+                Some(Entry::Message(m)) => m.has_attachments,
+                _ => panic!("{entry}"),
+            }
+        };
+        assert_eq!((has(json!(true)), has(json!(false))), (Some(true), Some(false)));
+        for nothing in [json!(null), json!("true"), json!(1)] {
+            assert_eq!(has(nothing.clone()), None, "{nothing}");
+        }
     }
 }

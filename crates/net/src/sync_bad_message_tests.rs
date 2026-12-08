@@ -248,7 +248,7 @@ fn adjacent_world() -> ImapWorld {
 #[test]
 fn adjacent_messages_that_break_the_connection_are_both_left_out_and_the_rest_come() {
     let imap = Fake::imap(adjacent_world());
-    imap.world().cut_at_uid = Some(6);
+    imap.world().cut_at_uids.push(6);
     imap.world().hang_up_at_uid = Some(7);
     let mut request = request(&imap);
     for run_no in 1..=MAX_TRIES {

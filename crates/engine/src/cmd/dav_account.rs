@@ -13,7 +13,7 @@
 //! Everything here ships switched off ([`Session::dav_enabled`], read by the host from
 //! `MAILCRAFT_DAV=1`) until the feature is ready.
 
-use mailcraft_model::{Account, AccountKind, DavServer};
+use mailcraft_model::{Account, DavServer};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -34,12 +34,10 @@ pub(super) fn switched_on(s: &Session) -> Option<&'static str> {
     if s.dav_enabled { None } else { Some("isn't switched on yet") }
 }
 
-/// Whether an account of this kind may have calendar and contacts servers of its own: one that
-/// has mail servers or a server of its own (IMAP, JMAP, Exchange server), not a Microsoft account
-/// (Microsoft Graph keeps its calendars) nor one that only lives here, nor a shared mailbox
-/// (which follows its owner's).
-fn may_have(a: &Account) -> bool {
-    !a.is_shared() && matches!(a.kind, AccountKind::Imap | AccountKind::Jmap | AccountKind::Exchange)
+/// Whether an account may have calendar and contacts servers of its own
+/// ([`Account::may_have_dav`]). The window asks the same before it offers them.
+pub fn may_have(a: &Account) -> bool {
+    a.may_have_dav()
 }
 
 /// The list of addresses a command's `key` holds, over `before`, or an error naming it.
@@ -88,6 +86,12 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         Some(Value::Bool(separate)) => server.separate_password = *separate,
         Some(_) => return Err(bad("`separatePassword` is true or false")),
     }
+    // (An Exchange server account's mail password never goes to these servers: they always have
+    // their own, whatever was asked, #1971; nor does a token, a JMAP account's bearer one, #1014,
+    // or an OAuth sign-in's, #2408.)
+    if account.mail_secret_never_to_dav() {
+        server.separate_password = true;
+    }
     if let Some((setting, why)) = server.problem() {
         let name = match setting {
             "homes" => "`calendarHomes` and `contactHomes`",
@@ -99,11 +103,16 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     // Another server is another place: what the old one said of its collections is not the new
     // one's. (A change of the password flag alone is no other server.)
     let changed = before.as_ref().is_some_and(|was| was.is_another_server(&server));
+    let old_collections: Vec<String> =
+        if changed { before.iter().flat_map(|was| was.collections.iter().map(|c| c.href.clone())).collect() } else { Vec::new() };
     if changed {
         server.collections.clear();
     }
     let origins = server.origins().len();
     s.mailbox.account_mut(id)?.dav = Some(server);
+    if changed {
+        super::dav_sync::forget_account(s, id, &old_collections);
+    }
     s.dirty = true;
     Ok(json!({"id": id, "origins": origins, "changedServer": changed}))
 }
@@ -111,8 +120,11 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 fn off(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
-    let had = account.dav.take().is_some();
-    if had {
+    let old = account.dav.take();
+    let had = old.is_some();
+    if let Some(old) = old {
+        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).collect();
+        super::dav_sync::forget_account(s, id, &collections);
         s.dirty = true;
     }
     Ok(json!({"id": id, "off": had}))

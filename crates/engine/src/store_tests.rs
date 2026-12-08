@@ -173,10 +173,10 @@ fn the_split_form_round_trips() {
     let saved = save(&path, &mb).unwrap();
     assert!(saved.bytes > 0 && saved.blobs > 0 && !saved.unchanged);
 
-    // The mailbox file is format 4 and holds no content; each content file is named by the
+    // The mailbox file is format 5 and holds no content; each content file is named by the
     // SHA-256 of what is in it, in the folder of its first two digits.
     let head = fs::read(&path).unwrap();
-    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[4u8, 0, 0, 0, 0, 0, 0, 0][..]));
+    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[5u8, 0, 0, 0, 0, 0, 0, 0][..]));
     assert!(saved.compacted && saved.bytes == head.len() as u64);
     let content: u64 = mb.messages.values().map(|m| m.size()).sum();
     assert!(saved.bytes < content / 4, "{} of {content}", saved.bytes);
@@ -663,6 +663,35 @@ fn a_mailbox_kept_elsewhere_through_a_link_stays_there() {
     save_single(&path, &mb).unwrap();
     assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
     assert!(crate::io::read_mailbox(&fs::read(&real).unwrap()).unwrap() == mb);
+}
+
+/// A link to a mailbox file not made yet (a mailbox started through a link) leads there too: the
+/// first save makes the file where the link leads, and the link stays a link. The lock taken
+/// through the link before the file was there is the one the file's own name takes (#2432).
+#[test]
+fn a_link_to_a_mailbox_not_made_yet_leads_there() {
+    let tmp = Temp::new("linked-ahead");
+    let real = tmp.0.join("elsewhere").join("real.mailcraft");
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    let path = tmp.file();
+    // (Relative, as a link made by hand often is: from the link's folder.)
+    if !link(Path::new("elsewhere/real.mailcraft"), &path) {
+        eprintln!("links to files can't be made here");
+        return;
+    }
+    let held = crate::mailbox_lock::lock(&path).unwrap();
+    assert!(held.is_some());
+    let mb = mailbox(8);
+    save(&path, &mb).unwrap();
+    assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink(), "still a link");
+    assert!(whole(&real) == mb && whole(&path) == mb);
+    assert_eq!(crate::mailbox_lock::lock(&real).unwrap_err(), crate::mailbox_lock::Taken);
+    drop(held);
+    // (Links that go round lead nowhere: the link itself, as before.)
+    let (a, b) = (tmp.0.join("a.mailcraft"), tmp.0.join("b.mailcraft"));
+    if link(&b, &a) && link(&a, &b) {
+        assert_eq!(resolve(&a), a);
+    }
 }
 
 #[test]
@@ -1622,6 +1651,9 @@ fn forwarding_exporting_and_sending_carry_what_is_on_disk() {
     let loaded = s.loaded_outbox(outbox.clone());
     assert!(loaded[0].is_loaded());
     assert_eq!(loaded[0].attachments[0].data, was.attachments[0].data);
+    // What the host makes of the copy, Encrypted, reaches the message itself (CodeRabbit on #1116).
+    loaded[0].sealed.put(mailcraft_model::Original::new(b"sealed".to_vec()).unwrap());
+    assert!(s.mailbox.message(id).unwrap().sealed.take().is_some(), "one slot");
     fs::remove_file(blob_file(&path, &was.attachments[0].data)).unwrap();
     clear_cache();
     assert!(s.loaded_outbox(outbox).is_empty());
@@ -1676,10 +1708,11 @@ fn what_a_command_reads_of_a_message_is_fetched_from_disk() {
     assert!(s.mailbox.message(older).unwrap().body_is_kept());
     let made = s.run("calendar.fromMessage", &json!({"id": older})).unwrap();
     let event = made["id"].as_u64().or_else(|| made["event"].as_u64()).unwrap();
-    assert_eq!(s.mailbox.event(event).unwrap().description, mb.message(older).unwrap().body.text);
+    // (What the reading pane shows of it: its HTML, when it has some.)
+    assert_eq!(s.mailbox.event(event).unwrap().description, crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap()));
     // So does an appointment a message dropped on Calendar starts with (#873).
     let dropped = s.run("mail.itemFromMessage", &json!({"id": older, "as": "appointment"})).unwrap();
-    let text = crate::cmd::item_from_message::text_of(mb.message(older).unwrap());
+    let text = crate::cmd::item_from_message::text_of(&s, mb.message(older).unwrap());
     assert_eq!(dropped["description"].as_str(), Some(text.as_str()));
     assert!(!text.is_empty());
     // A content file that has gone is said, never written as an empty file.
@@ -1718,7 +1751,7 @@ fn a_picture_that_can_t_be_read_is_asked_for_once_not_every_frame() {
     assert!(!s.needs_load_for_display(id));
     // Opened anew (the file back where it belongs), it is asked for again and comes.
     fs::write(blob_file(&path, &picture.data), picture.data.as_slice()).unwrap();
-    s.replace_mailbox(open(&path).unwrap().mailbox);
+    s.replace_mailbox(open(&path).unwrap().mailbox, Some(path.clone()));
     assert!(s.needs_load_for_display(id) && s.load_for_display(id) == Ok(true));
     assert_eq!(s.mailbox.message(id).unwrap().attachments[0].data, picture.data);
 }
@@ -2021,6 +2054,9 @@ mod format3;
 #[path = "store_session_tests.rs"]
 mod in_session;
 
+#[path = "store_shown_tests.rs"]
+mod shown;
+
 #[path = "store_undo_body_tests.rs"]
 mod undo_body;
 
@@ -2101,6 +2137,9 @@ mod launch;
 #[path = "store_hidden_tests.rs"]
 mod hidden;
 
+#[path = "store_drawn_tests.rs"]
+mod drawn;
+
 #[path = "store_headers_tests.rs"]
 mod headers;
 
@@ -2109,6 +2148,9 @@ mod pack_tests;
 
 #[path = "store_original_tests.rs"]
 mod original;
+
+#[path = "store_send_state_tests.rs"]
+mod send_state;
 
 /// #702: the order the owner put the accounts in goes into the mailbox file with the save after
 /// the move, and comes back from it; the default account stays the first added.

@@ -116,6 +116,9 @@ pub struct Cache {
     /// MailCraft's data is being removed from this computer (#177): nothing is written any more,
     /// whatever download is still in flight.
     stopped: AtomicBool,
+    /// The owner turned off keeping pictures on this computer (#1346): nothing is read or
+    /// written, and a download already in flight is not kept. Shared with the window.
+    memory_only: Arc<AtomicBool>,
 }
 
 /// The time, in Unix seconds.
@@ -225,6 +228,7 @@ impl Cache {
             max_total: max_total.min(MAX_TOTAL),
             ahead: AtomicU64::new(0),
             stopped: AtomicBool::new(false),
+            memory_only: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -236,6 +240,15 @@ impl Cache {
 
     fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::SeqCst)
+    }
+
+    /// The switch the window sets when the owner turns off keeping pictures (#1346).
+    pub fn memory_only_switch(&self) -> Arc<AtomicBool> {
+        self.memory_only.clone()
+    }
+
+    fn is_memory_only(&self) -> bool {
+        self.memory_only.load(Ordering::SeqCst)
     }
 
     /// The time as this cache has it, in Unix seconds.
@@ -308,6 +321,9 @@ impl Cache {
     /// site's icon as well (`sender_images`).
     pub fn get_as(&self, url: &str, looks: fn(&[u8]) -> bool) -> Option<Vec<u8>> {
         let address = key(url)?;
+        if self.is_memory_only() {
+            return None;
+        }
         let entry = {
             let mut state = self.lock();
             let entry = *state.entries.get(&address)?;
@@ -359,11 +375,18 @@ impl Cache {
     /// [`Cache::put`], with `looks` saying what begins as a picture ([`Cache::get_as`]).
     pub fn put_as(self: &Arc<Self>, url: &str, bytes: &[u8], looks: fn(&[u8]) -> bool) -> bool {
         let Some(address) = key(url) else { return false };
-        if self.is_stopped() || bytes.is_empty() || bytes.len() > MAX_PICTURE || bytes.len() as u64 > self.max_total || !looks(bytes) {
+        if self.is_stopped()
+            || self.is_memory_only()
+            || bytes.is_empty()
+            || bytes.len() > MAX_PICTURE
+            || bytes.len() as u64 > self.max_total
+            || !looks(bytes)
+        {
             return false;
         }
         let content = Digest::of(bytes);
-        if self.is_stopped() {
+        // Checked again just before the write: the owner may have turned keeping off meanwhile.
+        if self.is_stopped() || self.is_memory_only() {
             return false;
         }
         if let Err(e) = self.write(&content, bytes) {
@@ -535,7 +558,9 @@ impl Cache {
     /// The folder is not made for it: keeping a picture makes it, and an index of a folder
     /// that is gone (cleared, or taken away under us) names nothing worth writing down.
     fn write_index(&self, now: bool) -> bool {
-        if self.is_stopped() {
+        // Keeping turned off (#1346): nothing is written; `dirty` stays, so the index is written
+        // once keeping is on again.
+        if self.is_stopped() || self.is_memory_only() {
             return true;
         }
         let _writing = self.writing.lock().unwrap_or_else(|e| e.into_inner());
@@ -624,16 +649,28 @@ impl mailcraft_ui_egui::PictureCache for Kept {
 
 /// Download the picture at `url`, or take it from `cache` when it is kept there; what was
 /// downloaded is kept for the next time. On a background thread: it waits for the network.
-pub fn picture(url: &str, cache: Option<&Arc<Cache>>) -> Result<Vec<u8>, String> {
+/// Not `keep`: a picture of an opened Encrypted message (#2413), the cache is neither looked in
+/// nor written to, as when keeping pictures is off (#1346).
+pub fn picture(url: &str, cache: Option<&Arc<Cache>>, keep: bool) -> Result<Vec<u8>, String> {
+    picture_with(url, cache, keep, |url| mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string()))
+}
+
+/// [`picture`], downloading with `fetch`.
+fn picture_with(url: &str, cache: Option<&Arc<Cache>>, keep: bool, fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+    let cache = cache.filter(|_| keep);
     if let Some(bytes) = cache.and_then(|cache| cache.get(url)) {
         return Ok(bytes);
     }
-    let bytes = mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string())?;
+    let bytes = fetch(url)?;
     if let Some(cache) = cache {
         cache.put(url, &bytes);
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+#[path = "picture_memory_tests.rs"]
+mod memory_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1110,14 +1147,14 @@ mod tests {
         // An address the downloader refuses unseen (this machine): there is no network in this
         // test. With nothing kept the refusal comes back, in the downloader's words.
         let url = "http://127.0.0.1:9/logo.png";
-        let refused = picture(url, Some(&cache)).unwrap_err();
+        let refused = picture(url, Some(&cache), true).unwrap_err();
         assert!(refused.contains("private network"), "{refused}");
-        assert_eq!(picture(url, None).unwrap_err(), refused);
+        assert_eq!(picture(url, None, true).unwrap_err(), refused);
         // Kept, it comes from the folder, and nobody is asked.
         assert!(cache.put(url, &png(8, 700)));
-        assert_eq!(picture(url, Some(&cache)), Ok(png(8, 700)));
-        assert!(picture(url, None).is_err());
+        assert_eq!(picture(url, Some(&cache), true), Ok(png(8, 700)));
+        assert!(picture(url, None, true).is_err());
         cache.forget(url);
-        assert!(picture(url, Some(&cache)).is_err());
+        assert!(picture(url, Some(&cache), true).is_err());
     }
 }

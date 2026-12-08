@@ -6,8 +6,10 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod capitals;
+
 use super::find::{Place, moved};
-use super::{Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
+use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -81,9 +83,15 @@ pub struct RichBody {
     undo: Vec<Step>,
     #[serde(skip)]
     redo: Vec<Step>,
-    /// Where typing goes on in the same undo step.
+    /// The start and end of the typed text in the current undo step.
     #[serde(skip)]
-    typing: Option<usize>,
+    typing: Option<(usize, usize)>,
+    /// Whether the next typed characters may join the last undo step.
+    #[serde(skip)]
+    typing_continues: bool,
+    /// How many times a new undo step was stored. A step put back by redo is not one of these.
+    #[serde(skip)]
+    undo_pushes: u64,
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
@@ -128,9 +136,12 @@ impl RichBody {
         &self.text
     }
 
-    /// The text without formatting (positions count its characters).
+    /// The text without formatting (positions count its characters). A manual line break is a
+    /// newline here, one character for one, so the text an agent reads (`composing.body`) is
+    /// ordinary text. The rich text still holds the line-break character.
     pub fn plain(&self) -> String {
-        self.text.text()
+        let text = self.text.text();
+        if text.contains(super::LINE_BREAK) { text.replace(super::LINE_BREAK, "\n") } else { text }
     }
 
     pub fn selection(&self) -> Selection {
@@ -188,6 +199,27 @@ impl RichBody {
         !self.redo.is_empty()
     }
 
+    /// How many steps [`RichBody::undo`] can still take.
+    pub fn undo_len(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// How many new undo steps have been stored. Redo does not count.
+    pub fn undo_pushes(&self) -> u64 {
+        self.undo_pushes
+    }
+
+    /// The next typed characters start a step of their own.
+    pub fn end_typing(&mut self) {
+        self.typing = None;
+    }
+
+    /// Drop what Redo would put back. A new edit of another part of the message (the Subject)
+    /// does this, as a new edit of the text itself does.
+    pub fn clear_redo(&mut self) {
+        self.redo.clear();
+    }
+
     /// Run an edit on a copy and keep it when it works, as one undo step (or as part of the last
     /// one, `typing`).
     fn edit(&mut self, typing: bool, f: impl FnOnce(&mut RichText, &mut Selection) -> Result<(), ModelError>) -> Result<(), ModelError> {
@@ -218,6 +250,7 @@ impl RichBody {
     }
 
     fn push_step(&mut self, mark: Option<Mark>) {
+        self.undo_pushes = self.undo_pushes.saturating_add(1);
         self.undo.push(Step { text: self.text.clone(), selection: self.selection, mark });
         self.redo.clear();
         let mut kept: usize = self.undo.iter().map(|s| s.text.len()).sum();
@@ -277,16 +310,42 @@ impl RichBody {
             self.typing = None;
             return Ok(());
         }
-        let continues = sel.is_empty() && self.typing == Some(sel.head) && !text.contains(['\n', '\r']) && self.can_undo();
+        let start = self.typing.filter(|&(_, end)| sel.is_empty() && end == sel.head && !ends_line(text) && self.can_undo());
         let mut end = 0;
-        self.edit(continues, |t, s| {
+        self.edit(start.is_some() && self.typing_continues, |t, s| {
             t.delete(sel.start(), sel.end())?;
             end = t.insert(sel.start(), text, &style)?;
             *s = Selection::caret(end);
             Ok(())
         })?;
         self.pending = None;
-        self.typing = (!text.contains(['\n', '\r'])).then_some(end);
+        self.typing = (!ends_line(text)).then_some((start.map_or(sel.start(), |(start, _)| start), end));
+        self.typing_continues = true;
+        Ok(())
+    }
+
+    /// Finish a typed word, then capitalize the first word of the sentence if needed.
+    /// The correction is its own undo step, so Undo restores what was typed.
+    pub fn type_with_auto_capitalization(&mut self, text: &str, language: &str) -> Result<(), ModelError> {
+        let sel = self.selection;
+        // (U+2028 is a manual line break, `LINE_BREAK`: Shift+Enter.)
+        let initial = if sel.is_empty() && matches!(text, " " | "\n" | "\r" | "\r\n" | "\u{2028}") {
+            self.typing.filter(|&(_, end)| end == sel.head).and_then(|(start, _)| capitals::find(&self.text, start, sel.head, language))
+        } else {
+            None
+        };
+        self.type_text(text)?;
+        let Some(initial) = initial else { return Ok(()) };
+        let extra = initial.extra_chars();
+        if self.text.storage_len().saturating_add(extra) > MAX_CHARS {
+            return Ok(());
+        }
+        self.edit(false, |text, selection| {
+            initial.replace(text)?;
+            *selection = Selection::caret(selection.head.saturating_add(extra));
+            Ok(())
+        })?;
+        self.typing = None;
         Ok(())
     }
 
@@ -351,14 +410,20 @@ impl RichBody {
             return self.delete(sel.start(), sel.end());
         }
         let at = sel.head;
-        let at_start = at == 0 || self.plain().chars().nth(at - 1) == Some('\n');
+        // The paragraph's own start, not a newline in the plain view: a manual line break is a
+        // newline there, and Backspace deletes that break rather than ending the list item.
+        let at_start = self.text.paragraph_span(at).is_some_and(|(start, _)| start == at);
         if at_start && self.text.list_at(at) != ListKind::None {
             return self.edit(false, |t, _| t.set_list(at, at, ListKind::None));
         }
         if at == 0 {
             return Ok(());
         }
-        self.delete(at - 1, at)
+        let typing = self.typing.filter(|&(start, end)| start < at && end == at);
+        self.delete(at - 1, at)?;
+        self.typing = typing.map(|(start, _)| (start, at - 1));
+        self.typing_continues = false;
+        Ok(())
     }
 
     /// Delete: the selection, or the character (or paragraph break) after the caret.
@@ -597,14 +662,23 @@ impl RichBody {
         Ok(now)
     }
 
-    /// Move the paragraphs the selection touches a level deeper (`by` 1) or shallower (-1): a list
-    /// item in its list (one at the outermost level that goes shallower leaves its list), an
-    /// ordinary paragraph in from the left or back (#1658). Whether anything changed.
+    /// Align the ordinary paragraphs the selection touches (list items stay left).
+    pub fn set_align(&mut self, align: Align) -> Result<(), ModelError> {
+        let sel = self.selection;
+        self.edit(false, |t, _| t.set_align(sel.start(), sel.end(), align))?;
+        self.typing = None;
+        Ok(())
+    }
+
+    /// Move the paragraphs the selection takes in (as for bullets) a level deeper (`by` 1) or
+    /// shallower (-1): a list item in its list (one at the outermost level that goes shallower
+    /// leaves its list), an ordinary paragraph in from the left or back (#1658). Whether anything
+    /// changed.
     pub fn indent(&mut self, by: i8) -> Result<bool, ModelError> {
         let sel = self.selection;
         let before = self.text.clone();
         self.edit(false, |t, _| {
-            let touched: Vec<usize> = t.pieces(sel.start(), sel.end())?.iter().map(|(i, _, _)| *i).collect();
+            let touched = t.whole_paragraphs(sel.start(), sel.end())?;
             t.indent(sel.start(), sel.end(), by)?;
             if by < 0 {
                 for i in touched {
@@ -620,13 +694,14 @@ impl RichBody {
         Ok(self.text != before)
     }
 
-    /// Plain text again: the selection loses its formatting and its paragraphs their bullets
-    /// and numbers. With nothing selected, the next typed character is plain.
+    /// Plain text again: the selection loses its formatting and its paragraphs their bullets,
+    /// numbers, indent and alignment. With nothing selected, the next typed character is plain.
     pub fn clear_formatting(&mut self) -> Result<(), ModelError> {
         let sel = self.selection;
         self.edit(false, |t, _| {
             t.format(sel.start(), sel.end(), &Format::Clear)?;
-            t.set_list(sel.start(), sel.end(), ListKind::None)
+            t.set_list(sel.start(), sel.end(), ListKind::None)?;
+            t.set_align(sel.start(), sel.end(), Align::Left)
         })?;
         if sel.is_empty() {
             self.pending = Some(Style::default());
@@ -670,4 +745,9 @@ impl RichBody {
         self.typing = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
+}
+
+/// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+fn ends_line(text: &str) -> bool {
+    text.contains(['\n', '\r', super::LINE_BREAK])
 }

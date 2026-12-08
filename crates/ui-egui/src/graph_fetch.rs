@@ -33,6 +33,9 @@ use crate::{MailApp, now_ms};
 
 /// Messages asked for at a time: in the background, and for a forward of several (#360).
 const BATCH: usize = FETCH_BATCH;
+/// Messages an Exchange server's background asks for at a time: one request each, and every round
+/// first signs in again (about 15 s with an old server), so a round of ten is mostly that wait.
+const EWS_BATCH: usize = 100;
 // How long the background waits before looking again when there was nothing to fetch, and how
 // long at most after batches that brought nothing, one after another, are the engine's
 // ([`mailcraft_engine::sync_driver::fetch`]), as are the decisions about which messages a command
@@ -112,6 +115,18 @@ fn fetched(app: &MailApp, kind: AccountKind) -> bool {
         AccountKind::Exchange => app.services.ews_fetch.is_some(),
         _ => false,
     }
+}
+
+/// Take in messages fetched whole in the background, as the engine takes them in for their
+/// account's kind (a JMAP account's are held to sizes first; the owner's are taken in with what
+/// waits for them, [`mailcraft_engine::Session::fetch_now_answered`]). A rule's desktop alert for
+/// one of them comes once the download is over.
+fn take_in(app: &mut MailApp, result: GraphFetchResult) -> Result<Value, mailcraft_engine::CmdError> {
+    let said = take_in_fetch(&mut app.session, result);
+    if let Ok(said) = &said {
+        crate::alerts::downloaded(app, said);
+    }
+    said
 }
 
 impl MailApp {
@@ -250,7 +265,8 @@ impl MailApp {
         for account in self.session.fetch_background_accounts(|kind| self.fetched_kind(kind), now) {
             let Some(way) = way(self, account) else { continue };
             let cancel = Arc::new(AtomicBool::new(false));
-            let Some(answer) = self.hand_over(account, way, &[], BATCH, cancel.clone()) else { continue };
+            let most = if matches!(way, Way::Ews(_)) { EWS_BATCH } else { BATCH };
+            let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
             self.fetching.cancel = cancel;
             self.fetching.background = Some((account, self.session.openings(), answer));
             return;
@@ -277,6 +293,10 @@ impl MailApp {
         let answered = self.session.fetch_now_answered(&messages, opening, result);
         if let Some(said) = answered.refused {
             self.status(said);
+        }
+        // A rule's desktop alert for one of them comes once the download is over.
+        if let Some(said) = &answered.taken {
+            crate::alerts::downloaded(self, said);
         }
         match answered.next {
             NowNext::Nothing => {}
@@ -316,7 +336,7 @@ impl MailApp {
                 );
             }
         }
-        match take_in_fetch(&mut self.session, result) {
+        match take_in(self, result) {
             Ok(said) => {
                 let progress = FetchProgress::of(&said);
                 let (done, all, large) = (progress.done, progress.all, progress.large);
@@ -360,6 +380,9 @@ fn asked<R>(messages: &[Id], request: impl Fn(Option<Id>) -> Option<R>, ids: fn(
     }
     if ids(&mut all).is_empty() { None } else { Some(all) }
 }
+
+#[cfg(test)]
+mod ews_round_tests;
 
 #[cfg(test)]
 mod forward_several_tests;
