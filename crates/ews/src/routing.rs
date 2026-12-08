@@ -139,7 +139,10 @@ impl<E: HttpExchange> Run<'_, E> {
     /// Where requests about the public folder tree go, when the server says.
     pub(crate) async fn hierarchy_route(&mut self, request: &EwsDirectoryRequest) -> Result<Option<Route>, Asked> {
         let ask = settings_request(self.client.endpoint(), &request.email, self.client.authorization());
-        Ok(self.autodiscover(ask).await?.as_deref().and_then(hierarchy_of))
+        let route = self.autodiscover(ask).await?.as_deref().and_then(hierarchy_of);
+        // (Whether, never where: the values are the organisation's.)
+        log::info!("ews public folders: the folder tree is {}", if route.is_some() { "routed" } else { "asked without routing fields" });
+        Ok(route)
     }
 
     /// Where requests about each picked folder's items go, kept in [`Run::routes`] by folder id.
@@ -174,6 +177,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.routes.insert(folder.as_str().to_owned(), route.clone());
             }
         }
+        log::info!("ews public folders: {} of {} shown folders routed to their mailbox", self.routes.len(), folders.len());
         Ok(())
     }
 }
