@@ -402,7 +402,8 @@ pub fn reads_of_pick(sizes: &[u64]) -> Vec<Option<crate::Unread>> {
 
 /// Attach each of `paths`, in the order the dialog lists them, to the message being written
 /// `asking` (#286), reading only what [`reads_of_pick`] allows by their sizes. Said once: how
-/// many went in, and why one didn't ([`attached_said`]).
+/// many went in, and why one didn't ([`attached_said`]). Files pasted into the message come here
+/// too (#807).
 pub(crate) fn attach_all(app: &mut MailApp, paths: &[String], asking: Option<u64>) -> Result<Value, String> {
     // A file whose size can't be read (gone since it was picked, or not the owner's to read)
     // is never read either: said with what went wrong, and the plan is of the files whose sizes
@@ -414,7 +415,9 @@ pub(crate) fn attach_all(app: &mut MailApp, paths: &[String], asking: Option<u64
     let mut plan = reads_of_pick(&known).into_iter();
     let mut batch = Batch::default();
     for (i, path) in paths.iter().enumerate() {
-        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        // (By this computer's rules, as `compose.attach` names it: outside Windows a `\` is
+        // part of a name.)
+        let name = std::path::Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or(path);
         match sizes.get(i) {
             None => batch.unread(name, &crate::Unread::PastMost),
             Some(Err(why)) => batch.unread(name, &crate::Unread::Failed(why.clone())),

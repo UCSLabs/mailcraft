@@ -1568,6 +1568,11 @@ msgid "An appointment this would move is being changed in its own window and isn
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "An attachment can't be copied here: save it with Save As instead."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr ""
@@ -2105,8 +2110,8 @@ msgid ""
 "File"
 msgstr ""
 
-#. command label
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 msgid "Attach File"
 msgstr ""
 
@@ -2123,6 +2128,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 msgid "Attach a file"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Attach copied files?"
 msgstr ""
 
 #. interface
@@ -3444,6 +3454,11 @@ msgid "Close menu"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/compose/file_paste.rs
+msgid "Close the open question first, then paste the files again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
 msgstr ""
@@ -3680,6 +3695,11 @@ msgstr ""
 msgid "Conversations"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "Copied {name}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "Copied. Paste it into mail or chat for your administrator."
@@ -3696,7 +3716,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr ""
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 msgid "Copy"
 msgstr ""
 
@@ -3705,6 +3725,11 @@ msgstr ""
 msgid ""
 "Copy\n"
 "Diagnostics"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "Copy Attachment"
 msgstr ""
 
 #. command label, interface
@@ -5561,6 +5586,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/security.rs
 msgid "File:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "Files can't be put on the clipboard here."
 msgstr ""
 
 #. interface
@@ -11139,6 +11169,11 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 msgid "Only you choose how this account signs, in the window"
 msgstr ""
@@ -13124,6 +13159,11 @@ msgid "Review certificate…"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Review the file paths before attaching them to this message."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "Revocation not checked."
 msgstr ""
@@ -13846,6 +13886,11 @@ msgstr ""
 #. interface, what a command says
 #: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/reading/unsubscribe.rs
 msgid "Select {n} messages at most to unsubscribe from."
+msgstr ""
+
+#. ribbon location
+#: crates/engine/src/cmd/mail.rs
+msgid "Selection"
 msgstr ""
 
 #. android, command label, interface, ribbon
@@ -25340,7 +25385,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/files.rs
 msgid "{n} more was left out: at most {most} files at a time"
 msgid_plural "{n} more were left out: at most {most} files at a time"
 msgstr[0] ""

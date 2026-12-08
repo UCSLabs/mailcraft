@@ -1888,6 +1888,12 @@ msgid "An appointment this would move is being changed in its own window and isn
 msgstr "Událost, kterou by to přesunulo, se právě mění ve vlastním okně a není uložena: nic se nepřesunulo"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "An attachment can't be copied here: save it with Save As instead."
+msgstr "Přílohu tu nelze zkopírovat: uložte ji místo toho pomocí Uložit jako."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
@@ -2537,8 +2543,8 @@ msgstr ""
 "Připojit\n"
 "soubor"
 
-#. command label
-#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/engine/src/cmd/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Attach File"
 msgstr "Připojit soubor"
@@ -2560,6 +2566,12 @@ msgstr "Připojit kartu kontaktu"
 #, fuzzy
 msgid "Attach a file"
 msgstr "Připojit soubor"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Attach copied files?"
+msgstr "Připojit zkopírované soubory?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4148,6 +4160,12 @@ msgid "Close menu"
 msgstr "Zavřít nabídku"
 
 #. interface
+#: crates/ui-egui/src/compose/file_paste.rs
+#, fuzzy
+msgid "Close the open question first, then paste the files again."
+msgstr "Nejdřív zavřete otevřenou otázku, pak soubory vložte znovu."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Close this shared mailbox and remove the mail kept for it here. Nothing on the server changes."
@@ -4433,6 +4451,12 @@ msgstr "Přispěvatelé si volí vlastní jména; viz docs/contributors.md."
 msgid "Conversations"
 msgstr "Konverzace"
 
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "Copied {name}"
+msgstr "Zkopírováno: {name}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
@@ -4452,7 +4476,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr "Zkopíruje krátkou zprávu s adresou stránky Microsoftu, kde správce vaší organizace MailCraft schválí, jednou pro všechny. Nic se neodešle: vložte ji sami do e-mailu nebo chatu."
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Copy"
 msgstr "Kopírovat"
@@ -4466,6 +4490,12 @@ msgid ""
 msgstr ""
 "Kopírovat\n"
 "diagnostiku"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Copy Attachment"
+msgstr "Kopírovat přílohu"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6712,6 +6742,12 @@ msgstr "Podpis ze souboru"
 #, fuzzy
 msgid "File:"
 msgstr "Soubor:"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Files can't be put on the clipboard here."
+msgstr "Soubory tu nelze umístit do schránky."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13458,6 +13494,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Jen když MailCraft není okno v popředí, a jen pro Doručenou poštu vašich vlastních účtů."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
+msgstr "Přílohu může zkopírovat jen vy, příkazem Kopírovat v její nabídce nebo zkratkou Ctrl+C."
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"
@@ -15862,6 +15904,12 @@ msgid "Review certificate…"
 msgstr "Zkontrolovat certifikát…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Review the file paths before attaching them to this message."
+msgstr "Před připojením souborů k této zprávě zkontrolujte jejich cesty."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Revocation not checked."
@@ -16743,6 +16791,12 @@ msgstr "Před náhledem přílohy vyberte zprávu."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Vyberte nejvýše {n} zpráv, ze kterých se chcete odhlásit."
+
+#. ribbon location
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Selection"
+msgstr "Výběr"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -30649,7 +30703,7 @@ msgstr[1] "{n} další byly vynechány: najednou nejvýše {mb} MB"
 msgstr[2] "{n} dalších bylo vynecháno: najednou nejvýše {mb} MB"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "{n} more was left out: at most {most} files at a time"
 msgid_plural "{n} more were left out: at most {most} files at a time"
