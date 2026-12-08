@@ -70,6 +70,8 @@ pub struct Attachment {
     pub content_id: String,
     /// Shown inside the body rather than as a file.
     pub inline: bool,
+    /// A body preview synthesized from MIME part order; keep the file listed.
+    pub body_preview: bool,
     pub data: Arc<Vec<u8>>,
 }
 

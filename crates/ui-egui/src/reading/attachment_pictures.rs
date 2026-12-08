@@ -165,7 +165,7 @@ pub(super) fn looks(app: &mut MailApp, ctx: &egui::Context, m: &Message, place: 
     let sizes: Vec<Option<[u32; 2]>> = files
         .iter()
         .map(|(_, a)| {
-            if a.data.is_empty() || !may_be_picture(a) || asked >= MAX_PREVIEWS {
+            if a.body_preview || a.data.is_empty() || !may_be_picture(a) || asked >= MAX_PREVIEWS {
                 return None;
             }
             asked += 1;

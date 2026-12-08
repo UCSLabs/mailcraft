@@ -489,7 +489,9 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     }
     out.push_str(&format!("<b>{subject}</b> {}</div><br>\r\n", e(&m.subject)));
     let mut written = Written::of(m);
-    out.push_str(&mailcraft_html::quotable_with_pictures(html, &mut |mime, picture| written.add(mime, picture), envs));
+    let parts = mailcraft_model::shown::PartIndex::new(&m.attachments);
+    let keep = |src: &str| s.attachment_pictures || !parts.find(src).is_some_and(|(_, a)| a.body_preview);
+    out.push_str(&mailcraft_html::quotable_with_picture_filter(html, &mut |mime, picture| written.add(mime, picture), envs, &keep));
     out.push_str("\r\n</div>");
     // (One the quote left out after all, before a `<body>` that came later, doesn't go: only
     // those a picture of the quote refers to. The Content-ID is no secret, so the sender may
@@ -542,6 +544,7 @@ impl Written {
         };
         self.hashes.push(hash);
         self.pictures.push(Attachment {
+            body_preview: false,
             name: format!("picture{n}.{kind}"),
             mime: mime.to_string(),
             content_id: cid.clone(),
@@ -2069,6 +2072,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
         // Only the pictures the text shows (one that was deleted stays for undo, not for sending).
         let held: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
         all.extend(c.pictures.iter().filter(|p| held.contains(&p.id)).map(|p| Attachment {
+            body_preview: false,
             name: if p.name.is_empty() { format!("picture.{}", p.mime.rsplit('/').next().unwrap_or("png")) } else { p.name.clone() },
             mime: p.mime.clone(),
             content_id: picture_cid(p, message_id),
@@ -2081,6 +2085,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
         && let Some((_, sig, _)) = sent_signature(c)
     {
         all.extend(sig.pictures().iter().map(|p| Attachment {
+            body_preview: false,
             name: p.name.clone(),
             mime: p.mime.clone(),
             content_id: signature_cid(p, message_id),

@@ -61,7 +61,7 @@ pub fn media_lists(html: &str) -> Vec<String> {
     sheet::media_lists(html)
 }
 pub use preview::{MAX_PREVIEW_CHARS, preview, text_preview};
-pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_pictures};
+pub use quote::{WrittenPicture, quotable, quotable_in, quotable_with_picture_filter, quotable_with_pictures};
 pub use shown::{MAX_PICTURES, MAX_STAND_IN_CHARS, Shown, Withheld, is_offered, shown, shown_counted, shown_text, shows_html, stand_in_label};
 pub use style::{MAX_FAMILIES, MAX_FONT_PX};
 pub use text::{autolink, blocks_to_text, from_text, quote_to_text, text_and_hidden, text_blocks, to_text};

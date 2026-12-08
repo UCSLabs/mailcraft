@@ -164,7 +164,15 @@ fn unmarked(m: mime::Message) -> Message {
         hidden_text,
         attachments: attachments
             .into_iter()
-            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, kept: None })
+            .map(|a| Attachment {
+                body_preview: a.body_preview,
+                name: a.name,
+                mime: a.mime,
+                content_id: a.content_id,
+                inline: a.inline,
+                data: a.data,
+                kept: None,
+            })
             .collect(),
         read,
         flag: match flag {
@@ -270,6 +278,7 @@ pub fn from_model(m: &Message) -> mime::Message {
             .attachments
             .iter()
             .map(|a| mime::Attachment {
+                body_preview: a.body_preview,
                 name: a.name.clone(),
                 mime: a.mime.clone(),
                 content_id: a.content_id.clone(),

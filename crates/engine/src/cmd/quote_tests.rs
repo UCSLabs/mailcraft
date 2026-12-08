@@ -336,3 +336,79 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         assert_eq!(compose(&s).quote.clone().unwrap().text, was.text, "{lang:?}");
     }
 }
+#[test]
+fn mixed_mime_inline_logo_is_shown_in_the_body_and_stays_in_a_forward() {
+    let wire = b"From: sender@example.org\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n\
+        --m\r\nContent-Type: text/plain\r\n\r\nBefore logo\r\n\
+        --m\r\nContent-Type: image/png; name=logo.png\r\nContent-Disposition: inline; filename=logo.png\r\n\
+        Content-Transfer-Encoding: base64\r\n\r\niVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwSDjwHwAEZAJQVm34EgAAAABJRU5ErkJggg==\r\n\
+        --m\r\nContent-Type: text/plain\r\n\r\nAfter logo\r\n--m--\r\n";
+    let mut message = mailcraft_mime_model::parse(wire);
+    assert_eq!(message.listed_attachments().count(), 1);
+    let cid = message.attachments[0].content_id.clone();
+    let mut s = session();
+    let id = newsletter(&mut s);
+    let original = s.mailbox.message(id).unwrap();
+    message.id = id;
+    message.account = original.account;
+    message.folder = original.folder;
+    *s.mailbox.message_mut(id).unwrap() = message;
+    run(&mut s, "mail.forward", json!({"id": id}));
+    let quoted = compose(&s).quote.as_ref().unwrap();
+    assert!(quoted.html.contains(&format!("cid:{cid}")));
+    run(&mut s, "compose.set", json!({"to": "recipient@example.org"}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(sent).unwrap();
+    let bytes = mailcraft_mime_model::write(sent, &mailcraft_mime_model::WriteOptions::default());
+    let parsed = mailcraft_mime_model::parse(&bytes);
+    assert_eq!(parsed.listed_attachments().count(), 0);
+    assert!(parsed.body.html.as_deref().unwrap().contains(&format!("cid:{cid}")));
+    assert_eq!(parsed.attachments.iter().filter(|a| a.content_id == cid).count(), 1);
+}
+
+#[test]
+fn phone_inline_photo_stays_saveable_after_reopen_and_forward_respects_previews() {
+    let wire = b"From: sender@example.org\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nPhone photo\r\n--m\r\nContent-Type: image/jpeg; name=IMG_0001.jpeg\r\nContent-Disposition: inline; filename=IMG_0001.jpeg\r\nContent-ID: <photo@example.org>\r\n\r\n\xff\xd8\xffsynthetic\r\n--m--\r\n";
+    for show in [true, false] {
+        let mut s = session();
+        let id = newsletter(&mut s);
+        let previous = s.mailbox.message(id).unwrap();
+        let mut photo = mailcraft_mime_model::parse(wire);
+        photo.id = id;
+        photo.folder = previous.folder;
+        photo.account = previous.account;
+        assert!(photo.attachments[0].body_preview && photo.has_attachments());
+        assert_eq!(photo.listed_attachments().count(), 1);
+        let expected = photo.attachments[0].data.clone();
+        *s.mailbox.message_mut(id).unwrap() = photo;
+        let dir = std::env::temp_dir().join(format!("mailcraft-phone-{}-{}", std::process::id(), show));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::env::temp_dir().canonicalize().unwrap();
+        let owned = || {
+            let resolved = dir.canonicalize().unwrap();
+            assert_eq!(resolved.parent(), Some(root.as_path()));
+            assert_eq!(resolved.file_name(), dir.file_name());
+            resolved
+        };
+        owned();
+        let saved = run(&mut s, "mail.saveAllAttachments", json!({"id": id, "path": dir.to_string_lossy()}));
+        assert_eq!(saved["saved"], 1);
+        let saved_name = saved["files"][0]["name"].as_str().unwrap();
+        assert_eq!(std::fs::read(dir.join(saved_name)).unwrap(), *expected);
+        let path = dir.join("mailbox.mailcraft");
+        crate::store::save(&path, &s.mailbox).unwrap();
+        let reopened_store = crate::store::open(&path).unwrap();
+        let reopened = reopened_store.mailbox.message(id).unwrap();
+        assert!(reopened.attachments[0].body_preview && reopened.has_attachments());
+        assert_eq!(reopened.listed_attachments().count(), 1);
+        drop(reopened_store);
+        s.attachment_pictures = show;
+        run(&mut s, "mail.forward", json!({"id": id}));
+        let draft = compose(&s);
+        assert_eq!(draft.attachments.len(), 1);
+        assert!(draft.attachments[0].body_preview);
+        assert_eq!(draft.quote.as_ref().unwrap().html.contains("cid:photo@example.org"), show);
+        assert_eq!(s.mailbox.message(id).unwrap().attachments[0].data, expected);
+        std::fs::remove_dir_all(owned()).unwrap();
+    }
+}

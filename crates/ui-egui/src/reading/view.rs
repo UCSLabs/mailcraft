@@ -74,6 +74,41 @@ pub struct Doc {
 }
 
 impl Doc {
+    fn with_attachment_pictures(message: &Message, can_download: bool, env: Env, show: bool) -> Doc {
+        if show || !message.attachments.iter().any(|a| a.body_preview) {
+            return Doc::of_in(message, can_download, env);
+        }
+        let mut doc = Doc::of_in(message, can_download, env);
+        let parts = mailcraft_model::shown::PartIndex::new(&message.attachments);
+        fn keep(block: &mut Block, parts: &mailcraft_model::shown::PartIndex<'_>) -> bool {
+            match &mut block.kind {
+                BlockKind::Image { src, .. } => !parts.find(src).is_some_and(|(_, a)| a.body_preview),
+                BlockKind::Table(table) => {
+                    for row in &mut table.rows {
+                        for cell in &mut row.cells {
+                            cell.blocks.retain_mut(|block| keep(block, parts));
+                        }
+                    }
+                    true
+                }
+                _ => true,
+            }
+        }
+        let mut index = 0usize;
+        let mut cuts = Vec::new();
+        doc.blocks.retain_mut(|block| {
+            let cut = doc.cuts.get(index).copied().flatten();
+            index += 1;
+            let retained = keep(block, &parts);
+            if retained {
+                cuts.push(cut);
+            }
+            retained
+        });
+        doc.cuts = cuts.into();
+        doc
+    }
+
     /// The message's display blocks: from its HTML when it has some, else from its text.
     pub fn of(message: &Message) -> Doc {
         Doc::of_where(message, false)
@@ -234,6 +269,7 @@ struct Key {
 }
 
 struct Entry {
+    attachment_pictures: bool,
     /// The message the blocks were made from. Keeping it keeps its address its own: a message
     /// that is edited is a new one.
     message: Arc<Message>,
@@ -272,7 +308,10 @@ pub struct Store {
 fn same_body(a: &Message, b: &Message) -> bool {
     a.body == b.body
         && a.attachments.len() == b.attachments.len()
-        && a.attachments.iter().zip(&b.attachments).all(|(x, y)| x.content_id == y.content_id && Arc::ptr_eq(&x.data, &y.data))
+        && a.attachments
+            .iter()
+            .zip(&b.attachments)
+            .all(|(x, y)| x.content_id == y.content_id && x.body_preview == y.body_preview && Arc::ptr_eq(&x.data, &y.data))
 }
 
 /// How many layouts the cache holds, for tests.
@@ -302,10 +341,19 @@ impl Store {
 
     /// The entry for `message` shown at `place`, parsing its body when it is not known yet
     /// (`can_download`: for a window that can download pictures, see [`Doc::of_where`]).
-    fn entry(&mut self, message: &Arc<Message>, place: Place, frame: u64, can_download: bool, env: Env) -> Option<&mut Entry> {
+    fn entry(
+        &mut self,
+        message: &Arc<Message>,
+        place: Place,
+        frame: u64,
+        can_download: bool,
+        env: Env,
+        attachment_pictures: bool,
+    ) -> Option<&mut Entry> {
         let shows = |e: &Entry| {
             // Flagging or filing a message makes a new one of it; its body is still the same.
-            Arc::ptr_eq(&e.message, message) || (e.message.id == message.id && same_body(&e.message, message))
+            e.attachment_pictures == attachment_pictures
+                && (Arc::ptr_eq(&e.message, message) || (e.message.id == message.id && same_body(&e.message, message)))
         };
         let index = match self.entries.iter().position(|e| e.place == place && shows(e)) {
             Some(index) => index,
@@ -333,9 +381,10 @@ impl Store {
                 {
                     self.made += usize::from(doc.is_none());
                 }
-                let doc = doc.unwrap_or_else(|| Arc::new(Doc::of_in(message, can_download, env)));
+                let doc = doc.unwrap_or_else(|| Arc::new(Doc::with_attachment_pictures(message, can_download, env, attachment_pictures)));
                 let look = Look::of(&doc.lists, env);
                 self.entries.push(Entry {
+                    attachment_pictures,
                     message: message.clone(),
                     place,
                     doc,
@@ -405,7 +454,7 @@ impl Entry {
             Some(doc) => doc,
             None => {
                 made = 1;
-                let fresh = Arc::new(Doc::of_in(message, can_download, env));
+                let fresh = Arc::new(Doc::with_attachment_pictures(message, can_download, env, self.attachment_pictures));
                 // A look that has the blocks of the one in use keeps them, and what is laid out
                 // and selected in them.
                 if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark { self.doc.clone() } else { fresh }
@@ -431,7 +480,7 @@ pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_dow
     let store = Store::of(ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     let store = &mut *store;
-    let Some(entry) = store.entry(message, place, images::frame(ctx), can_download, env) else {
+    let Some(entry) = store.entry(message, place, images::frame(ctx), can_download, env, true) else {
         return Arc::new(Doc::of_in(message, can_download, env));
     };
     let made = entry.fit(message, can_download, env);
@@ -443,12 +492,12 @@ pub fn doc_in(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_dow
 /// The message's blocks as they are kept, for what the header says of its pictures: made, when
 /// there are none, for a guess at the body's width ([`env_of`]), and not changed to another look
 /// here, which [`show`] does once it knows the width it lays out at.
-pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool, env: Env) -> Arc<Doc> {
+pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_download: bool, env: Env, attachment_pictures: bool) -> Arc<Doc> {
     let store = Store::of(ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
-    match store.entry(message, place, images::frame(ctx), can_download, env) {
+    match store.entry(message, place, images::frame(ctx), can_download, env, attachment_pictures) {
         Some(entry) => entry.doc.clone(),
-        None => Arc::new(Doc::of_in(message, can_download, env)),
+        None => Arc::new(Doc::with_attachment_pictures(message, can_download, env, attachment_pictures)),
     }
 }
 
@@ -457,6 +506,7 @@ pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_
 /// it runs. Pictures from the web are shown when `access` says the owner asked for them, as far
 /// as they have come.
 pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place, access: Access) {
+    app.session.attachment_pictures = app.ui.attachment_pictures;
     let ctx = ui.ctx().clone();
     let light = on_light_page(app, place);
     let t = if light { Tokens::light() } else { Tokens::get(&ctx) };
@@ -474,7 +524,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     // room this `ui` has (the body's margins are already outside it), in the steps above.
     let env = Env::for_pane(width, t.dark);
     let can_download = super::remote::available(app);
-    let Some(made) = store.entry(message, place, images::frame(&ctx), can_download, env).map(|entry| entry.fit(message, can_download, env)) else {
+    let Some(made) = store
+        .entry(message, place, images::frame(&ctx), can_download, env, app.ui.attachment_pictures)
+        .map(|entry| entry.fit(message, can_download, env))
+    else {
         return;
     };
     #[cfg(test)]
@@ -483,7 +536,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     }
     #[cfg(not(test))]
     let _ = made;
-    let Some(entry) = store.entry(message, place, images::frame(&ctx), can_download, env) else { return };
+    let Some(entry) = store.entry(message, place, images::frame(&ctx), can_download, env, app.ui.attachment_pictures) else { return };
     // A reply or forward asked for here quotes it as it is read here: at this width and in this
     // theme, its HTML or its text part, as shown. (Its text part is a choice only beside HTML: one
     // drawn before its body came is not quoted as text once the HTML is there.)
