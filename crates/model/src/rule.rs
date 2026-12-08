@@ -82,7 +82,7 @@ pub enum Condition {
     /// It is not in To.
     NotToMe,
     SubjectOrBodyContains(#[serde(with = "words")] Vec<String>),
-    /// A line of the header holds one of the words ([`Message::header_lines_lowered`]).
+    /// A line of the header holds one of the words ([`Message::header_contains`]).
     HeaderContains(#[serde(with = "words")] Vec<String>),
     Sensitivity(Sensitivity),
     /// Its size is between these, in KB, both included.
@@ -223,10 +223,7 @@ impl Condition {
             Condition::ToOrCcMe => m.to.iter().chain(&m.cc).any(me),
             Condition::NotToMe => !how.me.trim().is_empty() && !m.to.iter().any(me),
             Condition::SubjectOrBodyContains(w) => any_in(w, &[&m.subject, &own_text(m, how), &m.hidden_text]),
-            Condition::HeaderContains(w) => {
-                let lines = m.header_lines_lowered();
-                any_in(w, &lines.iter().map(String::as_str).collect::<Vec<_>>())
-            }
+            Condition::HeaderContains(w) => m.header_contains(w),
             Condition::Sensitivity(s) => m.sensitivity() == *s,
             Condition::SizeBetween { min, max } => m.size_known() && m.list_size().is_some_and(|bytes| (*min..=*max).contains(&(bytes / 1024))),
             Condition::MeetingRequest => m.is_meeting_request(),
@@ -592,19 +589,27 @@ pub enum RulePart {
 }
 
 /// Whether two condition lists are the same, ignoring order and capitalization: the words of a
-/// condition compare as a rule matches them, in any order.
+/// condition compare as a rule matches them, in any order, each as often (#2430).
 pub fn same_conditions(here: &[Condition], there: &[Condition]) -> bool {
     let same = |a: &Condition, b: &Condition| match (a.words(), b.words()) {
-        (Some(x), Some(y)) => {
-            std::mem::discriminant(a) == std::mem::discriminant(b)
-                && x.len() == y.len()
-                && x.iter().all(|v| y.iter().any(|w| same_word(a.word_kind(), v, w)))
-                && y.iter().all(|w| x.iter().any(|v| same_word(a.word_kind(), v, w)))
-        }
+        (Some(x), Some(y)) => std::mem::discriminant(a) == std::mem::discriminant(b) && same_parts(x, y, |v, w| same_word(a.word_kind(), v, w)),
         (None, None) => a == b,
         _ => false,
     };
-    here.len() == there.len() && here.iter().all(|c| there.iter().any(|d| same(c, d))) && there.iter().all(|d| here.iter().any(|c| same(c, d)))
+    same_parts(here, there, same)
+}
+
+/// Whether `here` and `there` hold the same parts, in any order, each as often, by `same`.
+fn same_parts<T>(here: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    let mut left: Vec<&T> = there.iter().collect();
+    here.len() == there.len()
+        && here.iter().all(|a| match left.iter().position(|b| same(a, b)) {
+            Some(i) => {
+                left.swap_remove(i);
+                true
+            }
+            None => false,
+        })
 }
 
 fn is_false(b: &bool) -> bool {

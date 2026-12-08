@@ -100,6 +100,11 @@ pub enum RemoteOp {
         to_folder: Id,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         create: Vec<String>,
+        /// The message's `Message-ID`, as it is kept here, for a folder that only exists here
+        /// (`create` isn't empty); empty for any other, or when it has none. With it the message is
+        /// found in the mailbox made for the folder by a run whose answer was never kept (#2036).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        message_id: String,
     },
     /// The message that is `uid` in `from` was deleted for good.
     Delete { from: String, uid: u32 },
@@ -618,6 +623,11 @@ pub struct FolderDelta {
     /// the folder has been read whole once ([`crate::Folder::read_whole`]).
     #[serde(skip_serializing_if = "is_false")]
     pub complete: bool,
+    /// The limit of how many to have here left out messages newer than the folder's last reading:
+    /// one the server put there since may be missing from what was read even when it is
+    /// `complete` (#1884). The older ones a folder past the limit always leaves out don't set it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub left_out: bool,
     /// With the piece that ends a folder's reading whole: what the server's STATUS said of it
     /// before it was read ([`crate::Folder::imap_status`], #276).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -648,8 +658,8 @@ pub struct FolderDelta {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failing_gone: Vec<u32>,
     /// For a Gmail account's Inbox: which of Gmail's categories each message of it is in, as
-    /// Gmail's searches said this run (#911), and Gmail's id of it. Said once, with the piece that
-    /// ends the folder's reading; empty from every other server and folder.
+    /// Gmail's searches said this run (#911), and Gmail's id of it. Older category updates may
+    /// follow the piece that ends the folder's reading (#2437). Empty from other servers and folders.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gmail: Vec<GmailSorted>,
     /// For a folder of a Gmail account: Gmail's labels of the messages the mailbox already had
@@ -728,6 +738,9 @@ pub struct Moved {
     /// `UIDVALIDITY` of the mailbox `new_uid` belongs to; 0 when the server didn't say.
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_validity: u32,
+    /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
+    #[serde(skip_serializing_if = "is_false")]
+    pub gone: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -819,6 +832,11 @@ pub struct SyncResult {
     /// held in the Outbox with why.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unsigned: Vec<crate::signing::Unsigned>,
+    /// Outbox messages the outgoing server refused for good (a 5xx reply to the message, RFC 5321
+    /// §4.2.1), with what it said (#2347): not sent, and held in the Outbox with why, as the
+    /// same message sent again would be refused again. The run told the owner already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
     /// tried, and is still to be pushed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -931,6 +949,7 @@ impl SyncResult {
             && self.unsure.is_empty()
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
+            && self.refused.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.pushed_count() == 0)
@@ -952,6 +971,7 @@ impl SyncResult {
             unsure: _,
             blind_sent: _,
             unsigned: _,
+            refused: _,
             flagged: _,
             moved: _,
             deleted: _,
@@ -992,6 +1012,7 @@ impl SyncResult {
         self.unsure.extend(later.unsure);
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);
+        self.refused.extend(later.refused);
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
@@ -1020,6 +1041,7 @@ impl SyncResult {
                         flags,
                         removed,
                         complete,
+                        left_out,
                         status,
                         refetched,
                         refetch_done,
@@ -1048,6 +1070,7 @@ impl SyncResult {
                     folder.gmail.extend(gmail);
                     folder.gmail_labels.extend(gmail_labels);
                     folder.complete |= complete;
+                    folder.left_out |= left_out;
                     if status.is_some() {
                         folder.status = status;
                     }
@@ -1744,6 +1767,19 @@ pub const LATE_SAVE: i64 = 24 * 3_600;
 /// Most markers the mailbox keeps looking for ([`ClearMarker`]); the oldest go first.
 pub const MAX_CLEAR_MARKERS: usize = 64;
 
+/// The longest marker ([`ClearMarker::marker`]): the longest the look for its clear copies takes
+/// (`MAX_MARKER` in the network crate's Graph drafts).
+pub const MAX_MARKER_LEN: usize = 100;
+
+impl ClearMarker {
+    /// Shaped as a marker MailCraft makes: letters, digits and dashes, at most
+    /// [`MAX_MARKER_LEN`]. One of any other shape (a file edited by hand) is never looked for:
+    /// the look refuses it before asking the server.
+    pub fn well_shaped(&self) -> bool {
+        !self.marker.is_empty() && self.marker.len() <= MAX_MARKER_LEN && self.marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    }
+}
+
 /// How far a run's rename of a category has got ([`GraphMailResult::renaming`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1764,6 +1800,9 @@ pub enum SharedRefusal {
     NoMailbox,
     /// `MailboxNotEnabledForRESTAPI`: the mailbox can't be reached through Microsoft Graph.
     NotThroughGraph,
+    /// `ErrorGroupIsUsedInNonGroupURI`: the address is a Microsoft 365 group's, whose mailbox
+    /// isn't a shared mailbox and is only at `/groups/{id}`, which isn't read yet (#2360; reading it is #2353).
+    IsGroup,
 }
 
 impl SharedRefusal {
@@ -1773,6 +1812,7 @@ impl SharedRefusal {
             SharedRefusal::NoAccess => "Microsoft won't open this shared mailbox for you: you need Full Access to it",
             SharedRefusal::NoMailbox => "Microsoft has no mailbox at this address",
             SharedRefusal::NotThroughGraph => "this mailbox can't be reached through Microsoft Graph (MailboxNotEnabledForRESTAPI)",
+            SharedRefusal::IsGroup => "this address is a Microsoft 365 group's, and MailCraft can't open a group's mailbox yet",
         }
     }
 }
@@ -1975,8 +2015,24 @@ mod tests {
     fn changes_for_the_server_read_and_write_as_json() {
         let ops = vec![
             RemoteOp::Flags { folder: "INBOX".into(), uid: 7, read: Some(true), flagged: None, answered: Some(false) },
-            RemoteOp::Move { message: 12, from: "INBOX".into(), uid: 7, to: "Archive".into(), to_folder: 4, create: vec![] },
-            RemoteOp::Move { message: 13, from: "INBOX".into(), uid: 8, to: String::new(), to_folder: 5, create: vec!["Receipts".into()] },
+            RemoteOp::Move {
+                message: 12,
+                from: "INBOX".into(),
+                uid: 7,
+                to: "Archive".into(),
+                to_folder: 4,
+                create: vec![],
+                message_id: String::new(),
+            },
+            RemoteOp::Move {
+                message: 13,
+                from: "INBOX".into(),
+                uid: 8,
+                to: String::new(),
+                to_folder: 5,
+                create: vec!["Receipts".into()],
+                message_id: "receipt@mail.example".into(),
+            },
             RemoteOp::Delete { from: "Trash".into(), uid: 2 },
         ];
         assert_eq!(ops.iter().map(RemoteOp::mailbox).collect::<Vec<_>>(), ["INBOX", "INBOX", "INBOX", "Trash"]);
@@ -1985,7 +2041,8 @@ mod tests {
         // A flag that wasn't changed here isn't named at all.
         assert!(json.contains(r#"{"flags":{"folder":"INBOX","uid":7,"read":true,"answered":false}}"#), "{json}");
         assert!(json.contains(r#"{"move":{"message":12,"from":"INBOX","uid":7,"to":"Archive","toFolder":4}}"#), "{json}");
-        assert!(json.contains(r#""toFolder":5,"create":["Receipts"]"#) && json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
+        assert!(json.contains(r#""toFolder":5,"create":["Receipts"],"messageId":"receipt@mail.example"}"#), "{json}");
+        assert!(json.contains(r#"{"delete":{"from":"Trash","uid":2}}"#), "{json}");
         let back: SyncRequest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.ops, req.ops);
         assert!(format!("{req:?}").contains("ops: 4") && !format!("{req:?}").contains("hunter2"));
@@ -1993,7 +2050,10 @@ mod tests {
 
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
-            moved: vec![Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9 }, Moved::default()],
+            moved: vec![
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { gone: true, ..Default::default() },
+            ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],
             created: vec![Created { folder: 5, remote: "Receipts".into() }],
             filed: vec![3],

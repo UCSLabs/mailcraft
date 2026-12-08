@@ -129,7 +129,7 @@ pub fn is_enveloped(cms: &[u8]) -> bool {
         // (Told by its first bytes alone: too large to open, but still an Encrypted message.)
         return head_type(cms).is_some_and(|t| t == ENVELOPED_DATA || t == AUTH_ENVELOPED_DATA);
     }
-    let Some(der) = ber::to_der(cms) else { return false };
+    let Some(der) = ber::to_der_borrowed(cms) else { return false };
     content_info(&der).is_some_and(|(t, _)| t == ENVELOPED_DATA || t == AUTH_ENVELOPED_DATA)
 }
 
@@ -241,7 +241,9 @@ impl Cipher {
 struct Envelope<'a> {
     recipients: Vec<Recipient<'a>>,
     other_recipients: bool,
-    encrypted: Encrypted<'a>,
+    /// `None` when it can't be read (a cipher not known here): known once a recipient is the
+    /// owner, so a message for somebody else still says it isn't for the owner (#2421).
+    encrypted: Option<Encrypted<'a>>,
 }
 
 /// Opens the Encrypted message `cms` (the CMS of an `application/pkcs7-mime` part, decoded from
@@ -273,6 +275,7 @@ pub fn decrypt<E>(
                 continue;
             }
             matched = true;
+            let Some(encrypted) = &envelope.encrypted else { return Err(DecryptError::Failed) };
             if asked >= MAX_UNWRAPS {
                 return Err(DecryptError::Failed);
             }
@@ -281,8 +284,8 @@ pub fn decrypt<E>(
                 Unwrapped::Stop(e) => return Err(DecryptError::Holder(e)),
                 Unwrapped::Refused => {}
                 Unwrapped::Key(key) => {
-                    if let Some(content) = open(&envelope.encrypted, &key) {
-                        return Ok(Decrypted { content, certificate: index, authenticated: envelope.encrypted.cipher.authenticated() });
+                    if let Some(content) = open(encrypted, &key) {
+                        return Ok(Decrypted { content, certificate: index, authenticated: encrypted.cipher.authenticated() });
                     }
                 }
             }
@@ -337,8 +340,7 @@ fn read_envelope(content: Tlv<'_>, auth: bool) -> Option<Envelope<'_>> {
             _ => other_recipients = true,
         }
     }
-    let encrypted_info = fields.next()?;
-    let encrypted = read_encrypted(&encrypted_info, auth, &mut fields)?;
+    let encrypted = fields.next().and_then(|info| read_encrypted(&info, auth, &mut fields));
     Some(Envelope { recipients, other_recipients, encrypted })
 }
 

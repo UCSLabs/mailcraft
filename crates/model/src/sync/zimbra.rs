@@ -3,10 +3,10 @@
 //! A mailbox kept in step through a Zimbra server's own web service: what a run is asked to do and
 //! what it brings back.
 //!
-//! **Shapes only for now**: nothing speaks the protocol yet, and a run that is asked for answers
-//! that it is not built. The shapes are here so that the pieces can be built against them one at a
-//! time, as an account's kind and settings ([`crate::AccountKind::Zimbra`],
-//! [`crate::ZimbraServer`]) are.
+//! **The engine doesn't take a run in yet**: the host's side (`mailcraft-zimbra`) reads mail down
+//! into these shapes, but the engine builds no request and answers that taking a result in is not
+//! built. The shapes are here so that the pieces can be built against them one at a time, as an
+//! account's kind and settings ([`crate::AccountKind::Zimbra`], [`crate::ZimbraServer`]) are.
 //!
 //! The counterpart of [`EwsMailRequest`](super::EwsMailRequest) and
 //! [`JmapMailRequest`](super::JmapMailRequest), beside them rather than bent into them. Plain data:
@@ -58,6 +58,13 @@ pub const MAX_ZIMBRA_PAGE_MESSAGES: usize = 2000;
 
 /// Most pages one piece of an answer holds.
 pub const MAX_ZIMBRA_PAGES: usize = 10_000;
+
+/// Most messages and removals one piece holds, all its pages together, and most bytes of their
+/// text: each page within its own cap is not enough, since a piece of many pages would be taken
+/// in all at once. (A host hands over a page a piece, read from answers of at most 16 MiB each;
+/// a piece past these is refused whole, and nothing of it is taken in.)
+pub const MAX_ZIMBRA_PIECE_MESSAGES: usize = 10_000;
+pub const MAX_ZIMBRA_PIECE_BYTES: usize = 64 * 1024 * 1024;
 
 /// Most problems one piece of an answer reports, and the longest, in characters.
 pub const MAX_ZIMBRA_ERRORS: usize = 100;
@@ -119,7 +126,8 @@ pub struct ZimbraResume {
     /// The id of the item the last page ended on; empty reads the folder from its start.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cursor: String,
-    /// The sort value the last page ended on (the item's `d`, in milliseconds).
+    /// The sort value the last page ended on, in milliseconds: the search hit's `sf` (what the
+    /// server sorted the page by), or the item's `d` when the hit has none.
     pub sort: u64,
 }
 
@@ -294,6 +302,17 @@ fn message_content_ok(m: &GraphMessage) -> bool {
         && m.to.iter().chain(&m.cc).all(person)
 }
 
+/// The bytes of a message's text that [`message_content_ok`] holds to sizes, all together: what a
+/// piece holds of them is held to [`MAX_ZIMBRA_PIECE_BYTES`].
+pub fn zimbra_message_bytes(m: &GraphMessage) -> usize {
+    let person = |a: &crate::Address| a.name.len().saturating_add(a.email.len());
+    [m.subject.len(), m.preview.len(), m.message_id.len(), person(&m.from)]
+        .into_iter()
+        .chain(m.server.categories.iter().map(String::len))
+        .chain(m.to.iter().chain(&m.cc).map(person))
+        .fold(0, usize::saturating_add)
+}
+
 impl ZimbraMailResult {
     /// Whether the server answered a request of the run's with what it holds (its folders, or a
     /// page of messages): it took the password the run went with.
@@ -401,6 +420,9 @@ impl ZimbraMailResult {
         }) {
             return Err("has a draft or a send that can't be one");
         }
+        if self.progress.as_ref().is_some_and(|p| p.folder.len() > MAX_TEXT) {
+            return Err("has a folder in its progress whose name is longer than is taken in");
+        }
         if crate::ZimbraServer::check_fingerprint(&self.untrusted).is_err() {
             return Err("has a certificate fingerprint that can't be one");
         }
@@ -416,17 +438,31 @@ impl ZimbraMailResult {
             if listing.folders.len() > MAX_LISTED_FOLDERS {
                 return Err(TOO_MANY);
             }
-            let odd = |f: &GraphFolder| !zimbra_id_ok(&f.id) || (!f.parent.is_empty() && !zimbra_id_ok(&f.parent)) || f.name.len() > 4096;
+            let odd = |f: &GraphFolder| !zimbra_id_ok(&f.id) || (!f.parent.is_empty() && !zimbra_id_ok(&f.parent)) || f.name.len() > MAX_TEXT;
             if listing.folders.iter().any(odd) {
                 return Err(ODD_ID);
             }
         }
+        // (The messages read back after a change count toward the piece's bytes too, #2428.)
+        let mut bytes = self.messages.iter().filter_map(|done| done.there.as_deref()).map(zimbra_message_bytes).fold(0usize, usize::saturating_add);
+        if bytes > MAX_ZIMBRA_PIECE_BYTES {
+            return Err(TOO_MANY);
+        }
+        let mut held = 0usize;
         for page in &self.pages {
             if page.messages.len() > MAX_ZIMBRA_PAGE_MESSAGES || page.removed.len() > MAX_ZIMBRA_PAGE_MESSAGES {
                 return Err(TOO_MANY);
             }
+            held = held.saturating_add(page.messages.len()).saturating_add(page.removed.len());
+            if held > MAX_ZIMBRA_PIECE_MESSAGES {
+                return Err(TOO_MANY);
+            }
             if page.messages.iter().any(|m| !message_content_ok(m)) {
                 return Err("has a message whose text is longer than is taken in");
+            }
+            bytes = page.messages.iter().map(zimbra_message_bytes).fold(bytes, usize::saturating_add);
+            if bytes > MAX_ZIMBRA_PIECE_BYTES {
+                return Err(TOO_MANY);
             }
             // A page of changes names each message's folder; a folder's page names its folder.
             if (!page.folder.is_empty() && !zimbra_id_ok(&page.folder))
@@ -442,7 +478,9 @@ impl ZimbraMailResult {
     }
 
     /// Take in the next piece of the same run, for a caller that takes a run in at once: the pages
-    /// and the rest in the order they came, and what the last piece says of the end.
+    /// and the rest in the order they came, and what the last piece says of the end. Nothing is
+    /// held to [`Self::check`]'s caps here: a whole run may hold more than one piece is allowed,
+    /// so it is each piece that is checked, before it is absorbed.
     pub fn absorb(&mut self, piece: ZimbraMailResult) {
         self.account = piece.account;
         for (mine, theirs) in

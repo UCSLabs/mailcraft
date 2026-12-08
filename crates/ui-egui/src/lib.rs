@@ -72,6 +72,8 @@ mod attachment_open;
 #[cfg(test)]
 mod attachment_preview_rtl_tests;
 #[cfg(test)]
+mod keep_pictures_tests;
+#[cfg(test)]
 mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
@@ -491,6 +493,8 @@ pub struct Services {
     /// Desktop: search a Microsoft mailbox on its server, one page, on a background thread
     /// (R6.2: More results on the server, only on the owner's click).
     pub graph_search: Option<Box<dyn Fn(server_search::GraphSearchJob) -> Receiver<mailcraft_model::sync::GraphSearchResult>>>,
+    /// Obtain a Graph mail token without downloading mail, for an explicit server read.
+    pub graph_mail_access: Option<Box<dyn Fn(mailcraft_host::fetch::Access) -> Receiver<mailcraft_host::fetch::Renewal>>>,
     /// Keep a Microsoft account's tasks in step with Microsoft To Do (#248; [`task_sync`]).
     pub graph_tasks: Option<Box<dyn Fn(task_sync::TasksJob) -> Receiver<task_sync::TasksResult>>>,
     /// Keep a Microsoft account's rules on its server (#566; [`rule_sync`]).
@@ -512,6 +516,13 @@ pub struct Services {
     /// The same host: fetch messages of a JMAP account whole, as `graph_fetch` does for a Microsoft
     /// account (`mailcraft_jmap::fetch::fetch_messages`).
     pub jmap_fetch: Option<Box<dyn Fn(jmap_mail::JmapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// The same host: listen to a JMAP account's event source (RFC 8620 §7.3,
+    /// `mailcraft_jmap::push::watch`) as a task of its own, and say when its server has news, as the
+    /// IDLE watch of an IMAP account does (#1522, [`idle_watch`]). The watch ends when the job's
+    /// `cancel` is set, which is the flag of the [`IdleWatch`] handed back. The job's request names the
+    /// account, its address, its session and the kind of its secret alone. Absent where no host does
+    /// (the desktop app): the account keeps to its timer.
+    pub jmap_push: Option<Box<dyn Fn(jmap_mail::JmapJob) -> IdleWatch>>,
     /// Desktop: read an Exchange server account (#252, E6) as the job says, on a background thread:
     /// sign in to the account's server with the job's password (Basic over TLS, the certificate
     /// trusted as the request says), read what the request asks for (`mailcraft_ews::sync_mail`) and
@@ -652,13 +663,19 @@ pub struct Services {
     /// only so much and waits only so long (`mailcraft_net::pictures::fetch`). The bytes, or why
     /// there are none, arrive through the channel and the host wakes the UI. Absent in the
     /// browser and the tests: pictures on the web then stay placeholders, and nothing is offered.
-    pub pictures: Option<Box<dyn Fn(String) -> Receiver<Result<Vec<u8>, String>>>>,
+    /// The flag says whether the host may look in and keep it in `picture_cache`: never for a
+    /// picture of an opened Encrypted message, which is held in memory only (#2413).
+    pub pictures: Option<Box<dyn Fn(String, bool) -> Receiver<Result<Vec<u8>, String>>>>,
     /// Desktop: the pictures the host keeps on disk between runs, so that a picture the owner
     /// asked for once is not asked of its server again at every start ([`PictureCache`]). The
     /// host looks there before it downloads, and what it finds comes through `pictures` like
     /// any download; this is only for saying how much is kept and for forgetting it. Absent
     /// where nothing is kept (the browser, the tests, the sample mailbox).
     pub picture_cache: Option<Box<dyn PictureCache>>,
+    /// Set by the window each frame to `true` when the owner turned off keeping downloaded
+    /// pictures (`UiState::keep_pictures`, #1346): the host then neither reads nor writes its
+    /// picture cache for `pictures` and `sender_images`.
+    pub pictures_memory_only: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Desktop: the picture of a sender, by their address, on a background thread, once the
     /// owner turned sender images on ([`sender_images`]): what Gravatar has for the address,
     /// else the icon favicon.im (or else Google) has for its domain, downloaded and kept like
@@ -817,6 +834,12 @@ pub trait RichClipboard {
     fn put_text(&self, _text: &str) -> Result<(), String> {
         Err("the clipboard cannot write plain text".into())
     }
+    /// Put a picture on the clipboard as a picture, as other programs paste one (a drawing
+    /// program, a document): `bytes` are a picture file's (PNG, JPEG, GIF or WebP), a
+    /// moving one as its first frame.
+    fn put_image(&self, _bytes: &[u8]) -> Result<(), String> {
+        Err("the clipboard cannot write a picture".into())
+    }
     /// The HTML on the clipboard, when what is on it has HTML.
     fn html(&self) -> Option<String>;
     /// The picture on the clipboard as PNG, when what is on it is a picture.
@@ -834,6 +857,8 @@ pub trait RichClipboard {
         None
     }
 }
+
+pub use reading::images::picture_rgba;
 
 /// The largest side of a picture taken from the clipboard, in pixels.
 pub const MAX_PICTURE_SIDE: usize = 4096;
@@ -1029,6 +1054,11 @@ pub struct UiState {
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
+    /// Format Text › Show/Hide ¶ (#1278): paragraph marks, spaces, tabs and manual line breaks
+    /// while a message or a signature is edited. Off until the owner turns it on, and kept with
+    /// the other window settings. The marks are painted over the text; they are not part of the
+    /// message and are not sent.
+    pub show_formatting_marks: bool,
     /// Interface theme: light, Classic Light (#1203), dark, or follow the OS appearance.
     pub theme: theme::Appearance,
     /// High contrast: a stronger version of whichever theme is in use.
@@ -1155,6 +1185,9 @@ pub struct UiState {
     /// in the message list, from Gravatar, favicon.im and Google. Off unless the owner turns it on:
     /// asking tells those services whose pictures are looked at.
     pub sender_images: bool,
+    /// Keep the pictures downloaded from the web on this computer's disk (#1346). On unless the
+    /// owner turns it off: then they live in memory only, are fetched again when next needed.
+    pub keep_pictures: bool,
     pub attachment_previews: bool,
     /// Attachment formats the owner chose to preview without a separate confirmation.
     #[serde(deserialize_with = "read_attachment_preview_without_warning", skip_serializing_if = "std::collections::BTreeSet::is_empty")]
@@ -1208,6 +1241,7 @@ impl Default for UiState {
             backstage_page: "info".into(),
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
+            show_formatting_marks: false,
             theme: theme::Appearance::default(),
             high_contrast: false,
             animations: motion::Motion::default(),
@@ -1256,6 +1290,7 @@ impl Default for UiState {
             picture_senders: Vec::new(),
             picture_domains: Vec::new(),
             sender_images: false,
+            keep_pictures: true,
             attachment_previews: false,
             attachment_preview_without_warning: Default::default(),
             collapsed_calendar_groups: Vec::new(),
@@ -1319,6 +1354,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
+    (
+        "ui.showFormattingMarks",
+        "Show/Hide formatting marks",
+        "Format Text › Paragraph",
+        r#"{"value"?: bool} — on draws paragraph marks, spaces, tabs and manual line breaks while a message or a signature is edited; off hides them. They are not part of the message"#,
+    ),
     (
         "ui.dialog",
         "Open Dialog",
@@ -1707,6 +1748,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.downloadPicturesAutomatically", "Download Pictures in Mail Automatically", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     ("ui.downloadPicturesFromContacts", "Download Pictures in Mail from Contacts", "File › Options", r#"{"value"?: bool (default: toggle)}"#),
     (
+        "ui.keepPictures",
+        "Keep Downloaded Pictures on This Computer",
+        "File › Options",
+        r#"{"value"?: bool (default: toggle)} — on (the default): pictures from the web, and sender images, are kept on disk for up to 30 days; off: nothing is written to disk; held in memory only while the program runs, and fetched again when next needed, so their server may see more openings. What is already kept stays until Clear Downloaded Pictures"#,
+    ),
+    (
         "ui.senderImages",
         "Show Sender Images",
         "File › Options",
@@ -1728,7 +1775,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.copySelection",
         "Copy Selected Text",
         "Message",
-        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text"#,
+        r#"{"pane": true} | {"window": number} (default: where the keys go) — the text selected in a message being read, to the clipboard as plain text and HTML; a lone picture goes as the picture (answer {"picture":true,"bytes":n}), else {"chars":n}"#,
     ),
     (
         "ui.selectAllInMessage",
@@ -2993,9 +3040,10 @@ impl MailApp {
         {
             self.recipient_focus_wanted = answer.get("compose").and_then(Value::as_u64);
         }
-        // Formatting keeps the keyboard where the owner is typing. If a header field has it,
-        // the ribbon still formats the body without moving the keyboard out of that field.
-        let format_body = id.starts_with("format.")
+        // Formatting keeps the keyboard where the owner is typing, and so does Show/Hide ¶.
+        // If a header field has it, the ribbon still does that work without moving the keyboard
+        // out of that field.
+        let format_body = (id.starts_with("format.") || id == "ui.showFormattingMarks")
             && self.ctx.as_ref().zip(self.session.compose_id()).is_none_or(|(ctx, compose)| compose::focused_header(ctx, compose).is_none());
         // What was done to the text being written leaves the keyboard in it.
         if r.is_ok()
@@ -3345,6 +3393,14 @@ impl MailApp {
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
                 Ok(json!({"value": self.ui.ribbon_collapsed}))
+            }
+            "ui.showFormattingMarks" => {
+                let value = match switched(p, self.ui.show_formatting_marks) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_formatting_marks = value;
+                Ok(json!({"value": value}))
             }
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
                 Some(mode) => {
@@ -4314,6 +4370,16 @@ impl MailApp {
         if self.offline() {
             return Err(crate::send_receive::said());
         }
+        // A short Graph authorization may be in flight. Report the actual job,
+        // rather than describing it as a calendar update. Unrelated mail runs
+        // can still proceed; an all-account round waits for the sign-in.
+        if self.server_searching.renewing_account().is_some_and(|renewing| {
+            p.get("account")
+                .and_then(Value::as_u64)
+                .is_none_or(|target| self.session.mailbox.owner_of(target).map_or(target, |owner| owner.id) == renewing)
+        }) {
+            return Err(tl!("Renewing the sign-in…").to_string());
+        }
         // The Inbox checked by itself gives way to a run (#276).
         self.give_up_inbox_check();
         // (A run that only goes up and waits for its marks to be written holds the one send gate.)
@@ -4622,7 +4688,8 @@ impl MailApp {
             self.secrets_opening = opening;
             // A question about the mailbox that was open goes with it: it names messages and
             // accounts by ids, which the other mailbox may have too (#503). So does a calendar
-            // server's password being typed: it would be held for the other mailbox's account.
+            // server's password being typed: it would be held for the other mailbox's account, and
+            // the window that sets up its servers would save them for it (#2412).
             // (And the stop before an Encrypted send, which names its message the same way:
             // CodeRabbit on #1116.)
             if matches!(
@@ -4631,6 +4698,7 @@ impl MailApp {
                     dialogs::Dialog::Confirm { .. }
                         | dialogs::Dialog::SearchFavorite { .. }
                         | dialogs::Dialog::DavPassword(..)
+                        | dialogs::Dialog::DavSettings(..)
                         | dialogs::Dialog::EncryptStop(_)
                 )
             ) {

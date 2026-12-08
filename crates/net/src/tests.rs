@@ -166,9 +166,173 @@ fn inbox(world: &mut ImapWorld) -> &mut FakeMailbox {
     world.mailboxes.iter_mut().find(|m| m.raw == "INBOX").unwrap()
 }
 
-/// How many whole messages the server was asked for.
+/// How many whole messages the server was asked for, including every UID in a group fetch.
 fn downloads(imap: &FakeImap) -> usize {
-    imap.world().log.iter().filter(|line| line.contains("BODY.PEEK[]")).count()
+    imap.world()
+        .log
+        .iter()
+        .filter(|line| line.contains("BODY.PEEK[]"))
+        .filter_map(|line| line.split_whitespace().nth(3))
+        .flat_map(|set| set.split(','))
+        .map(|range| {
+            let (first, last) = range.split_once(':').unwrap_or((range, range));
+            last.parse::<usize>().unwrap() - first.parse::<usize>().unwrap() + 1
+        })
+        .sum()
+}
+
+fn batch_inbox() -> ImapWorld {
+    let mut world = imap_world();
+    world.mailboxes.retain(|m| m.raw == "INBOX");
+    inbox(&mut world).messages = (1..=12).map(|uid| message(uid, "", &format!("Message {uid}"))).collect();
+    world
+}
+
+#[test]
+fn sync_downloads_small_bodies_together_and_applies_them_newest_first() {
+    check_group_fetch(false, &[&[12], &[7, 8, 9, 10, 11], &[1, 2, 3, 4, 5, 6]], &[1, 2, 3]);
+    check_group_fetch(true, &[&[11, 12], &[7, 8, 9, 10], &[1, 2, 3, 4, 5, 6]], &[2, 3, 4]);
+}
+
+fn check_group_fetch(unknown_size: bool, expected_pieces: &[&[u32]], expected_commands: &[usize]) {
+    let mut world = batch_inbox();
+    if unknown_size {
+        inbox(&mut world).messages.iter_mut().find(|m| m.uid == 11).unwrap().claimed_size = Some(0);
+    }
+    let imap = Fake::imap(world);
+    let ask = request(account(Some(&imap), None), local_folders());
+    let mut pieces = Vec::new();
+    let mut commands_at_delivery = Vec::new();
+    sync_as(&ask, batches_of(6), Host::default(), &AtomicBool::new(false), &mut |piece| {
+        if piece.new_count() != 0 {
+            commands_at_delivery.push(sent(&imap, "BODY.PEEK[]"));
+        }
+        pieces.push(piece);
+    });
+    let inbox_pieces = pieces.iter().flat_map(|p| &p.folders).filter(|f| f.remote == "INBOX").collect::<Vec<_>>();
+    let delivered = inbox_pieces.iter().filter(|f| !f.new.is_empty()).map(|f| uids(&f.new)).collect::<Vec<_>>();
+
+    assert!(pieces.iter().all(|p| p.errors.is_empty()));
+    assert_eq!(sent(&imap, "BODY.PEEK[]"), *expected_commands.last().unwrap(), "body-fetch command count");
+    // The fake server answers in UID order. The newest delivery piece must still arrive first.
+    assert_eq!(delivered, expected_pieces);
+    assert_eq!(commands_at_delivery, expected_commands);
+    assert!(inbox_pieces.last().is_some_and(|f| f.uid_seen == 12 && f.complete));
+    assert_eq!(downloads(&imap), 12, "each message is requested once");
+    assert_eq!(sent(&imap, "UID FETCH 12 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 1);
+}
+
+#[test]
+fn a_refused_or_interrupted_body_batch_is_retried_as_individual_messages() {
+    for interrupted in [false, true] {
+        let imap = Fake::imap(batch_inbox());
+        let failed = if interrupted { vec![6, 7, 8, 9, 10] } else { Vec::new() };
+        if interrupted {
+            // The fake sends several complete bodies before the batch breaks. The downgrade must
+            // leave all five individual reconnects available to isolate the broken messages.
+            imap.world().cut_at_uids.clone_from(&failed);
+        } else {
+            imap.world().refuse = vec!["UID FETCH 1:11 (UID FLAGS INTERNALDATE BODY.PEEK[])".into()];
+        }
+        let ask = request(account(Some(&imap), None), local_folders());
+        let result = whole(&ask, Limits::kept_whole(), Host::default());
+        let inbox = delta(&result, "INBOX");
+        let expected = (1..=12).filter(|uid| !failed.contains(uid)).collect::<Vec<_>>();
+
+        let mut received = uids(&inbox.new);
+        received.sort_unstable();
+        assert_eq!(received, expected, "interrupted: {interrupted}");
+        assert_eq!(sent(&imap, "UID FETCH 1:11 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 1);
+        assert_eq!(sent(&imap, "UID FETCH 6 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 1);
+        assert_eq!(result.errors.len(), failed.len());
+        if interrupted {
+            assert_eq!(inbox.failed, failed);
+            assert_eq!((inbox.complete, inbox.uid_seen), (false, 5));
+        } else {
+            assert!(inbox.failed.is_empty());
+            assert_eq!((inbox.complete, inbox.uid_seen), (true, 12));
+        }
+    }
+}
+
+#[test]
+fn a_partial_body_batch_keeps_received_messages_and_fetches_only_the_missing_ones_again() {
+    let mut world = batch_inbox();
+    let body = &inbox(&mut world).messages.iter().find(|m| m.uid == 8).unwrap().body;
+    let reply = format!("* 8 FETCH (UID 8 FLAGS () BODY[] {{{}}}\r\n{})\r\n{{tag}} OK done\r\n", body.len(), String::from_utf8_lossy(body));
+    world.answers.push(("UID FETCH 1:11 (UID FLAGS INTERNALDATE BODY.PEEK[])".into(), reply));
+    let imap = Fake::imap(world);
+    let result = sync(&request(account(Some(&imap), None), local_folders()));
+    assert!(result.errors.is_empty());
+    let inbox = delta(&result, "INBOX");
+    assert_eq!(uids(&inbox.new), (1..=12).collect::<Vec<_>>());
+    assert_eq!(sent(&imap, "UID FETCH 1:11 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 1);
+    assert_eq!(sent(&imap, "UID FETCH 8 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 0);
+    assert_eq!(sent(&imap, "UID FETCH 7 (UID FLAGS INTERNALDATE BODY.PEEK[])"), 1);
+}
+
+#[test]
+fn messages_downloaded_alone_after_a_partial_group_are_handed_over_when_due() {
+    let mut world = batch_inbox();
+    let body = &inbox(&mut world).messages.iter().find(|m| m.uid == 1).unwrap().body;
+    let reply = format!("* 1 FETCH (UID 1 FLAGS () BODY[] {{{}}}\r\n{})\r\n{{tag}} OK done\r\n", body.len(), String::from_utf8_lossy(body));
+    world.answers.push(("UID FETCH 1:11 (UID FLAGS INTERNALDATE BODY.PEEK[])".into(), reply));
+    let imap = Fake::imap(world);
+    let ask = request(account(Some(&imap), None), local_folders());
+    let mut delivered = Vec::new();
+    let limits = Limits { batch_wait: Duration::ZERO, ..batches_of(50) };
+    sync_as(&ask, limits, Host::default(), &AtomicBool::new(false), &mut |piece| {
+        assert!(piece.errors.is_empty(), "{:?}", piece.errors);
+        for folder in piece.folders.iter().filter(|f| f.remote == "INBOX" && !f.new.is_empty()) {
+            let mut got = uids(&folder.new);
+            got.sort_unstable();
+            delivered.push(got);
+        }
+    });
+    // UIDs 11 to 2 each need a request of their own and go as soon as they are due; UID 1, which
+    // came with the group, waits for the last of them.
+    let mut expected = vec![vec![12]];
+    expected.extend((3..=11).rev().map(|uid| vec![uid]));
+    expected.push(vec![1, 2]);
+    assert_eq!(delivered, expected);
+}
+
+#[test]
+fn a_group_that_stalls_on_a_one_session_server_is_downloaded_one_by_one() {
+    let imap = Fake::imap(batch_inbox());
+    imap.world().max_sessions = Some(1);
+    imap.world().stall_on = Some("UID FETCH 1:11 (".into());
+    let ask = request(account(Some(&imap), None), local_folders());
+    let result = whole(&ask, impatient(Duration::from_millis(300), Duration::from_secs(60)), Host::default());
+    assert_eq!(result.errors, Vec::<String>::new());
+    let inbox = delta(&result, "INBOX");
+    let mut received = uids(&inbox.new);
+    received.sort_unstable();
+    assert_eq!(received, (1..=12).collect::<Vec<_>>());
+    assert_eq!((inbox.complete, inbox.uid_seen), (true, 12));
+    assert_eq!(sent(&imap, "UID FETCH 1:11 ("), 1);
+}
+
+#[test]
+fn a_refused_replacement_sign_in_stops_group_download_retries() {
+    let imap = Fake::imap(batch_inbox());
+    imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+    let ask = request(account(Some(&imap), None), local_folders());
+    let mut result = SyncResult::default();
+    sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+        if piece.new_count() != 0 && result.new_count() == 0 {
+            // Refuse the replacement sign-in, then drop any further attempts.
+            imap.world().password_replies =
+                ["NO [AUTHENTICATIONFAILED] synthetic reconnect refusal", "DROP", "DROP", "DROP"].into_iter().map(str::to_owned).collect();
+        }
+        result.absorb(piece);
+    });
+
+    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+    assert_eq!(imap.world().connections, 2);
+    let inbox = delta(&result, "INBOX");
+    assert_eq!(uids(&inbox.new), [12]);
+    assert!(!inbox.complete);
 }
 
 #[test]
@@ -688,10 +852,12 @@ fn the_outbox_is_sent_in_one_session() {
     assert_eq!(
         result.errors,
         [
-            "Couldn't send \"Refused one\": the server said: nobody@example.org: 550 5.1.1 no such user",
+            "Couldn't send 'Refused one': the server said: nobody@example.org: 550 5.1.1 no such user. It is held in the Outbox.",
             "Couldn't send \"To nobody\": the message has no recipients"
         ]
     );
+    // A recipient refused for good (550) refuses the message for good: it is held (#2347).
+    assert_eq!(result.refused, [(502, "the server said: nobody@example.org: 550 5.1.1 no such user".to_string())]);
     assert!(result.folders.is_empty());
     assert_eq!(result.summary(), result.errors[0]);
 
@@ -713,6 +879,97 @@ fn the_outbox_is_sent_in_one_session() {
     // A message without a date is dated when it is sent.
     assert!(world.delivered[1].data.to_lowercase().contains("date: "));
     assert!(!world.delivered[1].data.contains("1970"), "{}", world.delivered[1].data);
+}
+
+/// #2347: a message the server refuses for good (5xx, RFC 5321 §4.2.1) is said to be refused, with
+/// what the server said, to be held; one it refuses for now (4xx) is not, and is tried again by
+/// the next run. Neither stops the rest from going.
+#[test]
+fn a_message_refused_for_good_is_held_and_one_refused_for_now_is_not() {
+    let smtp = Fake::smtp(SmtpWorld { after_data: "550 Attached file 'a.eml' has disallowed extension.".into(), ..smtp_world() });
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    request.outbox = vec![hello(), Message { id: 10, subject: "Second".into(), ..hello() }];
+    let result = sync(&request);
+    assert!(result.sent.is_empty());
+    let why = "the server said: 550 Attached file 'a.eml' has disallowed extension.";
+    assert_eq!(result.refused, [(9, why.to_string()), (10, why.to_string())]);
+    assert_eq!(result.errors.len(), 2);
+    assert!(
+        result.errors[0].starts_with("Couldn't send 'Hello': ") && result.errors[0].ends_with("It is held in the Outbox."),
+        "{:?}",
+        result.errors
+    );
+    assert!(result.has_news(), "the mailbox is told, to hold them");
+    assert_eq!(result.auth_refused, Some(false), "a refused message is no refused sign-in");
+    // For now: said as before, and not held.
+    smtp.world().after_data = "451 4.3.0 try again later".into();
+    let result = sync(&request);
+    assert!(result.refused.is_empty() && result.sent.is_empty());
+    assert_eq!(result.errors[0], "Couldn't send \"Hello\": the server said: 451 4.3.0 try again later");
+    // Taken: sent.
+    smtp.world().after_data.clear();
+    assert_eq!(sync(&request).sent, [9, 10]);
+}
+
+/// #2347: a refusal that is the account's to put right, not the message's, holds nothing: a relay
+/// told "no sign-in" that wants one (#836), and a server that wants a sign-in first (530).
+#[test]
+fn a_refusal_for_want_of_a_sign_in_holds_nothing() {
+    let smtp = Fake::smtp(SmtpWorld { auth: true, auth_optional: true, deny_relay: true, ..smtp_world() });
+    let mut relay = account(None, Some(&smtp));
+    relay.outgoing_without_sign_in = true;
+    let mut asked = request(relay, local_folders());
+    asked.outbox = vec![hello()];
+    let result = sync(&asked);
+    assert!(result.refused.is_empty() && result.sent.is_empty(), "{result:?}");
+    assert!(result.errors[0].contains("554 5.7.1"), "{:?}", result.errors);
+    // 530 at MAIL FROM.
+    let smtp = Fake::smtp(SmtpWorld { auth: true, ..smtp_world() });
+    let mut asked = request(Account { username: String::new(), ..account(None, Some(&smtp)) }, local_folders());
+    asked.outbox = vec![hello()];
+    asked.password = String::new();
+    let result = sync(&asked);
+    assert!(result.refused.is_empty() && result.sent.is_empty(), "{result:?}");
+    assert!(result.errors[0].contains("530"), "{:?}", result.errors);
+}
+
+#[test]
+fn a_policy_refusal_from_a_relay_without_sign_in_is_held() {
+    let smtp = Fake::smtp(SmtpWorld { auth: false, after_data: "550 5.7.1 Message rejected by policy".into(), ..smtp_world() });
+    let mut relay = account(None, Some(&smtp));
+    relay.outgoing_without_sign_in = true;
+    let mut asked = request(relay, local_folders());
+    asked.outbox = vec![hello()];
+    let result = sync(&asked);
+    assert_eq!(result.refused.len(), 1, "{result:?}");
+    assert!(result.sent.is_empty());
+    // An address that names relaying is no ask for a sign-in.
+    assert!(!crate::send::asks_for_sign_in("relay-desk@example.org: 550 5.1.1 No such user"));
+    assert!(crate::send::asks_for_sign_in("bob@example.org: 554 5.7.1 Relay access denied"));
+    assert!(crate::send::asks_for_sign_in("530 5.7.0 sign in first"));
+    // #2426: nor one the reply repeats; a word of its own that names relaying or a sign-in is.
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <relay-desk@example.org>: Recipient address rejected: User unknown"));
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <authentication@example.org>: Recipient address rejected"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.54 SMTP; Unable to relay recipient in non-accepted domain"));
+    assert!(crate::send::asks_for_sign_in("530 5.7.57 Client not authenticated to send mail"));
+    assert!(crate::send::asks_for_sign_in("554 5.7.1 Relaying denied"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.1 SMTP AUTH required"));
+    assert!(crate::send::asks_for_sign_in("550 5.7.1 Authentication/Authorization required"));
+    assert!(!crate::send::asks_for_sign_in("550 5.1.1 <auth@example.org>: Recipient address rejected"));
+    assert!(!crate::send::asks_for_sign_in("530 5.7.0 Must issue a STARTTLS command first"));
+    // The refusal that is held says nothing of a sign-in (#2426): the owner has nothing to untick.
+    assert!(!result.refused[0].1.contains("untick"), "{:?}", result.refused);
+    assert!(!result.errors.iter().any(|e| e.contains("untick")), "{:?}", result.errors);
+}
+
+#[test]
+fn a_refusal_that_repeats_the_password_is_scrubbed() {
+    let smtp = Fake::smtp(SmtpWorld { after_data: format!("550 refused for {PASSWORD}"), ..smtp_world() });
+    let mut asked = request(account(None, Some(&smtp)), local_folders());
+    asked.outbox = vec![hello()];
+    let result = sync(&asked);
+    assert_eq!(result.refused.len(), 1, "{result:?}");
+    assert!(!result.refused[0].1.contains(PASSWORD), "{:?}", result.refused);
 }
 
 #[test]
@@ -829,6 +1086,9 @@ fn the_hint_is_for_a_refusal_that_asks_for_a_sign_in_and_for_nothing_else() {
         "530 5.7.0 Must issue a STARTTLS command first",
         "530 Must issue a STARTTLS command first",
         "bob@example.org: 554 5.7.1 Relay access denied (STARTTLS needed)",
+        // A refusal by policy is held, not put down to the sign-in (#2426).
+        "550 5.7.1 Message rejected by policy",
+        "550 5.1.1 <relay-desk@example.org>: Recipient address rejected: User unknown",
     ] {
         assert!(!hinted(&relay, no), "{no}");
     }
@@ -847,13 +1107,42 @@ fn only_the_newest_are_downloaded_when_there_is_a_limit() {
     let inbox = &result.folders[0];
     // Read down to the oldest the limit allows.
     assert_eq!((uids(&inbox.new), inbox.uid_seen, inbox.uid_from), (vec![2, 5], 6, 2));
-    // The older one is passed over for as long as the limit stays.
+    // Read to its end, with an older one left out (#1884).
+    assert!(inbox.complete && inbox.left_out);
+    // The older one is passed over for as long as the limit stays, and with nothing newer left
+    // out, the reading isn't taken as cut (#1884).
     request.folders = applied(&local_folders(), &result);
-    assert_eq!(sync(&request).new_count(), 0);
+    let again = sync(&request);
+    assert_eq!(again.new_count(), 0);
+    assert!(delta(&again, "INBOX").complete && !delta(&again, "INBOX").left_out);
     // Raised, it lets the older one in, and nothing twice.
     request.max_per_folder = 0;
     let more = sync(&request);
     assert_eq!((more.new_count(), uids(&delta(&more, "INBOX").new), delta(&more, "INBOX").uid_seen), (1, vec![1], 6));
+    assert!(!delta(&more, "INBOX").left_out);
+}
+
+#[test]
+fn newer_mail_the_limit_left_out_is_said() {
+    let imap = Fake::imap(imap_world());
+    let mut request = request(account(Some(&imap), None), local_folders());
+    request.max_per_folder = 2;
+    let first = sync(&request);
+    request.folders = applied(&local_folders(), &first);
+    // More arrives at once than the limit takes: the newest come down, and one newer than the
+    // last reading is left out, where a copy another program put here may be (#1884).
+    imap.world().mailbox("INBOX").messages.extend([message(7, "", "Seven"), message(8, "", "Eight"), message(9, "", "Nine")]);
+    let cut = sync(&request);
+    let inbox = delta(&cut, "INBOX");
+    assert_eq!(uids(&inbox.new), [8, 9]);
+    assert!(inbox.complete && inbox.left_out);
+    // Two more, both taken: what the limit leaves out now is no newer than the last reading.
+    request.folders = applied(&request.folders, &cut);
+    imap.world().mailbox("INBOX").messages.extend([message(10, "", "Ten"), message(11, "", "Eleven")]);
+    let next = sync(&request);
+    let inbox = delta(&next, "INBOX");
+    assert_eq!(uids(&inbox.new), [10, 11]);
+    assert!(inbox.complete && !inbox.left_out);
 }
 
 #[test]
@@ -1053,7 +1342,7 @@ fn flags(folder: &str, uid: u32, read: Option<bool>, flagged: Option<bool>, answ
 }
 
 fn moving(message: Id, from: &str, uid: u32, to: &str, to_folder: Id) -> RemoteOp {
-    RemoteOp::Move { message, from: from.into(), uid, to: to.into(), to_folder, create: Vec::new() }
+    RemoteOp::Move { message, from: from.into(), uid, to: to.into(), to_folder, create: Vec::new(), message_id: String::new() }
 }
 
 fn deleting(from: &str, uid: u32) -> RemoteOp {
@@ -1061,7 +1350,7 @@ fn deleting(from: &str, uid: u32) -> RemoteOp {
 }
 
 fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity }
+    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
 }
 
 fn deleted(from: &str, uid: u32) -> Deleted {
@@ -1253,6 +1542,7 @@ fn a_folder_that_only_exists_here_gets_its_mailbox_first() {
         to: to.into(),
         to_folder,
         create: names.iter().map(|n| n.to_string()).collect(),
+        message_id: String::new(),
     };
     // Two messages for a folder two levels down from the top, one for a folder inside "Projects".
     let ops = vec![
@@ -1316,6 +1606,7 @@ fn a_mailbox_that_is_there_already_is_used_or_left_alone() {
         to: String::new(),
         to_folder,
         create: vec![name.into()],
+        message_id: String::new(),
     };
     // "Projects" is another folder's mailbox: a second folder can't have it.
     let result = sync(&pushing(&imap, &folders, vec![create(901, 1, 500, "Extra"), create(902, 2, 501, "Projects")]));
@@ -1400,7 +1691,15 @@ fn gmail() -> FakeImap {
 }
 
 fn archiving(message: Id, uid: u32, create: &str) -> RemoteOp {
-    RemoteOp::Move { message, from: "INBOX".into(), uid, to: String::new(), to_folder: ARCHIVE, create: vec![create.into()] }
+    RemoteOp::Move {
+        message,
+        from: "INBOX".into(),
+        uid,
+        to: String::new(),
+        to_folder: ARCHIVE,
+        create: vec![create.into()],
+        message_id: String::new(),
+    }
 }
 
 #[test]
@@ -1444,7 +1743,15 @@ fn archiving_at_gmail_takes_the_inbox_label_away_and_makes_none() {
     let result = sync(&pushing(
         &imap,
         &folders,
-        vec![RemoteOp::Move { message: 901, from: "[Gmail]/All Mail".into(), uid: 1, to: "INBOX".into(), to_folder: 100, create: Vec::new() }],
+        vec![RemoteOp::Move {
+            message: 901,
+            from: "[Gmail]/All Mail".into(),
+            uid: 1,
+            to: "INBOX".into(),
+            to_folder: 100,
+            create: Vec::new(),
+            message_id: String::new(),
+        }],
     ));
     assert_eq!(result.errors, Vec::<String>::new());
     assert_eq!(result.moved, [moved(901, "[Gmail]/All Mail", 1, 100, 4, 11)]);
@@ -1546,9 +1853,10 @@ fn what_is_gone_from_the_server_leaves_nothing_to_do() {
         flags("Old", 6, Some(true), None, None),
     ];
     let result = sync(&pushing(&imap, &folders, ops));
-    // A message that is no longer in its mailbox: finished, not failed. Nobody is told, and
-    // nothing is asked again.
-    assert_eq!(result.moved, [moved(901, "INBOX", 99, PROJECTS, 0, 0), moved(902, "INBOX", 6, PROJECTS, 0, 0)]);
+    // A message that is no longer in its mailbox: finished, not failed. It is said to be gone
+    // (#1884), and nothing is asked again.
+    let gone = |message, uid| Moved { gone: true, ..moved(message, "INBOX", uid, PROJECTS, 0, 0) };
+    assert_eq!(result.moved, [gone(901, 99), gone(902, 6)]);
     assert_eq!(result.deleted, [deleted("INBOX", 98)]);
     // The server takes a flag for a message it doesn't have without a word.
     assert_eq!(result.flagged.iter().map(|f| (f.folder.as_str(), f.uid)).collect::<Vec<_>>(), [("INBOX", 97)]);
@@ -1946,22 +2254,26 @@ fn a_mailbox_arrives_in_pieces_the_inbox_first() {
     // The line is made of the numbers that come with it (#120).
     assert!(before.iter().all(|piece| piece.step.as_ref().is_some_and(|step| step.line() == piece.progress)));
     let reading = before.iter().filter_map(|piece| piece.step.as_ref()).find(|step| step.stage == SyncStage::Reading).unwrap();
-    assert_eq!((reading.folder.as_str(), reading.done, reading.total, reading.stage.phase()), ("Inbox", 50, 230, SyncPhase::NewMail));
+    assert_eq!((reading.folder.as_str(), reading.done, reading.total, reading.stage.phase()), ("Inbox", 1, 230, SyncPhase::NewMail));
     assert_eq!(
         before.iter().map(|piece| piece.progress.as_str()).collect::<Vec<_>>(),
         [
             "Connecting to the mail server",
             "Found 5 folders",
             "Checking Inbox (1 of 5)",
+            "Inbox: 1 of 230",
             "Inbox: 50 of 230",
             "Inbox: 100 of 230",
             "Inbox: 150 of 230",
             "Inbox: 200 of 230",
             "Checking Sent Items (2 of 5)",
+            "Sent Items: 1 of 60",
             "Sent Items: 50 of 60",
             "Checking Drafts (3 of 5)",
             "Checking Archive (4 of 5)",
+            "Archive: 1 of 40",
             "Checking Projects (5 of 5)",
+            "Projects: 1 of 25",
         ]
     );
     // The Inbox first, then sent mail, drafts and what was filed, then the rest; one mailbox is
@@ -1969,15 +2281,15 @@ fn a_mailbox_arrives_in_pieces_the_inbox_first() {
     let mut order: Vec<&str> = all.iter().flat_map(|piece| piece.folders.iter().map(|f| f.remote.as_str())).collect();
     order.dedup();
     assert_eq!(order, ["INBOX", "Sent Items", "Drafts", "Archive", "Projects"]);
-    // The Inbox comes newest first, fifty at a time, and the first of it with the third piece.
+    // The newest message comes on its own, then the rest comes in groups newest first.
     let batches: Vec<_> = all.iter().flat_map(|piece| &piece.folders).filter(|f| f.remote == "INBOX").collect();
-    assert_eq!(batches.iter().map(|f| f.new.len()).collect::<Vec<_>>(), [50, 50, 50, 50, 30]);
-    assert_eq!((uids(&batches[0].new), uids(&batches[4].new)), ((181..=230).collect::<Vec<_>>(), (1..=30).collect::<Vec<_>>()));
-    assert_eq!((all[3].new_count(), all[3].folders[0].new[49].subject.as_str()), (50, "Mail 230"));
+    assert_eq!(batches.iter().map(|f| f.new.len()).collect::<Vec<_>>(), [1, 49, 50, 50, 50, 30]);
+    assert_eq!((uids(&batches[1].new), uids(&batches[5].new)), ((181..=229).collect::<Vec<_>>(), (1..=30).collect::<Vec<_>>()));
+    assert_eq!((all[3].new_count(), all[3].folders[0].new[0].subject.as_str()), (1, "Mail 230"));
     // It is only said to be read once the last of it is here.
-    assert_eq!(batches.iter().map(|f| f.uid_seen).collect::<Vec<_>>(), [0, 0, 0, 0, 230]);
+    assert_eq!(batches.iter().map(|f| f.uid_seen).collect::<Vec<_>>(), [0, 0, 0, 0, 0, 230]);
     // ...and only then read whole, which is when the Safe and Blocked Senders lists begin (#504).
-    assert_eq!(batches.iter().map(|f| f.complete).collect::<Vec<_>>(), [false, false, false, false, true]);
+    assert_eq!(batches.iter().map(|f| f.complete).collect::<Vec<_>>(), [false, false, false, false, false, true]);
     assert!(batches.iter().all(|f| f.id == Some(100)
         && f.uid_validity == 11
         && f.kind == FolderKind::Inbox
@@ -2009,7 +2321,7 @@ fn a_mailbox_arrives_in_pieces_the_inbox_first() {
     let batches: Vec<_> = next.iter().flat_map(|piece| &piece.folders).filter(|f| f.remote == "INBOX").collect();
     assert_eq!(
         batches.iter().map(|f| (f.new.len(), f.uid_seen, f.flags.len(), f.removed.clone())).collect::<Vec<_>>(),
-        [(50, 230, 229, vec![7]), (20, 300, 0, vec![])]
+        [(1, 230, 229, vec![7]), (49, 230, 0, vec![]), (20, 300, 0, vec![])]
     );
     assert!(batches[0].flags[0].flagged);
     next.iter().for_each(|piece| here.take(piece));
@@ -2432,7 +2744,7 @@ fn a_server_that_lets_a_byte_through_now_and_then_is_not_waited_for_for_ever() {
 #[test]
 fn a_connection_that_drops_in_the_middle_of_a_message_keeps_what_arrived() {
     let imap = Fake::imap(imap_world());
-    imap.world().cut_at_uid = Some(2);
+    imap.world().cut_at_uids.push(2);
     let ada = account(Some(&imap), None);
     let all = pieces(&request(ada.clone(), local_folders()), batches_of(1));
     let mut result = SyncResult::default();
@@ -2455,7 +2767,7 @@ fn a_connection_that_drops_in_the_middle_of_a_message_keeps_what_arrived() {
         (vec![1, 5], 1, vec![2])
     );
 
-    imap.world().cut_at_uid = None;
+    imap.world().cut_at_uids.clear();
     let again = sync(&request(ada, applied(&local_folders(), &result)));
     assert_eq!(again.errors, Vec::<String>::new());
     assert_eq!((uids(&again.folders[0].new), again.folders[0].uid_seen, again.new_count()), (vec![2], 6, 1));

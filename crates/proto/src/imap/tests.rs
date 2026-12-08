@@ -190,6 +190,16 @@ fn a_refused_token_is_an_auth_error_that_never_shows_it() {
 }
 
 #[test]
+fn a_token_refused_for_a_passing_outage_is_not_a_refused_sign_in() {
+    // #2426, RFC 9051 section 7.1: UNAVAILABLE says the sign-in service is down for now, not
+    // that the token is bad; tried again later like a refused session, not asked for anew.
+    let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready\r\nA0001 NO [UNAVAILABLE] try later\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    assert_eq!(imap.authenticate_xoauth2("ada@example.org", TOKEN), Err(ProtoError::Rejected("[UNAVAILABLE] try later".into())));
+    assert!(!imap.is_authenticated());
+}
+
+#[test]
 fn a_server_without_the_mechanism_never_sees_the_token() {
     for (server, expected) in [
         ("A0001 NO [CANNOT] unsupported authentication mechanism\r\n", ProtoError::Auth("[CANNOT] unsupported authentication mechanism".into())),
@@ -357,6 +367,45 @@ fn a_message_arrives_whole_whatever_is_in_it() {
     );
     assert_eq!(s.sent(), "A0001 UID FETCH 12 (UID FLAGS INTERNALDATE BODY.PEEK[])\r\n");
     assert!(s.finished());
+}
+
+#[test]
+fn body_batches_keep_only_requested_messages_and_merge_their_items() {
+    let mut s = Script::new(
+        "* 2 FETCH (BODY[] {4}\r\nmail UID 8)\r\n* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 3 FETCH (UID 99 BODY[] {5}\r\nother)\r\n* 2 FETCH (UID 8 FLAGS (\\Seen))\r\nA0001 OK done\r\n",
+    );
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[8, 4, 9], 12).unwrap();
+    assert_eq!(got.keys().copied().collect::<Vec<_>>(), [4, 8]);
+    assert_eq!(got[&4].body.as_deref(), Some(&b"old"[..]));
+    assert_eq!(got[&8].body.as_deref(), Some(&b"mail"[..]));
+    assert_eq!(got[&8].flags, ["\\Seen"]);
+}
+
+#[test]
+fn body_batches_obey_one_byte_budget_for_the_entire_command() {
+    for (answer, rejected) in [
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] {4}\r\nmail)\r\nA0001 OK done\r\n", false),
+        ("* 1 FETCH (UID 4 BODY[] {3}\r\nold)\r\n* 2 FETCH (UID 8 BODY[] \"mail\")\r\nA0001 OK done\r\n", true),
+    ] {
+        let mut s = Script::new(answer);
+        let result = Imap::resume(&mut s).uid_fetch_messages(&[4, 8], 6);
+        if rejected {
+            assert!(matches!(result, Err(ProtoError::Rejected(_))));
+        } else {
+            assert!(matches!(result, Err(ProtoError::Protocol(_))));
+        }
+    }
+}
+
+#[test]
+fn body_batches_count_a_body_sent_twice_against_the_budget() {
+    let twice = "* 1 FETCH (UID 4 BODY[] \"old\")\r\n* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n";
+    let mut s = Script::new(twice);
+    let result = Imap::resume(&mut s).uid_fetch_messages(&[4], 6);
+    assert!(matches!(result, Err(ProtoError::Rejected(_))));
+    let mut s = Script::new("* 1 FETCH (UID 4 BODY[] \"mail\")\r\nA0001 OK done\r\n");
+    let got = Imap::resume(&mut s).uid_fetch_messages(&[4], 6).unwrap();
+    assert_eq!(got[&4].body.as_deref(), Some(&b"mail"[..]));
 }
 
 #[test]

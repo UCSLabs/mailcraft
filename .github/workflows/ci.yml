@@ -125,7 +125,7 @@ jobs:
           # A failed run saves nothing: a half-filled cache would stay until the key changes.
           cache-on-failure: false
       # Runs the test binaries side by side (`cargo xtask ci` uses it when it is there).
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
           tool: cargo-nextest@0.9.150
       # Windowing and file-dialog headers the desktop app links against.
@@ -140,9 +140,14 @@ jobs:
           XTASK_CI_SKIP: ${{ runner.os != 'Linux' && 'clippy,wasm,deny' || 'deny' }}
           XTASK_TEST_FILTER: ${{ needs.changes.outputs.filter }}
 
+      # Through nextest over the whole workspace, as the step above built the tests: `cargo test -p
+      # mailcraft` alone leaves out the features other members' tests turn on (test-support,
+      # stand-in, test-writer), and built two dozen crates again (5 minutes). One at a time: the
+      # two tests share the one bus. Only when the whole suite runs (main, the merge queue,
+      # `full-ci`) or the app's own files changed.
       - name: Test GNOME account linking on an isolated session bus
-        if: runner.os == 'Linux'
-        run: dbus-run-session -- env MAILCRAFT_TEST_PRIVATE_BUS=1 cargo test --locked -p mailcraft --bin mailcraft private_bus_ -- --ignored --test-threads=1
+        if: runner.os == 'Linux' && (needs.changes.outputs.filter == '' || contains(needs.changes.outputs.filter, 'rdeps(=mailcraft)'))
+        run: dbus-run-session -- env MAILCRAFT_TEST_PRIVATE_BUS=1 cargo nextest run --locked --workspace --no-fail-fast --run-ignored only --no-tests=fail -E 'binary_id(mailcraft::bin/mailcraft) & test(/private_bus_/)' --test-threads=1
 
   # cargo-deny (deny.toml): RustSec advisories, licences, duplicate crates, sources. Its own job,
   # since it needs no build; `ci` skips the step it would otherwise run.
@@ -154,7 +159,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
         with:
           tool: cargo-deny@0.20.2
       - run: cargo run --locked --package xtask -- deny

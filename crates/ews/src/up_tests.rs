@@ -384,6 +384,71 @@ fn a_busy_delete_beside_done_ones_is_left_for_the_next_run_not_refused() {
     assert_eq!(result.messages.len(), 1, "and nothing is said of it: it is worked out again next run");
 }
 
+/// Answers a `DeleteItem` of more than one item with `answer`, the server having done nothing;
+/// every other request goes to the stand-in.
+struct BatchAnswering<'a> {
+    inner: &'a StandIn,
+    answer: HttpResponse,
+}
+
+impl HttpExchange for BatchAnswering<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let hit = body.contains("<m:DeleteItem ") && body.matches("<t:ItemId ").count() > 1;
+        std::future::ready(if hit { Ok(self.answer.clone()) } else { block_on(self.inner.exchange(request)).unwrap() })
+    }
+}
+
+/// The deletes of `ids` through a run whose batch of deletes is answered with `answer`.
+fn deletes_answered(standin: &StandIn, ids: &[String], answer: HttpResponse) -> EwsMailResult {
+    let changes: Vec<MessageChange> = ids.iter().map(|id| MessageChange::Delete { id: id.clone() }).collect();
+    let (pieces, _) = run_with(&BatchAnswering { inner: standin, answer }, &EwsMailRequest { messages: changes, ..base() });
+    let mut result = EwsMailResult::default();
+    pieces.into_iter().for_each(|piece| result.absorb(piece));
+    result
+}
+
+/// A batch of deletes answered short (fewer messages than ids) may have been done in part: none is
+/// refused and put back for it; each is asked alone (#2417).
+#[test]
+fn a_short_answer_to_a_batch_of_deletes_refuses_none() {
+    let standin = StandIn::new();
+    let ids: Vec<String> = ["One", "Two", "Three"].iter().map(|subject| mail(&standin, subject)).collect();
+    let short = answer_of("DeleteItem", &(message_of("DeleteItem", "Success", "NoError") + &message_of("DeleteItem", "Success", "NoError")));
+    let result = deletes_answered(&standin, &ids, short);
+    assert!((0..3).all(|at| matches!(done(&result, at), MessageOutcome::Done { .. })), "{:?}", result.messages);
+    let state = standin.state();
+    assert_eq!(state.requests.iter().filter(|r| r.operation == "DeleteItem").count(), 3, "each was asked alone");
+    assert!(state.items.is_empty());
+}
+
+/// One `ErrorItemNotFound` for a batch is no item's answer: it can be a single item's, and spread
+/// over all it would have every one taken as gone from the server. It is a truncated answer; a
+/// folder's refusal is still each one's (#2417).
+#[test]
+fn one_item_not_found_for_a_batch_is_no_answer_for_each() {
+    use crate::error::{Error, ResponseCode};
+    let standin = StandIn::new();
+    let call = |operation: &'static str, element: &crate::soap::Element, messages: String| {
+        let answering = Answering { inner: &standin, operation, answer: answer_of(operation, &messages) };
+        block_on(client().call(&answering, element)).unwrap().unwrap()
+    };
+    let gone = |operation: &str| message_of(operation, "Error", "ErrorItemNotFound");
+    let moves = changes::MoveItem::many(&["a", "b"], "target");
+    assert!(matches!(moves.answers(&call("MoveItem", &moves.element(), gone("MoveItem"))), Err(Error::Unexpected)));
+    let deletes = changes::DeleteItem::many(&["a", "b"], DeleteMode::SoftDelete);
+    assert!(matches!(deletes.answers(&call("DeleteItem", &deletes.element(), gone("DeleteItem"))), Err(Error::Unexpected)));
+    let denied = message_of("MoveItem", "Error", "ErrorAccessDenied");
+    assert_eq!(moves.answers(&call("MoveItem", &moves.element(), denied)).unwrap().len(), 2);
+    let to_gone = message_of("MoveItem", "Error", "ErrorToFolderNotFound");
+    let answers = moves.answers(&call("MoveItem", &moves.element(), to_gone)).unwrap();
+    assert!(answers.iter().all(|a| matches!(a, Err(ResponseCode::Other(name)) if name == "ErrorToFolderNotFound")), "{answers:?}");
+    // Through a run: no message is taken as gone; each is asked alone, and deleted.
+    let ids: Vec<String> = ["One", "Two"].iter().map(|subject| mail(&standin, subject)).collect();
+    let result = deletes_answered(&standin, &ids, answer_of("DeleteItem", &gone("DeleteItem")));
+    assert!((0..2).all(|at| matches!(done(&result, at), MessageOutcome::Done { .. })), "{:?}", result.messages);
+}
+
 /// No request carries more than 25 items.
 #[test]
 fn twenty_six_deletes_go_up_in_two_requests() {
@@ -1172,4 +1237,55 @@ fn the_clear_copies_of_a_marker_are_moved_to_deleted_items() {
     let reply = crate::Reply::parse(body.as_bytes()).unwrap();
     let (found, whole) = crate::compose::FindDraft::new(None, "mark-7").all(&reply).unwrap();
     assert!(found.is_empty() && !whole);
+    // Nor one with a copy whose id can't be used: it is skipped, and looked for again (#2417).
+    let long = "i".repeat(1_025);
+    let body = crate::standin::response(
+        "FindItem",
+        &crate::standin_mail::ok_message(
+            "FindItem",
+            &format!(
+                "<m:RootFolder IncludesLastItemInRange=\"true\"><t:Items><t:Message><t:ItemId Id=\"good\"/></t:Message><t:Message><t:ItemId Id=\"{long}\"/></t:Message></t:Items></m:RootFolder>"
+            ),
+        ),
+    );
+    let reply = crate::Reply::parse(body.as_bytes()).unwrap();
+    let (found, whole) = crate::compose::FindDraft::new(None, "mark-7").all(&reply).unwrap();
+    assert_eq!((found.len(), whole), (1, false));
+}
+
+/// Asked alone after a batch it couldn't read, a delete done is kept with the piece when a later
+/// one finds the server gone (#2417): the run stops, and what was done is told.
+struct BatchThenAway<'a> {
+    inner: &'a StandIn,
+    answer: HttpResponse,
+    alone: std::sync::atomic::AtomicUsize,
+}
+
+impl HttpExchange for BatchThenAway<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let deleting = body.contains("<m:DeleteItem ");
+        let many = body.matches("<t:ItemId ").count() > 1;
+        std::future::ready(if deleting && many {
+            Ok(self.answer.clone())
+        } else if deleting && self.alone.fetch_add(1, std::sync::atomic::Ordering::Relaxed) > 0 {
+            Err(TransportError::Unreachable)
+        } else {
+            block_on(self.inner.exchange(request)).unwrap()
+        })
+    }
+}
+
+#[test]
+fn a_delete_done_alone_is_kept_when_a_later_one_stops_the_run() {
+    let standin = StandIn::new();
+    let ids: Vec<String> = ["One", "Two", "Three"].iter().map(|subject| mail(&standin, subject)).collect();
+    let changes: Vec<MessageChange> = ids.iter().map(|id| MessageChange::Delete { id: id.clone() }).collect();
+    let short = answer_of("DeleteItem", &message_of("DeleteItem", "Success", "NoError"));
+    let away = BatchThenAway { inner: &standin, answer: short, alone: Default::default() };
+    let (pieces, _) = run_with(&away, &EwsMailRequest { messages: changes, ..base() });
+    let mut result = EwsMailResult::default();
+    pieces.into_iter().for_each(|piece| result.absorb(piece));
+    assert_eq!(result.messages.len(), 1, "{:?}", result.messages);
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "{:?}", result.messages);
 }
