@@ -4632,8 +4632,8 @@ msgstr "Date et heure"
 msgid "Date received"
 msgstr "Date de réception"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 msgid "Day"
 msgstr "Jour"
 
@@ -12566,8 +12566,8 @@ msgstr "Courrier plus ancien par mois et année"
 msgid "Oldest on top"
 msgstr "Plus anciens en haut"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "Le jour"
@@ -25399,6 +25399,90 @@ msgstr "non concordant"
 msgid "month"
 msgstr "mois"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "avril"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "août"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "décembre"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "février"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "janvier"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "juillet"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "juin"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "mars"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "mai"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "novembre"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "octobre"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "septembre"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -26082,6 +26166,20 @@ msgstr "le destinataire contient {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "l'adresse du destinataire contient {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "Le"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "Date"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28171,6 +28269,55 @@ msgstr "a été conservé car le fichier de boîte aux lettres à côté n'a pas
 #, fuzzy
 msgid "week"
 msgstr "semaine"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "V"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "L"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "S"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "D"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "J"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "M"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "M"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs

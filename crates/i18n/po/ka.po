@@ -4990,8 +4990,8 @@ msgstr "თარიღი და დრო"
 msgid "Date received"
 msgstr "მიღების თარიღი"
 
-#. android, command label, interface, name, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. android, command label, name, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Day"
 msgstr "დღე"
@@ -13078,8 +13078,8 @@ msgstr "ძველი ფოსტა თვისა და წლის მ�
 msgid "Oldest on top"
 msgstr "ჯერ უძველესი"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/forms.rs
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
 msgid "On"
 msgstr "თარიღი"
@@ -26069,6 +26069,90 @@ msgstr "შეუსაბამობა"
 msgid "month"
 msgstr "თვე"
 
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "April"
+msgstr "აპრილი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "August"
+msgstr "აგვისტო"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "December"
+msgstr "დეკემბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "February"
+msgstr "თებერვალი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "January"
+msgstr "იანვარი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "July"
+msgstr "ივლისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "June"
+msgstr "ივნისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "March"
+msgstr "მარტი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "May"
+msgstr "მაისი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "November"
+msgstr "ნოემბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "October"
+msgstr "ოქტომბერი"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "month, standing alone"
+msgid "September"
+msgstr "სექტემბერი"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -26752,6 +26836,20 @@ msgstr "მიმღები შეიცავს {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "მიმღების მისამართი შეიცავს {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: day N of the month"
+msgid "Day"
+msgstr "რიცხვი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "repeat editor: on a date of the year"
+msgid "On"
+msgstr "თარიღი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28848,6 +28946,55 @@ msgstr "დარჩა, რადგან მის გვერდით მ�
 #, fuzzy
 msgid "week"
 msgstr "კვირა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Fri"
+msgstr "პა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Mon"
+msgstr "ორ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sat"
+msgstr "შა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Sun"
+msgstr "კვ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Thu"
+msgstr "ხუ"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Tue"
+msgstr "სა"
+
+#. date and time
+#: crates/i18n/src/date.rs
+#, fuzzy
+msgctxt "weekday, one or two letters"
+msgid "Wed"
+msgstr "ოთ"
 
 #. interface
 #: crates/ui-egui/src/i18n.rs

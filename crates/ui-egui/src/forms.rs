@@ -1995,7 +1995,7 @@ mod event {
                 }
                 Freq::Monthly => tall_row(ui, "", |ui| {
                     ui.horizontal(|ui| {
-                        if ui.radio(self.repeat.nth.is_none(), tl!("Day")).clicked() {
+                        if ui.radio(self.repeat.nth.is_none(), tlc!("repeat editor: day N of the month", "Day")).clicked() {
                             self.repeat.nth = None;
                         }
                         if crate::text_menu::field(ui.add(egui::DragValue::new(&mut self.day).range(1..=31).speed(0.05))).changed() {
@@ -2026,7 +2026,7 @@ mod event {
                     });
                     tall_row(ui, "", |ui| {
                         ui.horizontal(|ui| {
-                            if ui.radio(self.repeat.nth.is_none(), tl!("On")).clicked() {
+                            if ui.radio(self.repeat.nth.is_none(), tlc!("repeat editor: on a date of the year", "On")).clicked() {
                                 self.repeat.nth = None;
                             }
                             pick_month(ui, "by_date", &mut self.month);

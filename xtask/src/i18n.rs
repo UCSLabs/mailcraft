@@ -922,6 +922,14 @@ fn dates(toks: &[Tok], file: &str, texts: &mut Texts) {
             [Tok::Punct('('), Tok::Str(one), Tok::Punct(','), Tok::Str(many), Tok::Punct(')')] => {
                 add(texts, one, Some(many), file, "date and time");
             }
+            // A list of words in a context: `[("month, standing alone", "January"), …]`.
+            [Tok::Punct('['), Tok::Punct('('), ..] => {
+                for w in value.windows(5) {
+                    if let [Tok::Punct('('), Tok::Str(context), Tok::Punct(','), Tok::Str(s), Tok::Punct(')')] = w {
+                        add_in(texts, Some(context), s, None, file, "date and time");
+                    }
+                }
+            }
             _ => {
                 for t in value {
                     if let Tok::Str(s) = t {
@@ -1130,6 +1138,7 @@ mod tests {
             const MONTHS: [&str; 2] = ["January", "May"];
             const MEDIUM: &str = "{month} {day}, {year}";
             const DAYS: (&str, &str) = ("{n} day", "{n} days");
+            const ALONE: [(&str, &str); 2] = [("month, standing alone", "January"), ("month, standing alone", "May")];
         "#;
         let toks = lex(src);
         let mut texts = Texts::new();
@@ -1137,7 +1146,22 @@ mod tests {
         reasons(&toks, "e.rs", &mut texts);
         dates(&toks, "crates/i18n/src/date.rs", &mut texts);
         let ids: Vec<&str> = texts.keys().map(String::as_str).collect();
-        assert_eq!(ids, ["Home", "January", "May", "Reply", "Respond", "nothing to undo", "select a message", "{month} {day}, {year}", "{n} day"]);
+        assert_eq!(
+            ids,
+            [
+                "Home",
+                "January",
+                "May",
+                "Reply",
+                "Respond",
+                "month, standing alone\u{4}January",
+                "month, standing alone\u{4}May",
+                "nothing to undo",
+                "select a message",
+                "{month} {day}, {year}",
+                "{n} day"
+            ]
+        );
         assert_eq!(texts.get("{n} day").and_then(|f| f.plural.as_deref()), Some("{n} days"));
     }
 

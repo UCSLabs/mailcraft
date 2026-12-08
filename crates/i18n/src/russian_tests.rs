@@ -48,3 +48,21 @@ fn a_count_in_a_context() {
     // Without the entry in that context, English: never another entry's translation.
     assert_eq!(Lang::Russian.tcn("no such context", 2, "week", "weeks"), "weeks");
 }
+
+/// A month on its own is the one a calendar's title names (`Октябрь 2026`), not the one a date
+/// says (`11 октября`); a narrow column of a month heads its day in two letters, not the first
+/// one (`П В С Ч П С В` would say Monday and Friday alike).
+#[test]
+fn a_month_alone_and_narrow_weekdays() {
+    use crate::date::{month_alone, month_name, month_year, weekday_narrow};
+    let ru = Lang::Russian;
+    assert_eq!(month_year(&ru, 2026, 10), "Октябрь 2026");
+    assert_eq!((month_alone(&ru, 10), month_name(&ru, 10)), ("Октябрь", "октября"));
+    let narrow: Vec<String> = (0..7).map(|d| weekday_narrow(&ru, d)).collect();
+    assert_eq!(narrow, ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]);
+    // English is as it was: the month's one name, the short day's first letter.
+    assert_eq!(month_year(&Lang::English, 2026, 10), "October 2026");
+    let english: Vec<String> = (0..7).map(|d| weekday_narrow(&Lang::English, d)).collect();
+    assert_eq!(english, ["M", "T", "W", "T", "F", "S", "S"]);
+    assert_eq!((month_alone(&ru, 0), weekday_narrow(&ru, 7)), ("", String::new()));
+}

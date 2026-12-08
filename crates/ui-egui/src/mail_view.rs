@@ -261,6 +261,10 @@ fn group_name(group: &str, category: bool) -> &str {
         tl!("Pinned")
     } else if group == mailcraft_engine::list::NO_CATEGORY {
         tl!("No category")
+    } else if let Some(month) = (1..=12).find(|m| mailcraft_time::month_name(*m) == group) {
+        // (A month heads the list on its own, as a calendar's title does: `Октябрь`, not the
+        // `октября` of a date.)
+        crate::dates::month_alone(month)
     } else {
         tl!(group)
     }
