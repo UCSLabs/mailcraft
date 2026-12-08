@@ -1893,8 +1893,9 @@ msgstr "Sestanek, ki bi ga to premaknilo, se spreminja v svojem oknu in ni shran
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "An attachment can't be copied here: save it with Save As instead."
-msgstr ""
+msgstr "Priloge tukaj ni mogoče kopirati: namesto tega jo shranite z ukazom Shrani kot."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -2574,8 +2575,9 @@ msgstr "Pripni datoteko"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Attach copied files?"
-msgstr ""
+msgstr "Želite priložiti kopirane datoteke?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4453,8 +4455,9 @@ msgstr "Pogovori"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Copied {name}"
-msgstr ""
+msgstr "Kopirano: {name}"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -4492,8 +4495,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Copy Attachment"
-msgstr ""
+msgstr "Kopiraj prilogo"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6735,8 +6739,9 @@ msgstr "Datoteka:"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Files can't be put on the clipboard here."
-msgstr ""
+msgstr "Datotek tukaj ni mogoče postaviti v odložišče."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13476,8 +13481,9 @@ msgstr "Samo kadar MailCraft ni okno v ospredju in samo za mape Prejeto vaših l
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
-msgstr ""
+msgstr "Prilogo lahko kopirate samo vi, z ukazom Kopiraj v njenem meniju ali s Ctrl+C."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15863,8 +15869,9 @@ msgstr "Preglej potrdilo…"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Review the file paths before attaching them to this message."
-msgstr ""
+msgstr "Preglejte poti datotek, preden jih priložite temu sporočilu."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16754,8 +16761,9 @@ msgstr "Izberite največ {n} sporočil za odjavo."
 
 #. ribbon location
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Selection"
-msgstr ""
+msgstr "Izbor"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs

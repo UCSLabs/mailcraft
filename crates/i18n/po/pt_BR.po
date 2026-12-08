@@ -1889,8 +1889,9 @@ msgstr "Um compromisso que isto moveria está sendo alterado na própria janela 
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "An attachment can't be copied here: save it with Save As instead."
-msgstr ""
+msgstr "Não é possível copiar um anexo aqui: salve-o com Salvar Como."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -2566,8 +2567,9 @@ msgstr "Anexar um arquivo"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Attach copied files?"
-msgstr ""
+msgstr "Anexar os arquivos copiados?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4443,8 +4445,9 @@ msgstr "Conversas"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Copied {name}"
-msgstr ""
+msgstr "{name} copiado"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -4482,8 +4485,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Copy Attachment"
-msgstr ""
+msgstr "Copiar Anexo"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6705,8 +6709,9 @@ msgstr "Arquivo:"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Files can't be put on the clipboard here."
-msgstr ""
+msgstr "Não é possível colocar arquivos na área de transferência aqui."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13424,8 +13429,9 @@ msgstr "Só enquanto o MailCraft não for a janela da frente, e só para as Caix
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
-msgstr ""
+msgstr "Só você pode copiar um anexo, com Copiar no menu dele ou Ctrl+C."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15809,8 +15815,9 @@ msgstr "Revisar certificado…"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Review the file paths before attaching them to this message."
-msgstr ""
+msgstr "Revise os caminhos dos arquivos antes de anexá-los a esta mensagem."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16694,8 +16701,9 @@ msgstr "Selecione no máximo {n} mensagens para cancelar assinatura."
 
 #. ribbon location
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Selection"
-msgstr ""
+msgstr "Seleção"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs

@@ -1891,8 +1891,9 @@ msgstr "Taşınacak randevulardan biri kendi penceresinde düzenleniyor ve kayde
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "An attachment can't be copied here: save it with Save As instead."
-msgstr ""
+msgstr "Ek burada kopyalanamaz: bunun yerine Farklı Kaydet ile kaydedin."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -2568,8 +2569,9 @@ msgstr "Dosya ekle"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Attach copied files?"
-msgstr ""
+msgstr "Kopyalanan dosyalar eklensin mi?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4444,8 +4446,9 @@ msgstr "Konuşmalar"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Copied {name}"
-msgstr ""
+msgstr "{name} kopyalandı"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -4483,8 +4486,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Copy Attachment"
-msgstr ""
+msgstr "Eki Kopyala"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6706,8 +6710,9 @@ msgstr "Dosya:"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Files can't be put on the clipboard here."
-msgstr ""
+msgstr "Dosyalar burada panoya konamaz."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13427,8 +13432,9 @@ msgstr "Yalnızca MailCraft öndeki pencere değilken ve yalnızca kendi hesapla
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
-msgstr ""
+msgstr "Bir eki yalnızca siz, menüsündeki Kopyala ile ya da Ctrl+C ile kopyalayabilirsiniz."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15812,8 +15818,9 @@ msgstr "Sertifikayı incele…"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Review the file paths before attaching them to this message."
-msgstr ""
+msgstr "Dosya yollarını bu iletiye eklemeden önce gözden geçirin."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16697,8 +16704,9 @@ msgstr "Abonelikten çıkmak için en fazla {n} ileti seçin."
 
 #. ribbon location
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Selection"
-msgstr ""
+msgstr "Seçim"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs

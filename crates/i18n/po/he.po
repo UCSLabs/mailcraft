@@ -1888,8 +1888,9 @@ msgstr "פעילות שפעולה זו הייתה מעבירה נערכת בחל
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "An attachment can't be copied here: save it with Save As instead."
-msgstr ""
+msgstr "לא ניתן להעתיק כאן קובץ מצורף: יש לשמור אותו באמצעות 'שמירה בשם' במקום זאת."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -2565,8 +2566,9 @@ msgstr "צירוף קובץ"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Attach copied files?"
-msgstr ""
+msgstr "לצרף את הקבצים שהועתקו?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4442,8 +4444,9 @@ msgstr "שיחות"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Copied {name}"
-msgstr ""
+msgstr "{name} הועתק"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -4481,8 +4484,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Copy Attachment"
-msgstr ""
+msgstr "העתקת קובץ מצורף"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6704,8 +6708,9 @@ msgstr "קובץ:"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Files can't be put on the clipboard here."
-msgstr ""
+msgstr "לא ניתן להעביר כאן קבצים ללוח."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13425,8 +13430,9 @@ msgstr "רק כאשר MailCraft אינו החלון הפעיל בחזית, ור�
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
-msgstr ""
+msgstr "רק אתם יכולים להעתיק קובץ מצורף, באמצעות 'העתקה' בתפריט שלו או Ctrl+C."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15810,8 +15816,9 @@ msgstr "בדיקת תעודה…"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Review the file paths before attaching them to this message."
-msgstr ""
+msgstr "יש לבדוק את נתיבי הקבצים לפני צירופם להודעה זו."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16695,8 +16702,9 @@ msgstr "יש לבחור לכל היותר {n} הודעות לביטול ההרש
 
 #. ribbon location
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Selection"
-msgstr ""
+msgstr "בחירה"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs

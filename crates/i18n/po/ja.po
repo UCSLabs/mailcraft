@@ -1887,8 +1887,9 @@ msgstr "これで移動する予定が、別のウィンドウで変更中で保
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "An attachment can't be copied here: save it with Save As instead."
-msgstr ""
+msgstr "ここでは添付ファイルをコピーできません。代わりに [名前を付けて保存] で保存してください。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -2562,8 +2563,9 @@ msgstr "ファイルの添付"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Attach copied files?"
-msgstr ""
+msgstr "コピーしたファイルを添付しますか?"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -4438,8 +4440,9 @@ msgstr "スレッド"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Copied {name}"
-msgstr ""
+msgstr "{name}をコピーしました"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -4477,8 +4480,9 @@ msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Copy Attachment"
-msgstr ""
+msgstr "添付ファイルのコピー"
 
 #. command label, interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
@@ -6690,8 +6694,9 @@ msgstr "ファイル:"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Files can't be put on the clipboard here."
-msgstr ""
+msgstr "ここではファイルをクリップボードに置けません。"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -13401,8 +13406,9 @@ msgstr "MailCraft が最前面のウィンドウでないときのみ、自分�
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
 msgid "Only you can copy an attachment, with its menu's Copy or Ctrl+C."
-msgstr ""
+msgstr "添付ファイルをコピーできるのはご本人だけです。メニューの [コピー] または Ctrl+C を使ってください。"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15785,8 +15791,9 @@ msgstr "証明書の確認…"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Review the file paths before attaching them to this message."
-msgstr ""
+msgstr "このメッセージに添付する前に、ファイルのパスを確認してください。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16667,8 +16674,9 @@ msgstr "配信停止するメッセージは {n} 通までにしてください�
 
 #. ribbon location
 #: crates/engine/src/cmd/mail.rs
+#, fuzzy
 msgid "Selection"
-msgstr ""
+msgstr "選択"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
