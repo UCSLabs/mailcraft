@@ -16,7 +16,7 @@ PFX L' Y 1\nPFX L' 0 l' [aeéiou]\n\
 PFX D' Y 1\nPFX D' 0 d' [aeéiou]\n\
 SFX S. Y 2\nSFX S. 0 0/L'D' .\nSFX S. 0 s/D' .\n\
 SFX a0 Y 2\nSFX a0 er âmes/L' [^cg]er\nSFX a0 ger geâmes ger\n";
-const LONG_DIC: &str = "8\narbre/S.\nécole/S.\naimer/a0\nmanger/a0\nchant/()S.\nhopital/{}\netc.\nzut/--\n";
+const LONG_DIC: &str = "9\narbre/S.\nécole/S.\naimer/a0\nmanger/a0\nchant/()S.\nparl/()a0\nhopital/{}\netc.\nzut/--\n";
 
 #[test]
 fn long_flags_continuations_and_elisions() {
@@ -34,8 +34,10 @@ fn long_flags_continuations_and_elisions() {
 #[test]
 fn a_needaffix_stem_and_a_forbidden_word_are_not_words() {
     let dict = Dictionary::parse(LONG_AFF, LONG_DIC).unwrap();
-    assert!(!dict.is_correct("chant"));
+    // `chant` has a zero affix (`SFX S. 0 0`); `parl` has none, so it is not a word by itself.
+    assert!(dict.is_correct("chant"));
     assert!(dict.is_correct("chants"));
+    assert!(!dict.is_correct("parl"));
     assert!(!dict.is_correct("hopital"));
     assert!(!dict.suggest("zat", &[]).iter().any(|w| w == "zut"), "NOSUGGEST");
 }
@@ -81,4 +83,47 @@ fn a_one_character_flag_dictionary_reads_as_before() {
     let dict = Dictionary::parse("SET UTF-8\nSFX S Y 1\nSFX S 0 s .\n", "1\ncat/S\n").unwrap();
     assert!(dict.is_correct("cats"));
     assert!(!dict.is_correct("catss"));
+}
+
+#[test]
+fn zero_affixes_and_rules_that_only_strip() {
+    let aff = "SET UTF-8\nNEEDAFFIX !\nSFX Z Y 1\nSFX Z 0 0 .\nSFX R Y 1\nSFX R er 0 er\nPFX Q Y 1\nPFX Q 0 0 .\n";
+    let dict = Dictionary::parse(aff, "3\nroot/!Z\nparler/R\nbase/!Q\n").unwrap();
+    for word in ["root", "parler", "parl", "base"] {
+        assert!(dict.is_correct(word), "{word}");
+    }
+}
+
+#[test]
+fn a_second_suffix_comes_through_the_firsts_continuation_flags() {
+    let aff = "SET UTF-8\nPFX U Y 1\nPFX U 0 un .\nSFX A Y 1\nSFX A 0 able/BU .\nSFX B Y 1\nSFX B 0 s .\n";
+    let dict = Dictionary::parse(aff, "1\nread/A\n").unwrap();
+    for word in ["readable", "readables", "unreadable", "unreadables"] {
+        assert!(dict.is_correct(word), "{word}");
+    }
+    for word in ["reads", "unread", "readableable"] {
+        assert!(!dict.is_correct(word), "{word}");
+    }
+}
+
+#[test]
+fn a_forbidden_hyphenated_word_is_not_saved_by_its_parts() {
+    let dict = Dictionary::parse("SET UTF-8\nFORBIDDENWORD !\n", "3\ncat\ndog\ncat-dog/!\n").unwrap();
+    assert!(!dict.is_correct("cat-dog"));
+    assert!(dict.is_correct("dog-cat"));
+}
+
+#[test]
+fn a_dotted_capital_i_keeps_its_suffixes_and_prefixes() {
+    let dict = Dictionary::parse("SET UTF-8\nSFX S Y 1\nSFX S 0 s .\n", "1\nİstanbul/S\n").unwrap();
+    assert!(dict.is_correct("İstanbul"));
+    assert!(dict.is_correct("İstanbuls"));
+}
+
+#[test]
+fn the_flag_line_is_found_behind_a_byte_order_mark_and_in_lower_case() {
+    for first in ["\u{feff}FLAG long", "flag long"] {
+        let aff = format!("{first}\nSFX AA Y 1\nSFX AA 0 s .\n");
+        assert!(Dictionary::parse(&aff, "1\ncat/AA\n").unwrap().is_correct("cats"), "{first}");
+    }
 }

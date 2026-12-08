@@ -10,6 +10,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::io::Read;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -69,7 +70,9 @@ impl SystemChecker {
 
 impl HostChecker for SystemChecker {
     fn locales(&self) -> Vec<String> {
-        self.found().into_keys().collect()
+        // A language whose files turned out unreadable when first used is no longer offered.
+        let loaded = self.loaded.try_borrow().ok();
+        self.found().into_keys().filter(|tag| !loaded.as_ref().is_some_and(|l| matches!(l.get(tag), Some(None)))).collect()
     }
 
     fn check(&self, locale: &str, text: &str) -> Option<Vec<Range<usize>>> {
@@ -84,10 +87,10 @@ impl HostChecker for SystemChecker {
 /// The folders dictionaries are installed in, the user's own first.
 fn folders() -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    match std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+    match std::env::var_os("XDG_DATA_HOME").filter(|v| Path::new(v).is_absolute()) {
         Some(home) => roots.push(PathBuf::from(home)),
         None => {
-            if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            if let Some(home) = std::env::var_os("HOME").filter(|v| Path::new(v).is_absolute()) {
                 roots.push(PathBuf::from(home).join(".local/share"));
             }
         }
@@ -121,7 +124,7 @@ pub(crate) fn scan(folders: &[PathBuf]) -> Found {
             }
             let Some(tag) = path.file_stem().and_then(|s| s.to_str()).and_then(tag_of) else { continue };
             let dic = path.with_extension("dic");
-            if found.contains_key(&tag) || !path.is_file() || !dic.is_file() {
+            if found.contains_key(&tag) || !readable(&path, &dic) {
                 continue;
             }
             found.insert(tag, (path, dic));
@@ -144,12 +147,25 @@ pub(crate) fn tag_of(stem: &str) -> Option<String> {
     Some(if region.is_empty() { lang.to_owned() } else { format!("{lang}-{region}") })
 }
 
-/// A file, if it is no larger than `cap`.
-fn read_capped(path: &Path, cap: u64) -> Option<Vec<u8>> {
-    if std::fs::metadata(path).ok()?.len() > cap {
-        return None;
+/// What can be told without reading a dictionary through: both are files within the caps, and
+/// the character set is one that can be read.
+// ponytail: `SET` is looked for in the first 64 KiB; bad bytes further on show at first use.
+fn readable(aff: &Path, dic: &Path) -> bool {
+    let fits = |path: &Path, cap: u64| std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= cap);
+    if !fits(aff, MAX_AFF) || !fits(dic, MAX_DIC) {
+        return false;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let mut head = Vec::new();
+    if std::fs::File::open(aff).and_then(|file| file.take(64 * 1024).read_to_end(&mut head)).is_err() {
+        return false;
+    }
+    set_of(&head).is_none_or(|label| label == "utf-8" || label == "utf8" || legacy(&label))
+}
+
+/// A file, if it is no larger than `cap`. No more than that is read, even if it grows meanwhile.
+pub(crate) fn read_capped(path: &Path, cap: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).ok()?.take(cap.saturating_add(1)).read_to_end(&mut bytes).ok()?;
     (bytes.len() as u64 <= cap).then_some(bytes)
 }
 
@@ -161,6 +177,8 @@ pub(crate) fn load(aff: &Path, dic: &Path) -> Option<Dictionary> {
         None | Some("utf-8" | "utf8") => Dictionary::parse(std::str::from_utf8(&aff).ok()?, std::str::from_utf8(&dic).ok()?).ok(),
         Some(label) if legacy(label) => {
             let label = label.strip_prefix("microsoft-").unwrap_or(label);
+            // Hunspell writes `ISO8859-16`; not every such spelling is a name the reader knows.
+            let label = &label.replacen("iso8859", "iso-8859", 1);
             Dictionary::parse_decoded(&mailcraft_charset::decode(&aff, label), &mailcraft_charset::decode(&dic, label)).ok()
         }
         Some(_) => None,
@@ -171,9 +189,11 @@ pub(crate) fn load(aff: &Path, dic: &Path) -> Option<Dictionary> {
 pub(crate) fn set_of(aff: &[u8]) -> Option<String> {
     aff.split(|b| *b == b'\n').take(10_000).find_map(|line| {
         let line = line.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(line);
-        let rest = line.strip_prefix(b"SET")?;
-        let label = std::str::from_utf8(rest).ok()?.trim();
-        (!label.is_empty() && !rest.first().is_some_and(u8::is_ascii_alphanumeric)).then(|| label.to_ascii_lowercase())
+        let mut fields = line.split(u8::is_ascii_whitespace).filter(|field| !field.is_empty());
+        if !fields.next()?.eq_ignore_ascii_case(b"SET") {
+            return None;
+        }
+        std::str::from_utf8(fields.next()?).ok().map(str::to_ascii_lowercase)
     })
 }
 
