@@ -78,11 +78,13 @@ pub(super) fn type_in(h: &mut Window, text: &str) {
     h.run_steps(2);
 }
 
-/// A new message with the keyboard in the Subject line, the last of the header's text lines.
-fn in_the_subject() -> Window {
+/// A new message with the keyboard in the Subject line, the last of the header's text lines, in
+/// `theme`.
+fn in_the_subject(theme: &str) -> Window {
     use egui_kittest::kittest::Queryable as _;
 
     let mut a = app();
+    a.execute("ui.theme", json!({"value": theme})).unwrap();
     a.execute("mail.new", json!({})).unwrap();
     a.execute("compose.set", json!({"body": ""})).unwrap();
     let mut h = window(a);
@@ -98,31 +100,57 @@ fn in_the_subject() -> Window {
     h
 }
 
-/// Tab from the Subject stops once on the quiet Bcc link, then goes into the body; the Tab that
-/// arrives there types no tab.
+/// Tab from the Subject stops once on each quiet link (Classic Light's Bcc; the card look's Cc,
+/// then Bcc), then goes into the body; the Tab that arrives there types no tab.
 #[test]
 fn tab_from_the_subject_stops_on_the_bcc_link_then_enters_the_body_without_a_tab() {
-    let mut h = in_the_subject();
-    let subject = h.ctx.memory(|m| m.focused());
-    assert!(subject.is_some() && !editor::has_focus(&h.ctx), "the keyboard is in the Subject");
-    key(&mut h, Key::Tab);
-    let link = h.ctx.memory(|m| m.focused());
-    assert!(link.is_some() && link != subject && !editor::has_focus(&h.ctx), "the Bcc link has the keyboard, drawn");
-    key(&mut h, Key::Tab);
-    assert!(editor::has_focus(&h.ctx), "the keyboard is in the body after the link");
-    assert_eq!(plain(&h), "", "no tab typed");
+    for (theme, links) in [("classicLight", 1), ("light", 2)] {
+        let mut h = in_the_subject(theme);
+        let subject = h.ctx.memory(|m| m.focused());
+        assert!(subject.is_some() && !editor::has_focus(&h.ctx), "{theme}: the keyboard is in the Subject");
+        let mut stops = vec![subject];
+        for _ in 0..links {
+            key(&mut h, Key::Tab);
+            let link = h.ctx.memory(|m| m.focused());
+            assert!(link.is_some() && !stops.contains(&link) && !editor::has_focus(&h.ctx), "{theme}: a link has the keyboard, drawn");
+            stops.push(link);
+        }
+        key(&mut h, Key::Tab);
+        assert!(editor::has_focus(&h.ctx), "{theme}: the keyboard is in the body after the links");
+        assert_eq!(plain(&h), "", "{theme}: no tab typed");
+    }
 }
 
-/// Enter on the Bcc link shows the line, and the keyboard goes into it.
+/// Enter on the Bcc link shows the line, and the keyboard goes into it (in the card look past the
+/// Cc link, the first stop).
 #[test]
 fn enter_on_the_bcc_link_shows_the_bcc_line_with_the_keyboard_in_it() {
-    let mut h = in_the_subject();
-    key(&mut h, Key::Tab);
-    assert!(!h.state().bcc_shown());
-    key(&mut h, Key::Enter);
-    assert!(h.state().bcc_shown(), "the Bcc line is shown");
+    for (theme, tabs) in [("classicLight", 1), ("light", 2)] {
+        let mut h = in_the_subject(theme);
+        for _ in 0..tabs {
+            key(&mut h, Key::Tab);
+        }
+        assert!(!h.state().bcc_shown(), "{theme}");
+        key(&mut h, Key::Enter);
+        assert!(h.state().bcc_shown(), "{theme}: the Bcc line is shown");
+        let id = h.state().session.compose_id().unwrap();
+        assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "bcc"))), "{theme}: the keyboard is in the Bcc line");
+        assert_eq!(plain(&h), "", "{theme}: nothing typed in the body");
+    }
+}
+
+/// In the card look Enter on the Cc link, the first stop after the Subject, shows the Cc line with
+/// the keyboard in it, as Bcc's does.
+#[test]
+fn enter_on_the_cc_link_shows_the_cc_line_with_the_keyboard_in_it() {
+    let mut h = in_the_subject("light");
     let id = h.state().session.compose_id().unwrap();
-    assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "bcc"))), "the keyboard is in the Bcc line");
+    key(&mut h, Key::Tab);
+    assert!(!h.state().compose_cc.contains(&id));
+    key(&mut h, Key::Enter);
+    assert!(h.state().compose_cc.contains(&id), "the Cc line is shown");
+    assert!(h.ctx.memory(|m| m.has_focus(super::header_id(id, "cc"))), "the keyboard is in the Cc line");
+    assert!(!h.state().bcc_shown(), "Bcc's line stays hidden");
     assert_eq!(plain(&h), "", "nothing typed in the body");
 }
 
