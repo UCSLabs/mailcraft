@@ -1698,6 +1698,12 @@ msgstr "Un élément périodique ne peut pas être amené dans un autre calendri
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Un élément atterrirait là où il est déjà ; rien n'a été déplacé."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Une archive en ligne n’a pas de réponses automatiques propres : elles sont définies pour la boîte aux lettres à laquelle elle appartient"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2450,8 +2456,8 @@ msgstr "Des réponses automatiques sont envoyées pour {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Les réponses automatiques sont conservées sur le serveur de messagerie, et MailCraft ne peut les définir pour l'instant que pour les comptes connectés avec Microsoft : IMAP n'a pas de moyen standard de le faire (les réponses d'absence Sieve viendront peut-être plus tard)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Les réponses automatiques sont conservées sur le serveur de messagerie, et MailCraft ne peut les définir pour l'instant que pour les comptes connectés avec Microsoft et les comptes de serveur Exchange : IMAP n'a pas de moyen standard de le faire (les réponses d'absence Sieve viendront peut-être plus tard)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19353,7 +19359,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Le mot de passe de messagerie du compte est utilisé, et seulement pour ces adresses."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Le mot de passe du compte est d'abord nécessaire : appuyez sur Envoyer/Recevoir et tapez-le"
@@ -22654,6 +22660,12 @@ msgstr "Cette image a été téléchargée, mais ne peut pas être affichée."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Cela supprime tout ce que MailCraft conserve sur cet ordinateur : le courrier, les pièces jointes, les contacts, le calendrier et les paramètres de chaque compte, les connexions mémorisées dans le magasin d'identifiants du système, les images téléchargées, les pièces jointes ouvertes et les journaux."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Cette réponse est trop longue pour le serveur de messagerie : raccourcissez-la et réessayez"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23187,6 +23199,12 @@ msgstr "Tapez un nom dans la zone de recherche pour rechercher dans la liste d'a
 #, fuzzy
 msgid "Type a sender name, for example from:\"Maya Okafor\"."
 msgstr "Courrier d'une personne : tapez son nom après from: (from:\"Maya Okafor\")."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Tapez d'abord le mot de passe du compte avec Envoyer/Recevoir, puis modifiez vos réponses automatiques."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31164,6 +31182,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Les réponses automatiques sont conservées sur le serveur de messagerie, et MailCraft ne peut les définir pour l'instant que pour les comptes connectés avec Microsoft : IMAP n'a pas de moyen standard de le faire (les réponses d'absence Sieve viendront peut-être plus tard)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"

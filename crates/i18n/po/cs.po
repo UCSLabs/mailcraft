@@ -1953,6 +1953,12 @@ msgstr "Opakovanou položku nelze takto přenést do jiného kalendáře. Podrž
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Položka by skončila tam, kde už je; nic se nepřesunulo."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Online archiv nemá vlastní automatické odpovědi: nastavují se pro poštovní schránku, ke které patří"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2741,8 +2747,8 @@ msgstr "Pro {address} se odesílají automatické odpovědi"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Automatické odpovědi jsou uloženy na poštovním serveru a MailCraft je zatím umí nastavit jen u účtů, které se přihlašují přes Microsoft: IMAP nemá standardní způsob, jak je nastavit (odpovědi o nepřítomnosti přes Sieve možná přibudou později)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Automatické odpovědi jsou uloženy na poštovním serveru a MailCraft je zatím umí nastavit jen u účtů, které se přihlašují přes Microsoft, a u účtů serveru Exchange: IMAP nemá standardní způsob, jak je nastavit (odpovědi o nepřítomnosti přes Sieve možná přibudou později)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19991,7 +19997,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Použije se heslo k poště účtu, a jen pro tyto adresy."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Nejprve je potřeba heslo k účtu: stiskněte Odeslat/přijmout a zadejte je"
@@ -23317,6 +23323,12 @@ msgstr "Tento obrázek byl stažen, ale nelze ho zobrazit."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Tímto se odstraní vše, co MailCraft v tomto počítači uchovává: pošta, přílohy, kontakty, kalendář a nastavení všech účtů, přihlášení zapamatovaná v úložišti přihlašovacích údajů systému, stažené obrázky, otevřené přílohy a protokoly."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Tato odpověď je pro poštovní server příliš dlouhá: zkraťte ji a zkuste to znovu"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23858,6 +23870,12 @@ msgstr "Zadejte jméno do vyhledávacího pole a prohledejte seznam adres organi
 #, fuzzy
 msgid "Type a sender name, for example from:\"Maya Okafor\"."
 msgstr "Pošta od určité osoby: napište její jméno za from: (from:\"Maya Okafor\")."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Nejprve zadejte heslo účtu při Odeslat/přijmout, potom změňte automatické odpovědi."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -32052,6 +32070,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatické odpovědi jsou uloženy na poštovním serveru a MailCraft je zatím umí nastavit jen u účtů, které se přihlašují přes Microsoft: IMAP nemá standardní způsob, jak je nastavit (odpovědi o nepřítomnosti přes Sieve možná přibudou později)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"

@@ -1950,6 +1950,12 @@ msgstr "Un elemento ricorrente non può essere portato in un altro calendario in
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Un elemento finirebbe dove si trova già; non è stato spostato nulla."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Un archivio online non ha risposte automatiche proprie: si impostano per la cassetta postale a cui appartiene"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2735,8 +2741,8 @@ msgstr "Le risposte automatiche sono in invio per {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Le risposte automatiche sono conservate sul server di posta e per ora MailCraft può impostarle solo per gli account che accedono con Microsoft: IMAP non ha un modo standard per impostarle (le risposte di assenza Sieve potrebbero arrivare in seguito)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Le risposte automatiche sono conservate sul server di posta e per ora MailCraft può impostarle solo per gli account che accedono con Microsoft e per gli account server Exchange: IMAP non ha un modo standard per impostarle (le risposte di assenza Sieve potrebbero arrivare in seguito)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19918,7 +19924,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Viene usata la password di posta dell'account, e solo per questi indirizzi."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Prima serve la password dell'account: premi Invia/Ricevi e digitala"
@@ -23217,6 +23223,12 @@ msgstr "Questa immagine è stata scaricata, ma non può essere mostrata."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Questo rimuove tutto ciò che MailCraft conserva su questo computer: posta, allegati, contatti, calendario e impostazioni di ogni account, gli accessi memorizzati nell'archivio credenziali del sistema, le immagini scaricate, gli allegati aperti e i log."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Questa risposta è troppo lunga per il server di posta: accorciala e riprova"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23757,6 +23769,12 @@ msgstr "Digita un nome nella casella di ricerca per cercare nell'elenco indirizz
 #, fuzzy
 msgid "Type a sender name, for example from:\"Maya Okafor\"."
 msgstr "Posta di qualcuno: digita il suo nome dopo from: (from:\"Maya Okafor\")."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Digita prima la password dell'account con Invia/Ricevi, poi modifica le risposte automatiche."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31783,6 +31801,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Le risposte automatiche sono conservate sul server di posta e per ora MailCraft può impostarle solo per gli account che accedono con Microsoft: IMAP non ha un modo standard per impostarle (le risposte di assenza Sieve potrebbero arrivare in seguito)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"

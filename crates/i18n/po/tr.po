@@ -1955,6 +1955,12 @@ msgstr "Yinelenen bir öğe bu şekilde başka bir takvime taşınamaz. Yalnızc
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Bir öğe zaten bulunduğu yere denk geliyor; hiçbir şey taşınmadı."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Çevrimiçi arşivin kendine ait otomatik yanıtları yoktur: bunlar arşivin ait olduğu posta kutusu için ayarlanır"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2740,8 +2746,8 @@ msgstr "{address} için otomatik yanıtlar gönderiliyor"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar ve Exchange sunucusu hesapları için ayarlayabilir: IMAP'in bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra gelebilir)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19964,7 +19970,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Hesabın posta parolası kullanılır, yalnızca bu adresler için."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Önce hesabın parolası gerekiyor: Gönder/Al'a basın ve parolayı yazın"
@@ -23269,6 +23275,12 @@ msgstr "Bu resim indirildi ancak gösterilemiyor."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Bu işlem, MailCraft'ın bu bilgisayarda tuttuğu her şeyi kaldırır: tüm hesapların postaları, ekleri, kişileri, takvimi ve ayarları, sistem kimlik bilgileri deposunda hatırlanan oturum açma bilgileri, indirilen resimler, açılan ekler ve günlükler."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Bu yanıt posta sunucusu için çok uzun: kısaltıp yeniden deneyin"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23810,6 +23822,12 @@ msgstr "Kuruluşun adres listesinde arama yapmak için arama kutusuna bir ad yaz
 #, fuzzy
 msgid "Type a sender name, for example from:\"Maya Okafor\"."
 msgstr "Bir gönderen adı yazın, örneğin from:\"Maya Okafor\"."
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Önce Gönder/Al ile hesabın parolasını yazın, ardından otomatik yanıtlarınızı değiştirin."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31848,6 +31866,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Otomatik yanıtlar posta sunucusunda tutulur ve MailCraft şimdilik bunları yalnızca Microsoft ile oturum açan hesaplar için ayarlayabilir: IMAP'te bunları ayarlamanın standart bir yolu yoktur (Sieve tatil yanıtları daha sonra eklenebilir)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"

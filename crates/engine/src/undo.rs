@@ -1650,7 +1650,13 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             } else {
-                m.moving_out = Some(MovingOut { account: c.account, id: placed.id.clone(), folder: placed.folder.clone(), ..Default::default() });
+                m.moving_out = Some(MovingOut {
+                    account: c.account,
+                    id: placed.id.clone(),
+                    folder: placed.folder.clone(),
+                    read: placed.read,
+                    ..Default::default()
+                });
             }
             (m.server, m.uid, m.synced) = (None, 0, None);
         } else if from_server {
@@ -1664,9 +1670,12 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
             }
             m.server = t.server.clone().filter(|s| s.id == out.id).or_else(|| {
+                // No server record to go back to: what the move-out remembered the server saying
+                // is all there is — silence for silence, a saying kept, as at every other
+                // restore (review, #2406).
                 Some(ServerMessage {
                     id: out.id.clone(),
-                    read: t.read,
+                    read: out.read,
                     flag: t.flag,
                     flag_due: t.flag_due,
                     categories: t.categories.clone(),

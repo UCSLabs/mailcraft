@@ -934,7 +934,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
         account,
         folder: projects,
         subject: "Plans".into(),
-        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: true, ..Default::default() }),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
         read: true,
         categories: vec!["Old".into()],
         ..Default::default()
@@ -966,7 +966,7 @@ fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_sav
 
     // Seen in the Archive: the same message, renamed, with its file.
     let there = GraphMessage {
-        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: true, ..Default::default() },
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
         subject: "Plans".into(),
         ..Default::default()
     };
@@ -1013,7 +1013,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
         account,
         folder: projects,
         subject: "Plans".into(),
-        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: true, ..Default::default() }),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
         read: true,
         ..Default::default()
     };
@@ -1038,7 +1038,7 @@ fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through
     sweep(&path, Duration::ZERO).unwrap();
     assert!(blob_file(&path, &file).exists(), "the content of mail set aside is kept");
     let there = GraphMessage {
-        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: true, ..Default::default() },
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
         subject: "Plans".into(),
         ..Default::default()
     };

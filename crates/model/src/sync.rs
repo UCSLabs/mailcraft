@@ -360,7 +360,17 @@ pub struct ServerMessage {
     pub id: String,
     /// The server id of the folder it is in.
     pub folder: String,
-    pub read: bool,
+    /// The read state as the server last said it, or `None` while it has never said one — some
+    /// answer shapes of one server leave the field out, and an omitted state was once read as
+    /// unread and turned a fresh-read folder's every read message unread (#1783). Nothing said
+    /// keeps the message as the mailbox has it; where the server's own state is needed to
+    /// compare — to work out what waits to go up, or to put back what a refusal took — nothing
+    /// said is the server holding the unread state a mail server has never contradicted. A
+    /// message brand new to the mailbox and said without a read state still arrives unread —
+    /// this keeps what is already here; asking every shape by name is what keeps new listings
+    /// from arriving without one at all (#1783).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<bool>,
     /// The server's `$answered` and `$forwarded` marks as last said (JMAP keywords). A Graph
     /// server says neither: they stay false for a Microsoft account, and nothing is written.
     #[serde(skip_serializing_if = "is_false")]
@@ -461,6 +471,12 @@ pub struct MovingOut {
     /// back to when its move into another mailbox of the same owner's is refused (#70).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub folder: String,
+    /// What the server had said of the copy's read state when the move went out: a copy coming
+    /// back is restored with this, not with the local mark — the server's opinion is what the
+    /// next comparison measures against, and a mark that never went up must still be seen as
+    /// waiting (review, #2406).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read: Option<bool>,
     /// The server said the copy left that folder (deleted, or moved on by another program) and
     /// hasn't shown it in another since: there may be nothing there to go back to (#451).
     #[serde(skip_serializing_if = "is_false")]

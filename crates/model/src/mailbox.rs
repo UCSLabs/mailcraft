@@ -3323,7 +3323,13 @@ impl Mailbox {
             return;
         }
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return };
-        let copy = crate::sync::MovingOut { account: m.account, id: server.id.clone(), folder: server.folder.clone(), ..Default::default() };
+        let copy = crate::sync::MovingOut {
+            account: m.account,
+            id: server.id.clone(),
+            folder: server.folder.clone(),
+            read: server.read,
+            ..Default::default()
+        };
         let original = m.moving_out.clone();
         if original.as_ref().is_some_and(|out| out.account == to && !out.left) {
             self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
@@ -3402,7 +3408,7 @@ impl Mailbox {
             let server = crate::sync::ServerMessage {
                 id: out.id,
                 folder: out.folder,
-                read: m.read,
+                read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
                 categories: m.categories.clone(),
@@ -3447,7 +3453,13 @@ impl Mailbox {
             let m = self.message_mut(id)?;
             // Being moved out of where it lay first, it goes on being moved out of there.
             if let (Some(server), false) = (source, first) {
-                m.moving_out = Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, ..Default::default() });
+                m.moving_out = Some(crate::sync::MovingOut {
+                    account: from_account,
+                    id: server.id,
+                    folder: server.folder,
+                    read: server.read,
+                    ..Default::default()
+                });
             }
             m.server = None;
             crate::auth_results::forget_stamps(m);
@@ -3469,7 +3481,8 @@ impl Mailbox {
         let (uid, synced) = self.imap_side(id, folder, to_account, remote, waits)?;
         let m = self.message_mut(id)?;
         if !server.gone && !first {
-            m.moving_out = Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, ..Default::default() });
+            m.moving_out =
+                Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, read: server.read, ..Default::default() });
         }
         m.server = None;
         m.lies_in(folder, to_account, uid, synced);

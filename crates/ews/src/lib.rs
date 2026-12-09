@@ -34,6 +34,8 @@
 //!   over an [`HttpExchange`] and hand the run back in pieces. A [`Store`] says whether the
 //!   folders are the mailbox's or its personal archive's (#1818); [`probe_archive`] asks whether
 //!   there is an archive.
+//! - [`oof`]: automatic replies (#2110), `GetUserOofSettings` and `SetUserOofSettings` of
+//!   [MS-OXWOOF], and [`oof::automatic_replies`], which reads, changes and reads them again.
 //! - [`directory`], [`directory_run`]: calendars: `FindFolder`, `FindItem` (with a
 //!   `CalendarView` for the days on screen), `CreateItem`, `UpdateItem` and `DeleteItem` for
 //!   appointments and meetings ([`sync_directory`]).
@@ -95,6 +97,9 @@ pub mod ntlm;
 pub mod oab;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod oof;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod reply;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -127,6 +132,8 @@ pub mod standin_ntlm;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_oab;
 #[cfg(any(test, feature = "stand-in"))]
+pub mod standin_oof;
+#[cfg(any(test, feature = "stand-in"))]
 pub mod standin_userconfig;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_write;
@@ -145,6 +152,8 @@ mod hostile_tests;
 mod items_tests;
 #[cfg(test)]
 mod mail_tests;
+#[cfg(test)]
+mod oof_tests;
 #[cfg(test)]
 mod own_folders_tests;
 #[cfg(test)]
@@ -176,6 +185,7 @@ pub use hierarchy::{HierarchyPage, SyncFolderHierarchy};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
 pub use items::{GetItemListed, GetItemMime, GetItemRecipients, ItemsPage, Listed, Recipients, Shape, SyncFolderItems};
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
+pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
 pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};

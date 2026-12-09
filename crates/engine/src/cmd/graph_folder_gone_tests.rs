@@ -41,7 +41,7 @@ fn session() -> (Session, Id, Id, Id) {
         ]),
     );
     let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
-    let server = |id: &str| Some(ServerMessage { id: id.into(), folder: "pr".into(), read: true, ..Default::default() });
+    let server = |id: &str| Some(ServerMessage { id: id.into(), folder: "pr".into(), read: Some(true), ..Default::default() });
     let whole = s
         .mailbox
         .add_message(Message {
@@ -73,7 +73,7 @@ fn session() -> (Session, Id, Id, Id) {
 /// The server's word on a message it now has in `folder`.
 fn there(id: &str, folder: &str, subject: &str) -> GraphMessage {
     GraphMessage {
-        server: ServerMessage { id: id.into(), folder: folder.into(), read: true, ..Default::default() },
+        server: ServerMessage { id: id.into(), folder: folder.into(), read: Some(true), ..Default::default() },
         subject: subject.into(),
         ..Default::default()
     }
