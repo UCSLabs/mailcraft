@@ -1054,6 +1054,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         wait: Box::leak(Box::new(|_| true)),
         shape: crate::items::Shape::Full,
         flag_lacking: false,
+        preview_lacking: false,
         read_unsaid: false,
         own: Default::default(),
         reread_folders: false,
