@@ -1032,6 +1032,12 @@ msgstr "Kiemelőszín"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Accent color"
+msgstr "Kiemelőszín"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent colour as hex"
 msgstr "Kiemelőszín hexadecimális kódként"
 
@@ -1100,10 +1106,16 @@ msgstr ""
 "beállítások"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Fiókbeállítások"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Account information"
+msgstr "Fiókadatok"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1295,8 +1307,8 @@ msgstr "Feladat hozzáadása ehhez a fiókhoz: {address}. A feladat helyben vár
 msgid "Add a title"
 msgstr "Cím hozzáadása"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Fiók hozzáadása"
@@ -2874,6 +2886,12 @@ msgid "Back online"
 msgstr "Vissza az oldalra"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Back to File"
+msgstr "Vissza a Fájl menübe"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -3012,7 +3030,7 @@ msgid "Bookmark"
 msgstr "Könyvjelző"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Alul"
@@ -3670,6 +3688,12 @@ msgstr "Megváltozott, miután aláírták."
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Az aláírás mentése automatikus, amikor másik aláírást választ, vagy elhagyja ezt az oldalt."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Changes apply right away."
+msgstr "A módosítások azonnal érvénybe lépnek."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
@@ -3973,6 +3997,12 @@ msgstr "Először válasszon egy fiókot."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "Az alapértelmezett aláírások kiválasztása"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Choose the account this page is about"
+msgstr "Válassza ki, melyik fiókról szól ez az oldal"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -4525,7 +4555,7 @@ msgstr ""
 "másolása"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "Diagnosztikai adatok másolása"
@@ -5033,6 +5063,12 @@ msgstr "Sötét oldal a sötét témában"
 #, fuzzy
 msgid "Dark theme"
 msgstr "Sötét téma"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dark theme greys"
+msgstr "Sötét téma szürkeárnyalatai"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6777,7 +6813,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Ketten még mindig itt vannak, szóval nincs mit összehozni."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fájl"
@@ -7535,7 +7571,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "A GNOME bejelentkezés nem érhető el."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Általános"
@@ -8251,6 +8287,12 @@ msgstr "A szervezőnek kell elmondania, hogy hogyan ismételi meg."
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "Hány üzenet van minden mappában és a hely, amit elvesznek"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "How the dark theme is drawn."
+msgstr "A sötét téma megjelenése."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -9191,6 +9233,24 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "Üzenetei, mellékletei, beállításai és emlékezetes bejelentkezése is vele együtt jár, és így a naptár, a kapcsolatok, a feladatok és a munkaidő, ami a szerveréről jött."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr "A neve és a címe. Eltávolításakor a levelei törlődnek erről a számítógépről."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "A neve, a kiszolgálói és a bejelentkezése. Eltávolításakor a levelei törlődnek erről a számítógépről; a kiszolgálón semmi sem változik."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "A neve, a bejelentkezése és a kapcsolat nélkül elérhető levelei. Eltávolításakor a levelei törlődnek erről a számítógépről; a kiszolgálón semmi sem változik."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -10033,7 +10093,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Készült egy másik program vagy a weben, alkatrészek MailCraft nem mutat"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Levelezés"
@@ -10133,6 +10193,12 @@ msgstr "Máshonnan nem másolható levél az online archívumba: helyezze át od
 #, fuzzy
 msgid "Mail moves and copies between a shared mailbox and its own account's mailboxes only: move it there, or into a folder on this computer"
 msgstr "A postafiókok csak a saját fiókjai között mozognak és másolnak: oda vagy a számítógép mappájába"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail on This Computer"
+msgstr "Levelek ezen a számítógépen"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -10569,6 +10635,12 @@ msgid "Make an Item from a Message"
 msgstr "Tétel létrehozása levélből"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Make and change your signatures"
+msgstr "Aláírások létrehozása és módosítása"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Make it repeat…"
@@ -10903,6 +10975,12 @@ msgstr "A \"{name}\"-ból törölt üzenetek még mindig a \"{trash}\"-ban vanna
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Üzenetek a feladótól"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "Üzenetek a sötét témában"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -13253,6 +13331,12 @@ msgid "Older Mail by Month and Year"
 msgstr "Régebbi levelek hónap és év szerint"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr "A régebbi levelek fejléce és előnézete megmarad, a teljes levél pedig megnyitáskor töltődik le. A levelek a kiszolgálón maradnak."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -13774,6 +13858,12 @@ msgstr "Ezzel a fiókkal megnyithat egy szervezeti postafiókot, például a csa
 msgid "Open a message you sent as a new one"
 msgstr "Elküldött üzenet megnyitása új üzenetként"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Open a shared mailbox under this account"
+msgstr "Megosztott postafiók megnyitása ezzel a fiókkal"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -14007,6 +14097,12 @@ msgstr "A PDF-megjelenítőben nyílik meg, onnan nyomtatható"
 #, fuzzy
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Megnyitja a címükön, csak ezen a számítógépen: nem jelenik meg az Outlook-ban vagy más készülékein"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Opens the pages of Options"
+msgstr "Megnyitja a Beállítások lapjait"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -15107,6 +15203,12 @@ msgid "Reading accounts from GNOME…"
 msgstr "Fiókok olvasása a GNOME-ból…"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "Olvasóablak"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15890,7 +15992,7 @@ msgstr ""
 "bejelentése"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "Hiba bejelentése"
@@ -16130,7 +16232,7 @@ msgid "Rich text"
 msgstr "Formázott szöveg"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Jobbra"
@@ -16148,7 +16250,7 @@ msgid "Rule Changes to Send"
 msgstr "A elküldendő módosítások szabálya"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Szabályok"
@@ -16698,6 +16800,12 @@ msgid "Says what you and your organisation's administrator can do, and lets an a
 msgstr "Leírja, mit tehet Ön és mit tehet a szervezet rendszergazdája. Innen megnyitható a Microsoft oldala, ahol a rendszergazda jóváhagyhatja a MailCraft használatát."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Scales the ribbon, panes and dialogs."
+msgstr "A menüszalag, az ablaktáblák és a párbeszédablakok méretezése."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Scheduling"
@@ -16879,8 +16987,8 @@ msgstr "Keresés…"
 msgid "Second time zone"
 msgstr "Második időzóna"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Biztonság"
@@ -17704,6 +17812,12 @@ msgid "Shared Calendars"
 msgstr "Megosztott naptárak"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Shared Mailboxes"
+msgstr "Megosztott postafiókok"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -18406,7 +18520,7 @@ msgid "Signature from File"
 msgstr "Aláírás fájlból"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "Aláírások"
@@ -18704,6 +18818,12 @@ msgstr "Rendezés"
 #, fuzzy
 msgid "Sort by"
 msgstr "Rendezés"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr "A beérkező levelek rendezése, megjelölése, áthelyezése vagy megválaszolása"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19226,6 +19346,12 @@ msgstr "Rendszer"
 #, fuzzy
 msgid "System default"
 msgstr "Rendszer alapértelmezése"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "System follows your computer's light or dark setting."
+msgstr "A rendszer beállítása a számítógép világos vagy sötét beállítását követi."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -20514,8 +20640,8 @@ msgstr "A bejövő levelező szerver nem egy gazdanév (betűk, számjegyek, pon
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "A felület betűtípusok Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License 1.1). Minden ikon kódolva van és eredeti munka. Nincs benne semmilyen műalkotás, betűtípus vagy szöveg más levelezőprogramokból."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "A felület betűtípusok Figtree, Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License 1.1). Minden ikon kódolva van és eredeti munka. Nincs benne semmilyen műalkotás, betűtípus vagy szöveg más levelezőprogramokból."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -20858,6 +20984,12 @@ msgstr "A címzettek által látott név; üresen a saját neve"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "A név, amelyet a naptár magának ad"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr "A név, amelyet a mappaablak ennél a megosztott postafióknál mutat, és a színe. Eltávolításakor bezárul, és az itt hozzá tárolt levelek törlődnek."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21905,8 +22037,8 @@ msgstr "A {n} megosztott postafiókák is ki vannak zárva ebből az eszközből
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "A részletek ugyanazok; a folyamatos kapcsolat semmit sem veszít."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Téma"
@@ -25056,6 +25188,12 @@ msgstr "A postafiókáját megjavították."
 #, fuzzy
 msgid "Your name"
 msgstr "Megjelenítendő név"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr "Az Ön neve és adatai az Ön által írt levelek alján: egy az új levelekhez, egy pedig a válaszokhoz és a továbbításokhoz"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -31693,6 +31831,10 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
 #~ msgstr "Nyitott forráskód az MIT licenc vagy az Apache License 2.0 alatt, az Ön opcióján. Az interfész betűtípusok Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License). Minden ikon kódolva van."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "A felület betűtípusok Inter, Source Sans 3 és JetBrains Mono (SIL Open Font License 1.1). Minden ikon kódolva van és eredeti munka. Nincs benne semmilyen műalkotás, betűtípus vagy szöveg más levelezőprogramokból."
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

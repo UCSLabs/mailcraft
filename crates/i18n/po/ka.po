@@ -1029,6 +1029,12 @@ msgstr "აქცენტის ფერი"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Accent color"
+msgstr "აქცენტის ფერი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent colour as hex"
 msgstr "აქცენტის ფერის hex-კოდი"
 
@@ -1097,10 +1103,16 @@ msgstr ""
 "პარამეტრები"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "ანგარიშის პარამეტრები"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Account information"
+msgstr "ანგარიშის ინფორმაცია"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1292,8 +1304,8 @@ msgstr "დავალების დამატება მისამა�
 msgid "Add a title"
 msgstr "სათაურის დამატება"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "ანგარიშის დამატება"
@@ -2875,6 +2887,12 @@ msgid "Back online"
 msgstr "კვლავ ონლაინ"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Back to File"
+msgstr "ფაილზე დაბრუნება"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -3013,7 +3031,7 @@ msgid "Bookmark"
 msgstr "სანიშნე"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "ქვემოთ"
@@ -3673,6 +3691,12 @@ msgstr "ხელმოწერის შემდეგ შეიცვალ�
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "შეცვლილია: შეინახება, როცა სხვა ხელმოწერას აირჩევთ ან ამ გვერდს დატოვებთ."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Changes apply right away."
+msgstr "ცვლილებები მაშინვე ამოქმედდება."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
@@ -3976,6 +4000,12 @@ msgstr "ჯერ აირჩიეთ ანგარიში."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "ნაგულისხმევი ხელმოწერების არჩევა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Choose the account this page is about"
+msgstr "აირჩიეთ ანგარიში, რომელსაც ეს გვერდი ეხება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -4530,7 +4560,7 @@ msgstr ""
 "კოპირება"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "დიაგნოსტიკის კოპირება"
@@ -5038,6 +5068,12 @@ msgstr "მუქი გვერდი მუქ თემაში"
 #, fuzzy
 msgid "Dark theme"
 msgstr "მუქი თემა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dark theme greys"
+msgstr "მუქი თემის ნაცრისფერი ტონები"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6790,7 +6826,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "ამ კონტაქტებიდან ორზე ნაკლებია დარჩენილი, ამიტომ შესარწყმელი არაფერია."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "ფაილი"
@@ -7552,7 +7588,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "GNOME-ში შესვლა მიუწვდომელია."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "ზოგადი"
@@ -8270,6 +8306,12 @@ msgstr "როგორ მეორდება, ამას მისი ო�
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "რამდენ წერილს შეიცავს თითოეული საქაღალდე და რამდენ ადგილს იკავებს"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "How the dark theme is drawn."
+msgstr "როგორ იხატება მუქი თემა."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -9210,6 +9252,24 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "მასთან ერთად მიდის მისი წერილები, დანართები, პარამეტრები და დამახსოვრებული შესვლა, ასევე მისი სერვერიდან მიღებული კალენდარი, კონტაქტები, დავალებები და სამუშაო საათები."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr "მისი სახელი და მისამართი. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "მისი სახელი, სერვერები და შესვლა. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის; სერვერზე არაფერი იცვლება."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "მისი სახელი, შესვლა და ოფლაინ შენახული ფოსტა. მისი წაშლა ამ კომპიუტერიდან მის ფოსტას წაშლის; სერვერზე არაფერი იცვლება."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -10052,7 +10112,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "შექმნილია სხვა პროგრამაში ან ვებში, ნაწილებით, რომლებსაც MailCraft ვერ აჩვენებს"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "ფოსტა"
@@ -10152,6 +10212,12 @@ msgstr "ფოსტა სხვა ადგილიდან ონლაი
 #, fuzzy
 msgid "Mail moves and copies between a shared mailbox and its own account's mailboxes only: move it there, or into a folder on this computer"
 msgstr "ფოსტის გადატანა და კოპირება შესაძლებელია მხოლოდ საერთო საფოსტო ყუთსა და მისივე ანგარიშის საფოსტო ყუთებს შორის: გადაიტანეთ იქ ან ამ კომპიუტერზე არსებულ საქაღალდეში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail on This Computer"
+msgstr "ფოსტა ამ კომპიუტერზე"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -10588,6 +10654,12 @@ msgid "Make an Item from a Message"
 msgstr "წერილიდან ელემენტის შექმნა"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Make and change your signatures"
+msgstr "ხელმოწერების შექმნა და შეცვლა"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Make it repeat…"
@@ -10922,6 +10994,12 @@ msgstr "საქაღალდიდან „{name}“ წაშლილი 
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "გამგზავნის წერილები"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "წერილები მუქ თემაში"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -13276,6 +13354,12 @@ msgid "Older Mail by Month and Year"
 msgstr "ძველი ფოსტა თვისა და წლის მიხედვით"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr "ძველი ფოსტა ინარჩუნებს სათაურებს და წინასწარ ხედს, და ჩამოიტვირთება, როცა გახსნით. ის სერვერზე რჩება."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -13797,6 +13881,12 @@ msgstr "ამ ანგარიშში თქვენი ორგანი
 msgid "Open a message you sent as a new one"
 msgstr "გაგზავნილი წერილის ახალი წერილის სახით გახსნა"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Open a shared mailbox under this account"
+msgstr "საერთო საფოსტო ყუთის გახსნა ამ ანგარიშში"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -14030,6 +14120,12 @@ msgstr "იხსნება თქვენს PDF მნახველში
 #, fuzzy
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "ხსნის მისი მისამართით, მხოლოდ ამ კომპიუტერზე: ის არ გამოჩნდება Outlook-ში ან თქვენს სხვა მოწყობილობებზე"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Opens the pages of Options"
+msgstr "ხსნის პარამეტრების გვერდებს"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -15132,6 +15228,12 @@ msgid "Reading accounts from GNOME…"
 msgstr "ანგარიშების კითხვა GNOME-დან…"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "კითხვის პანელი"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15919,7 +16021,7 @@ msgstr ""
 "მოხსენება"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "პრობლემის მოხსენება"
@@ -16159,7 +16261,7 @@ msgid "Rich text"
 msgstr "ფორმატირებული ტექსტი"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "მარჯვნივ"
@@ -16177,7 +16279,7 @@ msgid "Rule Changes to Send"
 msgstr "გასაგზავნი წესების ცვლილებები"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "წესები"
@@ -16727,6 +16829,12 @@ msgid "Says what you and your organisation's administrator can do, and lets an a
 msgstr "აჩვენებს, რისი გაკეთება შეგიძლიათ თქვენ და თქვენი ორგანიზაციის ადმინისტრატორს, და ადმინისტრატორს საშუალებას აძლევს, აქედანვე დაამტკიცოს MailCraft Microsoft-ის გვერდზე."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Scales the ribbon, panes and dialogs."
+msgstr "ცვლის ლენტის, პანელებისა და დიალოგების ზომას."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Scheduling"
@@ -16908,8 +17016,8 @@ msgstr "ძიება…"
 msgid "Second time zone"
 msgstr "მეორე სასაათო სარტყელი"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "უსაფრთხოება"
@@ -17735,6 +17843,12 @@ msgid "Shared Calendars"
 msgstr "გაზიარებული კალენდრები"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Shared Mailboxes"
+msgstr "საერთო საფოსტო ყუთები"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -18439,7 +18553,7 @@ msgid "Signature from File"
 msgstr "ხელმოწერა ფაილიდან"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "ხელმოწერები"
@@ -18737,6 +18851,12 @@ msgstr "სორტირება"
 #, fuzzy
 msgid "Sort by"
 msgstr "სორტირება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr "ფოსტის დალაგება, დროშით მონიშვნა ან გადატანა მიღებისას, ან მასზე პასუხი"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19259,6 +19379,12 @@ msgstr "სისტემა"
 #, fuzzy
 msgid "System default"
 msgstr "სისტემის ნაგულისხმევი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "System follows your computer's light or dark setting."
+msgstr "სისტემის პარამეტრი მიჰყვება თქვენი კომპიუტერის ღია ან მუქ პარამეტრს."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -20547,8 +20673,8 @@ msgstr "შემომავალი ფოსტის სერვერი 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "ინტერფეისის შრიფტებია Inter, Source Sans 3 და JetBrains Mono (SIL Open Font License 1.1). ყველა ხატულა კოდითაა დახატული და ორიგინალური ნამუშევარია. სხვა საფოსტო პროგრამების გრაფიკა, შრიფტები ან ტექსტი არ არის გამოყენებული."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "ინტერფეისის შრიფტებია Figtree, Inter, Source Sans 3 და JetBrains Mono (SIL Open Font License 1.1). ყველა ხატულა კოდითაა დახატული და ორიგინალური ნამუშევარია. სხვა საფოსტო პროგრამების გრაფიკა, შრიფტები ან ტექსტი არ არის გამოყენებული."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -20891,6 +21017,12 @@ msgstr "სახელი, რომელსაც მიმღებები
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "სახელი, რომელსაც კალენდარი თავს არქმევს"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr "სახელი, რომელსაც საქაღალდეების პანელი ამ საერთო საფოსტო ყუთისთვის აჩვენებს, და მისი ფერი. მისი წაშლა მას დახურავს და აქ მისთვის შენახულ ფოსტასაც წაშლის."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21937,8 +22069,8 @@ msgstr "მისი გავლით გახსნილი საერთ
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "მათი დეტალები ერთნაირია; დატოვებული კონტაქტი არაფერს კარგავს."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "თემა"
@@ -25096,6 +25228,12 @@ msgstr "თქვენი საფოსტო ყუთი აღდგენ
 #, fuzzy
 msgid "Your name"
 msgstr "თქვენი სახელი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr "თქვენი სახელი და მონაცემები თქვენ მიერ დაწერილი ფოსტის ქვეშ: ერთი ახალი ფოსტისთვის და ერთი პასუხებისა და გადაგზავნებისთვის"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -31733,6 +31871,10 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
 #~ msgstr "ღია კოდი MIT ლიცენზიით ან Apache License 2.0-ით, თქვენი არჩევანით. ინტერფეისის შრიფტებია Inter, Source Sans 3 და JetBrains Mono (SIL Open Font License). ყოველი ხატულა კოდით არის დახატული."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "ინტერფეისის შრიფტებია Inter, Source Sans 3 და JetBrains Mono (SIL Open Font License 1.1). ყველა ხატულა კოდითაა დახატული და ორიგინალური ნამუშევარია. სხვა საფოსტო პროგრამების გრაფიკა, შრიფტები ან ტექსტი არ არის გამოყენებული."
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

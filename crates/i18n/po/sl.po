@@ -1033,6 +1033,12 @@ msgstr "Barva poudarka"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Accent color"
+msgstr "Barva poudarka"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Accent colour as hex"
 msgstr "Barva poudarka v šestnajstiškem zapisu"
 
@@ -1101,10 +1107,16 @@ msgstr ""
 "računa"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Nastavitve računa"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Account information"
+msgstr "Podatki o računu"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -1296,8 +1308,8 @@ msgstr "Dodaj opravilo v {address} (čaka tukaj, dokler To Do ni dovoljen)"
 msgid "Add a title"
 msgstr "Dodaj naziv"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Add account"
 msgstr "Dodaj račun"
@@ -2885,6 +2897,12 @@ msgid "Back online"
 msgstr "Spet povezano"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Back to File"
+msgstr "Nazaj na Datoteko"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Back to Message"
@@ -3023,7 +3041,7 @@ msgid "Bookmark"
 msgstr "Zaznamek"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Bottom"
 msgstr "Spodaj"
@@ -3683,6 +3701,12 @@ msgstr "Spremenjeno po podpisu"
 msgid "Changed: saved when you choose another signature or leave this page."
 msgstr "Spremenjeno: shrani se, ko izberete drug podpis ali zapustite to stran."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Changes apply right away."
+msgstr "Spremembe začnejo veljati takoj."
+
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 #, fuzzy
@@ -3986,6 +4010,12 @@ msgstr "Najprej izberite račun."
 #, fuzzy
 msgid "Choose default signatures"
 msgstr "Izberi privzete podpise"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Choose the account this page is about"
+msgstr "Izberite račun, na katerega se nanaša ta stran"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -4540,7 +4570,7 @@ msgstr ""
 "diagnostiko"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "Kopiraj diagnostiko"
@@ -5048,6 +5078,12 @@ msgstr "Temna stran v temni temi"
 #, fuzzy
 msgid "Dark theme"
 msgstr "Temna tema"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dark theme greys"
+msgstr "Sivine temne teme"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
@@ -6820,7 +6856,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Tu je ostalo manj kot dva od teh stikov, zato ni ničesar za združitev."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Datoteka"
@@ -7586,7 +7622,7 @@ msgid "GNOME sign-in is unavailable."
 msgstr "Prijava v GNOME ni na voljo."
 
 #. interface, name, ribbon location
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "General"
 msgstr "Splošno"
@@ -8308,6 +8344,12 @@ msgstr "Kako se ponavlja, določi njegov organizator."
 #, fuzzy
 msgid "How many messages each folder holds and the space they take"
 msgstr "Koliko sporočil ima posamezna mapa in koliko prostora zavzamejo"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "How the dark theme is drawn."
+msgstr "Kako je narisana temna tema."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -9250,6 +9292,24 @@ msgid "Its messages, attachments, settings and remembered sign-in go with it, an
 msgstr "Z njim se odstranijo njegova sporočila, priloge, nastavitve in zapomnjena prijava ter koledar, stiki, opravila in delovni čas z njegovega strežnika."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name and address. Removing it takes its mail off this computer."
+msgstr "Njegovo ime in naslov. Če ga odstranite, se njegova pošta odstrani s tega računalnika."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its servers and its sign-in. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "Njegovo ime, strežniki in vpis. Če ga odstranite, se njegova pošta odstrani s tega računalnika; na strežniku se nič ne spremeni."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Its name, its sign-in and the mail it keeps offline. Removing it takes its mail off this computer; nothing on the server changes."
+msgstr "Njegovo ime, vpis in pošta, ki jo hrani brez povezave. Če ga odstranite, se njegova pošta odstrani s tega računalnika; na strežniku se nič ne spremeni."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Its rule goes too; if its server keeps it, it stays there."
@@ -10094,7 +10154,7 @@ msgid "Made in another program or on the web, with parts MailCraft can't show"
 msgstr "Narejeno v drugem programu ali na spletu, z deli, ki jih MailCraft ne more pokazati"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MainActivity.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/start_view.rs
 #, fuzzy
 msgid "Mail"
 msgstr "Pošta"
@@ -10194,6 +10254,12 @@ msgstr "Pošta se v spletni arhiv ne kopira od drugod: premaknite jo tja iz njeg
 #, fuzzy
 msgid "Mail moves and copies between a shared mailbox and its own account's mailboxes only: move it there, or into a folder on this computer"
 msgstr "Pošto je mogoče premikati in kopirati samo med skupnim poštnim predalom in poštnimi predali njegovega računa: premaknite jo tja ali v mapo na tem računalniku"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mail on This Computer"
+msgstr "Pošta na tem računalniku"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -10632,6 +10698,12 @@ msgid "Make an Item from a Message"
 msgstr "Ustvari element iz sporočila"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Make and change your signatures"
+msgstr "Ustvari in spremeni svoje podpise"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Make it repeat…"
@@ -10968,6 +11040,12 @@ msgstr "Sporočila, izbrisana iz „{name}“, so še vedno v „{trash}“"
 #, fuzzy
 msgid "Messages from Sender"
 msgstr "Sporočila pošiljatelja"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Messages in the dark theme"
+msgstr "Sporočila v temni temi"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -13324,6 +13402,12 @@ msgid "Older Mail by Month and Year"
 msgstr "Starejša pošta po mesecih in letih"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server."
+msgstr "Starejša pošta obdrži glave in predogled, prenese pa se, ko jo odprete. Ostane na strežniku."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Oldest on top"
@@ -13847,6 +13931,12 @@ msgstr "V tem računu odprite nabiralnik vaše organizacije, do katerega imate p
 msgid "Open a message you sent as a new one"
 msgstr "Odpri poslano sporočilo kot novo"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Open a shared mailbox under this account"
+msgstr "Odpri nabiralnik v skupni rabi v tem računu"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 #, fuzzy
@@ -14080,6 +14170,12 @@ msgstr "Odpre se v bralniku PDF, od koder jo natisnete"
 #, fuzzy
 msgid "Opens it by their address, on this computer only: it won't appear in Outlook or on your other devices"
 msgstr "Odpre ga po naslovu osebe, samo na tem računalniku: se ne pojavi v Outlooku ali na vaših drugih napravah"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Opens the pages of Options"
+msgstr "Odpre strani Možnosti"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
@@ -15184,6 +15280,12 @@ msgid "Reading accounts from GNOME…"
 msgstr "Branje računov iz GNOME ..."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reading pane"
+msgstr "Podokno za branje"
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Reading pane at the bottom"
@@ -15971,7 +16073,7 @@ msgstr ""
 "težavo"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "Prijavi težavo"
@@ -16211,7 +16313,7 @@ msgid "Rich text"
 msgstr "Obogateno besedilo"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Right"
 msgstr "Desno"
@@ -16229,7 +16331,7 @@ msgid "Rule Changes to Send"
 msgstr "Spremembe pravil za pošiljanje"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "Pravila"
@@ -16785,6 +16887,12 @@ msgid "Says what you and your organisation's administrator can do, and lets an a
 msgstr "Pove, kaj lahko storite vi in skrbnik vaše organizacije, ter od tu omogoči skrbniku, da na Microsoftovi strani odobri MailCraft."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Scales the ribbon, panes and dialogs."
+msgstr "Prilagodi velikost traku, podoken in pogovornih oken."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Scheduling"
@@ -16966,8 +17074,8 @@ msgstr "Iskanje…"
 msgid "Second time zone"
 msgstr "Drugi časovni pas"
 
-#. interface, ribbon location
-#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#. ribbon location
+#: crates/engine/src/cmd/keys.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Security"
 msgstr "Varnost"
@@ -17797,6 +17905,12 @@ msgid "Shared Calendars"
 msgstr "Koledarji v skupni rabi"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Shared Mailboxes"
+msgstr "Nabiralniki v skupni rabi"
+
+#. interface
 #: crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Shared Mailboxes and Calendars"
@@ -18501,7 +18615,7 @@ msgid "Signature from File"
 msgstr "Podpis iz datoteke"
 
 #. android, command label, interface, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/signature.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Signatures"
 msgstr "Podpisi"
@@ -18799,6 +18913,12 @@ msgstr "Razvrsti"
 #, fuzzy
 msgid "Sort by"
 msgstr "Razvrsti po"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Sort, flag or move mail as it arrives, or answer it"
+msgstr "Razvrščanje, označevanje z zastavico ali premikanje pošte ob prihodu ali odgovarjanje nanjo"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -19321,6 +19441,12 @@ msgstr "Sistem"
 #, fuzzy
 msgid "System default"
 msgstr "Sistemsko privzeto"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "System follows your computer's light or dark setting."
+msgstr "Sistemska nastavitev sledi svetli ali temni nastavitvi računalnika."
 
 #. interface, ribbon
 #: crates/ui-egui/src/credits.rs crates/ui-egui/src/ribbon.rs
@@ -20615,8 +20741,8 @@ msgstr "Strežnik za dohodno pošto ni ime gostitelja (črke, števke, pike in v
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
-msgstr "Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
+msgid "The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+msgstr "Pisave vmesnika so Figtree, Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -20959,6 +21085,12 @@ msgstr "Ime, ki ga vidijo prejemniki; vaše, kadar je prazno"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "Ime, ki si ga koledar nade"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
+msgstr "Ime, ki ga podokno map pokaže za ta nabiralnik v skupni rabi, in njegova barva. Če ga odstranite, se zapre, pošta, shranjena zanj tukaj, pa se odstrani."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22020,8 +22152,8 @@ msgstr "Skupni poštni predali ({n}), odprti prek njega, se prav tako odstranijo
 msgid "Their details are the same; the kept contact loses nothing."
 msgstr "Njihovi podatki so enaki; ohranjeni stik ne izgubi ničesar."
 
-#. ribbon
-#: crates/ui-egui/src/ribbon.rs
+#. interface, ribbon
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Theme"
 msgstr "Tema"
@@ -25209,6 +25341,12 @@ msgstr "Vaš nabiralnik je bil popravljen"
 #, fuzzy
 msgid "Your name"
 msgstr "Vaše ime"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Your name and details under the mail you write: one for new mail and one for replies and forwards"
+msgstr "Vaše ime in podatki pod pošto, ki jo pišete: en za novo pošto in en za odgovore in posredovanja"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -32144,6 +32282,10 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."
 #~ msgstr "Odprta koda pod licenco MIT ali licenco Apache 2.0, po vaši izbiri. Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License). Vsaka ikona je narisana v kodi."
+
+#, fuzzy
+#~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
+#~ msgstr "Pisave vmesnika so Inter, Source Sans 3 in JetBrains Mono (SIL Open Font License 1.1). Vsaka ikona je narisana v kodi in je izvirno delo. Ni vključene nobene grafike, pisav ali besedila iz drugih poštnih programov."
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
