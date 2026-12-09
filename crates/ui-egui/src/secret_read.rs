@@ -92,12 +92,20 @@ impl MailApp {
             .filter(|a| a.kind != mailcraft_model::AccountKind::Jmap)
             .filter(|a| a.goa.is_none())
             .flat_map(|a| {
-                ["password", "refresh"].map(|kind| Ask {
-                    key: Self::secret_key(kind, a),
-                    // (An Exchange server account is newer than the old names: nothing moves to it;
-                    // nor to either of two accounts with one address: the old name doesn't say
-                    // whose it was, AU3-03.)
-                    old: (migrate && !self.address_shared(&a.email)).then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a)).flatten(),
+                // The outgoing server's own password is read only where the account has one
+                // (#1089): an account without it never asks the store for a name it can't have.
+                let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
+                kinds.iter().map(|kind| {
+                    let kind = *kind;
+                    Ask {
+                        key: Self::secret_key(kind, a),
+                        // (An Exchange server account is newer than the old names: nothing moves to it;
+                        // nor to either of two accounts with one address: the old name doesn't say
+                        // whose it was, AU3-03.)
+                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                            .flatten(),
+                    }
                 })
             })
             .collect();
@@ -109,7 +117,7 @@ impl MailApp {
             .accounts
             .iter()
             .filter(|a| a.kind == mailcraft_model::AccountKind::Jmap)
-            .flat_map(|a| ["password", "refresh"].map(|kind| Self::secret_key(kind, a)))
+            .flat_map(|a| ["password", "refresh", "smtp"].map(|kind| Self::secret_key(kind, a)))
             .collect();
         // The addresses of the calendars subscribed to, which may hold a secret (#209): kept like a password.
         let subscribed = self

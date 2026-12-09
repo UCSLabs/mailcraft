@@ -209,6 +209,8 @@ pub(super) fn shaped(pieces: &[JmapMailResult]) {
     let (last, rest) = pieces.split_last().expect("a run ends with a piece");
     assert!(!last.partial && last.pages.is_empty() && last.listing.is_none() && last.changes.is_empty() && last.sent.is_empty(), "{last:?}");
     assert!(last.contacts.is_empty() && last.contacts_sent.is_none(), "{last:?}");
+    assert!(last.calendar_list.is_none() && last.calendar_events.is_empty(), "{last:?}");
+    assert!(rest.iter().all(|piece| !piece.calendars_read), "{rest:?}");
     assert!(rest.iter().all(|piece| piece.partial && piece.errors.is_empty() && !piece.whole && !piece.stopped), "{rest:?}");
     assert!(pieces.iter().all(|piece| piece.account == ID && piece.email == ME && !piece.session.is_empty()));
     let kinds: Vec<usize> = rest
@@ -216,6 +218,8 @@ pub(super) fn shaped(pieces: &[JmapMailResult]) {
         .map(|piece| match (piece.changes.len(), piece.sent.len(), &piece.listing, piece.pages.len()) {
             // The contacts, after the mail (CS10).
             (0, 0, None, 0) if piece.contacts_sent.is_some() || !piece.contacts.is_empty() || !piece.contact_listed.is_empty() => 4,
+            // The calendars, after the contacts (#1072).
+            (0, 0, None, 0) if piece.calendar_list.is_some() || !piece.calendar_events.is_empty() => 5,
             (1.., 0, None, 0) => 0,
             (0, 1, None, 0) => 1,
             (0, 0, Some(_), 0) => 2,
@@ -223,7 +227,7 @@ pub(super) fn shaped(pieces: &[JmapMailResult]) {
             _ => panic!("a piece that is not one thing: {piece:?}"),
         })
         .collect();
-    assert!(kinds.is_sorted(), "the changes, the Outbox, the list, the windows, the contacts: {kinds:?}");
+    assert!(kinds.is_sorted(), "the changes, the Outbox, the list, the windows, the contacts, the calendars: {kinds:?}");
     assert!(!(last.whole && (last.stopped || last.auth_refused || last.busy_for.is_some() || !last.errors.is_empty())), "{last:?}");
 }
 
@@ -337,7 +341,7 @@ fn each_kind_of_change_is_done_before_the_mailboxes_are_read_and_what_is_read_sh
     let page = |mailbox: &str| pieces.iter().flat_map(|p| p.pages.iter()).find(|page| page.folder == mailbox).unwrap();
     let inbox = page(&ids.inbox);
     assert_eq!(inbox.messages.iter().map(|m| m.server.id.as_str()).collect::<Vec<_>>(), [first.as_str()]);
-    assert!(inbox.messages[0].server.read && inbox.messages[0].server.answered && inbox.messages[0].server.forwarded);
+    assert!(inbox.messages[0].server.read == Some(true) && inbox.messages[0].server.answered && inbox.messages[0].server.forwarded);
     assert_eq!(page(&ids.projects).messages.iter().map(|m| m.server.id.as_str()).collect::<Vec<_>>(), [second.as_str()]);
     let listing = pieces[1].listing.as_ref().unwrap();
     assert_eq!(listing.folders.iter().map(|f| (f.total, f.unread)).collect::<Vec<_>>(), [(1, 0), (0, 0), (1, 0)], "the counts are the ones after");

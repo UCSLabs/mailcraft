@@ -101,8 +101,8 @@ fn what_is_not_a_picture_is_refused_and_nothing_is_written() {
         json!({"src": "cid:logo@example.org", "data": base64_encode(PNG), "path": path, "id": id}),
         json!({"path": path}),
         json!({"data": base64_encode(PNG), "path": path, "other": 1}),
-        json!({"data": "A".repeat(20 << 20), "path": path}),
-        json!({"data": base64_encode(&[PNG, &vec![0; 11 << 20]].concat()), "path": path}),
+        json!({"data": "A".repeat(36 << 20), "path": path}),
+        json!({"data": base64_encode(&[PNG, &vec![0; mailcraft_model::shown::MAX_PICTURE_BYTES]].concat()), "path": path}),
     ];
     for params in refused {
         assert!(s.run("mail.savePicture", &params).is_err(), "{}", params.to_string().chars().take(100).collect::<String>());
@@ -118,6 +118,10 @@ fn names_are_made_safe_and_say_what_the_picture_is() {
     assert_eq!(picture_name("noext", "image/gif"), "noext.gif");
     assert_eq!(picture_name("", "image/webp"), "picture.webp");
     assert_eq!(picture_name(".png", "image/png"), "png.png");
+    // A part really called "attachment" keeps its name (#2429); one with no name is a picture.
+    assert_eq!(picture_name("attachment.png", "image/png"), "attachment.png");
+    assert_eq!(picture_name("attachment", "image/jpeg"), "attachment.jpg");
+    assert_eq!(picture_name("///", "image/png"), "picture.png");
     for name in ["../../etc/passwd", "..\\x\\y.png", "\u{202e}gnp.exe", "CON.png", "a\0b\r\n.png", "..", "/"] {
         let safe = picture_name(name, "image/png");
         assert!(
@@ -138,4 +142,24 @@ fn an_agent_may_save_a_picture_into_a_file_it_names_only_as_it_may_save_an_attac
         std::mem::discriminant(&same("mail.savePicture", &params(json!("/tmp/x.png")))),
         std::mem::discriminant(&same("mail.saveAttachment", &json!({"id": id, "index": 0, "path": "/tmp/x.png"})))
     );
+}
+
+/// A picture the reading pane shows is one Save Picture As saves (#2429): a `cid:` part up to the
+/// pane's cap, not the smaller cap of a picture written into a message; past the pane's cap,
+/// neither a name is offered nor anything saved.
+#[test]
+fn a_shown_picture_over_the_written_cap_is_saved_and_one_past_the_panes_cap_is_not() {
+    let mut s = session();
+    let big = [PNG, &vec![0; 12 << 20]].concat();
+    let id = message(&mut s, vec![inline("big.png", &big)]);
+    let params = json!({"id": id, "src": "cid:logo@example.org"});
+    assert_eq!(suggested_name(&s, &params).as_deref(), Some("big.png"));
+    let r = s.run("mail.savePicture", &params).unwrap();
+    assert_eq!(r["name"], "big.png");
+    let mut s = session();
+    let huge = [PNG, &vec![0; mailcraft_model::shown::MAX_PICTURE_BYTES]].concat();
+    let id = message(&mut s, vec![inline("huge.png", &huge)]);
+    let params = json!({"id": id, "src": "cid:logo@example.org"});
+    assert_eq!(suggested_name(&s, &params), None);
+    assert!(s.run("mail.savePicture", &params).is_err());
 }

@@ -570,3 +570,44 @@ fn the_dialog_says_a_refusal_in_the_windows_language() {
     let Some(Dialog::Form(Form::Rules(f))) = &app.dialog else { panic!("the Rules dialog is open") };
     assert_eq!(f.error, "eine Regel kann keine E-Mails in einen Postausgang verschieben oder kopieren: sie würden gesendet");
 }
+
+/// #2430: an edit the server can't keep of a rule it has is refused at Save, as `rules.edit` is,
+/// never taken off the server unasked; unticking the box is how the owner says so.
+#[test]
+fn saving_an_edit_the_server_cant_keep_never_takes_the_rule_off_it_unasked() {
+    let mut s = session();
+    let noor = s.run("account.add", &json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let made = s
+        .run("rules.add", &json!({"name": "Club", "account": noor, "conditions": [{"type": "fromContains", "value": "news@club.example"}], "actions": [{"type": "markRead"}]}))
+        .unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let rule = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    assert_eq!(rule.keep, Keep::Server);
+    // As the server last gave it.
+    rule.server = Some(mailcraft_model::ServerRule {
+        id: "R1".into(),
+        synced_name: rule.name.clone(),
+        synced_conditions: rule.conditions.clone(),
+        synced_actions: rule.actions.clone(),
+        synced_enabled: rule.enabled,
+        ..Default::default()
+    });
+    let mut f = RulesForm::new(&s, &json!({"edit": id}));
+    assert!(f.server && f.is_editing());
+    f.acts.push(Act { kind: Do::Flag, ..f.fresh_action() });
+    let cannot = server_cannot_edit_draft(&s, &f.command().1);
+    assert_eq!(cannot, Some(NotOnServer::Flag));
+    let place = ("noor@example.org".to_string(), cannot);
+    let (command, params) = f.saved(Some(&place));
+    assert!(params.get("server").is_none(), "{params}");
+    assert!(s.run(command, &params).is_err());
+    let rule = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+    assert!(rule.on_server() && rule.keep == Keep::Server);
+    // Unticked: taken off the server, as the owner says.
+    f.server = false;
+    let (command, params) = f.saved(Some(&place));
+    assert_eq!(params["server"], false);
+    s.run(command, &params).unwrap();
+    let rule = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+    assert!(!rule.on_server() && rule.keep == Keep::Here);
+}

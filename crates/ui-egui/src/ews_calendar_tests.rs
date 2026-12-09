@@ -259,3 +259,63 @@ fn a_dropped_answer_counts_as_a_failed_read() {
     a.poll_ews_calendar(1.0);
     assert!(a.ews_calendar.failures.contains_key(&account));
 }
+
+/// A mailbox whose servers the owner hasn't confirmed reads nothing (#2418).
+#[test]
+fn an_unconfirmed_mailbox_reads_nothing() {
+    let (mut a, _, asked) = app(found);
+    a.unconfirmed = true;
+    assert!(!a.ews_calendar_tick_at(0.0));
+    assert!(asked.borrow().is_empty());
+    a.unconfirmed = false;
+    assert!(a.ews_calendar_tick_at(0.0));
+}
+
+/// Another mailbox takes the place of the open one: a read in flight is called off, and what was
+/// read and failed is forgotten, since its account ids may name others there (#2418).
+#[test]
+fn another_mailbox_forgets_the_reads() {
+    let (mut a, account, asked) = app(found);
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    a.ews_calendar_failed(account, 1.0);
+    a.clear_jobs_on_replace();
+    assert!(a.ews_calendar.read.is_empty() && a.ews_calendar.failures.is_empty());
+    assert!(a.ews_calendar_tick_at(MINUTE), "read again, not taken as read lately");
+    assert_eq!(asked.borrow().len(), 2);
+    let cancel = a.ews_calendar.job.as_ref().map(|job| job.cancel.clone()).unwrap();
+    a.clear_jobs_on_replace();
+    assert!(cancel.load(Ordering::Relaxed) && !a.ews_calendar_reading());
+}
+
+/// Removing MailCraft's data calls off a read in flight: it goes with the password (#2418).
+#[test]
+fn removing_the_data_calls_the_read_off() {
+    struct Wipe;
+    impl crate::data_removal::DataWipe for Wipe {
+        fn erase(&self, _: Option<&std::path::Path>) -> crate::data_removal::WipeReport {
+            crate::data_removal::WipeReport::default()
+        }
+    }
+    let (mut a, _, _) = app(found);
+    a.services.data_wipe = Some(Box::new(Wipe));
+    assert!(a.ews_calendar_tick_at(0.0));
+    let cancel = a.ews_calendar.job.as_ref().map(|job| job.cancel.clone()).unwrap();
+    a.remove_all_data().unwrap();
+    assert!(cancel.load(Ordering::Relaxed) && !a.ews_calendar_reading());
+}
+
+/// A run whose calendar list or a calendar of it came in part (the server had more than is taken,
+/// the run's budget was spent, or it stopped) doesn't count its stretch as read: the days on
+/// screen are read again (#2418).
+#[test]
+fn a_stretch_that_came_in_part_is_not_read() {
+    let whole = found(&EwsDirectoryRequest { account: 7, email: ME.into(), from: 0, to: 86_400 * 30, ..Default::default() });
+    assert!(read_stretch(&whole).is_some());
+    let mut events = whole.clone();
+    events.events.iter_mut().for_each(|download| download.complete = false);
+    assert_eq!(read_stretch(&events), None);
+    let mut list = whole;
+    list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
+    assert_eq!(read_stretch(&list), None);
+}

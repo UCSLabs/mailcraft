@@ -98,13 +98,18 @@ impl CalendarOwner {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OpenedCalendar {
-    /// The person's address: what it is read through.
+    /// The person's address, or a Microsoft 365 group's: what it is read through.
     pub address: String,
-    /// What it is called (the person's name).
+    /// What it is called (the person's name, or the group's).
     pub name: String,
     pub color: Rgb,
     /// Whether it is ticked in the folder pane.
     pub ticked: bool,
+    /// When the address is a Microsoft 365 group's (#2353): the group's id in Graph, as the
+    /// server gave it ([`crate::remote::group_id`]), so that its calendar is read at
+    /// `/groups/{id}/…` without looking the group up again. Empty for a person's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
 }
 
 /// Most calendars one account may have opened by address.

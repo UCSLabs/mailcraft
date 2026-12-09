@@ -300,6 +300,22 @@ fn the_month_in_view_prints_that_month_alone() {
 }
 
 #[test]
+fn a_month_view_of_chosen_weeks_prints_those_weeks() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    s.view.calendar = crate::CalView::Month;
+    s.view.date = mailcraft_time::Date::parse_iso("2026-01-26").unwrap();
+    s.view.weeks = 3;
+    let (from, to) = crate::cmd::view::calendar_range(&s);
+    assert_eq!(to.month, 2, "the weeks run into February: {from:?} {to:?}");
+    let docs = s.print_docs(&Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() }).unwrap();
+    let text = page_text(&s, &Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() });
+    assert!(text.contains("January 2026") && text.contains("February 2026"), "{text}");
+    let said = &docs[0].fields[0].1;
+    assert!(said.contains("January") && said.contains("February"), "{said}");
+}
+
+#[test]
 fn an_item_over_several_days_is_in_each_of_them_in_the_month() {
     let mut s = sample();
     s.run("calendar.new", &json!({"title": "Holiday week", "start": "2026-09-28", "end": "2026-10-04", "allDay": true})).unwrap();
@@ -491,4 +507,114 @@ fn web_pictures_past_the_most_looked_up_are_left_out_too() {
     let docs = s.print_docs(&Request { ids: vec![id], ..Request::default() }).unwrap();
     assert!(mailcraft_html::images(&docs[0].blocks).is_empty(), "every picture from the web is left out");
     assert!(format!("{:?}", docs[0].blocks).contains("weren't printed"));
+}
+
+/// An S/MIME Encrypted message as it came (#2423).
+fn encrypted(s: &mut Session) -> u64 {
+    let bytes = b"From: alice@smime.example\r\nTo: bob@smime.example\r\nSubject: Vault\r\nMIME-Version: 1.0\r\nContent-Type: application/pkcs7-mime; smime-type=enveloped-data; name=smime.p7m\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=smime.p7m\r\n\r\nMA8GCSqGSIb3DQEHA6ACMAA=\r\n";
+    let mut m = mailcraft_mime_model::parse_fetched(bytes);
+    m.folder = s.mailbox.inbox().unwrap();
+    s.mailbox.add_message(m).unwrap()
+}
+
+/// #2423: an Encrypted message, opened or not, is never printed as its stored envelope with
+/// nothing said, and what it opened to is never printed or written out: the print is refused,
+/// saying why, by the command and the window alike.
+#[test]
+fn an_encrypted_message_is_refused_not_printed_as_its_envelope() {
+    let mut s = sample();
+    s.clock.now = Some(1_794_182_400);
+    let id = encrypted(&mut s);
+    let other = titled(&s, "Lunch next week?");
+    let refused = |s: &mut Session| {
+        for cmd in ["file.saveAsPdf", "file.print"] {
+            for params in [json!({"id": id}), json!({"ids": [other, id]})] {
+                let e = s.run(cmd, &params).unwrap_err().to_string();
+                assert!(e.contains("Vault") && e.contains("Encrypted"), "{cmd}: {e}");
+            }
+        }
+        let window = Request { ids: vec![id], ..Default::default() };
+        assert!(s.print_prepare(&window).is_err());
+    };
+    refused(&mut s);
+    let job = s.begin_decrypt(id).expect("a job");
+    let plain = crate::decrypt::Plain {
+        data: zeroize::Zeroizing::new(b"Content-Type: text/plain\r\n\r\nthe vault code is 4417\r\n".to_vec()),
+        inline: false,
+        signatures: Vec::new(),
+        authenticated: true,
+    };
+    s.finish_decrypt(id, job.token, Ok(plain));
+    assert!(s.decrypted_message(id).is_some());
+    refused(&mut s);
+    // One without the bytes it came as, which looks Encrypted, too.
+    let bare = mailcraft_model::Message {
+        folder: s.mailbox.inbox().unwrap(),
+        subject: "Vault".into(),
+        attachments: vec![mailcraft_model::Attachment { name: "smime.p7m".into(), mime: "application/pkcs7-mime".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let bare = s.mailbox.add_message(bare).unwrap();
+    let e = s.run("file.saveAsPdf", &json!({"id": bare})).unwrap_err().to_string();
+    assert!(e.contains("Encrypted"), "{e}");
+    // Any other message prints as before.
+    assert!(s.run("file.saveAsPdf", &json!({"id": other})).is_ok());
+}
+
+/// Runs `f` on a thread of its own and fails if it does not finish within a few seconds.
+fn finishes_quickly(f: impl FnOnce() + Send + 'static) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        f();
+        let _ = tx.send(());
+    });
+    assert!(rx.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "the print never finished");
+}
+
+#[test]
+fn the_last_weeks_the_calendar_has_print_and_stop() {
+    // Six weeks from 9999-11-15 run into the calendar's last day, which cannot be stepped past.
+    finishes_quickly(|| {
+        let mut s = sample();
+        s.view.module = crate::Module::Calendar;
+        s.view.calendar = crate::CalView::Month;
+        s.view.date = mailcraft_time::Date::parse_iso("9999-11-15").unwrap();
+        s.view.weeks = 6;
+        let text = page_text(&s, &Request { what: crate::print::What::Calendar { from: None, to: None, style: None }, ..Request::default() });
+        assert!(text.contains("December 9999"), "{text}");
+        // Day by day to the last day, and a month grid of only the last month.
+        let last = mailcraft_time::Date::parse_iso("9999-12-31").unwrap();
+        for (from, style) in [
+            ("9999-12-01", crate::print_views::CalendarStyle::Agenda),
+            ("9999-12-31", crate::print_views::CalendarStyle::Month),
+            ("0001-01-01", crate::print_views::CalendarStyle::Month),
+        ] {
+            let from = mailcraft_time::Date::parse_iso(from).unwrap();
+            let to = if from.year == 1 { from.end_of_month() } else { last };
+            let what = crate::print::What::Calendar { from: Some(from), to: Some(to), style: Some(style) };
+            s.print_docs(&Request { what, ..Request::default() }).unwrap();
+        }
+    });
+}
+
+#[test]
+fn a_first_day_past_the_weeks_in_view_says_the_end_is_before_it() {
+    let mut s = sample();
+    s.view.module = crate::Module::Calendar;
+    s.view.calendar = crate::CalView::Month;
+    s.view.date = mailcraft_time::Date::parse_iso("2026-01-05").unwrap();
+    s.view.weeks = 2;
+    let from = mailcraft_time::Date::parse_iso("2026-01-25").unwrap();
+    let what = crate::print::What::Calendar { from: Some(from), to: None, style: None };
+    let Err(e) = s.print_docs(&Request { what, ..Request::default() }) else { panic!("printed days after their end") };
+    assert!(e.to_string().contains("the end is before the start"), "{e}");
+}
+
+#[test]
+fn a_block_first_after_a_picture_is_left_out_is_not_beside_anything() {
+    let mut blocks = mailcraft_html::parse(r#"<img src="https://example.org/a.png"> Total 7"#);
+    let gone: std::collections::HashSet<String> = ["https://example.org/a.png".to_string()].into();
+    crate::print::without_pictures(&mut blocks, &gone);
+    assert!(!blocks.is_empty() && blocks.iter().all(|b| !matches!(b.kind, mailcraft_html::BlockKind::Image { .. })));
+    assert!(!blocks[0].beside);
 }

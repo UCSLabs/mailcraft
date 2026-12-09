@@ -42,8 +42,9 @@ type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 ///
 /// A `VEVENT` with a `RECURRENCE-ID` (a changed instance of a series) comes back as its own
 /// single event with the uid `<uid>#<recurrence-id>`, and its day joins the `exceptions` of the
-/// series when that is in the same text. A component that lacks its `END` is still read; an event
-/// without a `DTSTART` is skipped.
+/// series when that is in the same text. When its `RECURRENCE-ID` is an instant (in UTC, or in a
+/// zone that says when it is), its `origin.original` is that instant. A component that lacks its
+/// `END` is still read; an event without a `DTSTART` is skipped.
 ///
 /// Work is bounded: at most 20 000 events and to-dos are read, 500 attendees and 5 000 excluded
 /// days per event, 64 time zones, and what a line holds beyond 1 MiB is dropped.
@@ -649,6 +650,9 @@ impl EventBuilder {
             online: self.join,
             ..Default::default()
         };
+        // A changed instance named by an instant (in UTC, or by the clock of the zone its `TZID`
+        // names, read as a `DTSTART` is): that instant, whatever zone its series is in.
+        event.origin.original = self.instance.as_ref().and_then(|(_, at)| matches!(at.when, When::Utc(_)).then(|| at.when.timestamp(offset_at)));
         if let Some((begins, ends)) = instants {
             // Exactly then: also when the clock here shows that time twice.
             event.set_instants(begins, ends, offset_at);
@@ -992,6 +996,24 @@ END:VCALENDAR\r\n";
         let orphan = &file.events[2];
         assert_eq!(orphan.uid, "other@example.org#20261224");
         assert!(orphan.all_day);
+    }
+
+    #[test]
+    fn a_changed_instance_keeps_the_instant_its_own_zone_names() {
+        let named = |recurrence_id: &str| {
+            let e = event(&format!("UID:u\r\n{recurrence_id}\r\nDTSTART;TZID=America/New_York:20261022T100000"));
+            (e.uid, e.origin.original)
+        };
+        // 15:00 in Berlin (summer time there) is 13:00 UTC, while the event is written in New York.
+        let berlin = DateTime::new(d(2026, 10, 22), 13, 0, 0).unwrap().to_timestamp(0);
+        assert_eq!(named("RECURRENCE-ID;TZID=Europe/Berlin:20261022T150000"), ("u#20261022T150000".into(), Some(berlin)));
+        assert_eq!(named("RECURRENCE-ID:20261022T130000Z"), ("u#20261022T130000Z".into(), Some(berlin)));
+        // Floating, in a zone nobody knows, or a whole day: no instant.
+        assert_eq!(named("RECURRENCE-ID:20261022T150000"), ("u#20261022T150000".into(), None));
+        assert_eq!(named("RECURRENCE-ID;TZID=Nowhere/Atlantis:20261022T150000").1, None);
+        assert_eq!(named("RECURRENCE-ID;VALUE=DATE:20261022"), ("u#20261022".into(), None));
+        // An event that is no changed instance has none.
+        assert_eq!(event("UID:u\r\nDTSTART:20261022T150000Z").origin.original, None);
     }
 
     #[test]

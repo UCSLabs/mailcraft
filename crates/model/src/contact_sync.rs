@@ -508,6 +508,186 @@ impl GraphPlaces {
     }
 }
 
+/// Where an Exchange server keeps a contact's lists (#962): three e-mail addresses; phone numbers
+/// under its own keys — one mobile, two home and two business ones, and one each for a pager, an
+/// assistant, the company's main number, a car number, three kinds of fax, and a callback, ISDN,
+/// primary, radio, telex and TTY number; one business, one
+/// home and one other postal address; one web page. A number whose label names one of those kinds
+/// takes that key; the rest follow Graph's rule, home first, the others as business numbers.
+/// What has no place stays on this computer ([`keep_ews_overflow`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EwsPlaces {
+    /// Each e-mail address that fits, and the key the server holds it under: `EmailAddress1` for
+    /// a work address, `EmailAddress2` for a home one, `EmailAddress3` for the rest — a read
+    /// labels the keys the same way, so an address keeps its label across a round trip.
+    pub emails: Vec<(usize, &'static str)>,
+    /// Each phone number that fits, and the key the server holds it under.
+    pub phones: Vec<(usize, &'static str)>,
+    /// Each postal address that fits, and its key: "Business", "Home" or "Other".
+    pub addresses: Vec<(usize, &'static str)>,
+    /// The web page that fits: the server's `BusinessHomePage`.
+    pub website: Option<usize>,
+}
+
+impl EwsPlaces {
+    /// Whether the phone number at `at` has a place.
+    pub fn has_phone(&self, at: usize) -> bool {
+        self.phones.iter().any(|(a, _)| *a == at)
+    }
+
+    /// Whether the postal address at `at` has a place.
+    pub fn has_address(&self, at: usize) -> bool {
+        self.addresses.iter().any(|(a, _)| *a == at)
+    }
+
+    /// The key the server holds the phone number at `at` under.
+    pub fn phone_key(&self, at: usize) -> Option<&'static str> {
+        self.phones.iter().find(|(a, _)| *a == at).map(|(_, key)| *key)
+    }
+
+    /// The key the server holds the postal address at `at` under.
+    pub fn address_key(&self, at: usize) -> Option<&'static str> {
+        self.addresses.iter().find(|(a, _)| *a == at).map(|(_, key)| *key)
+    }
+
+    /// The entries that fit, by their position in the contact's own lists.
+    fn positions(&self) -> Places {
+        Places {
+            emails: self.emails.iter().map(|(at, _)| *at).collect(),
+            phones: self.phones.iter().map(|(at, _)| *at).collect(),
+            addresses: self.addresses.iter().map(|(at, _)| *at).collect(),
+            websites: self.website.into_iter().collect(),
+        }
+    }
+}
+
+/// The key an Exchange server holds a phone number under on its label alone, when the server has
+/// a key of its own for that kind of number.
+fn ews_phone_key(label: &str) -> Option<&'static str> {
+    let is = |kinds: &[&str]| kinds.iter().any(|kind| label.trim().eq_ignore_ascii_case(kind));
+    if is(&["mobile", "cell"]) {
+        Some("MobilePhone")
+    } else if is(&["home fax", "homefax"]) {
+        Some("HomeFax")
+    } else if is(&["business fax", "work fax", "office fax"]) {
+        Some("BusinessFax")
+    } else if is(&["other fax", "fax"]) {
+        Some("OtherFax")
+    } else if is(&["pager"]) {
+        Some("Pager")
+    } else if is(&["assistant"]) {
+        Some("AssistantPhone")
+    } else if is(&["company", "company main"]) {
+        Some("CompanyMainPhone")
+    } else if is(&["car"]) {
+        Some("CarPhone")
+    } else if is(&["callback"]) {
+        Some("Callback")
+    } else if is(&["isdn"]) {
+        Some("Isdn")
+    } else if is(&["primary"]) {
+        Some("PrimaryPhone")
+    } else if is(&["radio"]) {
+        Some("RadioPhone")
+    } else if is(&["telex"]) {
+        Some("Telex")
+    } else if is(&["tty", "tty/tdd"]) {
+        Some("TtyTddPhone")
+    } else {
+        None
+    }
+}
+
+/// Exchange's places for `emails`, `phones`, `addresses` and `websites`: each address under the
+/// key its label names (work, home, other — the keys a read labels back the same way), the rest
+/// into the free keys in order; each number whose label names a kind the server has a key for — twice
+/// labelled, the first such number takes the key —, then the first two home numbers, the first
+/// other one, and the first two of the rest as business numbers; the first work (or business)
+/// address, the first home one, and the first of the others; the first web page.
+pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String]) -> EwsPlaces {
+    let is = |label: &str, kinds: &[&str]| kinds.iter().any(|kind| label.trim().eq_ignore_ascii_case(kind));
+    let filled = |list: &[Labeled]| {
+        list.iter().enumerate().filter(|(_, e)| !e.value.trim().is_empty()).map(|(at, e)| (at, e.label.clone())).collect::<Vec<_>>()
+    };
+    let mut left = filled(phones);
+    let mut taken: Vec<(usize, &'static str)> = Vec::new();
+    let claim = |at: usize, key: &'static str, left: &mut Vec<(usize, String)>, taken: &mut Vec<(usize, &'static str)>| {
+        if left.iter().any(|(a, _)| *a == at) && !taken.iter().any(|(_, k)| *k == key) {
+            left.retain(|(a, _)| *a != at);
+            taken.push((at, key));
+        }
+    };
+    // Each number whose label names a key of its own; the first such number for that key.
+    for (at, label) in &left.clone() {
+        if let Some(key) = ews_phone_key(label) {
+            claim(*at, key, &mut left, &mut taken);
+        }
+    }
+    for key in ["HomePhone", "HomePhone2"] {
+        if let Some(at) = left.iter().position(|(_, label)| is(label, &["home"])).map(|at| left[at].0) {
+            claim(at, key, &mut left, &mut taken);
+        }
+    }
+    if let Some(at) = left.iter().position(|(_, label)| is(label, &["other"])).map(|at| left[at].0) {
+        claim(at, "OtherTelephone", &mut left, &mut taken);
+    }
+    for key in ["BusinessPhone", "BusinessPhone2"] {
+        if let Some(at) = left.iter().position(|(_, label)| !is(label, &["home", "other"])).map(|at| left[at].0) {
+            claim(at, key, &mut left, &mut taken);
+        }
+    }
+    let business_address = addresses.iter().position(|a| is(&a.label, &["work", "business"]));
+    let home_address = addresses.iter().position(|a| is(&a.label, &["home"]));
+    let other_address = (0..addresses.len()).find(|at| Some(*at) != business_address && Some(*at) != home_address);
+    let address = |at: Option<usize>, key: &'static str| at.map(|at| (at, key)).into_iter().collect::<Vec<_>>();
+    // E-mail keys carry labels of their own (`EmailAddress1` reads back as "work"): a labelled
+    // address takes its key, so an unchanged address keeps the label it was read with.
+    let mut left_email = filled(emails);
+    let mut emails_taken: Vec<(usize, &'static str)> = Vec::new();
+    for (label, key) in [("work", "EmailAddress1"), ("business", "EmailAddress1"), ("home", "EmailAddress2"), ("other", "EmailAddress3")] {
+        if let Some(at) = left_email.iter().position(|(_, l)| is(l, &[label])).map(|at| left_email[at].0) {
+            claim(at, key, &mut left_email, &mut emails_taken);
+        }
+    }
+    for key in ["EmailAddress1", "EmailAddress2", "EmailAddress3"] {
+        if let Some((at, _)) = left_email.first() {
+            claim(*at, key, &mut left_email, &mut emails_taken);
+        }
+    }
+    emails_taken.sort_by_key(|(at, _)| *at);
+    EwsPlaces {
+        emails: emails_taken,
+        phones: taken,
+        addresses: [address(business_address, "Business"), address(home_address, "Home"), address(other_address, "Other")].concat(),
+        website: websites.iter().position(|w| !w.trim().is_empty()),
+    }
+}
+
+/// The entries of a contact its server's form has a place for, by their position in the
+/// contact's own lists ([`GraphPlaces::positions`], [`EwsPlaces::positions`]).
+#[derive(Clone, Debug, Default)]
+struct Places {
+    emails: Vec<usize>,
+    phones: Vec<usize>,
+    addresses: Vec<usize>,
+    websites: Vec<usize>,
+}
+
+impl GraphPlaces {
+    /// The entries that fit, by their position in the contact's own lists.
+    fn positions(&self) -> Places {
+        let mut phones = self.mobile.into_iter().collect::<Vec<_>>();
+        phones.extend(&self.home_phones);
+        phones.extend(&self.business_phones);
+        Places {
+            emails: self.emails.clone(),
+            phones,
+            addresses: [self.business_address, self.home_address, self.other_address].into_iter().flatten().collect(),
+            websites: self.website.into_iter().collect(),
+        }
+    }
+}
+
 /// Graph's places for `emails`, `phones`, `addresses` and `websites`, in their order: the first
 /// three addresses; the first mobile (or cell) number, the first two home ones, the first two of
 /// the rest that aren't mobile; the first work (or business) address, the first home one, and the
@@ -536,18 +716,19 @@ pub fn graph_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalA
     }
 }
 
-/// `fresh`, a contact as Graph just sent it, given back what `old` (the same contact here) has that
-/// Graph has no place for ([`graph_places`]), after the server's own: so a fourth e-mail address,
-/// another mobile number or a second web page kept here isn't lost to a server that can't hold
-/// it. (Those the server has already are not doubled.)
+/// `fresh`, a contact as the server just sent it, given back what `old` (the same contact here)
+/// has that the server has no place for — `of` says where a contact's entries fit ([`graph_places`],
+/// [`ews_places`]) — after the server's own: so a fourth e-mail address, another mobile number or
+/// a second web page kept here isn't lost to a server that can't hold it. (Those the server has
+/// already are not doubled.)
 ///
-/// Returns the server's copy to compare it with: `fresh` as Graph sent it, with those of the
+/// Returns the server's copy to compare it with: `fresh` as the server sent it, with those of the
 /// kept entries that still have no place. One that has a place now (the server let one go) is
 /// then a change to send, so that the server holds it from now on and it isn't taken for one the
 /// server deleted on the next read.
-pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
+fn keep_overflow(fresh: &mut Contact, old: &Contact, of: impl Fn(&Contact) -> Places) -> Contact {
     let server = fresh.clone();
-    let places = graph_places(&old.emails, &old.phones, &old.addresses, &old.websites);
+    let places = of(old);
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     for (at, email) in old.emails.iter().enumerate() {
         if !email.value.trim().is_empty() && !places.emails.contains(&at) && !fresh.emails.iter().any(|e| same(&e.value, &email.value)) {
@@ -555,22 +736,22 @@ pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
         }
     }
     for (at, phone) in old.phones.iter().enumerate() {
-        if !phone.value.trim().is_empty() && !places.has_phone(at) && !fresh.phones.iter().any(|p| same(&p.value, &phone.value)) {
+        if !phone.value.trim().is_empty() && !places.phones.contains(&at) && !fresh.phones.iter().any(|p| same(&p.value, &phone.value)) {
             fresh.phones.push(phone.clone());
         }
     }
     for (at, address) in old.addresses.iter().enumerate() {
-        if !places.has_address(at) && !fresh.addresses.contains(address) {
+        if !places.addresses.contains(&at) && !fresh.addresses.contains(address) {
             fresh.addresses.push(address.clone());
         }
     }
     for (at, site) in old.websites.iter().enumerate() {
-        if !site.trim().is_empty() && places.website != Some(at) && !fresh.websites.iter().any(|w| same(w, site)) {
+        if !site.trim().is_empty() && !places.websites.contains(&at) && !fresh.websites.iter().any(|w| same(w, site)) {
             fresh.websites.push(site.clone());
         }
     }
     // The server's copy: what it sent, and what was kept that has no place even now.
-    let now = graph_places(&fresh.emails, &fresh.phones, &fresh.addresses, &fresh.websites);
+    let now = of(fresh);
     let mut base = server;
     for at in base.emails.len()..fresh.emails.len() {
         if let Some(e) = fresh.emails.get(at).filter(|_| !now.emails.contains(&at)) {
@@ -578,21 +759,31 @@ pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
         }
     }
     for at in base.phones.len()..fresh.phones.len() {
-        if let Some(p) = fresh.phones.get(at).filter(|_| !now.has_phone(at)) {
+        if let Some(p) = fresh.phones.get(at).filter(|_| !now.phones.contains(&at)) {
             base.phones.push(p.clone());
         }
     }
     for at in base.addresses.len()..fresh.addresses.len() {
-        if let Some(a) = fresh.addresses.get(at).filter(|_| !now.has_address(at)) {
+        if let Some(a) = fresh.addresses.get(at).filter(|_| !now.addresses.contains(&at)) {
             base.addresses.push(a.clone());
         }
     }
     for at in base.websites.len()..fresh.websites.len() {
-        if let Some(w) = fresh.websites.get(at).filter(|_| now.website != Some(at)) {
+        if let Some(w) = fresh.websites.get(at).filter(|_| !now.websites.contains(&at)) {
             base.websites.push(w.clone());
         }
     }
     base
+}
+
+/// Graph's [`keep_overflow`].
+pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
+    keep_overflow(fresh, old, |c| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
+}
+
+/// An Exchange server's [`keep_overflow`].
+pub fn keep_ews_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
+    keep_overflow(fresh, old, |c| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions())
 }
 
 /// The entries of a contact that its server has no place for, by their position in the
@@ -617,21 +808,23 @@ impl LocalOnly {
 pub fn local_only(mailbox: &crate::Mailbox, c: &Contact) -> LocalOnly {
     match mailbox.contact_folder(c.folder).and_then(|f| mailbox.account(f.account)) {
         // A Microsoft account: its contacts are kept through Graph, with its places.
-        Some(a) if a.contacts_in_graph() => graph_local_only(c),
+        Some(a) if a.contacts_in_graph() => of_places(c, &graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()),
+        // An Exchange server account that keeps contacts (not a shared mailbox nor an archive,
+        // #2418): its fixed keys are its places (#962).
+        Some(a) if a.contacts_in_ews() => of_places(c, &ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()),
         // Other servers keep every entry, as far as MailCraft knows; one that doesn't adds its
         // places here.
         _ => LocalOnly::default(),
     }
 }
 
-/// What of `c`, empty entries aside, has no place among Graph's ([`graph_places`]).
-fn graph_local_only(c: &Contact) -> LocalOnly {
-    let places = graph_places(&c.emails, &c.phones, &c.addresses, &c.websites);
+/// What of `c`, empty entries aside, has no place among `places`.
+fn of_places(c: &Contact, places: &Places) -> LocalOnly {
     let filled = |value: &str| !value.trim().is_empty();
     LocalOnly {
         emails: c.emails.iter().enumerate().filter(|(at, e)| filled(&e.value) && !places.emails.contains(at)).map(|(at, _)| at).collect(),
-        phones: c.phones.iter().enumerate().filter(|(at, p)| filled(&p.value) && !places.has_phone(*at)).map(|(at, _)| at).collect(),
-        addresses: c.addresses.iter().enumerate().filter(|(at, a)| !a.is_empty() && !places.has_address(*at)).map(|(at, _)| at).collect(),
-        websites: c.websites.iter().enumerate().filter(|(at, w)| filled(w) && places.website != Some(*at)).map(|(at, _)| at).collect(),
+        phones: c.phones.iter().enumerate().filter(|(at, p)| filled(&p.value) && !places.phones.contains(at)).map(|(at, _)| at).collect(),
+        addresses: c.addresses.iter().enumerate().filter(|(at, a)| !a.is_empty() && !places.addresses.contains(at)).map(|(at, _)| at).collect(),
+        websites: c.websites.iter().enumerate().filter(|(at, w)| filled(w) && !places.websites.contains(at)).map(|(at, _)| at).collect(),
     }
 }

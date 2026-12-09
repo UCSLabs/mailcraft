@@ -236,12 +236,25 @@ pub fn gather(pool: &mut Vec<Vec<u8>>, der: Vec<u8>) -> bool {
 /// to its newer one (a rollover, the same name) is. At most `max`; a loop ends where it would go
 /// round. Whatever can't be read is passed over: the signature goes with what was found.
 pub fn chain(leaf: &[u8], pool: &[Vec<u8>], max: usize) -> Vec<Vec<u8>> {
-    let authorities: Vec<(&Vec<u8>, Names)> =
-        pool.iter().take(MAX_AUTHORITIES).filter_map(|der| Names::of(der).filter(|n| n.ca).map(|n| (der, n))).collect();
-    let Some(at) = Names::of(leaf) else { return Vec::new() };
-    let mut walk = Walk { authorities: &authorities, leaf: sha256(leaf), max, steps: MAX_CHAIN_STEPS, path: Vec::new(), first: None };
+    let mut interned = Interned::new();
+    let Some(at) = Names::of(leaf, &mut interned) else { return Vec::new() };
+    // Each certificate is hashed once, here, not again at each step of the walk (#2414): the
+    // pool may hold one twice, and only its first is looked at; the signer's own certificate is
+    // never carried, though it may end the walk as a root.
+    let leaf = sha256(leaf);
+    let mut seen = std::collections::HashSet::new();
+    let authorities: Vec<(&Vec<u8>, Names, bool)> = pool
+        .iter()
+        .take(MAX_AUTHORITIES)
+        .filter_map(|der| {
+            let digest = sha256(der);
+            seen.insert(digest).then_some((der, digest != leaf))
+        })
+        .filter_map(|(der, carried)| Names::of(der, &mut interned).filter(|n| n.ca).map(|n| (der, n, carried)))
+        .collect();
+    let mut walk = Walk { authorities: &authorities, max, steps: MAX_CHAIN_STEPS, path: Vec::new(), first: None };
     let path = if walk.from(&at) { walk.path } else { walk.first.unwrap_or_default() };
-    path.into_iter().filter_map(|i| authorities.get(i).map(|(der, _)| (*der).clone())).collect()
+    path.into_iter().filter_map(|i| authorities.get(i).map(|(der, _, _)| (*der).clone())).collect()
 }
 
 /// The most certificates [`chain`] looks at while it tries other paths, whatever the pool.
@@ -251,8 +264,8 @@ const MAX_CHAIN_STEPS: usize = 4096;
 /// the other authorities of one name and key when the first leads nowhere (a cross-certificate
 /// from an authority the pool hasn't). With none, the first path found, as far as it went.
 struct Walk<'a> {
-    authorities: &'a [(&'a Vec<u8>, Names)],
-    leaf: [u8; 32],
+    /// Each certificate once, with whether it may be carried (it isn't the signer's).
+    authorities: &'a [(&'a Vec<u8>, Names, bool)],
     max: usize,
     /// What is left of [`MAX_CHAIN_STEPS`].
     steps: usize,
@@ -274,7 +287,7 @@ impl Walk<'_> {
                     _ => true,
                 }
         };
-        let ends_at_root = self.authorities.iter().any(|(_, n)| issued(n) && n.is_root());
+        let ends_at_root = self.authorities.iter().any(|(_, n, _)| issued(n) && n.is_root());
         // At `max`: whole only when a root of the pool issued the last; else kept as the first
         // path found, if it is, while the others are tried.
         if self.path.len() >= self.max {
@@ -286,18 +299,14 @@ impl Walk<'_> {
         // (A root is where it ends; another issuer of the same name and key, a rollover or a
         // cross-certificate, goes on.)
         let candidates: Vec<usize> = (0..self.authorities.len())
-            .filter(|i| {
-                self.authorities
-                    .get(*i)
-                    .is_some_and(|(der, n)| issued(n) && !n.is_root() && !self.path.contains(i) && sha256(der) != self.leaf && !self.path_has(der))
-            })
+            .filter(|i| self.authorities.get(*i).is_some_and(|(_, n, carried)| *carried && issued(n) && !n.is_root() && !self.path.contains(i)))
             .collect();
         for i in candidates {
             if self.steps == 0 {
                 break;
             }
             self.steps -= 1;
-            let Some((_, next)) = self.authorities.get(i) else { continue };
+            let Some((_, next, _)) = self.authorities.get(i) else { continue };
             self.path.push(i);
             if self.from(next) {
                 return true;
@@ -309,26 +318,33 @@ impl Walk<'_> {
         }
         ends_at_root
     }
-
-    /// Whether the path holds the very certificate `der` already (the pool may hold it twice).
-    fn path_has(&self, der: &[u8]) -> bool {
-        self.path.iter().any(|i| self.authorities.get(*i).is_some_and(|(d, _)| d.as_slice() == der))
-    }
 }
 
 /// What [`chain`] reads of a certificate: its subject and issuer (each name as its DER), whether
-/// it is an authority's, and its key identifiers.
+/// it is an authority's, and its key identifiers; each name and identifier as its number in
+/// [`Interned`], so that the walk compares two numbers where it would compare two names, at each
+/// step, however long the names are (#2414).
 #[derive(Clone)]
 struct Names {
-    subject: Vec<u8>,
-    issuer: Vec<u8>,
+    subject: usize,
+    issuer: usize,
     ca: bool,
-    subject_key: Option<Vec<u8>>,
-    authority_key: Option<Vec<u8>>,
+    subject_key: Option<usize>,
+    authority_key: Option<usize>,
+}
+
+/// The names and key identifiers of the certificates [`chain`] reads, each a number of its own:
+/// the same bytes, the same number.
+type Interned = std::collections::HashMap<Vec<u8>, usize>;
+
+/// The number of `bytes` in `interned`.
+fn intern(interned: &mut Interned, bytes: Vec<u8>) -> usize {
+    let next = interned.len();
+    *interned.entry(bytes).or_insert(next)
 }
 
 impl Names {
-    fn of(der: &[u8]) -> Option<Names> {
+    fn of(der: &[u8], interned: &mut Interned) -> Option<Names> {
         use x509_cert::ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier};
         if der.len() > MAX_CERTIFICATE_LEN {
             return None;
@@ -343,7 +359,14 @@ impl Names {
             .and_then(|v| AuthorityKeyIdentifier::from_der(v).ok())
             .and_then(|k| k.key_identifier)
             .map(|k| k.as_bytes().to_vec());
-        Some(Names { subject: tbs.subject().to_der().ok()?, issuer: tbs.issuer().to_der().ok()?, ca, subject_key, authority_key })
+        let (subject, issuer) = (tbs.subject().to_der().ok()?, tbs.issuer().to_der().ok()?);
+        Some(Names {
+            subject: intern(interned, subject),
+            issuer: intern(interned, issuer),
+            ca,
+            subject_key: subject_key.map(|k| intern(interned, k)),
+            authority_key: authority_key.map(|k| intern(interned, k)),
+        })
     }
 
     /// Issued by itself: its own name, and no key identifier that says another key issued it.
@@ -358,6 +381,8 @@ impl Names {
 
 /// SHA-256 of `bytes`.
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
+    #[cfg(test)]
+    super::tests::HASHES.with(|n| n.set(n.get().saturating_add(1)));
     let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
     let mut out = [0u8; 32];
     for (o, b) in out.iter_mut().zip(digest.as_ref()) {

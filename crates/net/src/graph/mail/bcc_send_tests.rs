@@ -84,6 +84,70 @@ fn in_sent_items(server: &StandIn) -> usize {
 }
 
 #[test]
+fn an_encrypted_message_that_asks_for_a_delivery_receipt_still_sends_each_bcc_recipient_their_own() {
+    let server = StandIn::start().unwrap();
+    let mut message = encrypted(&["zoe@example.org"], &["erin@example.org", "finn@example.org"], &[]);
+    message.delivery_receipt = true;
+    let all = run(&server, send(message));
+    assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent), "{:?} {:?}", all.sent, all.errors);
+    assert_eq!(all.sent[0].blind_sent, ["erin@example.org", "finn@example.org"]);
+    assert_eq!(server.state().sent.len(), 3, "a message for each of the two and the one for the rest");
+    assert_eq!(in_sent_items(&server), 1, "one copy in Sent Items, not one a recipient");
+    let state = server.state();
+    let sent_items = state.well_known("sentitems");
+    let copy = state.mailbox.messages.values().find(|m| m.folder == sent_items).expect("filed");
+    assert!(copy.delivery_receipt, "the filed copy asks for the receipt");
+    assert!(copy.bcc.is_empty(), "the filed copy names no Bcc recipient: {:?}", copy.bcc);
+    let went = |who: &str| state.sent.iter().any(|s| s.to.len() == 1 && s.to[0] == who);
+    assert!(went("erin@example.org") && went("finn@example.org") && went("zoe@example.org"), "{:?}", state.sent);
+}
+
+#[test]
+fn a_bcc_copy_whose_receipt_the_server_does_not_set_waits_to_be_tried_again() {
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("PATCH".into(), 500, "ServiceUnavailable".into()));
+    let mut message = encrypted(&["zoe@example.org"], &["erin@example.org"], &[]);
+    message.delivery_receipt = true;
+    let all = run(&server, send(message.clone()));
+    assert!(all.sent.is_empty(), "a 500 on the flag is tried again, not held as sent: {:?}", all.sent);
+    assert!(all.errors.iter().any(|e| e.contains("Couldn't send")), "{:?}", all.errors);
+    assert!(server.state().sent.is_empty());
+    server.state().fail_next.push(("PATCH".into(), 500, "ServiceUnavailable".into()));
+    let mut went = Vec::new();
+    let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut went).unwrap_err();
+    assert!(!crate::graph::send_unsure(&err), "nothing was sent: {err:?}");
+    assert!(went.is_empty() && server.state().sent.is_empty());
+}
+
+#[test]
+fn a_bcc_copy_is_not_sent_when_its_delivery_receipt_cannot_be_set() {
+    let server = StandIn::start().unwrap();
+    server.state().fail_next.push(("PATCH".into(), 403, "ErrorAccessDenied".into()));
+    let mut message = encrypted(&["zoe@example.org"], &["erin@example.org"], &[]);
+    message.delivery_receipt = true;
+    let all = run(&server, send(message));
+    assert!(!all.sent.iter().any(|d| d.outcome == SendOutcome::Sent), "{:?} {:?}", all.sent, all.errors);
+    assert!(server.state().sent.is_empty(), "the copy went without the receipt");
+}
+
+#[test]
+fn the_outbox_send_of_an_encrypted_message_asks_each_bcc_recipient_with_the_receipt_set() {
+    let server = StandIn::start().unwrap();
+    let mut message = encrypted(&["zoe@example.org"], &["erin@example.org"], &[]);
+    message.delivery_receipt = true;
+    let mut went = Vec::new();
+    crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut went).unwrap();
+    assert_eq!(went, ["erin@example.org"]);
+    assert_eq!(server.state().sent.len(), 2);
+    assert_eq!(in_sent_items(&server), 1);
+    let state = server.state();
+    let sent_items = state.well_known("sentitems");
+    let copy = state.mailbox.messages.values().find(|m| m.folder == sent_items).expect("filed");
+    assert!(copy.delivery_receipt);
+    assert!(copy.bcc.is_empty(), "{:?}", copy.bcc);
+}
+
+#[test]
 fn two_bcc_recipients_leave_one_copy_in_sent_items() {
     let server = StandIn::start().unwrap();
     let all = run(&server, send(encrypted(&["zoe@example.org"], &["erin@example.org", "finn@example.org"], &[])));
@@ -472,4 +536,40 @@ fn a_listed_message_that_doesnt_say_draft_or_not_leaves_the_look_unfinished() {
     server.state().fail_next.push(("GET /v1.0/me/mailFolders/drafts/messages".into(), 200, r#"{"value": [{"id": "abc"}]}"#.into()));
     let all = run(&server, GraphMailRequest { clear_copies: vec![MARKER.into()], ..Default::default() });
     assert_eq!(all.cleared, [ClearCopies { marker: MARKER.into(), unfinished: true, ..Default::default() }], "{:?}", all.errors);
+}
+
+/// #2425: a copy's age is judged by the server's clock when this computer's is ahead of it: a copy
+/// another computer made five minutes ago by the server is not taken for one left behind.
+#[test]
+fn a_fast_clock_here_never_takes_a_fresh_copy_for_one_left_behind() {
+    // 2020-01-01 00:00:00 UTC: this computer's clock is years ahead.
+    const MADE: i64 = 1_577_836_800;
+    let server = StandIn::start().unwrap();
+    let fresh = bcc_draft(&server, "<rota.1-b2@example.org>", true);
+    server.state().mailbox.update(&fresh, |m| m.received = MADE);
+    server.state().date = Some("Wed, 01 Jan 2020 00:05:00 GMT".into());
+    sweep(&server, Vec::new());
+    assert!(server.state().mailbox.messages.contains_key(&fresh));
+    // A quarter of an hour later by the server's clock, it is one left behind.
+    server.state().date = Some("Wed, 01 Jan 2020 00:20:00 GMT".into());
+    sweep(&server, Vec::new());
+    assert!(!server.state().mailbox.messages.contains_key(&fresh));
+}
+
+/// #2425: a message whose Bcc recipients all had theirs in an earlier run that lost its answer has
+/// nothing left to send, and the draft it was saved as is still taken away.
+#[test]
+fn nothing_left_to_send_still_takes_the_saved_draft_away() {
+    let server = StandIn::start().unwrap();
+    let drafts = server.state().well_known("drafts");
+    let draft = server.state().mailbox.add(&drafts, "Rota", NOW);
+    server.state().mailbox.update(&draft, |d| d.draft = true);
+    let message = encrypted(&[], &["erin@example.org"], &["erin@example.org"]);
+    let all = run(
+        &server,
+        GraphMailRequest { sends: vec![SendUp { message: 5, draft: None, mime: Some(message), discard: draft.clone() }], ..Default::default() },
+    );
+    assert!(matches!(all.sent.as_slice(), [d] if d.outcome == SendOutcome::Sent && d.draft_left.is_empty()), "{:?} {:?}", all.sent, all.errors);
+    assert!(server.state().sent.is_empty(), "nothing sent again");
+    assert!(!server.state().mailbox.messages.contains_key(&draft), "the saved draft is gone");
 }

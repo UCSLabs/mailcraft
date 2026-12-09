@@ -223,3 +223,12 @@ fn a_bearer_jmap_accounts_servers_always_have_their_own_password() {
         assert_eq!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password, separate, "bearer: {bearer}");
     }
 }
+
+/// And an account that signs in with OAuth: its token is no password for other servers (#2408).
+#[test]
+fn an_oauth_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().oauth = Some(mailcraft_model::OAuth::default());
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
+}

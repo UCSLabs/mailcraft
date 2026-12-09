@@ -1013,8 +1013,18 @@ fn this_machine_and_numbers_are_never_followed_from_the_owner_s_domain_or_mail_s
     let world = World::new(&["http://127.0.0.1:8080", "http://127.0.0.1:8081"])
         .with(|r| r.url().starts_with("http://127.0.0.1:8080/start/").then(|| Ok(redirect("http://127.0.0.1:8081/dav/"))));
     let mut disc = typed(Kind::Calendar, "http://127.0.0.1:8080/start/");
-    // (The other port is another origin: the password for it is asked about.)
-    assert!(found(disc.run(&world, no_srv, |_| true)).calendars().is_some());
+    // (The other port is another origin: the password for it is asked about, by its scheme too,
+    // so a yes about it is never one about `https://127.0.0.1:8081`.)
+    let mut asked = Vec::new();
+    assert!(
+        found(disc.run(&world, no_srv, |consent| {
+            asked.push(consent.host().to_owned());
+            true
+        }))
+        .calendars()
+        .is_some()
+    );
+    assert_eq!(asked, ["http://127.0.0.1:8081"]);
     let world = World::new(&["http://localhost:8080"]);
     assert!(found(typed(Kind::Calendar, "http://localhost:8080/dav/").run(&world, no_srv, never_asked)).calendars().is_some());
 }

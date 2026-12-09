@@ -13,7 +13,8 @@
 //!   whose answer was lost is looked for again before anything else is done; not found, it waits
 //!   for the next run. A make is never asked twice in a run.
 //! - **Changed in place** (`PATCH /me/messages/{id}`) in the fields that differ from what the
-//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance.
+//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance, and whether it asks for a
+//!   read or a delivery receipt.
 //! - **Its attachments** brought in step with those here: the server's are listed, those it
 //!   should keep are matched by what was put there before (or, for those that came from
 //!   elsewhere, a copy of a forwarded message's, by name, type **and content**: a name alone
@@ -225,6 +226,8 @@ struct Found {
     created: Option<mailcraft_time::Timestamp>,
     /// The folder it was listed in (Drafts), if the server said.
     folder: String,
+    /// The server's clock when it was listed (the answer's `Date`), if it said.
+    listed: Option<mailcraft_time::Timestamp>,
 }
 
 /// How many pages of a list of drafts are read (fifty each) before it is said to be unfinished.
@@ -275,6 +278,7 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
                     internet_id: text(m, "internetMessageId").to_string(),
                     created: super::super::instant(text(m, "createdDateTime")),
                     folder: text(m, "parentFolderId").to_string(),
+                    listed: reply.date,
                 }),
                 // (A draft with no id a request can name can't be taken away: the look is not
                 // finished, and it is looked for again next run, #2222.)
@@ -400,9 +404,11 @@ pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<
     let keep: Vec<String> = keep.iter().map(|id| format!("<{}>", id.trim().trim_start_matches('<').trim_end_matches('>'))).collect();
     let (found, _) = drafts_where(graph, &marker_filter(BCC_COPY_MARKER))?;
     // (Not those made in the last quarter of an hour: another computer of the owner's may be sending
-    // one this moment, and its Outbox is not this one's.)
-    let before = mailcraft_time::now().saturating_sub(ORPHAN_AFTER_SECONDS);
-    for Found { id, internet_id, created, folder } in found {
+    // one this moment, and its Outbox is not this one's. By the server's clock, which made them,
+    // when this one's is ahead of it: a fast clock here never takes a copy for an old one, #2425.)
+    let here = mailcraft_time::now();
+    for Found { id, internet_id, created, folder, listed } in found {
+        let before = listed.map_or(here, |there| there.min(here)).saturating_sub(ORPHAN_AFTER_SECONDS);
         if created.is_none_or(|at| at > before) {
             continue;
         }
@@ -456,7 +462,7 @@ fn refused(graph: &Graph<'_>, reply: &Reply, what: &str) {
 }
 
 /// The draft in Drafts that carries `marker`, when there is one: its id and folder.
-fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, NetError> {
+pub(super) fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, NetError> {
     let filter = format!("singleValueExtendedProperties/any(ep: ep/id eq '{MARKER}' and ep/value eq '{marker}')");
     let query = http::form(&[("$filter", &filter), ("$select", "id,parentFolderId"), ("$top", "1")]);
     let reply = graph.call(
@@ -469,7 +475,12 @@ fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, Net
         MAX_PAGE,
     )?;
     if reply.status != 200 {
-        return Err(graph.refusal(Doing::Mail, &reply, ""));
+        // Nothing has been sent. A timeout or a server error on the lookup is tried again.
+        // `refusal` of a 500 is `Rejected`, which the Outbox reads as "it may have gone".
+        return Err(match reply.status {
+            408 | 500 | 502 => NetError::Busy { text: "Microsoft Graph is busy; try again later".into(), retry_after: None },
+            _ => graph.refusal(Doing::Mail, &reply, ""),
+        });
     }
     let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
     let first = json.get("value").and_then(Value::as_array).and_then(|all| all.first());
@@ -624,6 +635,9 @@ fn fields(d: &DraftUp) -> Map<String, Value> {
     }
     if let Some(read_receipt) = d.read_receipt {
         out.insert("isReadReceiptRequested".into(), json!(read_receipt));
+    }
+    if let Some(delivery_receipt) = d.delivery_receipt {
+        out.insert("isDeliveryReceiptRequested".into(), json!(delivery_receipt));
     }
     out
 }

@@ -101,9 +101,13 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     if !a.email.trim().eq_ignore_ascii_case(result.email.trim()) {
         return Err(fail("the result is for another account"));
     }
-    // The server too, when the result names one: a result produced for another host, whose
-    // `from` token still matches, would apply its pages and its token here.
-    if !result.url.is_empty() && !a.zimbra.as_ref().is_some_and(|server| server.same_server(&result.url)) {
+    // The server too, which every result names (a run's pieces carry its request's): one produced
+    // for another host, whose `from` token still matches, would apply its pages and its token
+    // here, and one that names none can't be told from it.
+    if result.url.trim().is_empty() {
+        return Err(fail("the result names no Zimbra server"));
+    }
+    if !a.zimbra.as_ref().is_some_and(|server| server.same_server(&result.url)) {
         return Err(fail("the result is for another Zimbra server"));
     }
     Err(fail(NOT_BUILT))

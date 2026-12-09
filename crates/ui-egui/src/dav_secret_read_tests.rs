@@ -410,3 +410,16 @@ fn a_read_under_way_when_remembering_is_switched_off_brings_nothing_back() {
     assert!(!a.dav.secrets.is_reading(), "the read has answered and was taken in");
     assert_eq!(a.dav_password(id, HOME), None, "what the read brought from before the switch isn't taken in");
 }
+
+/// Settings an account of its kind may not have are never used: nothing of the store is read for
+/// them (a locked store would prompt for nothing, #2419).
+#[test]
+fn no_name_is_read_for_an_account_that_may_have_no_calendar_server() {
+    let store = Arc::new(Store::default());
+    let (mut a, id, _) = app(&store, true);
+    store.set(&key(&a, id), "own").unwrap();
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Microsoft;
+    assert!(a.session.mailbox.account(id).unwrap().dav.is_some());
+    assert!(!a.dav_secrets_first(), "no read starts");
+    assert_eq!(store.asked.load(Ordering::SeqCst), 0);
+}
