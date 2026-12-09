@@ -357,6 +357,8 @@ const CARD_SEARCH: f32 = 32.0;
 const CARD_AVATAR: f32 = 28.0;
 const CARD_BUTTON: f32 = 30.0;
 const CARD_SEARCH_W: f32 = 460.0;
+/// The most of the title bar the status takes ("Up to date", what Send/Receive is doing).
+const CARD_STATUS_MAX: f32 = 260.0;
 /// The width the search box is given room for before the tabs draw closer and buttons give way,
 /// and the least it is shown at.
 const CARD_SEARCH_MIN: f32 = 220.0;
@@ -367,6 +369,27 @@ const CARD_SEARCH_LEAST: f32 = 180.0;
 pub(crate) fn tabs_in_title(app: &MailApp, t: &Tokens) -> bool {
     t.cards && !app.integrated_titlebar
 }
+
+/// Whether the window has a status bar at its foot: not where the card look's title bar says what
+/// it would; macOS' integrated title bar, which the card look leaves as it is, doesn't, so there it
+/// stays; nor does a title row too narrow for it (laid out before the status bar, this frame).
+pub(crate) fn shows_status_bar(app: &MailApp, t: &Tokens, ctx: &egui::Context) -> bool {
+    !tabs_in_title(app, t) || ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(STATUS_CRAMPED))).unwrap_or(false)
+}
+
+/// Where the card look's title bar says that it had no room for the status this frame.
+const STATUS_CRAMPED: &str = "card_status_cramped";
+
+/// Where [`status_right`] keeps how wide what it offers to click was when it was last laid out
+/// (Cancel, Working Offline, Restart to update, Send/Receive problems…): the card look's title row
+/// gives way to the status bar when it hasn't that much room ([`card_title_bar`]).
+const STATUS_CONTROLS: &str = "status_controls_width";
+
+/// How wide what the status offers to click was when [`status_right`] last laid it out.
+fn status_controls(ctx: &egui::Context) -> f32 {
+    ctx.data(|d| d.get_temp::<f32>(egui::Id::unique(STATUS_CONTROLS))).unwrap_or(0.0)
+}
+
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     if tabs_in_title(app, &t) {
@@ -485,7 +508,8 @@ fn card_button(ui: &mut Ui, app: &mut MailApp, icon: &str, tip: &str, id: &str) 
 }
 
 /// The card look's title bar ([`Tokens::cards`]): the tabs at its left, the search box in its
-/// middle, and at its right
+/// middle, and at its right what the status bar said (what Send/Receive is doing or did, Working
+/// Offline, a new version, the work in the background; a message just said, for a while), then
 /// Send/Receive, Undo, Redo, Report a Problem and the account. Copy Diagnostics is on File's
 /// column and the Help tab.
 fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
@@ -580,6 +604,23 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                     }
                     let sync_tip = if app.syncing() { tl!("Sending and receiving…") } else { tl!("Send/Receive All Folders") };
                     card_button(ui, app, "sync", sync_tip, "ui.sync");
+                    ui.add_space(6.0);
+                    // What the status bar said, as wide as it needs and no wider than the search box
+                    // leaves it: what doesn't fit ends in an ellipsis.
+                    let room = (ui.available_width() - CARD_SEARCH_MIN - 24.0).clamp(0.0, CARD_STATUS_MAX);
+                    // (Too narrow for it, or for all it offers to click, as it was last laid out: the
+                    // status bar at the window's foot says it instead, so that nothing it offers is
+                    // cut off. Its words alone end in an ellipsis.)
+                    let cramped = room <= 40.0 || status_controls(ui.ctx()) > room + 0.5;
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STATUS_CRAMPED), cramped));
+                    if !cramped {
+                        ui.scope(|ui| {
+                            ui.set_max_width(room);
+                            let end = ui.max_rect().max.x;
+                            ui.set_clip_rect(Rect::from_min_max(pos2(end - room, full.min.y), pos2(end, full.max.y)).intersect(ui.clip_rect()));
+                            card_status(app, ui, t);
+                        });
+                    }
                     right_start = ui.min_rect().min.x;
                 });
             });
@@ -595,12 +636,45 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
 }
+
+/// What the card look's title bar says where the status bar would have ([`card_title_bar`]),
+/// right to left: what the status bar said at its right end, and before it a message just said
+/// (for six seconds) or when delayed mail goes (#950).
+fn card_status(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let recent = app.status_msg.as_ref().is_some_and(|(_, at)| crate::now_ms() - at < 6000.0);
+    if recent {
+        // (The message takes what the status leaves it, at most its share: never room from what
+        // the status offers to click.)
+        let room = (ui.available_width() * (1.0 - STATUS_MSG_SHARE) - 10.0).max(status_controls(ui.ctx()));
+        ui.scope(|ui| {
+            ui.set_max_width(room.max(0.0));
+            status_right(app, ui, t, false);
+        });
+    } else {
+        status_right(app, ui, t, false);
+    }
+    if let Some((msg, _)) = &app.status_msg
+        && recent
+    {
+        ui.add_space(10.0);
+        let shown = status_text(ui, msg, t.accent_text);
+        app.hit.add("statusMessage", 0, shown.rect);
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+    } else if let Some(note) = crate::send_later::status_text(app, ui.ctx()) {
+        ui.add_space(10.0);
+        status_text(ui, &note, t.text_dim);
+    }
+}
+
 /// How tall the status bar is.
 pub const STATUS_BAR_H: f32 = 30.0;
 /// The size of the status bar's text.
 pub(crate) const STATUS_TEXT: f32 = 12.0;
 /// The bar a Send/Receive under way fills, in the status bar.
 const SYNC_BAR: egui::Vec2 = egui::Vec2::new(120.0, 6.0);
+/// The least room what Send/Receive says keeps where it stands (its whole width when shorter):
+/// enough to be read in part and clicked for Send/Receive Progress.
+const SYNC_SHOWN_LEAST: f32 = 64.0;
 /// The most of the bar's width a message at its left takes, so the right side keeps room.
 const STATUS_MSG_SHARE: f32 = 0.45;
 
@@ -711,7 +785,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                         app.hit.add("statusMessage", 0, shown.rect);
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_right(app, ui, &t));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| status_right(app, ui, &t, true));
                 });
             })
         });
@@ -734,13 +808,14 @@ fn status_text_most(ui: &mut Ui, s: &str, color: egui::Color32, most: f32) -> eg
 }
 
 /// What the status bar says at its right end, laid out right to left in `ui`: the reading pane's
-/// switch, a mailbox being read in the background, Working Offline, a new version, automatic
-/// replies, problems of the last Send/Receive, what Send/Receive is doing or did, and the work
-/// going on in the background (messages fetched whole, a save, the word index).
-fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+/// switch (`pane_switch`; not in the card look's title bar, whose View tab has it), a mailbox
+/// being read in the background, Working Offline, a new version, automatic replies, problems of
+/// the last Send/Receive, what Send/Receive is doing or did, and the work going on in the
+/// background (messages fetched whole, a save, the word index).
+fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens, pane_switch: bool) {
     ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
     // Reading pane: right, bottom, off.
-    if app.session.view.module == Module::Mail {
+    if pane_switch && app.session.view.module == Module::Mail {
         let pane = app.session.view.reading_pane;
         for (icon, value, on, tip) in [
             ("list", "off", pane == Pane::Off, tl_later!("Reading pane off")),
@@ -760,6 +835,8 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         ui.add_space(10.0);
     }
+    // Where what it offers to click starts (laid out right to left: it grows to the left).
+    let start = ui.min_rect().min.x;
     // Another mailbox being read in the background (File › Open): how far it has
     // got, and Cancel, which leaves the one open as it is.
     if let Some((label, fraction)) = crate::opening::ahead_label(app) {
@@ -816,6 +893,8 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             app.status(e);
         }
     }
+    // How wide what it offers to click is, up to here.
+    let mut controls = start - ui.min_rect().min.x;
     let shown_sync = sync_shown(app);
     if shown_sync != SyncShown::Nothing {
         // Waiting for the owner in the browser (or for an administrator on
@@ -832,11 +911,31 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         {
             let _ = app.run("ui.cancelSync", json!({}));
         }
+        // (With the room what it says needs, to be read and clicked: all of it, or
+        // SYNC_SHOWN_LEAST of it, the rest ending in an ellipsis.)
+        let font = regular(STATUS_TEXT);
+        let natural = match &shown_sync {
+            SyncShown::Bar { label, .. } => text_width(ui.painter(), label, &font, 0.0, t.text_dim).min(220.0) + 8.0 + SYNC_BAR.x,
+            SyncShown::Text(said) => {
+                text_width(ui.painter(), said, &font, 0.0, t.text_dim) + if !pane_switch && sync_went_well(app, ui.ctx()) { 20.0 } else { 0.0 }
+            }
+            SyncShown::Nothing => 0.0,
+        };
+        let gaps = 6.0 + 2.0 * ui.spacing().item_spacing.x;
+        controls = start - ui.min_rect().min.x + gaps + natural.min(SYNC_SHOWN_LEAST);
         ui.add_space(6.0);
         // What Send/Receive is doing, or did: a click shows it account by account.
         let shown = match &shown_sync {
             SyncShown::Bar { label, fraction } => sync_bar(app, ui, t, label, *fraction),
-            SyncShown::Text(said) => status_text(ui, said, t.text_dim),
+            SyncShown::Text(said) => {
+                let words = status_text(ui, said, t.text_dim);
+                // In the card look's title bar, a run that went well has a tick before what it said.
+                if !pane_switch && sync_went_well(app, ui.ctx()) {
+                    let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                    icons::paint(ui.painter(), r.shrink(1.0), "complete", t.text_dim, t.text_dim);
+                }
+                words
+            }
             SyncShown::Nothing => ui.allocate_exact_size(vec2(0.0, 0.0), Sense::hover()).1,
         };
         let shown = shown.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -875,6 +974,12 @@ fn status_right(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     // The word index being built, in the background (R6.2).
     indexing_bar(app, ui, t);
+    // (Kept for the card look's title row to measure itself by, and a frame more when it changes.)
+    let id = egui::Id::unique(STATUS_CONTROLS);
+    if ui.ctx().data(|d| d.get_temp::<f32>(id)).is_none_or(|was| (was - controls).abs() > 0.5) {
+        ui.ctx().data_mut(|d| d.insert_temp(id, controls));
+        ui.ctx().request_repaint();
+    }
 }
 
 /// A Send/Receive under way, in the status bar: its label, then a bar that fills as the run goes
@@ -944,6 +1049,37 @@ pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
     if !matches!(sync_shown(app), SyncShown::Bar { .. }) {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique("status_sync_bar")));
     }
+    // So does the bar of a mailbox read in the background, once no read is going on: every
+    // frame, whether the status is drawn or not (a narrow title row), so that the next read's
+    // bar doesn't start where the last one got to.
+    if crate::opening::ahead_label(app).is_none() {
+        ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique(OPEN_BAR)));
+    }
+    // Whether the run that last finished went well, and what it said then (the tick's): not one
+    // cut short while it ran (called off, or its worker gone: [`MailApp::sync_cut_short`]), though
+    // it found no problem.
+    let id = egui::Id::unique(SYNC_WELL);
+    let (was_syncing, said, cut) = ctx.data(|d| d.get_temp::<(bool, Option<String>, u64)>(id)).unwrap_or_default();
+    let syncing = app.syncing();
+    let cut = if syncing && !was_syncing { app.sync_cut_short } else { cut };
+    let said = if syncing {
+        None
+    } else if was_syncing && !app.has_sync_problems() && app.sync_cut_short == cut {
+        Some(app.session.sync_status.clone())
+    } else {
+        said
+    };
+    ctx.data_mut(|d| d.insert_temp(id, (syncing, said, cut)));
+}
+
+/// Where what the last Send/Receive said is kept when it finished without a problem.
+const SYNC_WELL: &str = "sync_finished_well";
+
+/// Whether what Send/Receive says now is what a run said that finished without a problem: the
+/// card look's title bar puts a tick before it (not before a cancelled sign-in, say).
+fn sync_went_well(app: &MailApp, ctx: &egui::Context) -> bool {
+    let said = ctx.data(|d| d.get_temp::<(bool, Option<String>, u64)>(egui::Id::unique(SYNC_WELL))).and_then(|(_, said, _)| said);
+    !app.syncing() && !app.has_sync_problems() && said.is_some_and(|said| !said.is_empty() && said == app.session.sync_status)
 }
 
 /// A heading with a count beside it, for the tops of panes: in the card look as the message

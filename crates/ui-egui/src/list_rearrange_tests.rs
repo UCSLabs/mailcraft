@@ -79,9 +79,10 @@ fn press_end(h: &mut Harness<'static, MailApp>) {
 /// The message list's own top and bottom edge: under its header, above the status bar.
 fn list_edges(h: &Harness<'static, MailApp>) -> (f32, f32) {
     let top = h.state().hit.rect("listSort", 0).map_or(0.0, |r| r.max.y);
-    // The list ends at the status bar, in the card look at its card's edge a gap above it.
-    let card = if crate::theme::Tokens::get(&h.ctx).cards { crate::theme::CARD_GAP + 1.0 } else { 0.0 };
-    (top, HEIGHT - crate::chrome::STATUS_BAR_H - card)
+    // The list ends at the status bar, or in the card look at its card's edge, a gap above the
+    // window's foot.
+    let foot = if crate::theme::Tokens::get(&h.ctx).cards { crate::theme::CARD_GAP + 1.0 } else { crate::chrome::STATUS_BAR_H };
+    (top, HEIGHT - foot)
 }
 
 /// The row of `id` is drawn whole inside the list.
