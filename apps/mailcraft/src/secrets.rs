@@ -84,6 +84,24 @@ mod os {
         }
     }
 
+    /// What a lookup that found more than one entry holds, when they all hold the same.
+    ///
+    /// KDE's Secret Service (ksecretd) can answer a search with one item twice, under the same
+    /// path; the store then calls it ambiguous, and a sign-in that is kept would read as none: the
+    /// account left out of every Send/Receive without a word. Entries that agree are one secret;
+    /// ones that don't are none, as before, and the log says so (never what they hold).
+    pub(super) fn agreed(found: &[Entry]) -> Option<String> {
+        let mut held = found.iter().map(Entry::get_password);
+        let first = held.next()?.ok()?;
+        if held.all(|other| other.is_ok_and(|other| other == first)) {
+            log::debug!("credential store: one entry found {} times; they agree", found.len());
+            Some(first)
+        } else {
+            log::warn!("credential store: one entry found {} times, and they don't agree: not used", found.len());
+            None
+        }
+    }
+
     pub struct OsStore {
         /// Why the store couldn't be used the last time, until the window takes it.
         trouble: Mutex<Option<StoreTrouble>>,
@@ -138,7 +156,20 @@ mod os {
         }
 
         fn read(&self, key: &str, part: &str) -> Option<String> {
-            self.entry(key, part)?.get_password().map_err(|e| self.note(&e)).ok()
+            let entry = self.entry(key, part)?;
+            match entry.get_password() {
+                Err(Error::Ambiguous(found)) => agreed(&found),
+                got => got.map_err(|e| self.note(&e)).ok(),
+            }
+        }
+
+        /// Keep `secret` under `<key>#<part>`; where the store finds the entry more than once,
+        /// in each of them.
+        fn write(&self, key: &str, part: &str, secret: &str) -> keyring_core::Result<()> {
+            match self.build(key, part)?.set_password(secret) {
+                Err(Error::Ambiguous(found)) => found.iter().try_for_each(|e| e.set_password(secret)),
+                done => done,
+            }
         }
 
         fn count(&self, key: &str) -> Option<usize> {
@@ -168,14 +199,14 @@ mod os {
             let pieces = pieces(secret).ok_or(SecretError::TooLong)?;
             self.delete(key);
             for (i, piece) in pieces.iter().enumerate() {
-                if let Err(e) = self.build(key, &i.to_string()).and_then(|entry| entry.set_password(piece)) {
+                if let Err(e) = self.write(key, &i.to_string(), piece) {
                     // The count marker is deliberately written last. Clean up even an
                     // incomplete write so an account removal cannot leave token fragments.
                     self.delete(key);
                     return Err(refused(e));
                 }
             }
-            if let Err(e) = self.build(key, "n").and_then(|entry| entry.set_password(&pieces.len().to_string())) {
+            if let Err(e) = self.write(key, "n", &pieces.len().to_string()) {
                 self.delete(key);
                 return Err(refused(e));
             }
@@ -195,9 +226,21 @@ mod os {
             };
             for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
                 if let Some(e) = self.entry(key, &part) {
-                    // Nothing kept under the key is what deleting wants anyway.
-                    if let Err(err) = e.delete_credential() {
-                        self.note(&err);
+                    // Nothing kept under the key is what deleting wants anyway; an entry the
+                    // store finds more than once goes in each place it is found.
+                    match e.delete_credential() {
+                        Err(Error::Ambiguous(found)) => {
+                            // (One item listed twice is gone after the first: the second's
+                            // complaint says nothing about the store.)
+                            let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
+                            if !done.iter().any(Result::is_ok)
+                                && let Some(Err(err)) = done.first()
+                            {
+                                self.note(err);
+                            }
+                        }
+                        Err(err) => self.note(&err),
+                        Ok(()) => {}
                     }
                 }
             }
@@ -212,6 +255,11 @@ mod os {
 #[cfg(test)]
 #[path = "secrets_security_tests.rs"]
 mod security_tests;
+
+#[cfg(test)]
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[path = "secrets_ambiguous_tests.rs"]
+mod ambiguous_tests;
 
 #[cfg(test)]
 mod tests {
