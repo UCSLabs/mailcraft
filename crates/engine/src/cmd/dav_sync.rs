@@ -129,9 +129,7 @@ fn uploaded(_: &mut Session, _: &Value) -> CmdResult {
 /// (calendars, events, to-dos, contacts) and what waits to be sent to it stay, as does whatever
 /// was made here.
 pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String]) {
-    // (A read asked for before this is not taken in, even when the settings come back as they were.)
-    let generation = s.dav_generation.entry(account).or_default();
-    *generation = generation.wrapping_add(1);
+    forget_server(s, account);
     let hrefs: HashSet<&str> = collections.iter().map(String::as_str).collect();
     let followed: Vec<Id> =
         s.mailbox.calendars.iter().filter(|c| c.origin.account == account && hrefs.contains(c.origin.id.as_str())).map(|c| c.id).collect();
@@ -168,16 +166,25 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         c.rights = Rights::default();
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
+    if !followed.is_empty() {
+        s.dirty = true;
+        s.mailbox_changed();
+    }
+}
+
+/// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
+/// a read asked for before this is not taken in (even when the settings come back as they were),
+/// when it was listed, asked and what it was seen to have are forgotten, and the documents kept
+/// as they came are dropped. Every path that drops an account's settings comes here (#2419).
+pub(super) fn forget_server(s: &mut Session, account: Id) {
+    let generation = s.dav_generation.entry(account).or_default();
+    *generation = generation.wrapping_add(1);
     s.dav_listed.remove(&account);
     s.dav_asked.remove(&account);
     s.dav_seen.remove(&account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(file) = s.path.clone() {
         crate::dav_raw::drop_all(&file, account);
-    }
-    if !followed.is_empty() {
-        s.dirty = true;
-        s.mailbox_changed();
     }
 }
 
@@ -702,6 +709,7 @@ fn take_read(
                 guest: !owner.is_empty()
                     && event.organizer.as_ref().is_some_and(|o| !o.email.trim().is_empty() && !o.email.trim().eq_ignore_ascii_case(&owner)),
                 occurrence: None,
+                original: None,
             };
             tidy(&mut event);
             let size = text_size(&event);

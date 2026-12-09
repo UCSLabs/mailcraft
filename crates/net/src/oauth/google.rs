@@ -147,8 +147,7 @@ pub(super) fn revoke_within(endpoint: &str, refresh_token: &str, patience: Durat
 /// different account cannot be silently treated as the requested one. An identity token must be
 /// Google's and for the client `id` ([`super::vouched`]).
 fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, secrets: &[&str], identify: bool) -> Result<Tokens, Refused> {
-    let answer =
-        http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|error| secrets.iter().fold(error, |error, secret| error.without(secret)))?;
+    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|error| error.without_all(secrets))?;
     let parsed = serde_json::from_slice::<Value>(&answer.body).ok();
     // An OAuth invalid_grant on refresh means the old credential is no longer usable.
     // Identify it from the machine-readable error code, not the untrusted provider

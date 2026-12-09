@@ -347,27 +347,39 @@ impl crate::Account {
     /// Whether an account of this kind may have calendar and contacts servers of its own: one that
     /// has mail servers or a server of its own (IMAP, JMAP, Exchange server), not a Microsoft account
     /// (Microsoft Graph keeps its calendars) nor one that only lives here, nor a shared mailbox
-    /// (which follows its owner's). Settings that a file gives any other account are never used:
-    /// nothing is read from them and no password goes there, so that every host a secret may go
-    /// to is one Confirm servers shows (#2280). The one place this is decided.
+    /// (which follows its owner's), nor an online archive (which has no server or sign-in of its
+    /// own, and no line in Confirm servers, #2412). Settings that a file gives any other account
+    /// are never used: nothing is read from them and no password goes there, so that every host a
+    /// secret may go to is one Confirm servers shows (#2280). The one place this is decided.
     pub fn may_have_dav(&self) -> bool {
-        !self.is_shared() && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+        !self.is_shared()
+            && !self.is_archive()
+            && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Jmap | crate::AccountKind::Exchange)
+    }
+
+    /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a
+    /// setting, a file or the window says: an Exchange server (EWS) account's password (often the
+    /// owner's password for a whole organisation), and a secret that is a token rather than a
+    /// password: a JMAP account's bearer token, an OAuth sign-in's, one GNOME Online Accounts
+    /// holds (#2408). The one place this is decided.
+    pub fn mail_secret_never_to_dav(&self) -> bool {
+        self.kind == crate::AccountKind::Exchange
+            || (self.kind == crate::AccountKind::Jmap && self.jmap.as_ref().is_some_and(|j| j.bearer))
+            || self.oauth.is_some()
+            || self.goa.is_some()
     }
 
     /// Whether the account's calendar and contacts servers sign in with a password of their own:
-    /// the owner said so, or it is an Exchange server (EWS) account, whose mail password (often the
-    /// owner's password for a whole organisation) never goes to them, whatever a setting or a file
-    /// says, or a JMAP account that signs in with a bearer token, which is no password for other
-    /// servers. Fail-closed: such servers always want their own.
+    /// the owner said so, or its mail secret never goes to them
+    /// ([`crate::Account::mail_secret_never_to_dav`]). Fail-closed: such servers always want
+    /// their own.
     pub fn dav_own_password(&self) -> bool {
-        self.kind == crate::AccountKind::Exchange
-            || (self.kind == crate::AccountKind::Jmap && self.jmap.as_ref().is_some_and(|j| j.bearer))
-            || self.dav.as_ref().is_some_and(|d| d.separate_password)
+        self.mail_secret_never_to_dav() || self.dav.as_ref().is_some_and(|d| d.separate_password)
     }
 
     /// Whether the account's mail password may be sent to `origin` ([`origin_of`] form): never for
     /// an account that may have no such servers ([`crate::Account::may_have_dav`]), nor for
-    /// an Exchange server account ([`crate::Account::dav_own_password`]), else as its settings say
+    /// one whose mail secret never goes to them ([`crate::Account::dav_own_password`]), else as its settings say
     /// ([`DavServer::may_use_mail_password`]). The one place this is decided.
     pub fn dav_may_use_mail_password(&self, origin: &str) -> bool {
         self.may_have_dav() && !self.dav_own_password() && self.dav.as_ref().is_some_and(|d| d.may_use_mail_password(origin))

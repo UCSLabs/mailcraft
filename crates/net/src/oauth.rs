@@ -193,6 +193,14 @@ const MICROSOFT_GRAPH_CONTACTS: &str = "https://graph.microsoft.com/Contacts.Rea
 /// and, where he may, changed. Put to the owner on the one page beside the other shared ones, for
 /// an account that isn't a personal one (Microsoft has no such thing for those).
 const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Contacts.ReadWrite.Shared";
+/// What reading the calendar of a Microsoft 365 group the owner opened by its address takes
+/// (#2353): reading groups (`Group.Read.All`; Graph has no permission for a group's calendar
+/// alone, and `Calendars.ReadWrite.Shared` doesn't reach one). Microsoft lists it as one an
+/// organisation's administrator consents to, so it is **not** on the page of a sign-in, which must
+/// never wait on an administrator: a calendar job with a group's calendar to read asks for a token
+/// with it by itself ([`refresh_graph_group_calendars`]), and nothing of the group is read without
+/// one. Never written with it.
+const MICROSOFT_GRAPH_GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -591,6 +599,7 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_SETTINGS_WRITE,
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
+        MICROSOFT_GRAPH_GROUPS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -919,6 +928,28 @@ pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, r
     let endpoints = Endpoints { scope: opened_calendars_scope(), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
     let tokens = granted(tokens, MICROSOFT_GRAPH_SHARED_CALENDARS)?;
+    Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
+}
+
+/// What the tokens for reading the calendars of Microsoft 365 groups are asked for (#2353):
+/// reading groups, and who signs in. Nothing else.
+fn group_calendars_scope() -> String {
+    format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+}
+
+/// A token for reading the calendars of the Microsoft 365 groups the owner opened by address
+/// (#2353): asked for with `Group.Read.All`, and for nothing less. A sign-in that doesn't cover it
+/// (the organisation's administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the
+/// groups' calendars aren't read, and the job goes on with the rest.
+pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token)
+}
+
+/// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
+pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: group_calendars_scope(), ..endpoints.clone() };
+    let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
+    let tokens = granted(tokens, MICROSOFT_GRAPH_GROUPS)?;
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
@@ -1601,7 +1632,7 @@ fn refusal(error: &str, description: &str) -> NetError {
 /// POST the form to the token endpoint and read the tokens out of the answer. `secrets` are
 /// the parts of the form that must not come back in an error.
 fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expected: Expected, secrets: &[&str]) -> Result<Tokens, Refused> {
-    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| secrets.iter().fold(e, |e, secret| e.without(secret)))?;
+    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| e.without_all(secrets))?;
     tokens_from(&answer, earlier_refresh, expected, mailcraft_time::now(), secrets)
 }
 
@@ -1624,7 +1655,7 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
     if !text("error").is_empty() {
         // A careless server may repeat what it was sent; that is taken out before the text is
         // shortened, as a secret cut in half would no longer be recognised.
-        let hide = |text: &str| secrets.iter().fold(text.to_string(), |text, secret| crate::scrub(&text, secret));
+        let hide = |text: &str| crate::blank_all(text, secrets);
         // Microsoft lists its own numbers for the refusal beside the description that names them.
         let listed = json.as_ref().and_then(|json| json.get("error_codes")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         let codes: Vec<u64> = listed.iter().take(MAX_CODES).filter_map(Value::as_u64).collect();
@@ -1696,9 +1727,8 @@ fn identity(id_token: &str) -> Tokens {
         let shaped = text.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'));
         (shaped && text.len() <= MAX_IDENTITY && !text.chars().any(|c| c.is_whitespace() || unprintable(c))).then(|| text.to_string())
     };
-    // A name is one line, of a length a name has.
-    let words: Vec<&str> = claim("name").split(|c: char| c.is_whitespace() || unprintable(c)).filter(|word| !word.is_empty()).collect();
-    let name: String = words.join(" ").chars().take(MAX_IDENTITY).collect();
+    // A name is kept as names are (#454), of a length a name has.
+    let name = mailcraft_names::incoming(claim("name"), MAX_IDENTITY).unwrap_or_default();
     // The directory that signed them in (`tid`: a GUID), which is how an organisation's account
     // is told from a personal one. Anything that isn't shaped like one says nothing.
     let tenant = claim("tid").trim();
@@ -1719,7 +1749,8 @@ fn claims(id_token: &str) -> Option<Value> {
 
 /// Whether `tid` is shaped like the id of a Microsoft directory (a GUID).
 fn directory_id(tid: &str) -> bool {
-    tid.len() == 36 && tid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+    // (8-4-4-4-12 hex digits: the dashes where a GUID has them, and nowhere else.)
+    tid.len() == 36 && tid.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
 }
 
 /// Whether an identity token is from the provider, for this program and still good (OpenID
@@ -1743,16 +1774,22 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
         return Err("is from another server");
     }
     // `aud` is our client id or a list with it in; with others beside it, `azp` has to say the
-    // token was given to us.
-    let ours = Some(expected.client_id);
+    // token was given to us. A Microsoft client id is a GUID, the same in either case: the owner's
+    // own may be entered in upper case, and the directory writes it in lower (#2426).
+    let ours = |id: &Value| {
+        id.as_str().is_some_and(|id| match expected.provider {
+            OAuthProvider::Microsoft if directory_id(id) => id.eq_ignore_ascii_case(expected.client_id),
+            _ => id == expected.client_id,
+        })
+    };
     let (for_us, shared) = match claims.get("aud") {
-        Some(Value::String(one)) => (one == expected.client_id, false),
-        Some(Value::Array(many)) => (many.iter().any(|aud| aud.as_str() == ours), many.len() > 1),
+        Some(one @ Value::String(_)) => (ours(one), false),
+        Some(Value::Array(many)) => (many.iter().any(ours), many.len() > 1),
         _ => (false, false),
     };
     let given_to_us = match claims.get("azp") {
         None => !shared,
-        Some(azp) => azp.as_str() == ours,
+        Some(azp) => ours(azp),
     };
     if !for_us || !given_to_us {
         return Err("is for another program");

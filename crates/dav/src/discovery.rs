@@ -197,7 +197,9 @@ pub struct Consent {
 }
 
 impl Consent {
-    /// The host, with its port when that is not the scheme's (lower case).
+    /// The host, with its port when that is not 443 (lower case); a host that isn't encrypted (a
+    /// test server on this machine) is named as its whole origin, `http://` first and with its port
+    /// when that is not 80: `http://127.0.0.1:8081`.
     pub fn host(&self) -> &str {
         &self.host
     }
@@ -1262,9 +1264,15 @@ impl Discovery {
     }
 }
 
-/// The host of `origin` as the owner is asked about it: with its port when that is not the scheme's.
+/// The host of `origin` as the owner is asked about it: with its port when that is not 443, and,
+/// when it isn't encrypted (a test server on this machine), as its whole origin (`Origin::base`:
+/// `http://` first, its port when that is not 80), so a yes about `http://b` is never taken for
+/// one about `https://b`.
 fn label(origin: &Origin) -> String {
-    if origin.port() == if origin.secure() { 443 } else { 80 } { origin.host().to_owned() } else { format!("{}:{}", origin.host(), origin.port()) }
+    if !origin.secure() {
+        return origin.base();
+    }
+    if origin.port() == 443 { origin.host().to_owned() } else { format!("{}:{}", origin.host(), origin.port()) }
 }
 
 /// Whether `host` is an address by number and not a name: an IPv6 address in brackets, or a name

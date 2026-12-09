@@ -113,18 +113,20 @@ fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 }
 
 /// What a reminder is known by: its event and the occurrence it is for. An event a server keeps
-/// is known by what the server calls it (or its UID), so that a read that gives it a new id here
-/// does not bring a dismissed reminder back.
+/// is known by its account and UID (or, without one, what the server calls it), so that a read
+/// that gives it a new id here, or a move to another calendar, does not bring a dismissed
+/// reminder back. One kept only here is known by its id: an invitation's UID is its sender's to
+/// choose, and two invitations could share one (#2432).
 pub(crate) fn key(app: &MailApp, event: u64, occurrence: &str) -> String {
     let identity = app.session.mailbox.event(event).map_or_else(
         || format!("id:{event}"),
         |e| {
-            if !e.uid.trim().is_empty() {
-                format!("uid:{}:{}:{}", e.origin.account, e.calendar, e.uid)
-            } else if !e.origin.id.trim().is_empty() {
-                format!("remote:{}:{}", e.origin.account, e.origin.id)
-            } else {
+            if e.origin.id.trim().is_empty() {
                 format!("id:{event}")
+            } else if !e.uid.trim().is_empty() {
+                format!("uid:{}:{}", e.origin.account, e.uid)
+            } else {
+                format!("remote:{}:{}", e.origin.account, e.origin.id)
             }
         },
     );

@@ -86,6 +86,9 @@ impl MailApp {
         if let Some(earlier) = store.take_trouble() {
             self.note_secret_trouble(earlier);
         }
+        // lean: read on the UI thread, as `forget_account_secrets` deletes there right after; a
+        // locked store that prompts holds the frame until answered. Upgrade: do both on the
+        // background secret read's thread.
         let bound = Self::secret_key("refresh", a);
         let stored = if self.secret_cache.contains_key(&bound) { None } else { store.get(&bound) };
         let legacy = Self::legacy_secret_key("refresh", &a.email);
@@ -95,6 +98,26 @@ impl MailApp {
             unsure = true;
         }
         (stored.into_iter().collect(), unsure)
+    }
+
+    /// A Google sign-in account setup started for an account (Switch to Google sign-in,
+    /// Reconnect) answered after the account was removed: what it brought is revoked, as a
+    /// called-off sign-in's is, unless an account in the mailbox signs in as the Google user it
+    /// names (the account's `address` when it names none, #2427).
+    pub(crate) fn revoke_called_off_sign_in(&mut self, oauth: Option<mailcraft_model::OAuth>, address: &str, tokens: &Tokens) {
+        let Some(oauth) = oauth.filter(|o| o.provider == OAuthProvider::Google) else { return };
+        let removed = Account { email: address.to_string(), username: address.to_string(), oauth: Some(oauth), ..Account::default() };
+        let signer = signer(&removed, &tokens.email);
+        // (An account still here that signs in as that user with the client of the moment may hold
+        // a grant of the client the sign-in started with, chosen before: whose it is can't be
+        // told, so it is kept.)
+        let unknown = |b: &Account| {
+            (b.email.trim().eq_ignore_ascii_case(signer.email.trim()) || b.login().eq_ignore_ascii_case(signer.login()))
+                && b.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google && o.client_id.is_empty())
+        };
+        if !self.session.mailbox.accounts.iter().any(unknown) && self.google_revocable(&signer) {
+            self.revoke_google_grants(vec![tokens.refresh.clone()], false);
+        }
     }
 
     /// Hand each grant to the host to revoke, once each. Without a host that can, or when a

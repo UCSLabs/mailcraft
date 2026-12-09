@@ -7,7 +7,7 @@
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::auto_replies::{NOT_MICROSOFT, NOT_READ};
+use super::auto_replies::{NOT_SUPPORTED, NOT_READ};
 use super::sieve_replies::{CHANGED_ELSEWHERE, NO_CONTACTS, NO_SCHEDULE, NO_VACATION};
 use crate::Session;
 use crate::agent::{self, Access, Class};
@@ -52,7 +52,7 @@ fn a_read_with_no_script_yet_knows_the_replies_are_off_and_asks_for_the_sieve_re
     assert_eq!(asked["ask"], json!({"account": account, "sieve": SCRIPT_NAME}));
     assert_eq!(asked["sieve"]["read"], false);
     // Not the default account for them: that stays a Microsoft one.
-    assert!(refusal(&mut s, "account.automaticReplies", json!({})).contains(NOT_MICROSOFT));
+    assert!(refusal(&mut s, "account.automaticReplies", json!({})).contains(NOT_SUPPORTED));
 
     let answer = read(&mut s, account, state(&ALL, None, None));
     assert_eq!(answer["known"]["status"], "disabled");

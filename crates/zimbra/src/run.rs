@@ -7,7 +7,7 @@
 //! 3. **The messages.** With a change token, what changed since (`SyncRequest`, a page at a time):
 //!    the messages new or changed are read as headers and a preview by id (`SearchRequest`), and
 //!    each page is a piece of changes. Without one, or when the server can no longer go on from it
-//!    (`mail.MUST_RESYNC`), a token is asked for first and then every folder is read from its start,
+//!    (`mail.MUST_RESYNC`, or a page of more than was asked for), a token is asked for first and then every folder is read from its start,
 //!    newest first, the Inbox first: each page of a folder is a piece, the first of them marked as
 //!    the start of a fresh read and the last as its end.
 //! 4. **The last piece** carries the token to go on from. A run that failed or was called off
@@ -26,8 +26,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
-    FolderListing, GraphFetchResult, GraphFetched, GraphMessage, MAX_LISTED_FOLDERS, ZimbraFetchRequest, ZimbraMailRequest, ZimbraMailResult,
-    ZimbraMessagePage, ZimbraResume,
+    FolderListing, GraphFetchResult, GraphFetched, GraphMessage, MAX_LISTED_FOLDERS, MAX_ZIMBRA_PIECE_BYTES, ZimbraFetchRequest, ZimbraMailRequest,
+    ZimbraMailResult, ZimbraMessagePage, ZimbraResume, zimbra_message_bytes,
 };
 
 use crate::error::Error;
@@ -313,10 +313,17 @@ async fn changes<E: HttpExchange>(
         let mut removed = page.deleted.clone();
         removed.extend(gone.into_iter().map(|m| m.server.id));
         removed.extend(probed_gone);
-        let mut piece = blank(request);
-        piece.pages.push(ZimbraMessagePage { messages, removed, last: !page.more, ..ZimbraMessagePage::default() });
-        piece.partial = true;
-        emit(piece);
+        // In pieces each within the bytes a piece may hold, in order; what the delta says is gone,
+        // and its end, with the last of them (#2428).
+        let mut parts = by_bytes(messages).into_iter().peekable();
+        while let Some(messages) = parts.next() {
+            let end = parts.peek().is_none();
+            let removed = if end { std::mem::take(&mut removed) } else { Vec::new() };
+            let mut piece = blank(request);
+            piece.pages.push(ZimbraMessagePage { messages, removed, last: end && !page.more, ..ZimbraMessagePage::default() });
+            piece.partial = true;
+            emit(piece);
+        }
         since = page.token;
         if !page.more {
             return Ok((since, listing, true));
@@ -325,6 +332,25 @@ async fn changes<E: HttpExchange>(
     // More changes wait than one run reads: the token of the last whole page is kept, and the next
     // run goes on from it, so a mailbox that changes faster than a run follows still moves on.
     Ok((since, listing, false))
+}
+
+/// `messages` in order, in parts whose text each fits in a piece ([`MAX_ZIMBRA_PIECE_BYTES`]); one
+/// part at least, empty when there are none.
+pub(crate) fn by_bytes(messages: Vec<GraphMessage>) -> Vec<Vec<GraphMessage>> {
+    let mut parts: Vec<Vec<GraphMessage>> = vec![Vec::new()];
+    let mut used = 0usize;
+    for m in messages {
+        let bytes = zimbra_message_bytes(&m);
+        if used.saturating_add(bytes) > MAX_ZIMBRA_PIECE_BYTES && parts.last().is_some_and(|part| !part.is_empty()) {
+            parts.push(Vec::new());
+            used = 0;
+        }
+        used = used.saturating_add(bytes);
+        if let Some(part) = parts.last_mut() {
+            part.push(m);
+        }
+    }
+    parts
 }
 
 /// The messages `ids` names: one request for the chunk, unless the server faults it as holding a
@@ -428,17 +454,23 @@ async fn folder_tail<E: HttpExchange>(
 }
 
 /// The folders whose fresh read a run before this one had to stop in the middle of (`request`'s
-/// `resume`), read to their end — or to where they stop again, which is handed back.
+/// `resume`), read to their end — or to where they stop again, which is handed back. Once one
+/// stops again, the run's cap is reached: the rest are handed on as they were, as a fresh read
+/// hands on the folders it never reached.
 async fn resume_folders<E: HttpExchange>(
     run: &Run<'_, E>,
     request: &ZimbraMailRequest,
     listing: &folders::Listing,
     emit: &mut dyn FnMut(ZimbraMailResult),
 ) -> Result<Vec<ZimbraResume>, Stop> {
-    let mut left = Vec::new();
+    let mut left: Vec<ZimbraResume> = Vec::new();
     for entry in request.resume.iter().take(MAX_LISTED_FOLDERS) {
         // A folder no longer in the listing is gone, and its read with it.
         if !listing.folders.iter().any(|f| f.id == entry.folder) {
+            continue;
+        }
+        if !left.is_empty() {
+            left.push(entry.clone());
             continue;
         }
         let start = if entry.cursor.is_empty() { None } else { Some((entry.cursor.clone(), entry.sort)) };

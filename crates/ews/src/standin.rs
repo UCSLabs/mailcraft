@@ -16,7 +16,8 @@
 //!   not fit its schema.
 //! - **The operations.** `GetFolder` (a `FolderShape` of a `BaseShape`, and `FolderIds` of
 //!   `DistinguishedFolderId` and `FolderId`), and `ResolveNames` over an address list of its
-//!   own ([`State::directory`], `crate::standin_directory`). Any operation that would change something is
+//!   own ([`State::directory`], `crate::standin_directory`), and the automatic replies'
+//!   `GetUserOofSettings` and `SetUserOofSettings` ([`State::oof`], `crate::standin_oof`). Any operation that would change something is
 //!   noted ([`State::writes`]) and refused: nothing a client of this crate does before it has
 //!   the owner's say may ever be one.
 //! - **Refusals.** An organisation that doesn't allow the service answers 403 with an
@@ -197,6 +198,9 @@ pub struct State {
     pub busy_ops: Vec<String>,
     /// A server that ignores `MaxChangesReturned` and gives every change it has in one answer.
     pub ignores_max: bool,
+    /// A transport that carries no answer heavier than the request allows (#1783): over the
+    /// `HttpRequest::max_response_bytes` of its own ask the body simply never arrives.
+    pub transport_caps_bodies: bool,
     /// With [`Hostile::BadItems`]: only the items of this folder (its id) are bad; empty for all.
     pub bad_items_in: String,
     /// How many ids have been given out.
@@ -248,9 +252,18 @@ pub struct State {
     /// `GetItem` answers these items with `ErrorItemNotFound`, as when they went between the
     /// listing and the question.
     pub gone_from_get_item: Vec<String>,
+    /// `GetItem` answers these items with `ErrorAccessDenied`, each by itself: an item the server
+    /// always refuses, the others asked with it answered.
+    pub refused_in_get_item: Vec<String>,
     /// The server's `SyncFolderItems` takes the recipients in the shape it is asked for and answers
     /// without them, as Exchange 2013 to 2019 do (#1151); `GetItem` gives them.
     pub omits_recipients: bool,
+    /// The server's `Default` shape brings no read state: it comes only when the read state is
+    /// named (measured on one server, #1783). An ask that doesn't name it answers without it.
+    pub omits_read_in_default: bool,
+    /// The server's `SyncFolderItems` leaves each item's `ItemId` out unless it is asked for the
+    /// `IdOnly` shape with nothing else, as Zimbra's EWS does; `GetItem` gives the items whole.
+    pub zimbra_ids: bool,
     /// The versions every request asked for, in order.
     pub versions: Vec<String>,
     /// The organisation's address list, for `ResolveNames` (#1262) and its Offline Address Book
@@ -258,6 +271,9 @@ pub struct State {
     pub directory: Vec<crate::standin_directory::Person>,
     /// How the Offline Address Book is published ([`crate::standin_oab`]).
     pub oab: crate::standin_oab::Publishing,
+    /// The mailbox's automatic replies (#2110), for `GetUserOofSettings` and `SetUserOofSettings`
+    /// (`crate::standin_oof`).
+    pub oof: crate::standin_oof::Oof,
 }
 
 impl Default for State {
@@ -290,15 +306,26 @@ impl Default for State {
                 },
                 class: if *distinguished == "root" || *distinguished == "msgfolderroot" { String::new() } else { "IPF.Note".into() },
             })
-            .chain([Folder {
-                distinguished: "calendar".into(),
-                id: id_of(100),
-                name: "Calendar".into(),
-                total: 0,
-                unread: 0,
-                parent: id_of(1),
-                class: "IPF.Appointment".into(),
-            }])
+            .chain([
+                Folder {
+                    distinguished: "calendar".into(),
+                    id: id_of(100),
+                    name: "Calendar".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Appointment".into(),
+                },
+                Folder {
+                    distinguished: "contacts".into(),
+                    id: id_of(101),
+                    name: "Contacts".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Contact".into(),
+                },
+            ])
             .collect();
         Self {
             authorization: AUTHORIZATION.into(),
@@ -320,6 +347,7 @@ impl Default for State {
             busy_get_item: false,
             busy_ops: Vec::new(),
             ignores_max: false,
+            transport_caps_bodies: false,
             bad_items_in: String::new(),
             issued: 0,
             lacks_flag: false,
@@ -336,10 +364,14 @@ impl Default for State {
             lists_no_recipients: false,
             refuses_get_item: false,
             gone_from_get_item: Vec::new(),
+            refused_in_get_item: Vec::new(),
             omits_recipients: false,
+            omits_read_in_default: false,
+            zimbra_ids: false,
             versions: Vec::new(),
             directory: Vec::new(),
             oab: crate::standin_oab::Publishing::default(),
+            oof: crate::standin_oof::Oof::default(),
         }
     }
 }
@@ -368,7 +400,13 @@ impl HttpExchange for StandIn {
         ready(match state.name_trouble(request) {
             Some(NameTrouble::Dropped) => Err(TransportError::Other),
             Some(NameTrouble::Garbage) => Ok(HttpResponse::new(200, b"<html><body>Not a service</body></html>".to_vec())),
-            None => Ok(state.respond(request)),
+            None => {
+                let response = state.respond(request);
+                // (As the real transport does over a socket: an answer heavier than the ask allows
+                // never arrives, whatever the server made of it.)
+                let over = state.transport_caps_bodies && response.body().len() > request.max_response_bytes();
+                if over { Err(TransportError::BodyTooLarge) } else { Ok(response) }
+            }
         })
     }
 }
@@ -533,6 +571,10 @@ impl State {
             } else {
                 ("ErrorServerBusy", "")
             };
+            // (The automatic replies' operations answer one message by itself, under their own name.)
+            if let Some(op) = name.strip_suffix("Request").filter(|_| crate::standin_oof::HANDLED.contains(&name.as_str())) {
+                return Ok((200, code.into(), crate::standin_oof::busy_answer(op, code, inner, self.busy.1)));
+            }
             let message = format!(
                 "<m:{name}ResponseMessage ResponseClass=\"Error\"><m:MessageText>The server cannot service this request right now.</m:MessageText>\
                  <m:ResponseCode>{code}</m:ResponseCode><m:DescriptiveLinkKey>0</m:DescriptiveLinkKey>\
@@ -553,6 +595,11 @@ impl State {
             "GetItem" => self.get_item(operation),
             "GetUserConfiguration" => self.get_user_configuration(operation),
             "ResolveNames" => self.resolve_names(operation),
+            "GetUserOofSettingsRequest" => self.oof("GetUserOofSettingsRequest", operation),
+            "SetUserOofSettingsRequest" => {
+                self.writes.push("SetUserOofSettings".to_owned());
+                self.oof("SetUserOofSettingsRequest", operation)
+            }
             name if crate::standin_write::HANDLED.contains(&name) => {
                 self.writes.push(name.to_owned());
                 self.write(name, operation)
@@ -847,7 +894,7 @@ impl State {
     }
 }
 
-fn envelope(body: &str) -> String {
+pub(crate) fn envelope(body: &str) -> String {
     format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"{SOAP}\"><s:Header>\
          <h:ServerVersionInfo MajorVersion=\"15\" MinorVersion=\"20\" MajorBuildNumber=\"9000\" MinorBuildNumber=\"10\" Version=\"V2018_01_08\" xmlns:h=\"{TYPES}\"/>\
