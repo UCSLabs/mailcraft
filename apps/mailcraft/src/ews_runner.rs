@@ -96,6 +96,9 @@ struct SignIn {
     scheme: Option<Scheme>,
     /// The held connection of an NTLM run, signed in.
     connection: Option<Connection>,
+    /// The held connection is the first request's, which has not signed in yet: the NTLM sign-in
+    /// goes on it, so that a run shakes hands with the server once, not twice.
+    unsigned: bool,
 }
 
 /// One HTTPS exchange after another with the server of one account.
@@ -236,7 +239,19 @@ impl Transport {
                 // with no body (a message being sent is not uploaded to be turned away, and then
                 // uploaded again): its answer is the probe's, and the request itself is made
                 // only once the way to sign in is known.
-                let answer = self.alone_with(request, false, &[])?;
+                // (On a connection that is kept, for the NTLM sign-in that may follow: a handshake with
+                // some servers takes seconds.)
+                let mut probe = Connection::open(request.url(), &self.trusted).map_err(|error| self.judged_for(error, request))?;
+                let fields = Self::fields(request, None);
+                let ask = mailcraft_net::https::Request {
+                    method: request.method().as_str(),
+                    url: request.url(),
+                    fields: &fields,
+                    body: &[],
+                    max_response: request.max_response_bytes(),
+                    trusted: &self.trusted,
+                };
+                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
                     return self.alone(request, true).map(Self::response);
@@ -248,6 +263,8 @@ impl Transport {
                     }
                     Ok(Scheme::Ntlm) => {
                         state.scheme = Some(Scheme::Ntlm);
+                        state.connection = Some(probe);
+                        state.unsigned = true;
                         self.over_ntlm(&mut state, request)
                     }
                     Err(error) => {
@@ -263,6 +280,105 @@ impl Transport {
         }
     }
 
+    /// A connection signed in with NTLM (its three legs), and the third leg's credential, which
+    /// the first request on it carries: `held`, the first request's connection when it is still open,
+    /// or a new one. `Err(answer)` is what the run takes for the answer when the
+    /// server said something else than a challenge, or the sign-in could not be completed.
+    fn ntlm_open(
+        &self,
+        credentials: &NtlmCredentials,
+        request: &HttpRequest,
+        mut held: Option<Connection>,
+    ) -> Result<Result<(Connection, Secret), HttpResponse>, TransportError> {
+        let (connection, signed) = loop {
+            let reused = held.is_some();
+            let mut connection = match held.take() {
+                Some(connection) => connection,
+                None => Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?,
+            };
+            let hash = connection.end_point_hash();
+            let context = ntlm::Context {
+                client_challenge: mailcraft_net::https::client_challenge().map_err(|_| TransportError::Other)?,
+                unix_seconds: u64::try_from(mailcraft_time::now()).unwrap_or(0),
+                host: host_of(request.url()),
+                channel_binding: hash.as_deref(),
+            };
+            let signed = ntlm::sign_in(credentials, &context, |negotiate| {
+                let fields = [("Authorization", negotiate.expose()), ("Content-Type", "text/xml; charset=utf-8")];
+                let ask = mailcraft_net::https::Request {
+                    method: "POST",
+                    url: request.url(),
+                    fields: &fields,
+                    body: &[],
+                    max_response: request.max_response_bytes().min(64 * 1024),
+                    trusted: &self.trusted,
+                };
+                connection.send(&ask).map(|answer| ntlm::Leg { status: answer.status, challenges: answer.challenges })
+            });
+            // The first request's connection was closed by a server or proxy that said nothing of it
+            // (no `Connection: close`): the sign-in legs have no body, so nothing of the request went
+            // out, and a new connection signs in once more, whatever the request is.
+            if reused && matches!(&signed, Err(ntlm::SignInError::Exchange(error)) if mailcraft_net::https::is_closed(error)) {
+                continue;
+            }
+            break (connection, signed);
+        };
+        match signed {
+            Ok(secret) => Ok(Ok((connection, secret))),
+            // (The connection failed before the request went: nothing was done.)
+            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_for(error, request)),
+            // The server answered something else than a challenge: that answer is the run's.
+            Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
+            Err(ntlm::SignInError::Ntlm(_)) => {
+                self.note(AuthProblem::NtlmFailed);
+                Ok(Err(HttpResponse::new(401, Vec::new())))
+            }
+        }
+    }
+
+    /// A request whose answer comes little by little (Exchange's `GetStreamingEvents`), on a
+    /// connection of its own, signed in the way the run's requests are (so a request must have been
+    /// made before, to learn how: `TransportError::Other` if none was). Each piece of the answer goes
+    /// to `on_data` as it comes; `stop` is looked at every `poll`; the answer is over at `total`
+    /// at the latest. Any answer but a stream's `200` is whole, in the response.
+    pub(crate) fn stream(
+        &self,
+        request: &HttpRequest,
+        poll: Duration,
+        total: Duration,
+        stop: &dyn Fn() -> bool,
+        on_data: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<HttpResponse, TransportError> {
+        self.count_request();
+        let scheme = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).scheme;
+        let (mut connection, third) = match scheme {
+            Some(Scheme::Basic) => (Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?, None),
+            Some(Scheme::Ntlm) => {
+                let Some(credentials) = &self.ntlm else { return Err(TransportError::Other) };
+                match self.ntlm_open(credentials, request, None)? {
+                    Ok((connection, secret)) => (connection, Some(secret)),
+                    Err(answer) => return Ok(answer),
+                }
+            }
+            None => return Err(TransportError::Other),
+        };
+        let authorization = third.as_ref().map(Secret::expose).or_else(|| request.field("authorization"));
+        let fields = Self::fields(request, authorization);
+        let ask = mailcraft_net::https::Request {
+            method: request.method().as_str(),
+            url: request.url(),
+            fields: &fields,
+            body: request.body(),
+            max_response: request.max_response_bytes(),
+            trusted: &self.trusted,
+        };
+        connection.send_streaming(&ask, poll, total, stop, on_data).map(Self::response).map_err(|error| {
+            // A wait that `stop` ended, or that ran out its time, is the caller's own doing: no word of the server's,
+            // and nothing to warn of.
+            if mailcraft_net::https::is_too_slow(&error) { TransportError::Other } else { self.judged_for(error, request) }
+        })
+    }
+
     /// A request on the held connection, opened and signed in when there is none. A connection that
     /// has closed is opened again, for a request that may be made again; one whose request may have
     /// gone out and is not to be repeated is [`TransportError::Lost`]. A request the server turns
@@ -274,42 +390,22 @@ impl Transport {
             return Ok(HttpResponse::new(401, Vec::new()));
         };
         for attempt in 0..2 {
-            let fresh = !state.connection.as_ref().is_some_and(Connection::is_open);
+            let open = state.connection.as_ref().is_some_and(Connection::is_open);
+            // (The first request's connection, if it is still open, signs in here: no new handshake.)
+            let probe = state.unsigned && open;
+            let fresh = probe || !open;
             let mut third: Option<Secret> = None;
             if fresh {
-                state.connection = None;
-                let mut connection = Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?;
-                let hash = connection.end_point_hash();
-                let context = ntlm::Context {
-                    client_challenge: mailcraft_net::https::client_challenge().map_err(|_| TransportError::Other)?,
-                    unix_seconds: u64::try_from(mailcraft_time::now()).unwrap_or(0),
-                    host: host_of(request.url()),
-                    channel_binding: hash.as_deref(),
-                };
-                let signed = ntlm::sign_in(credentials, &context, |negotiate| {
-                    let fields = [("Authorization", negotiate.expose()), ("Content-Type", "text/xml; charset=utf-8")];
-                    let ask = mailcraft_net::https::Request {
-                        method: "POST",
-                        url: request.url(),
-                        fields: &fields,
-                        body: &[],
-                        max_response: request.max_response_bytes().min(64 * 1024),
-                        trusted: &self.trusted,
-                    };
-                    connection.send(&ask).map(|answer| ntlm::Leg { status: answer.status, challenges: answer.challenges })
-                });
-                match signed {
-                    Ok(secret) => third = Some(secret),
-                    // (The connection failed before the request went: nothing was done.)
-                    Err(ntlm::SignInError::Exchange(error)) => return Err(self.judged_for(error, request)),
-                    // The server answered something else than a challenge: that answer is the run's.
-                    Err(ntlm::SignInError::Unexpected(status)) => return Ok(HttpResponse::new(status, Vec::new())),
-                    Err(ntlm::SignInError::Ntlm(_)) => {
-                        self.note(AuthProblem::NtlmFailed);
-                        return Ok(HttpResponse::new(401, Vec::new()));
+                state.unsigned = false;
+                let held = state.connection.take().filter(|_| probe);
+                match self.ntlm_open(credentials, request, held)? {
+                    Ok((connection, secret)) => {
+                        third = Some(secret);
+                        state.connection = Some(connection);
                     }
+                    // That answer is the run's.
+                    Err(answer) => return Ok(answer),
                 }
-                state.connection = Some(connection);
             }
             let Some(connection) = state.connection.as_mut() else { return Err(TransportError::Other) };
             let fields = Self::fields(request, third.as_ref().map(Secret::expose));
@@ -400,6 +496,7 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
         piece.whole = false;
         if !piece.errors.iter().any(|line| line == auth.words()) {
             piece.errors.insert(0, auth.words().to_owned());
+            piece.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
         }
         return piece;
     }
@@ -410,6 +507,7 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
         piece.untrusted = problem.info().fingerprint.clone();
     } else {
         piece.errors.insert(0, format!("{problem}"));
+        piece.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     }
     piece
 }
@@ -438,6 +536,9 @@ pub(crate) fn settled_directory(
         result.auth_refused = false;
         if !result.errors.iter().any(|line| line == auth.words()) {
             result.errors.insert(0, auth.words().to_owned());
+            // (The run's own lines are cut to what is taken in already: one more would have the
+            // whole result refused, #2416.)
+            result.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
         }
         return result;
     }
@@ -447,6 +548,7 @@ pub(crate) fn settled_directory(
         result.untrusted = problem.info().fingerprint.clone();
     } else {
         result.errors.insert(0, format!("{problem}"));
+        result.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     }
     result
 }
@@ -493,7 +595,7 @@ pub(crate) fn run_mail(job: EwsJob, wake: &egui::Context) -> Receiver<EwsMailRes
         let EwsJob { mut request, secret, cancel } = job;
         // What is to go Digitally signed is signed first; what can't be is held (#30). Stopped
         // meanwhile, no more is signed: what is left waits in the Outbox for the next run.
-        let held = crate::signing::held_sends(crate::signing::sign_sends(&mut request.sends, &|| cancel.load(Ordering::Relaxed)));
+        let held = crate::signing::sign_sends(&mut request.sends, &|| cancel.load(Ordering::Relaxed));
         if let Some(piece) = crate::signing::held_piece(request.account, request.email.clone(), held)
             && tx.send(piece).is_err()
         {

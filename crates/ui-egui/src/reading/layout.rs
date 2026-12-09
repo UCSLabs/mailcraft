@@ -245,6 +245,9 @@ pub struct PictureItem {
     pub alt: String,
     pub link: Option<Arc<str>>,
     pub paper: Paper,
+    /// The picture's address when it is a part of the message (`cid:`): Save Picture As names the
+    /// part (and its file name) rather than carrying the bytes.
+    pub cid: Option<Arc<str>>,
 }
 
 /// What stands where a picture is not shown: it is not the message's own (and was not asked
@@ -497,6 +500,8 @@ impl Cx<'_> {
         }
         let src = picture.src.trim();
         let bytes = picture.data.as_ref().map(|p| p.0.clone()).or_else(|| self.parts.as_ref().and_then(|p| p.find(src)).map(|(_, a)| a.data.clone()));
+        // A drawing (#565) is shown as the picture of an `<img>` only, not behind a box.
+        let bytes = bytes.filter(|data| !mailcraft_html::looks_like_svg(data));
         let (data, size) = bytes.and_then(|data| self.pictures.size(&data, self.frame).map(|size| (data, size)))?;
         self.stats.behind += 1;
         Some(Behind { slot: self.slot(), data, size })
@@ -1087,6 +1092,8 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     }
     // (The pictures behind boxes count against the same cap: one message's pictures in all.)
     let bytes = bytes.filter(|_| cx.stats.pictures.saturating_add(cx.stats.behind) < images::MAX_PICTURES_PER_MESSAGE);
+    // An SVG drawing is read on a thread of its own: until it is, it is on its way, not broken.
+    let reading = bytes.as_ref().is_some_and(|data| cx.pictures.is_reading(data, cx.frame));
     let natural = bytes.and_then(|data| cx.pictures.size(&data, cx.frame).map(|size| (data, size)));
     let asked = |v: &Option<u16>| v.map(f32::from).filter(|v| *v >= 1.0);
     if let Some((data, [w, h])) = natural {
@@ -1120,7 +1127,7 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     } else {
         cx.ctx.fonts_mut(|f| f.layout_no_wrap(label.clone(), regular(CHIP_FONT), Color32::WHITE).size().x) + 10.0
     };
-    if shown {
+    if shown && !reading {
         cx.stats.placeholders += 1;
         if !mailcraft_html::is_embedded(src) {
             cx.stats.remote += 1;
@@ -1128,7 +1135,7 @@ fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, 
     }
     // One that was asked for and is on its way keeps the room it says it needs, so that the
     // message does not jump when it comes.
-    if let (true, Some(w), Some(h)) = (asked_for, asked(width), asked(height)) {
+    if let (true, Some(w), Some(h)) = (asked_for || reading, asked(width), asked(height)) {
         let scale = (room / w).min(MAX_PICTURE_HEIGHT / h).min(1.0);
         let size = vec2((w * scale).max(1.0), (h * scale).max(1.0));
         return Tile { size, block, padding: None, data: None, label, described, wanted: w.min(super::MAX_BODY_WIDTH) };
@@ -1191,7 +1198,10 @@ fn put_tile(cx: &mut Cx<'_>, tile: &Tile<'_>, rect: Rect, paper: Paper, said: &m
     let rect = tile.padding.map_or(rect, |pad| Rect::from_min_max(rect.min + vec2(pad.left, pad.top), rect.max - vec2(pad.right, pad.bottom)));
     let link = link.as_deref().map(Arc::from);
     match &tile.data {
-        Some(data) => cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper })),
+        Some(data) => {
+            let cid = src.trim_start().get(..4).filter(|scheme| scheme.eq_ignore_ascii_case("cid:")).map(|_| Arc::from(src.trim()));
+            cx.push_seg(rect, ItemKind::Picture(PictureItem { data: data.clone(), alt: tile.label.clone(), link, paper, cid }));
+        }
         None => {
             let remote = !mailcraft_html::is_embedded(src);
             // A picture that is not shown is copied as its description, when it has one;

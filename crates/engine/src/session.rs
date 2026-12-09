@@ -359,6 +359,10 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
+    /// (`view.todoList`, #2369).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tasks_only: bool,
     /// Whose contacts People shows.
     pub people_account: AccountChoice,
     /// The contacts folder of that account People shows alone (`view.peopleFolder`, #1917); none:
@@ -414,6 +418,7 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
             people_book: None,
@@ -733,11 +738,32 @@ pub struct Quote {
     /// The original's header lines and its HTML made fit to quote (the inside of its `<body>`,
     /// with only the elements and attributes that give it its look), for the HTML part.
     pub html: String,
-    /// The original's pictures its HTML shows (`cid:`), sent with a reply so the quote keeps
-    /// them (a forward carries every attachment anyway), and those written into it (`data:`),
-    /// each made a part of its own that the quote refers to (#602), sent with both.
+    /// The original's pictures its HTML shows (`cid:`), sent with a reply or forward so the quote
+    /// keeps them, and those written into it (`data:`), each made a part of its own that the quote
+    /// refers to (#602). In Plain Text a reply sends none; a forward sends them all as ordinary
+    /// files (#2424).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<Attachment>,
+    /// It is the original of a forward, which carries all of it ([`Quote::pictures`] too) in
+    /// Plain Text as well: as written, or a draft of a forward opened again (or one that doesn't
+    /// say what it answers: then its pictures go rather than are lost).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub forward: bool,
+}
+
+/// What Edit Original and Remove Original took out of the message being written (#1006): the
+/// original it carried, while it is out, and the files of a forward that went with it (those the
+/// original drew in its text). `added` is the pictures of a forward the text could not take,
+/// put among the files while the original is out; undo takes them off again, and redo puts them
+/// back. The step of the message's undo that did it puts the original back, and its redo takes
+/// it out again. Not saved: [`Compose::quote_away`] is skipped when a draft is written, so a
+/// field added here does not change a draft from an older build.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QuoteAway {
+    pub quote: Option<Quote>,
+    pub files: Vec<Attachment>,
+    /// Pictures of a forward the text could not take, among the files while the original is out.
+    pub added: Vec<Attachment>,
 }
 
 /// One step of undo in the message being written: a body edit (the text keeps the snapshot) or a
@@ -805,11 +831,18 @@ pub struct Compose {
     /// is quoted in the body instead, as text the owner can edit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+    /// The original Edit Original or Remove Original took out, for undo to put back (#1006).
+    #[serde(skip)]
+    pub quote_away: QuoteAway,
     pub attachments: Vec<Attachment>,
     pub importance: Importance,
     /// Request a Read Receipt: the message asks for one, to its sender (`compose.readReceipt`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub read_receipt: bool,
+    /// Request a Delivery Receipt: the message asks to be told when it reaches the recipient's
+    /// mailbox (`compose.deliveryReceipt`). Off until the owner asks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub delivery_receipt: bool,
     /// Sign (`compose.sign`, #30 R16a): `None` while the owner hasn't set it for this message,
     /// and the account's Always add a Digital signature holds, as it stands at Send.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -884,11 +917,13 @@ pub(crate) enum Saving {
 }
 
 impl Compose {
-    /// Pictures still referenced by the text, including signature pictures; deleted pictures
+    /// Pictures still referenced by the text, including signature and quoted pictures; deleted pictures
     /// retained only for Undo do not count.
     pub fn has_pictures(&self) -> bool {
         let held = self.body.text().pictures();
-        self.pictures.iter().any(|p| held.contains(&p.id)) || self.signature.as_ref().is_some_and(|s| s.pictures.iter().any(|p| held.contains(&p.id)))
+        self.quote.as_ref().is_some_and(|q| !q.pictures.is_empty())
+            || self.pictures.iter().any(|p| held.contains(&p.id))
+            || self.signature.as_ref().is_some_and(|s| s.pictures.iter().any(|p| held.contains(&p.id)))
     }
 
     /// Whether the signature in the message is still the one that went in.
@@ -964,6 +999,9 @@ pub struct SignatureEdit {
     pub body: RichBody,
     /// Changed since it was opened or last saved.
     pub dirty: bool,
+    /// The last picture id given out while it is open: never given out again, since an undo step
+    /// can still name a picture the text no longer holds.
+    pub picture_seq: u32,
 }
 
 /// The text the editing commands work on ([`Session::doc_mut`]).
@@ -1410,10 +1448,20 @@ pub struct Session {
     pub(crate) saved_whole: std::collections::HashSet<Id>,
     /// What the server refused in the Graph run under way, for the status at its end (S20).
     pub(crate) graph_said: Vec<String>,
+    /// Lines a JMAP run still has to say, by account. An Exchange push that finishes during the
+    /// run drains [`graph_said`] and must not take these with it. Never saved.
+    pub(crate) jmap_said: std::collections::HashMap<Id, Vec<String>>,
+    /// How many lines of [`jmap_said`] for that account are a notice rather than a refusal (a
+    /// message that went without a delivery receipt). The count a run was refused by leaves them
+    /// out, so what is still queued goes at once. Never saved.
+    pub(crate) jmap_noted: std::collections::HashMap<Id, usize>,
     /// When each Microsoft account last had every folder read in a Graph run, none passed over
     /// for having the counts it had (#276): the next full sweep is due an hour later. Empty when
     /// a mailbox is opened, so the first run reads everything. Never saved.
     pub(crate) graph_swept: std::collections::HashMap<Id, Timestamp>,
+    /// Runs in a row, per Microsoft account, that read in full without finishing every folder while
+    /// mail waited set aside (#2401): after a few, that mail no longer forces a full run. Never saved.
+    pub(crate) graph_aside_full: std::collections::HashMap<Id, u8>,
     /// Microsoft and JMAP accounts whose last folder listing was cut short (#276): a folder it left
     /// out wasn't read, so the run that follows is no full sweep (and a JMAP run lists again).
     pub(crate) graph_listed_short: std::collections::HashSet<Id>,
@@ -1421,6 +1469,9 @@ pub struct Session {
     /// that was the whole of the mailbox, once: at its end, only what those whole windows left out is
     /// removed. Never saved.
     pub(crate) jmap_read: std::collections::HashMap<Id, std::collections::HashMap<String, bool>>,
+    /// When each JMAP account's calendars were last read (#1072): a run asks for them again a quarter
+    /// of an hour later. Empty when a mailbox is opened, so the first run reads them. Never saved.
+    pub(crate) jmap_calendars_read: std::collections::HashMap<Id, Timestamp>,
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
@@ -1783,9 +1834,13 @@ impl Session {
             restored: 0,
             saved_whole: Default::default(),
             graph_said: Vec::new(),
+            jmap_said: std::collections::HashMap::new(),
+            jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
+            graph_aside_full: Default::default(),
             graph_listed_short: Default::default(),
             jmap_read: Default::default(),
+            jmap_calendars_read: Default::default(),
             agent: None,
             owner_changing: Vec::new(),
             only_shown: None,
@@ -2617,8 +2672,18 @@ impl Session {
 
     /// What the message list is built from, but for the content brought into memory or let go of.
     fn list_state(&self) -> String {
+        use std::hash::{Hash, Hasher};
+        // The groups collapsed in the folder in view (#929), by a hash as for the open
+        // conversations ([`Session::shown_key`]): their headings can come to hundreds of KB, and
+        // the key is built several times a frame (#2432).
+        let mut collapsed = std::hash::DefaultHasher::new();
+        let mut folded = 0usize;
+        for group in self.prefs.collapsed_in(self.view.folder) {
+            group.hash(&mut collapsed);
+            folded = folded.saturating_add(1);
+        }
         format!(
-            "{}|{}|{}|{}|{}|{}|{}|{}|{:?}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}:{:x}|{:?}|{}",
             self.rev,
             self.today().to_days(),
             // `received:"last week"` is other days for another first day of the week, and
@@ -2628,8 +2693,8 @@ impl Session {
             self.words_finished(),
             self.prefs.show_groups,
             self.prefs.older_by_month,
-            // The groups collapsed in the folder in view (#929).
-            self.prefs.collapsed_in(self.view.folder).collect::<Vec<_>>().join("\u{1f}"),
+            folded,
+            collapsed.finish(),
             // (Not saved with the rest of the view, so not in its text.)
             self.view.gmail,
             serde_json::to_string(&self.view).unwrap_or_default()
@@ -3370,6 +3435,39 @@ impl Session {
             }
         }
         self.hold(made.iter().skip(1).filter(|(was, lean)| !Arc::ptr_eq(was, lean)).map(|(_, lean)| lean));
+    }
+
+    /// Mail set aside with a folder its server no longer lists
+    /// ([`Mailbox::gone_with_folders`](mailcraft_model::Mailbox::gone_with_folders)) is in no
+    /// mailbox file while it waits to be seen in another folder. Set aside, it is the message the
+    /// save that dropped its record keeps from the sweep; one a command changed while it waits
+    /// (a category renamed) is another, and what it keeps on disk (its content, its header block)
+    /// is kept here: every one set aside or changed since `before` (#2400). Held weakly: once it
+    /// is let go of, so is its content.
+    pub(crate) fn hold_set_aside(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+        let parked = &self.mailbox.gone_with_folders;
+        if parked.is_empty() {
+            return;
+        }
+        self.hold(parked.iter().filter(|(key, m)| before.get(*key).is_none_or(|was| !Arc::ptr_eq(was, m))).map(|(_, m)| m));
+    }
+
+    /// Mail set aside with a folder (`before`, as [`Session::hold_set_aside`] takes it) that a
+    /// listing has since seen in another folder is back in the mailbox as a new copy, which no
+    /// saved file names yet and which a hold on the copy set aside no longer covers: what it keeps
+    /// on disk is kept from every sweep until a save names it (#2400).
+    pub(crate) fn protect_restored(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = &self.path {
+            let parked = &self.mailbox.gone_with_folders;
+            for (_, was) in before.iter().filter(|(key, _)| !parked.contains_key(*key)) {
+                if let Some(m) = self.mailbox.messages.get(&was.id) {
+                    crate::store::protect_kept(path, m);
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = before;
     }
 
     /// Keep what `messages` keep on disk from the sweep while something holds them.
@@ -4198,8 +4296,10 @@ impl Session {
     /// The groups kept collapsed are kept by the folder's id, and another mailbox file gives those
     /// ids to folders of its own (#929): kept, a heading of the one being left would collapse a
     /// group of a folder it was never meant for. So they go with the mailbox they belong to, and
-    /// this is the one place that decides it, because every way to a new mailbox comes through
-    /// here. Reading the same file back is not another mailbox, which is what Save does after it
+    /// this is the one place that decides it, because every way to another mailbox while running
+    /// comes through here. Start-up doesn't: the groups the settings keep are taken for whatever
+    /// file the window starts with, as nothing there says which file they were kept for (#2432).
+    /// Reading the same file back is not another mailbox, which is what Save does after it
     /// writes; a mailbox with no file of its own is one each time (File › New, a mailbox handed
     /// over as `data`).
     pub fn replace_mailbox(&mut self, mailbox: Mailbox, from: Option<std::path::PathBuf>) {
@@ -4227,9 +4327,11 @@ impl Session {
         self.signatures.forget_messages();
         self.decryptions.forget_messages();
         self.graph_swept.clear();
+        self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
         self.jmap_read.clear();
+        self.jmap_calendars_read.clear();
         self.auto_replies.clear();
         // When a calendar server was asked, and what of it was read, is of the old mailbox's accounts.
         self.dav_listed.clear();
@@ -5278,6 +5380,7 @@ impl Session {
                     let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> =
                         self.mailbox.messages.changes(&before.mailbox.messages).into_iter().map(|(id, a, b)| (id, a.cloned(), b.cloned())).collect();
                     self.hold_replaced(&changes);
+                    self.hold_set_aside(&before.mailbox.gone_with_folders);
                     // One an older build read whose bytes it came as just arrived (Check Again,
                     // a move's source copy) is read again at the next command.
                     self.note_to_read_again(changes.iter().map(|(id, _, _)| *id));

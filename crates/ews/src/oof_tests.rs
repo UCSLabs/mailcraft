@@ -94,6 +94,16 @@ fn the_specification_example_is_read_into_graph_names() {
 }
 
 #[test]
+fn a_message_with_elements_in_it_is_refused_not_read_as_empty() {
+    for message in ["<p>Away</p>", "Away <b>x</b>", "<b/>"] {
+        let body = answer(&settings(&format!(
+            "<OofState>Enabled</OofState><ExternalAudience>All</ExternalAudience><InternalReply><Message>{message}</Message></InternalReply>"
+        )));
+        assert!(read(&body).is_err(), "{message}");
+    }
+}
+
+#[test]
 fn an_answer_without_state_or_with_an_unknown_one_is_no_answer() {
     for inner in [
         "<ExternalAudience>All</ExternalAudience>",
@@ -348,9 +358,23 @@ fn the_stand_in_holds_a_change_to_the_schema() {
     };
     assert_eq!(send(&duration("2026-12-01T08:00:00", "2026-12-02T08:00:00Z")).1, "ErrorSchemaValidation");
     assert_eq!(send(&duration("2026-12-02T08:00:00Z", "2026-12-01T08:00:00Z")).1, "ErrorInvalidScheduledOofDuration");
-    // A schedule never without a range.
+    // Times with fractions of a second are in order by value, not as text (`.` sorts before `Z`).
+    assert_eq!(send(&duration("2026-12-01T08:00:00.5Z", "2026-12-01T08:00:00Z")).1, "ErrorInvalidScheduledOofDuration");
+    assert_eq!(send(&duration("2026-12-01T08:00:00Z", "2026-12-01T08:00:00.5Z")), (200, "NoError".to_string()));
+    // A schedule never without a range, whatever the stand-in holds already.
     assert_eq!(send("<t:OofState>Scheduled</t:OofState><t:ExternalAudience>All</t:ExternalAudience>").1, "ErrorInvalidScheduledOofDuration");
     assert_eq!(send(&duration("2026-12-01T08:00:00Z", "2026-12-02T08:00:00Z")), (200, "NoError".to_string()));
+}
+
+#[test]
+fn a_reply_with_line_ends_and_tabs_comes_back_byte_for_byte() {
+    let standin = StandIn::new();
+    let text = "<p>Away\n\tuntil Monday</p>\n";
+    let change = AutoReplies { status: Some(AutoReplyStatus::AlwaysEnabled), internal_reply_message: Some(text.into()), ..Default::default() };
+    let run = job(&standin, Some(&change));
+    assert!(run.changed && run.error.is_none(), "{:?}", run.error);
+    assert_eq!(standin.state().oof.internal.as_deref(), Some(text));
+    assert_eq!(run.setting.and_then(|s| s.internal_reply_message).as_deref(), Some(text));
 }
 
 proptest! {

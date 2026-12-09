@@ -13,7 +13,7 @@
 
 use crate::soap::{MESSAGES, TYPES};
 use crate::standin::{Check, Refusal, State, envelope, invalid};
-use crate::xml::{Node, escape};
+use crate::xml::{Node, escape, escape_text};
 
 /// The automatic replies the stand-in's mailbox has, as the server keeps them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,6 +104,14 @@ pub(crate) fn busy_answer(operation: &str, code: &str, inner: &str, back_off: u6
 
 /// Whether `text` is an `xs:dateTime` in UTC as the schema wants it: `YYYY-MM-DDTHH:MM:SS`, any
 /// fraction, and `Z`.
+/// A UTC `xs:dateTime` to compare: the whole seconds, then the fraction as digits (so `.5Z` is
+/// after `Z`, though `.` sorts before `Z` as text).
+fn instant_key(text: &str) -> (String, String) {
+    let body = text.trim().trim_end_matches('Z');
+    let (main, fraction) = body.split_once('.').unwrap_or((body, ""));
+    (main.to_owned(), format!("{fraction:0<9}"))
+}
+
 fn is_utc(text: &str) -> bool {
     let Some(body) = text.trim().strip_suffix('Z') else { return false };
     let main = body.split('.').next().unwrap_or_default();
@@ -147,7 +155,7 @@ impl State {
             format!("<t:Duration><t:StartTime>{}</t:StartTime><t:EndTime>{}</t:EndTime></t:Duration>", escape(start), escape(end))
         });
         let reply = |name: &str, text: &Option<String>| match text {
-            Some(text) => format!("<t:{name}><t:Message>{}</t:Message></t:{name}>", escape(text)),
+            Some(text) => format!("<t:{name}><t:Message>{}</t:Message></t:{name}>", escape_text(text)),
             None => format!("<t:{name}><t:Message/></t:{name}>"),
         };
         let settings = format!(
@@ -193,15 +201,14 @@ impl State {
                 if !is_utc(&start.text) || !is_utc(&end.text) {
                     return Err(invalid("the times of a Duration are xs:dateTime in UTC"));
                 }
-                // (Written alike, in UTC, the later time is the greater text.)
-                if end.text.trim() <= start.text.trim() {
+                if instant_key(&end.text) <= instant_key(&start.text) {
                     return Ok((200, "ErrorInvalidScheduledOofDuration".into(), single(OP, "Error", "ErrorInvalidScheduledOofDuration", "")));
                 }
                 Some((start.text.trim().to_owned(), end.text.trim().to_owned()))
             }
             None => None,
         };
-        if state == "Scheduled" && duration.is_none() && self.oof.duration.is_none() {
+        if state == "Scheduled" && duration.is_none() {
             return Ok((200, "ErrorInvalidScheduledOofDuration".into(), single(OP, "Error", "ErrorInvalidScheduledOofDuration", "")));
         }
         let mut replies: [Option<String>; 2] = [None, None];
@@ -212,6 +219,9 @@ impl State {
             let text = match inside.first().copied().flatten() {
                 Some(message) => {
                     Check::no_children(message)?;
+                    if message.text_cut {
+                        return Err(invalid("a reply's Message is 128 000 bytes at most"));
+                    }
                     message.text.clone()
                 }
                 None => String::new(),

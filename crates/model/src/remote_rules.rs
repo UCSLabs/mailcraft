@@ -68,7 +68,7 @@ impl RemoteRule {
         self.id = key(&self.id);
         self.move_to = key(&self.move_to);
         self.copy_to = key(&self.copy_to);
-        self.name = clean_name(&line(&self.name, MAX_NAME)).unwrap_or_else(|| "(no name)".into());
+        self.name = clean_name(&self.name).unwrap_or_else(|| "(no name)".into());
         let mut cut: Vec<&str> = Vec::new();
         let mut note = |part: &'static str| {
             if !cut.contains(&part) {
@@ -118,7 +118,7 @@ impl RemoteRule {
                 // What no server's rule does (a server's list that says so is not believed): such a
                 // rule would do it here, at Run Rules Now (#566).
                 Action::FlagFor(_) | Action::ClearFlag | Action::ClearCategories => note(CUT_NOT_SERVERS),
-                Action::Categorize(c) => match clean_name(&c) {
+                Action::Categorize(c) => match crate::remote::category_name(&c) {
                     Some(name) if c.trim().chars().count() <= MAX_NAME => actions.push(Action::Categorize(name)),
                     _ => note(CUT_CATEGORY),
                 },

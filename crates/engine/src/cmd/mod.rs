@@ -30,6 +30,8 @@ pub mod categories_remote;
 mod categories_remote_tests;
 pub mod category;
 #[cfg(test)]
+mod category_spelling_tests;
+#[cfg(test)]
 mod category_sweep_tests;
 #[cfg(test)]
 mod category_tests;
@@ -40,6 +42,8 @@ pub mod compose;
 mod compose_send_counts_tests;
 #[cfg(test)]
 mod compose_subject_tests;
+#[cfg(test)]
+mod compose_suggest_names_tests;
 #[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
@@ -52,6 +56,10 @@ mod dav_account_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
+#[cfg(test)]
+mod default_account_tests;
+#[cfg(test)]
+mod delivery_receipt_tests;
 pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
@@ -66,6 +74,8 @@ mod ews_down;
 pub mod ews_mail;
 mod ews_signature;
 mod ews_up;
+#[cfg(test)]
+mod export_preview_tests;
 #[cfg(test)]
 mod failing_messages_tests;
 #[cfg(test)]
@@ -116,6 +126,9 @@ mod hidden_quote_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
 pub mod imap_again;
+pub mod imap_fetch;
+#[cfg(test)]
+mod imap_fetch_tests;
 #[cfg(test)]
 mod imap_outbox_tests;
 pub mod imported_dupes;
@@ -141,6 +154,8 @@ mod keys_tests;
 mod leave_compose_tests;
 pub mod mail;
 #[cfg(test)]
+mod message_summary_tests;
+#[cfg(test)]
 mod moves_between_accounts_tests;
 #[cfg(test)]
 mod navigation_bar_tests;
@@ -154,6 +169,8 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+#[cfg(test)]
+mod outgoing_own_sign_in_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -164,6 +181,9 @@ pub mod picture;
 mod picture_tests;
 #[cfg(test)]
 mod protected_moves_tests;
+pub mod quote_edit;
+#[cfg(test)]
+mod quote_edit_tests;
 #[cfg(test)]
 mod quote_tests;
 #[cfg(test)]
@@ -182,7 +202,11 @@ pub mod remote;
 mod reply_to_first_tests;
 #[cfg(test)]
 mod resend_reply_to_tests;
+#[cfg(test)]
+mod respond_preview_tests;
 pub mod rules;
+#[cfg(test)]
+mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
@@ -234,6 +258,9 @@ mod tasks_remote_tests;
 #[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
+pub mod todo;
+#[cfg(test)]
+mod todo_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
@@ -273,6 +300,7 @@ pub fn registry() -> Registry {
     v.extend(compose::specs());
     v.extend(format::specs());
     v.extend(picture::specs());
+    v.extend(quote_edit::specs());
     v.extend(writing_tools::specs());
     v.extend(folder::specs());
     v.extend(view::specs());
@@ -286,6 +314,7 @@ pub fn registry() -> Registry {
     v.extend(people_merge::specs());
     v.extend(imported_dupes::specs());
     v.extend(tasks::specs());
+    v.extend(todo::specs());
     v.extend(item_from_message::specs());
     v.extend(notes::specs());
     v.extend(rules::specs());
@@ -307,6 +336,7 @@ pub fn registry() -> Registry {
     v.extend(encrypting::specs());
     v.extend(senders::specs());
     v.extend(graph_mail::specs());
+    v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());
     v.extend(ews_mail::specs());
     v.extend(dav_account::specs());
@@ -571,7 +601,7 @@ pub fn message_summary_within(s: &Session, m: &Message, budget: &mut mailcraft_m
         "to": mailcraft_model::format_list(&m.to),
         "subject": m.subject,
         "date": mailcraft_time::format_iso_utc(m.date),
-        "received": s.local(crate::list::when(m)).iso(),
+        "received": mailcraft_time::format_iso_utc(crate::list::when(m)),
         "read": m.read,
         "flag": m.flag,
         "importance": m.importance,

@@ -440,7 +440,8 @@ fn read_settings(node: &Node) -> Result<OofSettings, Error> {
 /// unreadable, so that it is never taken for empty.
 fn reply_of(node: &Node, name: &str) -> Result<String, Error> {
     let Some(message) = node.child_in(TYPES, name).and_then(|reply| reply.child_in(TYPES, "Message")) else { return Ok(String::new()) };
-    if message.text_cut || message.text.len() > MAX_REPLY_HTML {
+    // (`Message` is a string: elements in it break the schema, and its text would be only a part.)
+    if message.text_cut || !message.children.is_empty() || message.text.len() > MAX_REPLY_HTML {
         return Err(Error::TooLarge);
     }
     Ok(message.text.clone())

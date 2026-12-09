@@ -199,6 +199,9 @@ pub struct State {
     pub busy_ops: Vec<String>,
     /// A server that ignores `MaxChangesReturned` and gives every change it has in one answer.
     pub ignores_max: bool,
+    /// A transport that carries no answer heavier than the request allows (#1783): over the
+    /// `HttpRequest::max_response_bytes` of its own ask the body simply never arrives.
+    pub transport_caps_bodies: bool,
     /// With [`Hostile::BadItems`]: only the items of this folder (its id) are bad; empty for all.
     pub bad_items_in: String,
     /// How many ids have been given out.
@@ -250,9 +253,18 @@ pub struct State {
     /// `GetItem` answers these items with `ErrorItemNotFound`, as when they went between the
     /// listing and the question.
     pub gone_from_get_item: Vec<String>,
+    /// `GetItem` answers these items with `ErrorAccessDenied`, each by itself: an item the server
+    /// always refuses, the others asked with it answered.
+    pub refused_in_get_item: Vec<String>,
     /// The server's `SyncFolderItems` takes the recipients in the shape it is asked for and answers
     /// without them, as Exchange 2013 to 2019 do (#1151); `GetItem` gives them.
     pub omits_recipients: bool,
+    /// The server's `Default` shape brings no read state: it comes only when the read state is
+    /// named (measured on one server, #1783). An ask that doesn't name it answers without it.
+    pub omits_read_in_default: bool,
+    /// The server's `SyncFolderItems` leaves each item's `ItemId` out unless it is asked for the
+    /// `IdOnly` shape with nothing else, as Zimbra's EWS does; `GetItem` gives the items whole.
+    pub zimbra_ids: bool,
     /// The versions every request asked for, in order.
     pub versions: Vec<String>,
     /// The organisation's address list, for `ResolveNames` (#1262) and its Offline Address Book
@@ -301,15 +313,26 @@ impl Default for State {
                 },
                 class: if *distinguished == "root" || *distinguished == "msgfolderroot" { String::new() } else { "IPF.Note".into() },
             })
-            .chain([Folder {
-                distinguished: "calendar".into(),
-                id: id_of(100),
-                name: "Calendar".into(),
-                total: 0,
-                unread: 0,
-                parent: id_of(1),
-                class: "IPF.Appointment".into(),
-            }])
+            .chain([
+                Folder {
+                    distinguished: "calendar".into(),
+                    id: id_of(100),
+                    name: "Calendar".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Appointment".into(),
+                },
+                Folder {
+                    distinguished: "contacts".into(),
+                    id: id_of(101),
+                    name: "Contacts".into(),
+                    total: 0,
+                    unread: 0,
+                    parent: id_of(1),
+                    class: "IPF.Contact".into(),
+                },
+            ])
             .collect();
         Self {
             authorization: AUTHORIZATION.into(),
@@ -331,6 +354,7 @@ impl Default for State {
             busy_get_item: false,
             busy_ops: Vec::new(),
             ignores_max: false,
+            transport_caps_bodies: false,
             bad_items_in: String::new(),
             issued: 0,
             lacks_flag: false,
@@ -347,7 +371,10 @@ impl Default for State {
             lists_no_recipients: false,
             refuses_get_item: false,
             gone_from_get_item: Vec::new(),
+            refused_in_get_item: Vec::new(),
             omits_recipients: false,
+            omits_read_in_default: false,
+            zimbra_ids: false,
             versions: Vec::new(),
             directory: Vec::new(),
             directory_names: Vec::new(),
@@ -382,7 +409,13 @@ impl HttpExchange for StandIn {
         ready(match state.name_trouble(request) {
             Some(NameTrouble::Dropped) => Err(TransportError::Other),
             Some(NameTrouble::Garbage) => Ok(HttpResponse::new(200, b"<html><body>Not a service</body></html>".to_vec())),
-            None => Ok(state.respond(request)),
+            None => {
+                let response = state.respond(request);
+                // (As the real transport does over a socket: an answer heavier than the ask allows
+                // never arrives, whatever the server made of it.)
+                let over = state.transport_caps_bodies && response.body().len() > request.max_response_bytes();
+                if over { Err(TransportError::BodyTooLarge) } else { Ok(response) }
+            }
         })
     }
 }

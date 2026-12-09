@@ -23,6 +23,8 @@
 //! answer) says so in a bar between its header and its body, with the ways to answer it
 //! ([`invitation`]).
 
+#[cfg(test)]
+mod attachment_list_tests;
 pub(crate) mod attachment_pictures;
 #[cfg(test)]
 mod attachment_pictures_tests;
@@ -61,6 +63,11 @@ mod sharing_tests;
 mod signature;
 #[cfg(test)]
 mod signature_tests;
+pub(crate) mod svg;
+#[cfg(test)]
+mod svg_tests;
+#[cfg(test)]
+mod svg_wide_stroke_tests;
 #[cfg(test)]
 mod tests;
 pub(crate) mod unsubscribe;
@@ -541,28 +548,52 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        // Subject, with the actions on the right (a window has them in its toolbar).
-        ui.horizontal(|ui| {
-            let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                if place == Place::Pane {
-                    for (icon, tip, id) in ACTIONS.iter().rev() {
-                        let sc = crate::widgets::shortcut_text(app, id);
-                        if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
-                            let _ = app.run(id, json!({}));
-                        }
-                        // React sits between Forward and Delete (#1544).
-                        if *id == "mail.delete" {
+        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
+        let mut show_subject = |ui: &mut Ui| {
+            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+        };
+        if place == Place::Pane {
+            let spacing = 4.0;
+            let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
+                + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
+            let show_actions = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing.x = spacing;
+                for (icon, label, id) in ACTIONS {
+                    if id == "mail.delete" && m.id != 0 {
+                        // Reserve the whole button before its ID scope, so a wrapped row moves it together.
+                        let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
+                        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
-                        }
+                        });
+                    }
+                    let label = tl!(label);
+                    let key = crate::widgets::shortcut_text(app, id);
+                    let button = crate::widgets::icon_text_button(ui, icon, label, true);
+                    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+                    let button = if key.is_empty() { button } else { button.on_hover_text(format!("{label} ({key})")) };
+                    if button.clicked() {
+                        let _ = app.run(id, json!({}));
                     }
                 }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            };
+            let subject_fits = subject.len() <= 512 && {
+                let subject_width = ui.painter().layout_no_wrap(subject.to_owned(), semibold(17.0), t.text).size().x;
+                ui.available_width() >= buttons + ui.spacing().item_spacing.x + subject_width
+            };
+            if subject_fits {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), &mut show_subject);
+                    })
                 });
-            });
-        });
+            } else {
+                show_subject(ui);
+                ui.horizontal_wrapped(show_actions);
+            }
+        } else {
+            show_subject(ui);
+        }
         ui.add_space(4.0);
         // Who and when.
         ui.horizontal(|ui| {
@@ -780,8 +811,10 @@ fn gmail_labels(app: &mut MailApp, ui: &mut Ui, m: &Message) {
 }
 
 pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: &Tokens) {
-    // The calendar part of a meeting is what its bar shows: it is not one of the files.
-    let meeting = invitation::info(app, ui.ctx(), m);
+    // The calendar part of a meeting is what its bar shows: it is not one of the files. (What an
+    // Encrypted message opened to shows no bar, and its parts aren't numbered as the stored
+    // message's: there the calendar part is a file like any other, #2423.)
+    let meeting = if app.session.is_decrypted_view(m) { None } else { invitation::info(app, ui.ctx(), m) };
     // The signature part of a message whose signature was checked (that very part, by its bytes)
     // is what its bar says; it is reached from the bar's Details (#30).
     let signature = app.session.digital_signature_known(m.id).and_then(|_| app.session.digital_signature_part(m.id));
@@ -795,16 +828,32 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     ui.add_space(2.0);
     // The files an opened message had beside its encrypted part come first: they were not encrypted.
     let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        for ((index, a), look) in files.iter().zip(&sizes) {
-            match look {
-                Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                None => chip(app, ui, m, *index, a, t, *index < clear),
-            }
-        }
-    });
+    // A message can bring more files than the header has room for: past a share of the pane they
+    // scroll in a part of their own, so that the last of them can be reached and the body keeps
+    // the rest of the pane (#2386). A few files take only the room they need, as before.
+    egui::ScrollArea::vertical()
+        .id_salt(("attachments", m.id, place))
+        .max_height(attachments_room(ui.clip_rect().height()))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for ((index, a), look) in files.iter().zip(&sizes) {
+                    match look {
+                        Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
+                        None => chip(app, ui, m, *index, a, t, *index < clear),
+                    }
+                }
+            });
+        });
     crate::attachment_preview::finish_click(app, ui.ctx(), m.id);
+}
+
+/// The most a message's attachments take of a pane `pane` points high before they scroll: a third
+/// of it, and never less than a row of pictures (#834) with their names, so that one is always seen
+/// whole.
+fn attachments_room(pane: f32) -> f32 {
+    (pane / 3.0).max(attachment_pictures::TILE_H + 8.0)
 }
 
 /// An attachment as a chip: its icon, its name and its size, marked when it came beside the
@@ -871,6 +920,12 @@ fn file_item(
     let divider = ui.painter().round_to_pixel_center(drop_rect.min.x);
     ui.painter().line_segment([pos2(divider, r.min.y + 7.0), pos2(divider, r.max.y - 7.0)], Stroke::new(1.0, t.border));
     crate::ribbon::drop_mark(ui, drop_rect.center(), if filed { t.icon } else { t.text_disabled });
+    // One the keyboard comes to is brought into sight: past the first few the list scrolls (#2386).
+    for part in [&resp, &drop] {
+        if part.gained_focus() {
+            part.scroll_to_me(None);
+        }
+    }
     if resp.has_focus() {
         ui.painter().rect_stroke(main_rect.shrink(1.0), left, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
     }

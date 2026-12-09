@@ -252,6 +252,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "name",
     "path",
     "file",
+    // A picture's address in a message (`mail.savePicture`'s `cid:`).
+    "src",
     "remote",
     "parent",
     "gone",
@@ -281,6 +283,9 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "people",
     "displayName",
     "username",
+    // The account's separate outgoing-server login: `account.list` returns it and `account.edit`
+    // takes it back, so it must unframe on the way in.
+    "outgoingUsername",
     "first",
     "last",
     "nickname",

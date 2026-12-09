@@ -52,6 +52,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(target_os = "windows")]
+mod drag_out;
 #[cfg(test)]
 mod ews_archive_flow;
 #[cfg(test)]
@@ -64,6 +66,9 @@ mod ews_setup;
 mod ews_setup_flow;
 #[cfg(test)]
 mod ews_up_flow;
+mod ews_watch;
+#[cfg(test)]
+mod ews_watch_flow;
 #[cfg(test)]
 mod favorites_flow;
 #[cfg(test)]
@@ -232,14 +237,12 @@ impl eframe::App for App {
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
-        let prev = self.0.ui.window;
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track(prev, i.viewport(), i.viewport_rect().size()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
-            let monitors = connected_monitors(ctx, frame);
-            if let Some(pos) = ctx.input(|i| take_rescue(&mut self.1, i.viewport(), &monitors)) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(pos));
+            let (monitors, current) = connected_monitors(frame);
+            if let Some(pos) = take_rescue(&mut self.1, &monitors, current) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition((pos.to_vec2() / ctx.zoom_factor()).to_pos2()));
             }
         }
         // A window of its own about to open is put on a monitor that is connected (#286).
@@ -254,7 +257,9 @@ impl eframe::App for App {
         quit::on_frame(ctx, &mut self.0, self.6.available());
         self.6.after_frame(ctx);
     }
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Use the zoom that measured the viewport, before the pass applies a pending zoom change.
+        self.0.ui.window = WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor());
         // On Linux and the BSDs, the desktop's light or dark preference (`desktop_theme`), for
         // "Use system setting": winit has none there.
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -271,10 +276,18 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
+        // Messages dragged out of the window become `.eml` files wherever they are let go.
+        #[cfg(target_os = "windows")]
+        if let Some(out) = self.0.take_drag_out(ui.ctx()) {
+            drag_out::start(frame, out);
+        }
         self.3.show(frame);
         open_pages(ui.ctx(), frame);
     }
     fn on_exit(&mut self) {
+        // Mail a drag out left in the temporary folder, if the system was still holding it.
+        #[cfg(target_os = "windows")]
+        mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
             save_prefs(&self.0);
@@ -645,17 +658,19 @@ fn open_in_browser(url: &str) -> bool {
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 static DESKTOP_THEME: std::sync::OnceLock<desktop_theme::DesktopTheme> = std::sync::OnceLock::new();
 
-/// The monitors connected now, in the points the window's place is in, from the window eframe made
-/// (egui doesn't list them). None while there is no window; where the system lists none, none.
-fn connected_monitors(ctx: &egui::Context, frame: &eframe::Frame) -> Vec<egui::Rect> {
-    let Some(window) = frame.winit_window() else { return Vec::new() };
-    // As egui turns the window's own rect into points (`egui_winit::pixels_per_point`).
-    let pixels_per_point = ctx.zoom_factor() * window.scale_factor() as f32;
+/// The connected monitors and the current monitor's size, in the window's native logical points.
+fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::Vec2>) {
+    let Some(window) = frame.winit_window() else { return (Vec::new(), None) };
+    let scale = window.scale_factor();
     let listed = window.available_monitors().map(|m| {
         let (at, size) = (m.position(), m.size());
         ([at.x, at.y], [size.width, size.height])
     });
-    window_geometry::monitors_in_points(listed, pixels_per_point)
+    let current = window.current_monitor().map(|m| {
+        let size = m.size().to_logical::<f32>(scale);
+        egui::vec2(size.width, size.height)
+    });
+    (window_geometry::monitors_in_points(listed, scale as f32), current)
 }
 
 /// The monitors connected now, in the system's pixels with each one's scale, for the windows of
@@ -1213,10 +1228,13 @@ fn services(
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
     let wipe_pictures = kept_pictures.clone();
+    // The owner's "Keep downloaded pictures on this computer" (#1346): the cache's own switch.
+    let memory_only = kept_pictures.as_ref().map(|kept| kept.memory_only_switch()).unwrap_or_default();
     let busy_ctx = ctx.clone();
     let check_ctx = ctx.clone();
     let approval_ctx = ctx.clone();
     let fetch_ctx = ctx.clone();
+    let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
@@ -1316,7 +1334,7 @@ fn services(
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, wake) = (stop.clone(), idle_ctx.clone());
             let spawned = std::thread::Builder::new().name("idle".into()).spawn(move || {
-                mailcraft_net::idle::watch(&request, &flag, &mut |note| {
+                let mut tell = |note| {
                     use mailcraft_model::sync::IdleNote;
                     match note {
                         // What matters is that there is news, not how often it was said.
@@ -1328,7 +1346,13 @@ fn services(
                         }
                     }
                     wake.request_repaint();
-                });
+                };
+                // An Exchange server account is told of new mail by its server's notifications, an IMAP one by IDLE.
+                if request.account.kind == mailcraft_model::AccountKind::Exchange {
+                    ews_watch::watch(&request, &flag, &mut tell);
+                } else {
+                    mailcraft_net::idle::watch(&request, &flag, &mut tell);
+                }
             });
             // A dropped sender reads as "ended without a word" in the app.
             if let Err(e) = spawned {
@@ -1362,6 +1386,13 @@ fn services(
                 host_job(host.as_ref(), &fetch_ctx, "message download", move || mailcraft_host::fetch::run(job))
             }
         })),
+        // Messages of an IMAP account fetched whole by their UID, those its mail to keep offline
+        // left as their headers and preview (#653).
+        imap_fetch: Some(Box::new(move |job: mailcraft_ui_egui::graph_fetch::ImapFetchJob| {
+            background(&imap_fetch_ctx, "message download", move || {
+                mailcraft_net::fetch_imap_in(&job.request, &job.secret, &job.cancel, job.language)
+            })
+        })),
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
@@ -1381,6 +1412,11 @@ fn services(
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
+        // Renewal alone; no mailbox download or second Send/Receive is started.
+        graph_mail_access: Some(Box::new({
+            let ctx = search_ctx.clone();
+            move |access| background(&ctx, "mail search authorization", move || mailcraft_host::fetch::with_access(access, |_| ()).1)
+        })),
         // A Microsoft mailbox searched on its server, a page at a time, on the owner's click (R6.2).
         graph_search: Some(Box::new(move |job: mailcraft_ui_egui::server_search::GraphSearchJob| {
             background(&search_ctx, "server search", move || mailcraft_net::graph::search_messages(&job.access, &job.request))
@@ -1410,9 +1446,11 @@ fn services(
         lookup_autodiscover: Some(Box::new(move |domain| {
             background(&autodiscover_ctx, "autodiscover records", move || mailcraft_net::autodiscover_hosts(&domain).map_err(|e| e.to_string()))
         })),
-        test_account: Some(Box::new(move |account, secret| {
+        test_account: Some(Box::new(move |account, secret, outgoing| {
             // The window says why in its own language (#872).
-            background(&test_ctx, "account check", move || mailcraft_net::test_account(&account, &secret).map_err(|e| e.said()))
+            background(&test_ctx, "account check", move || {
+                mailcraft_net::test_account_with(&account, &secret, outgoing.as_deref()).map_err(|e| e.said())
+            })
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).
@@ -1457,9 +1495,10 @@ fn services(
         // there (never to this machine or a private network), and takes and waits only so much.
         // One that was downloaded before and is still kept comes from the disk instead: nobody
         // is asked, and so nobody is told again. Either way the window gets bytes to check.
-        pictures: Some(Box::new(move |url| {
+        // A picture of an opened Encrypted message (`keep` false) is held in memory only (#2413).
+        pictures: Some(Box::new(move |url, keep| {
             let kept = pictures_kept.clone();
-            background(&pictures_ctx, "picture", move || picture_cache::picture(&url, kept.as_ref()))
+            background(&pictures_ctx, "picture", move || picture_cache::picture(&url, kept.as_ref(), keep))
         })),
         // One-click unsubscribe (#1207): a POST the owner asked for, on its own thread.
         unsubscribe: Some(Box::new(move |url| background(&unsubscribe_ctx, "unsubscribe", move || mailcraft_net::pictures::unsubscribe(&url)))),
@@ -1494,6 +1533,7 @@ fn services(
             let kept = images_kept.clone();
             background(&images_ctx, "sender image", move || sender_images::look_up(&address, kept.as_ref(), &wanted, mailcraft_net::pictures::fetch))
         })),
+        pictures_memory_only: memory_only,
         picture_cache: kept_pictures.map(|kept| Box::new(picture_cache::Kept(kept)) as Box<dyn mailcraft_ui_egui::PictureCache>),
         // When the people of a meeting are free and busy, while its Find a Time page is open.
         free_busy: Some(Box::new({
@@ -1707,6 +1747,9 @@ fn main() -> eframe::Result {
         };
         std::process::exit(code);
     }
+    // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
+    #[cfg(target_os = "windows")]
+    mailcraft_ui_egui::drag_out::sweep();
     let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();
@@ -1846,7 +1889,7 @@ fn main() -> eframe::Result {
     graphics::fit_limits_to_adapter(&mut options);
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
-    let restored = prefs.as_ref().and_then(|ui| ui.window).and_then(WindowGeometry::sanitized);
+    let restored = prefs.as_ref().and_then(UiState::restored_window);
     if let Some(window) = restored {
         options.viewport = window.apply(options.viewport);
     }
@@ -1979,7 +2022,6 @@ fn main() -> eframe::Result {
                 }
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
-                app.ui.window = restored;
                 app.integrated_titlebar = cfg!(target_os = "macos");
                 for f in files {
                     app.open_from_system(&f);
@@ -1988,7 +2030,6 @@ fn main() -> eframe::Result {
             });
             let mut app =
                 MailApp::opening(mailcraft_ui_egui::opening::Opening::new(arriving, progress, build), first_prefs, system_locale::system_locale());
-            app.ui.window = restored;
             app.integrated_titlebar = cfg!(target_os = "macos");
             let mut key_file = None;
             if let Some(port) = control_port
