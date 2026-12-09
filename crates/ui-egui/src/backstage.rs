@@ -1169,6 +1169,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    let mut attext = prefs.index_attachment_text;
+    if ui
+        .checkbox(&mut attext, tl!("Search the text of attachments"))
+        .on_hover_text(tl!(
+            "Reads the text of Office documents (.docx, .xlsx, .pptx) and plain-text attachments in the background, so search finds their words like the message's own. Bounded per file; the first pass over a large mailbox takes a while."
+        ))
+        .changed()
+    {
+        set(app, json!({"indexAttachmentText": attext}));
+    }
     row(ui, tl!("Messages to download per folder"), |ui| {
         egui::ComboBox::from_id_salt("opt_sync")
             .selected_text(if prefs.sync_limit == 0 { tl!("All").to_string() } else { prefs.sync_limit.to_string() })

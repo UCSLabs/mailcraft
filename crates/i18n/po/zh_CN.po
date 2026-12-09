@@ -15035,6 +15035,12 @@ msgid "Reading your automatic replies from the server…"
 msgstr "正在读取服务器上的自动回复…"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reads the text of Office documents (.docx, .xlsx, .pptx) and plain-text attachments in the background, so search finds their words like the message's own. Bounded per file; the first pass over a large mailbox takes a while."
+msgstr "在后台读取 Office 文档（.docx、.xlsx、.pptx）和纯文本附件的内容，让搜索能像查找邮件本身的文字一样找到其中的词语。每个文件均有上限；大型邮箱的首次处理需要一段时间。"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Ready to link"
@@ -16681,6 +16687,12 @@ msgstr "搜索联系人"
 #, fuzzy
 msgid "Search the address list"
 msgstr "搜索地址列表"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Search the text of attachments"
+msgstr "搜索附件中的文字"
 
 #. interface
 #: crates/ui-egui/src/zones.rs

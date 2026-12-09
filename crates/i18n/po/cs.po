@@ -15092,6 +15092,12 @@ msgid "Reading your automatic replies from the server…"
 msgstr "Načítám vaše automatické odpovědi ze serveru…"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Reads the text of Office documents (.docx, .xlsx, .pptx) and plain-text attachments in the background, so search finds their words like the message's own. Bounded per file; the first pass over a large mailbox takes a while."
+msgstr "Na pozadí čte text dokumentů Office (.docx, .xlsx, .pptx) a textových příloh, aby hledání nacházelo jejich slova stejně jako slova samotné zprávy. Omezeno pro každý soubor; první průchod velkou poštovní schránkou chvíli trvá."
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Ready to link"
@@ -16744,6 +16750,12 @@ msgstr "Hledat lidi"
 #, fuzzy
 msgid "Search the address list"
 msgstr "Prohledat seznam adres"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Search the text of attachments"
+msgstr "Prohledávat text příloh"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
