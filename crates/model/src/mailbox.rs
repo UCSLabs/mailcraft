@@ -4625,7 +4625,9 @@ impl Mailbox {
                 }
                 _ => {
                     changed = true;
-                    if f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
+                    // (Id 0 excepted: it is the folder of the contacts kept on this computer, and
+                    // no dropped row — public or not — may empty it (#1365 review).)
+                    if id != 0 && f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
                         dropped_mirrors.insert(id);
                     }
                 }
@@ -6430,7 +6432,10 @@ impl Mailbox {
                     f.account = *new;
                     if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
                         moved_books.insert((f.id, old), *new);
-                        if f.writable {
+                        // (Public excepted: a file may save a public book writable, and the
+                        // folder repair below only marks it read-only afterwards — a queued
+                        // edit must not ride a book the account may not write (#1365 review).)
+                        if f.writable && f.owner != crate::contact_sync::FolderOwner::Public {
                             moved_writable.insert((f.id, old), *new);
                         }
                     }

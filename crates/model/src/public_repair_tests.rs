@@ -254,6 +254,60 @@ fn a_queued_contact_edit_follows_its_moved_book() {
     assert_eq!((change.account, change.folder), (fresh, 50), "the edit names the account its book now names");
 }
 
+/// A public book saved under 0 — the folder of the contacts kept on this computer — goes in the
+/// folder repair, but its number is nobody's mirror to clear: local contacts must survive the
+/// dropped row (#1365 review).
+#[test]
+fn a_dropped_idless_public_book_leaves_local_contacts_alone() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 0, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let local = mb.add_contact(Contact::default());
+    mb.repair();
+    let c = mb.contact(local).expect("the contact kept on this computer stands");
+    assert_eq!(c.folder, 0, "0 is the folder of the local contacts and no dropped row may empty it");
+}
+
+/// A public book a file saved writable carries no queued edit over its account's renumbering:
+/// the folder repair marks public books read-only, and an edit may not ride a book the account
+/// may not write (#1365 review).
+#[test]
+fn a_saved_writable_public_book_carries_no_queued_edit() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.contact(contact).is_some(), "the mirror's contact stands");
+    assert!(mb.contact_changes.is_empty(), "an edit waiting in a read-only book is no edit to send, renumbered account or not");
+}
+
 /// A picked public book the folder repair drops for a damaged id takes its mirror contacts
 /// with it: kept on, they would sit as local copies that a refresh brings a second time and
 /// closing the book can't clear; gone with the book, the next refresh rebuilds the mirror
