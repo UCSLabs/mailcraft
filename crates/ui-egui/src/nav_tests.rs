@@ -169,17 +169,21 @@ fn counts_are_unread_or_a_total_in_brackets() {
 /// all of it is read; a total in brackets alone doesn't make it bold; the selected one always is (#2199).
 #[test]
 fn a_folder_with_unread_mail_has_its_name_in_bold() {
-    let (strong, plain) = (bold(NAME_SIZE), regular(NAME_SIZE));
-    assert_ne!(strong, plain);
-    assert_eq!(name_font(Count::of(FolderKind::Custom, 9, 3), false), strong);
-    assert_eq!(name_font(Count::of(FolderKind::Inbox, 9, 1), false), strong);
-    assert_eq!(name_font(Count::of(FolderKind::Inbox, 9, 0), false), plain);
-    assert_eq!(name_font(Count::of(FolderKind::Drafts, 4, 0), false), plain);
-    assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), false), plain);
-    assert_eq!(name_font(Count::of(FolderKind::Sent, 5, 5), false), plain);
-    assert_eq!(name_font(Count::Unread(0), false), plain);
-    assert_eq!(name_font(Count::Nothing, true), strong);
-    assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), true), strong);
+    let classic = Metrics::of(&Tokens::classic_light());
+    let cards = Metrics::of(&Tokens::light());
+    for (m, strong) in [(classic, bold(classic.name_size)), (cards, crate::theme::semibold(cards.name_size))] {
+        let plain = regular(m.name_size);
+        assert_ne!(strong, plain);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Custom, 9, 3)), strong);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Inbox, 9, 1)), strong);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Inbox, 9, 0)), plain);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Drafts, 4, 0)), plain);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Junk, 28, 5)), plain);
+        assert_eq!(name_font(&m, false, Count::of(FolderKind::Sent, 5, 5)), plain);
+        assert_eq!(name_font(&m, false, Count::Unread(0)), plain);
+        assert_eq!(name_font(&m, true, Count::Nothing), strong);
+        assert_eq!(name_font(&m, true, Count::of(FolderKind::Junk, 28, 5)), strong);
+    }
 }
 
 pub(crate) fn window() -> egui_kittest::Harness<'static, MailApp> {
@@ -256,7 +260,9 @@ fn rows_go_down_the_pane_in_order() {
     assert!(listed.len() > 5);
     for pair in listed.windows(2) {
         assert!(pair[1].min.y >= pair[0].max.y - 0.5, "{pair:?}");
-        assert!((pair[0].height() - ROW_H).abs() < 0.01, "{pair:?}");
+        // (A row of the look in use: the card look's are taller.)
+        let row_h = Metrics::of(&crate::theme::Tokens::get(&harness.ctx)).row_h;
+        assert!((pair[0].height() - row_h).abs() < 0.01, "{pair:?}");
     }
     // Favourites are above the account's heading, the account's own rows under it.
     let heading = app.hit.rect("folderHeading", account).unwrap();
@@ -651,6 +657,30 @@ fn a_folder_is_dragged_and_moved_with_its_menu() {
     let at = row(&harness, inbox).center();
     right_click(&mut harness, at);
     assert!(harness.query_by_label("Move Up").is_none());
+}
+
+#[test]
+fn a_deep_folders_reorder_indicator_stays_inside_the_row() {
+    let mut h = window();
+    h.set_size(vec2(1280.0, 1300.0));
+    let account = h.state().session.mailbox.accounts[0].id;
+    let mut make = |name, parent| {
+        h.state_mut().session.run("folder.new", &json!({"name": name, "account": account, "parent": parent})).unwrap()["id"].as_u64().unwrap()
+    };
+    let mut parent = None;
+    for _ in 0..16 {
+        parent = Some(make("Nested", parent));
+    }
+    let first = make("Alpha", parent);
+    let second = make("Beta", parent);
+    h.run_steps(3);
+    let row = h.state().hit.rect("folder", first).unwrap();
+    let from = h.state().hit.rect("folder", second).unwrap().center();
+    let to = pos2(row.center().x, row.min.y + 4.0);
+    press_and_move(&mut h, from, to);
+    let gap = h.state().hit.rect("folderGap", first).expect("a drop indicator");
+    assert!(row.min.x <= gap.min.x && gap.min.x < gap.max.x && gap.max.x <= row.max.x, "{gap:?} inside {row:?}");
+    let_go(&mut h, to);
 }
 
 /// #1514: the Favorites kept in MailCraft move with their menu too.

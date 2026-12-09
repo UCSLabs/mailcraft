@@ -326,7 +326,7 @@ fn saved_settings_come_back_and_bad_ones_are_tamed() {
     assert!((150.0..=500.0).contains(&b.ui.folder_pane_width) && (240.0..=900.0).contains(&b.ui.list_width));
     let nan: UiState = UiState { folder_pane_width: f32::NAN, list_width: f32::INFINITY, list_height: f32::NAN, ..Default::default() };
     b.apply_prefs(nan);
-    assert_eq!((b.ui.folder_pane_width, b.ui.list_width, b.ui.list_height), (230.0, 380.0, 0.0));
+    assert_eq!((b.ui.folder_pane_width, b.ui.list_width, b.ui.list_height), (230.0, 392.0, 0.0));
     // A negative height is the share of the window again, as a new install has it (#1372).
     b.apply_prefs(UiState { list_height: -40.0, ..Default::default() });
     assert_eq!(b.ui.list_height, 0.0);
@@ -2114,7 +2114,9 @@ fn a_mailto_link_handed_to_the_program_starts_a_message() {
 /// D1: the title bar's pill copies the same report as Help › Copy Diagnostics.
 #[test]
 fn the_title_bar_pill_copies_diagnostics() {
+    // (Classic Light's title bar: the card look's has Copy Diagnostics on the Help tab.)
     let mut a = app();
+    a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     a.services.diagnostics = Some(Box::new(|| "the host's report".into()));
     let mut harness = window(a);
     use egui_kittest::kittest::Queryable as _;
