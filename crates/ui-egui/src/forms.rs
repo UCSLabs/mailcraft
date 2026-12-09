@@ -5526,7 +5526,8 @@ pub(crate) mod rules {
 
     /// One rule of a list, as Outlook's list of rules has it: switched on or off, its name and
     /// where it is kept; to the right, a place up or down, a menu (Edit Rule, Run Rule Now, Keep
-    /// Rule on Server, Delete Rule) and the button that shows what it does under it.
+    /// Rule on Server, Delete Rule) and the button that shows what it does under it. Whether what
+    /// it does was shown, for the space the list leaves under it.
     fn rule_row(
         ui: &mut Ui,
         rows: &Rows<'_>,
@@ -5534,7 +5535,7 @@ pub(crate) mod rules {
         (mark, (up, down)): (&str, (Step, Step)),
         (unfolded, edit): (&mut Vec<Id>, &mut Option<Id>),
         run: &mut Option<(&'static str, Value)>,
-    ) {
+    ) -> bool {
         let t = Tokens::get(ui.ctx());
         let mb = &rows.app.session.mailbox;
         let fixed = r.read_only();
@@ -5612,8 +5613,8 @@ pub(crate) mod rules {
                     ui.add(egui::Label::new(egui::RichText::new(shown(&said, 2000)).size(11.5).color(t.text)).wrap());
                 });
             }
-            ui.add_space(6.0);
         }
+        open
     }
 
     /// The menu of a rule's "⋯" button: change it on its page (`edit`), run it now over the folder
@@ -6126,8 +6127,8 @@ pub(crate) mod rules {
         /// Lay out the form: the lists of rules, or the New rule page in their place. Returns
         /// `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
-            // A held Space on a rule's button is one press: its repeats would reach the button
-            // that takes its place, the next rule's, and delete or move that one too.
+            // A held Space on a rule's button is one press: its repeats would press it again, and
+            // move the rule more than one place.
             ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Space]));
             let mut accounts = rule_accounts(&app.session.mailbox);
             // All accounts, last: the rules for every account, while there are any.
@@ -6283,9 +6284,14 @@ pub(crate) mod rules {
                             // own Move Up, a server's answer): the keyboard's focus, its menu left
                             // open, never acting on the rule now in its place.
                             let row = egui::UiBuilder::new().scope_id(ui.make_persistent_id(("rule row", r.id)));
-                            ui.scope_builder(row, |ui| {
-                                rule_row(ui, &rows, r, (mark_of(r.id), steps(list, i, server)), (&mut *unfolded, &mut edit), run);
+                            let open = ui.scope_builder(row, |ui| {
+                                rule_row(ui, &rows, r, (mark_of(r.id), steps(list, i, server)), (&mut *unfolded, &mut edit), run)
                             });
+                            // The space under a rule opened, in the list: in its row, the row would
+                            // take the spacing after its last line in too.
+                            if open.inner {
+                                ui.add_space(6.0);
+                            }
                         }
                     });
                 };

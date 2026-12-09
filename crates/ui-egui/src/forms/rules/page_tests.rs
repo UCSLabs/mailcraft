@@ -456,7 +456,7 @@ fn a_rule_edit_rule_is_greyed_for_opens_no_page() {
 /// With no account at all (a file MailCraft didn't make), a rule is listed with no All accounts,
 /// nor a word about them, and New Rule makes more (#566).
 #[test]
-fn with_no_account_yet_there_is_no_all_accounts() {
+fn with_no_account_at_all_there_is_no_all_accounts() {
     let mut app = MailApp::new(Session::at(Mailbox::default(), NOW, 0), Services::default());
     app.autosave = false;
     let rule = json!({"name": "Early", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "markRead"}]});
