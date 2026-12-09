@@ -6168,7 +6168,7 @@ pub(crate) mod rules {
 
         /// Whether the rule being edited was kept on its server when the editor opened.
         fn was_on_server(&self) -> bool {
-            self.editing != 0 && self.opened.get("server") == Some(&json!(true))
+            self.editing.is_some() && self.opened.get("server") == Some(&json!(true))
         }
 
         /// What the rule still needs before Add can run, in words: a name, all that each
