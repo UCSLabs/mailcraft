@@ -250,16 +250,23 @@ fn others_folders_are_a_subtree_with_dots_too() {
     assert_eq!(tree.iter().filter(|(_, _, _, kind)| *kind == Inbox).count(), 1);
 }
 
-/// What can be told without a NAMESPACE answer is as before: a server that doesn't name its
-/// namespaces has nothing of anyone else's told apart, and nothing is made above its folders.
+/// What can be told without a NAMESPACE answer: a server that doesn't name its namespaces has
+/// nothing of anyone else's told apart, and nothing is made above a folder whose level the
+/// server doesn't list (`shared/bob`). A level it lists as one that can't be opened holds its
+/// folders, as it does for the account's own (#2610).
 #[test]
-fn without_namespaces_nothing_is_made_above() {
+fn without_namespaces_only_a_listed_level_is_made_above() {
     let mut world = dovecot('/');
     world.namespace = None;
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
-    assert!(!result.listed.iter().any(|f| f.remote == "shared" || f.remote == "shared/bob"));
+    assert!(!result.listed.iter().any(|f| f.remote == "shared/bob"));
+    let held = |remote: &str| result.listed.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.holds_only));
+    assert_eq!(held("shared"), Some(("", true)));
+    assert_eq!(held("shared/alice"), Some(("shared", true)));
+    assert_eq!(held("shared/alice/INBOX"), Some(("shared/alice", false)));
+    assert_eq!(held("shared/bob/INBOX"), Some(("shared/bob", false)));
 }
 
 /// Hostile namespaces and names: a namespace with no prefix takes in nothing, `INBOX` is never
@@ -380,8 +387,11 @@ fn a_refused_or_failed_namespace_question() {
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
-    assert!(!result.listed.iter().any(|f| f.remote == "shared/alice"), "nothing is made above others' folders");
+    assert!(!result.listed.iter().any(|f| f.remote == "shared/bob"), "nothing is made above a level that isn't listed");
     // Its parent is named by its path, which isn't listed: it is shown at the top under it.
+    assert!(result.listed.iter().any(|f| f.remote == "shared/bob/INBOX" && f.parent == "shared/bob"));
+    // A level listed as one that can't be opened holds its folders, whoever they belong to (#2610).
+    assert!(result.listed.iter().any(|f| f.remote == "shared/alice" && f.holds_only));
     assert!(result.listed.iter().any(|f| f.remote == "shared/alice/INBOX" && f.parent == "shared/alice"));
     assert!(result.folders.iter().any(|f| f.remote == "shared/alice/INBOX"));
 

@@ -834,7 +834,23 @@ fn planned<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], microsoft:
 /// hold others, so that another's `INBOX` is not one more `INBOX` at the top of the account.
 /// Those folders find the folder above them by the server's exact path, spaces and all, so that
 /// `shared/u/Team /x` lies in `shared/u/Team ` and never in a listed `shared/u/Team` beside it.
+///
+/// So does an ordinary folder of the account's own that lies in a level the server lists as one
+/// that can't be opened (`closed`: Proton Mail Bridge's `Folders` and `Labels` above
+/// `Folders/Work`, #2610): that level comes as a folder that only holds others, and the folder
+/// is shown in it by its own name, not at the top under its whole path.
+fn listed_among(plan: &[(&Mailbox, FolderKind)], others: &Others, mailboxes: &[Mailbox]) -> Vec<mailcraft_model::sync::ListedFolder> {
+    let closed: HashSet<&str> = mailboxes.iter().filter(|m| !kinds::selectable(m)).map(|m| m.name.as_str()).collect();
+    listed_in(plan, others, &closed)
+}
+
+/// [`listed_among`], where no level is known to be closed: only others' folders are held.
+#[cfg(test)]
 fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_model::sync::ListedFolder> {
+    listed_in(plan, others, &HashSet::new())
+}
+
+fn listed_in(plan: &[(&Mailbox, FolderKind)], others: &Others, closed: &HashSet<&str>) -> Vec<mailcraft_model::sync::ListedFolder> {
     let read = plan.get(..plan.len().min(MAX_FOLDERS)).unwrap_or_default();
     // Where each name first comes, trimmed and as the server spells it, and where the first
     // Inbox under any spelling does.
@@ -879,7 +895,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
         if parent.is_empty()
             && !above.is_empty()
             && let Some(delimiter) = mailbox.delimiter
-            && theirs
+            && (theirs || (*kind == FolderKind::Custom && closed.contains(path)))
         {
             // The holders count against the folders a listing may have, so that none read is
             // left out for them: past that, the folder's parent is a path nothing here has, and
@@ -1057,7 +1073,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
     };
     // The whole tree first: the folders are there to see before their mail is.
-    run.out.listed = listed(&plan, &others);
+    run.out.listed = listed_among(&plan, &others, &mailboxes);
     run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
@@ -2556,6 +2572,10 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "sync_shared_namespace_tests.rs"]
 mod shared_namespace_tests;
+
+#[cfg(test)]
+#[path = "sync_closed_parent_tests.rs"]
+mod closed_parent_tests;
 
 #[cfg(test)]
 mod tests {
