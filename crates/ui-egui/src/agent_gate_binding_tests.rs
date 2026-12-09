@@ -542,6 +542,49 @@ fn folder_delete_questions_match_the_move_and_permanent_delete() {
 }
 
 #[test]
+fn deleting_server_backed_exchange_folders_is_described_as_recoverable() {
+    for has_deleted_items in [true, false] {
+        let mut a = app();
+        let account = a
+            .execute(
+                "account.add",
+                json!({
+                    "email": "owner@exchange.example.org",
+                    "kind": "exchange",
+                    "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}
+                }),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mb = &mut a.session.mailbox;
+        let deleted = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+        let parent = if has_deleted_items {
+            Some(deleted)
+        } else {
+            mb.remove_folders(&[deleted]);
+            None
+        };
+        let folder = mb.add_folder(account, parent, "Projects").unwrap();
+        let on_server = if has_deleted_items { folder } else { mb.add_folder(account, Some(folder), "Archive").unwrap() };
+        mb.folder_mut(on_server).unwrap().server = Some(mailcraft_model::ServerFolder { id: "exchange-folder".into(), ..Default::default() });
+
+        let (now, rx) = agent(&mut a, "folder.delete", json!({"id": folder}));
+        assert!(now.is_none(), "{now:?}");
+        assert_eq!(
+            a.asking.front().unwrap().what,
+            "delete the folder “Projects” and the 0 messages in it and request a recoverable deletion on Exchange"
+        );
+        answer(&mut a, true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        assert!(a.session.mailbox.folder(folder).is_none());
+        assert!(a.session.mailbox.queued.iter().any(
+            |change| matches!(change, mailcraft_model::Queued::DeleteFolder { account: a, id, .. } if *a == account && id == "exchange-folder")
+        ));
+    }
+}
+
+#[test]
 fn consent_to_move_a_folder_to_deleted_items_cannot_delete_it_permanently() {
     let mut a = app();
     let i = ids(&a);

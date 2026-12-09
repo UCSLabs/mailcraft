@@ -266,8 +266,8 @@ pub(super) enum Shape {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
     folder: Id,
-    /// Where a folder deletion would move it, when the question is about a move to Deleted Items.
-    delete_destination: Option<Id>,
+    /// The effect of a folder deletion as shown when the owner was asked.
+    delete_effect: Option<super::FolderDeleteEffect>,
     /// The messages that go with it.
     messages: HashSet<Id>,
     /// The folders that go with it: those deleted into Deleted Items that its emptying takes, or
@@ -413,7 +413,7 @@ impl Shown {
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
-            if shown.folder != now.folder || shown.delete_destination != now.delete_destination {
+            if shown.folder != now.folder || shown.delete_effect != now.delete_effect {
                 return changed();
             }
             if now.messages.is_subset(&shown.messages) && now.folders.is_subset(&shown.folders) {
@@ -483,10 +483,10 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     } else {
         (crate::cmd::folder::deleted_with(s, folder), s.mailbox.subtree(folder))
     };
-    let delete_destination = if id == "folder.delete" { s.mailbox.folder_delete_destination(folder) } else { None };
+    let delete_effect = (id == "folder.delete").then(|| super::folder_delete_effect(s, folder));
     Some(Held {
         folder,
-        delete_destination,
+        delete_effect,
         messages: messages.into_iter().collect(),
         folders: folders.into_iter().collect(),
         as_shown,

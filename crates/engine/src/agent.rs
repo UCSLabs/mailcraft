@@ -2975,6 +2975,28 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     what
 }
 
+/// The effect a folder-delete confirmation can authorize.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderDeleteEffect {
+    MoveToDeletedItems(Id),
+    RecoverableOnExchange,
+    Permanent,
+}
+
+fn folder_delete_effect(s: &Session, id: Id) -> FolderDeleteEffect {
+    if let Some(destination) = s.mailbox.folder_delete_destination(id) {
+        return FolderDeleteEffect::MoveToDeletedItems(destination);
+    }
+    let exchange =
+        s.mailbox.folder(id).and_then(|folder| s.mailbox.account(folder.account)).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    // Exchange sends SoftDelete for any server-backed folder in the removed subtree.
+    if exchange && s.mailbox.subtree(id).iter().any(|&id| s.mailbox.folder(id).is_some_and(|folder| folder.server.is_some())) {
+        FolderDeleteEffect::RecoverableOnExchange
+    } else {
+        FolderDeleteEffect::Permanent
+    }
+}
+
 fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
     let label = s.registry.get(id).map(|c| c.label).unwrap_or(id);
     let st = |k: &str| p::str(params, k).unwrap_or("");
@@ -3109,18 +3131,22 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let name = s.mailbox.folder(f).map(|f| quoted(&f.name)).unwrap_or_else(|| "a folder".to_string());
             // Count the messages in its subfolders too, as the deletion does.
             let n = u64::try_from(crate::cmd::folder::deleted_with(s, f).len()).unwrap_or(u64::MAX);
-            let text = if s.mailbox.folder_delete_destination(f).is_some() {
-                s.interface_language.tn(
+            let text = match folder_delete_effect(s, f) {
+                FolderDeleteEffect::MoveToDeletedItems(_) => s.interface_language.tn(
                     n,
                     "move the folder {folder} and the {n} message in it to Deleted Items",
                     "move the folder {folder} and the {n} messages in it to Deleted Items",
-                )
-            } else {
-                s.interface_language.tn(
+                ),
+                FolderDeleteEffect::RecoverableOnExchange => s.interface_language.tn(
+                    n,
+                    "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange",
+                    "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange",
+                ),
+                FolderDeleteEffect::Permanent => s.interface_language.tn(
                     n,
                     "permanently delete the folder {folder} and the {n} message in it",
                     "permanently delete the folder {folder} and the {n} messages in it",
-                )
+                ),
             };
             mailcraft_i18n::fmt(text, &[("folder", &name), ("n", &n.to_string())])
         }

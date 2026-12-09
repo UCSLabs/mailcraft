@@ -24491,6 +24491,14 @@ msgstr "Tag"
 msgid "delete it"
 msgstr "löschen"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
