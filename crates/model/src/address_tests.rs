@@ -3,6 +3,20 @@
 use crate::*;
 
 #[test]
+fn folded_display_names_are_unfolded_without_accepting_header_injection() {
+    for (input, name) in [
+        ("Ada\r\n Lovelace <ada@example.org>", "Ada Lovelace"),
+        ("Ada\r\n\tLovelace <ada@example.org>", "Ada Lovelace"),
+        ("\"Ada\r\n Lovelace\" <ada@example.org>", "Ada Lovelace"),
+    ] {
+        assert_eq!(Address::parse(input), Some(Address::new(name, "ada@example.org")), "{input:?}");
+    }
+    for input in ["Ada\nLovelace <ada@example.org>", "Ada\rLovelace <ada@example.org>", "Ada\r\nBcc: victim@example.org <ada@example.org>"] {
+        assert!(!Address::parse(input).unwrap().is_valid(), "{input:?}");
+    }
+}
+
+#[test]
 fn unusual_domain_literals_and_unicode_are_preserved() {
     let email = "person@[tag:<>,;()\"@]";
     let list = Address::parse_list(&format!("Example <{email}>, user@example\u{a0}"));

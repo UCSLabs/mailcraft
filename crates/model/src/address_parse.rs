@@ -213,6 +213,12 @@ pub(crate) fn phrase(text: &str) -> Option<String> {
                     out.push(' ');
                 }
             }
+            '\r' => {
+                r.cfws()?;
+                if !out.is_empty() && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
             c if c.is_ascii_control() && c != '\t' => return None,
             c => {
                 out.push(c);
