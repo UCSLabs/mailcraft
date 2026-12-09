@@ -680,7 +680,7 @@ fn a_job_back_after_the_rule_changed_holds_nothing() {
     let (account, email, server, generation) = asked.lock().unwrap().clone().expect("a job went");
     a.execute("account.davSet", json!({"id": id, "separatePassword": false})).unwrap();
     let download = mailcraft_model::DavDownload { account, email, server, generation, signed_in: vec![CAL.into()], ..Default::default() };
-    answer.send(crate::dav_job::DavDone { download }).unwrap();
+    answer.send(crate::dav_job::DavDone { download, renewed: None }).unwrap();
     a.dav_tick();
     a.dav_tick();
     assert!(a.dav_passwords.is_empty(), "not held again");

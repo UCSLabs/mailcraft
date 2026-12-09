@@ -414,7 +414,7 @@ use serde_json::{Value, json};
 
 pub use approval::{AdminConsentAnswer, AdminConsentRequest};
 pub use control::ControlRequest;
-pub use dav_job::{DavDone, DavJob};
+pub use dav_job::{DavDone, DavJob, GoogleSign};
 pub use files::FileDialogRequest;
 pub use idle_watch::IdleWatch;
 pub use scheduling::{FreeBusyRequest, FreeBusyResult};
