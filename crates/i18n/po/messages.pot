@@ -1009,6 +1009,11 @@ msgid "Add a Microsoft account to read your mail here."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Add a line for optional attendees"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr ""
@@ -1061,6 +1066,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Add a title"
 msgstr ""
 
 #. android
@@ -4670,6 +4680,11 @@ msgstr ""
 msgid "Do not deliver before:"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Does not repeat"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 msgid "Doesn't repeat"
@@ -5309,8 +5324,8 @@ msgstr ""
 msgid "Equation"
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
 msgid "Event"
 msgstr ""
 
@@ -5705,6 +5720,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/ribbon.rs
 msgid "Find a font"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Find a time"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Find a time that suits everyone"
 msgstr ""
 
 #. interface
@@ -7380,6 +7405,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Invite attendees"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Invite people"
 msgstr ""
 
 #. name
@@ -11597,6 +11627,11 @@ msgstr ""
 msgid "Optional"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Optional attendees"
+msgstr ""
+
 #. command label, interface, name, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
 msgid "Options"
@@ -13809,6 +13844,11 @@ msgstr ""
 #. name
 #: crates/engine/src/sync_driver/favorites.rs
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Scheduling"
 msgstr ""
 
 #. ribbon
@@ -25296,7 +25336,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs
 msgid "{n} event"
 msgid_plural "{n} events"
 msgstr[0] ""

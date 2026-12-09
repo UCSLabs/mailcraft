@@ -558,6 +558,24 @@ pub(crate) fn segmented(ui: &mut Ui, id: egui::Id, options: &[&str], chosen: usi
     (outer, out)
 }
 
+/// An on/off switch of the card look, 36 by 20: a knob on the right on the accent when `on`, on the
+/// left on a quiet track when not. `label` names it for a screen reader. The caller runs the
+/// command on a click.
+pub(crate) fn switch(ui: &mut Ui, on: bool, label: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(36.0, 20.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
+    let (fill, edge) = if on { (t.accent, t.accent) } else { (t.pill_quiet, t.input_border) };
+    let fill = if resp.hovered() && !on { t.hover } else { fill };
+    ui.painter().rect(r, 10.0, fill, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    let knob = if on { pos2(r.max.x - 10.0, r.center().y) } else { pos2(r.min.x + 10.0, r.center().y) };
+    ui.painter().circle_filled(knob, 7.0, if on { t.on_accent } else { t.text_dim });
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r.expand(2.0), 12.0, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Outside);
+    }
+    resp
+}
+
 /// How wide `text` is in `font`.
 fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
     ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE).size().x)
