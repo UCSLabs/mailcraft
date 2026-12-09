@@ -26363,6 +26363,13 @@ msgstr "moverlo a {folder}"
 msgid "move it to {folder} - {who}"
 msgstr "moverlo a {folder} - {who}"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] ""
+msgstr[1] ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -26950,6 +26957,13 @@ msgstr "owner"
 #, fuzzy
 msgid "past"
 msgstr "past"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

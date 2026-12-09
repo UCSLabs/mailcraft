@@ -25029,6 +25029,14 @@ msgstr "nach {folder} verschieben"
 msgid "move it to {folder} - {who}"
 msgstr "nach {folder} - {who} verschieben"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht nach „Gelöschte Elemente“ verschieben"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten nach „Gelöschte Elemente“ verschieben"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25588,6 +25596,14 @@ msgstr "Besitzer"
 #, fuzzy
 msgid "past"
 msgstr "past"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht endgültig löschen"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten endgültig löschen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs

@@ -2645,6 +2645,13 @@ impl Mailbox {
         Ok(())
     }
 
+    /// Where an otherwise valid folder deletion moves the folder. No destination means the
+    /// folder is removed for good (it is already under Deleted Items, or the account has none).
+    pub fn folder_delete_destination(&self, id: Id) -> Option<Id> {
+        let folder = self.folder(id)?;
+        self.folder_of_kind(folder.account, FolderKind::Deleted).filter(|&deleted| !self.subtree(deleted).contains(&id))
+    }
+
     /// Delete a folder the user made: it moves into Deleted Items with its messages; a folder
     /// already there is removed for good. Returns `true` when it was removed permanently.
     ///
@@ -2665,10 +2672,8 @@ impl Mailbox {
         if self.folder_stays_on_server(id) {
             return Err(invalid(FOLDERS_NOT_DELETED_YET));
         }
-        let deleted = self.folder_of_kind(f.account, FolderKind::Deleted);
-        let in_deleted = deleted.is_some_and(|d| self.subtree(d).contains(&id));
-        match deleted {
-            Some(d) if !in_deleted => {
+        match self.folder_delete_destination(id) {
+            Some(d) => {
                 // A name already used in Deleted Items gets a number.
                 let mut name = f.name.clone();
                 let mut n = 1;
@@ -2683,7 +2688,7 @@ impl Mailbox {
                 folder.favorite_place = None;
                 Ok(false)
             }
-            _ => {
+            None => {
                 let gone = self.subtree(id);
                 let remotes: Vec<String> =
                     self.folders.iter().filter(|f| gone.contains(&f.id) && !f.remote.is_empty()).map(|f| f.remote.clone()).collect();
