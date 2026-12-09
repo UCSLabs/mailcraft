@@ -294,7 +294,8 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     crate::widgets::mi(ui, app, "Check Spelling…", "review.spelling", json!({}));
     if ui.add(egui::Button::new(tl!("Custom Dictionary…")).min_size(egui::vec2(190.0, 0.0))).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("backstage-show-spelling"), true));
-        let _ = app.run("ui.backstage", json!({"value": true, "page": "options"}));
+        // (Spelling is on Options' Language page.)
+        let _ = app.run("ui.backstage", json!({"value": true, "page": "options", "section": "language"}));
         ui.close();
     }
     ui.separator();
@@ -308,7 +309,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     let mut languages = host.locales();
     languages.sort_unstable();
     languages.dedup();
-    ui.menu_button(tl!("Spelling language"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Spelling language"), |ui| {
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
             let choices = [(String::new(), tl!("Automatic").to_string()), (OFF.to_string(), tl!("Off").to_string())];
             for (tag, name) in choices.into_iter().chain(languages.into_iter().map(|tag| (tag.clone(), locale_name(&tag)))) {
@@ -331,7 +332,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
             ui.close();
         }
         if let Some((issue, start)) = editor::selected_spelling(app, ui.ctx(), &locale) {
-            ui.menu_button(tl!("Spelling suggestions"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Spelling suggestions"), |ui| {
                 let Some(host) = app.services.spelling.as_deref() else { return };
                 let key = editor::id(app).with("review-suggestions");
                 let now = ui.input(|input| input.time);

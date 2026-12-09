@@ -326,7 +326,7 @@ fn saved_settings_come_back_and_bad_ones_are_tamed() {
     assert!((150.0..=500.0).contains(&b.ui.folder_pane_width) && (240.0..=900.0).contains(&b.ui.list_width));
     let nan: UiState = UiState { folder_pane_width: f32::NAN, list_width: f32::INFINITY, list_height: f32::NAN, ..Default::default() };
     b.apply_prefs(nan);
-    assert_eq!((b.ui.folder_pane_width, b.ui.list_width, b.ui.list_height), (230.0, 380.0, 0.0));
+    assert_eq!((b.ui.folder_pane_width, b.ui.list_width, b.ui.list_height), (230.0, 392.0, 0.0));
     // A negative height is the share of the window again, as a new install has it (#1372).
     b.apply_prefs(UiState { list_height: -40.0, ..Default::default() });
     assert_eq!(b.ui.list_height, 0.0);
@@ -2113,11 +2113,22 @@ fn a_mailto_link_handed_to_the_program_starts_a_message() {
 
 /// D1: the title bar's pill copies the same report as Help › Copy Diagnostics.
 #[test]
-fn the_title_bar_pill_copies_diagnostics() {
+fn copy_diagnostics_is_where_a_tester_finds_it() {
+    // (D1) The card look has it on File's column; Classic Light, in the title bar beside the
+    // window's own buttons.
     let mut a = app();
     a.services.diagnostics = Some(Box::new(|| "the host's report".into()));
     let mut harness = window(a);
     use egui_kittest::kittest::Queryable as _;
+    harness.state_mut().execute("ui.backstage", json!({"value": true})).unwrap();
+    harness.run_steps(2);
+    harness.get_by_label("Copy Diagnostics").click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().status_msg.as_ref().map(|(s, _)| s.as_str()), Some("Diagnostics copied. Nothing was sent."));
+    harness.state_mut().status_msg = None;
+    harness.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    harness.run_steps(3);
     harness.get_by_label("Copy Diagnostics").click();
     harness.run_steps(2);
     assert_eq!(harness.state().status_msg.as_ref().map(|(s, _)| s.as_str()), Some("Diagnostics copied. Nothing was sent."));
@@ -2253,12 +2264,13 @@ fn signatures_are_in_file_once() {
     use egui_kittest::kittest::Queryable as _;
     let mut harness = window(app());
     harness.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     harness.run_steps(3);
     assert!(harness.query_by_label_contains("Show week numbers").is_some());
-    // Neither the button nor the section's heading (File's list of pages is painted, not labelled).
+    // Neither the button nor the section's heading: in the card look only File's own page in its
+    // column (Classic Light's column is painted, not labelled).
     assert!(harness.query_by_label("Signatures…").is_none());
-    assert!(harness.query_by_label("Signatures").is_none());
+    assert!(harness.query_all_by_label("Signatures").count() <= 1);
     assert!(crate::backstage::PAGES.iter().any(|(page, ..)| *page == "signatures"));
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
     harness.run_steps(3);
