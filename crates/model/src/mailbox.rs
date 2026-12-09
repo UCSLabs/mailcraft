@@ -6340,6 +6340,16 @@ impl Mailbox {
                     Arc::make_mut(e).calendar = *new;
                 }
             }
+            // (The copy a queued change keeps names its calendar by the number the file saved
+            // too: the rights check at upload reads the saved copy, and one still naming the old
+            // number finds no calendar and lets the change through unchecked (#1365 review).)
+            for c in &mut self.event_changes {
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = renamed.get(&base.calendar)
+                {
+                    base.calendar = *new;
+                }
+            }
         }
         for c in &mut self.calendars {
             c.owner = c.owner.as_ref().and_then(|owner| owner.cleaned());
@@ -6420,21 +6430,25 @@ impl Mailbox {
             }
             // (A queued appointment edit is asked for by that number too: one left at the
             // abandoned number is no edit the next download waits for, and the download then
-            // replaces the owner's edited copy with the server's. Its saved copy goes with it,
-            // when it names the abandoned number; copies of another account's events stay as
-            // they are. An appointment of a public calendar carries no such edit — that
-            // calendar may only be read (#1365 review).)
-            let public_cals: HashSet<Id> = self.calendars.iter().filter(|c| c.group == crate::PUBLIC_GROUP).map(|c| c.id).collect();
+            // replaces the owner's edited copy with the server's. A move across accounts names
+            // its source account in the copy it keeps — the change's own number is the
+            // destination's — so the copy follows the mapping on its own. An appointment of a
+            // public calendar carries no such edit — that calendar may only be read — and only
+            // an Exchange account's calendar of that group is a mirror: an account of another
+            // kind can have a calendar group of its server named like the label (#1365 review).)
+            let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+            let public_cals: HashSet<Id> =
+                self.calendars.iter().filter(|c| c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account)).map(|c| c.id).collect();
             for c in &mut self.event_changes {
-                let Some(new) = account_renamed.get(&c.account).copied() else { continue };
-                let old = c.account;
                 let calendar = self.events.get(&c.event).map(|e| e.calendar).or_else(|| c.base.as_ref().map(|b| b.calendar));
                 if calendar.is_some_and(|cal| public_cals.contains(&cal)) {
                     continue;
                 }
-                c.account = new;
+                if let Some(new) = account_renamed.get(&c.account).copied() {
+                    c.account = new;
+                }
                 if let Some(base) = c.base.as_mut()
-                    && base.origin.account == old
+                    && let Some(new) = account_renamed.get(&base.origin.account).copied()
                 {
                     base.origin.account = new;
                 }

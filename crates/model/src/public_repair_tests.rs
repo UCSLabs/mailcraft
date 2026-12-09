@@ -7,6 +7,9 @@ use crate::*;
 /// An account id beyond the biggest one a mailbox uses: repair gives the account a fresh one.
 const OUT_OF_RANGE: Id = (1 << 53) + 7;
 
+/// A second id beyond range: a calendar's own number, damaged next to the account's.
+const ALSO_OUT_OF_RANGE: Id = (1 << 53) + 21;
+
 /// A saved Exchange account with an out-of-range id is given a fresh number — and its public
 /// mirrors go with it: a stale public calendar the owner no longer has picked is removed together
 /// with its events, instead of surviving for ever because the repair looked for it under the
@@ -532,4 +535,122 @@ fn contacts_in_a_moved_book_follow_its_account() {
     assert!(fresh != OUT_OF_RANGE && fresh < OUT_OF_RANGE, "the account got a fresh number: {fresh}");
     assert_eq!(mb.contact_folders.iter().find(|f| f.id == 50).expect("the book stands").account, fresh, "the book went with it");
     assert_eq!(mb.contact(contact).expect("the contact stands").origin.account, fresh, "and the contact names the account its book now names");
+}
+
+/// A Microsoft account's calendar groups carry the server's own names, and one may be named
+/// like the public label: that calendar is an ordinary one, and its queued edit rides the
+/// account's move — only an Exchange account's calendar of that group is a read-only mirror
+/// (#1365 review).
+#[test]
+fn an_edit_in_a_calendar_named_like_a_public_folder_follows_its_account() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Microsoft, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 45,
+        name: "Team".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "cal-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event { calendar: 45, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let base = Event { calendar: 45, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "e-1".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.event_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!(change.account, fresh, "a same-named group of a Microsoft calendar is no mirror");
+}
+
+/// The appointment a queued deletion deletes is gone from here already, so the change looks in
+/// the copy it keeps for the calendar it deletes: when the file damaged that calendar's number
+/// too, the copy follows the calendar's new number — one still naming the old number would hide
+/// the read-only mirror from the check and let a phantom deletion ride the account's move
+/// (#1365 review).
+#[test]
+fn a_queued_public_deletion_finds_its_mirror_under_the_calendar_s_new_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    // (The mirror's own number was damaged too: the calendar repair gives it a fresh one.)
+    mb.calendars.push(Calendar {
+        id: ALSO_OUT_OF_RANGE,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-9".into(),
+        base: Some(Box::new(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let cal = mb.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the picked mirror stands");
+    let change = mb.event_changes.first().expect("the phantom deletion is left as it was");
+    assert_eq!(change.base.as_ref().expect("the kept copy").calendar, cal.id, "the copy names the calendar's new number");
+    assert_eq!(change.account, OUT_OF_RANGE, "and the deletion of a read-only mirror rides no account's move");
+}
+
+/// A move across accounts names its source account in the copy it keeps — the change's own
+/// number is the destination's. When only the source needed a new number the copy follows it:
+/// once the copy arrives, the deletion of the original is asked for under the source's number,
+/// and one under the abandoned number could never leave (#1365 review).
+#[test]
+fn a_move_s_source_copy_follows_the_source_account_s_new_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    // (The source account lost its number; the destination keeps its own.)
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "sam@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 48,
+        name: "Old".into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "cal-a".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "New".into(),
+        origin: Origin { account: 7, id: "cal-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The copy stands in the destination's calendar; the original is still on the source's
+    // server, and its deletion only queues once the copy arrives there.)
+    let copy =
+        mb.add_event(Event { calendar: 47, origin: Origin { account: 7, id: "e-copy".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Create,
+        event: copy,
+        replaces: "e-src".into(),
+        base: Some(Box::new(Event {
+            calendar: 48,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-src".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.iter().find(|a| a.email == "sam@example.org").expect("the source account stands").id;
+    let change = mb.event_changes.first().expect("the move waits on for its source");
+    assert_eq!(change.base.as_ref().expect("the kept copy").origin.account, fresh, "the source in the copy follows the source account");
 }
