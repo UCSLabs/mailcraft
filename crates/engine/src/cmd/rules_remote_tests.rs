@@ -849,13 +849,32 @@ fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
     assert_ne!(class(n, "up"), Access::Owner(Class::Delete));
     let said = |id: Id, direction: &str| describe(&s, "rules.move", &json!({"id": id, "direction": direction}));
     let passing = said(n, "down");
-    assert!(passing.contains("the rule \u{201c}Company policy\u{201d}, which deletes mail, changes places with it"), "{passing}");
+    assert!(passing.contains("; the rule \u{201c}Company policy\u{201d}, which deletes mail on its server, changes places with it"), "{passing}");
     assert!(said(p, "up").contains("; it deletes mail on its server"), "{}", said(p, "up"));
     assert!(!said(n, "up").contains("deletes mail"), "{}", said(n, "up"));
     // Last, Company policy goes no further down: asked about as the rule that deletes mail, with
     // nothing said of a new place.
     assert_eq!(class(p, "down"), Access::Owner(Class::Delete));
     assert!(said(p, "down").contains("; it deletes mail on its server") && !said(p, "down").contains("place"), "{}", said(p, "down"));
+}
+
+/// A server rule with parts MailCraft can't show is asked about as if it deleted mail: moving it,
+/// or a rule past it, is asked as a deletion, and the question says it has such parts, not that it
+/// deletes (#786).
+#[test]
+fn moving_past_a_server_rule_mailcraft_cant_show_whole_says_so() {
+    use crate::agent::{Access, Class, classify, describe};
+    let (mut s, account, _, _) = session();
+    let forward = RemoteRule { unknown: vec!["forwardTo".into()], ..remote("f", "Forward to Bo", 2) };
+    merge_rules(&mut s.mailbox, &download(account, vec![remote("i", "Invoices", 1), forward])).unwrap();
+    let (invoices, forward) = (rule_id(&s, "Invoices"), rule_id(&s, "Forward to Bo"));
+    let params = |id: Id, direction: &str| json!({"id": id, "direction": direction});
+    assert_eq!(classify(&s, "rules.move", &params(invoices, "down")), Access::Owner(Class::Delete));
+    let passing = describe(&s, "rules.move", &params(invoices, "down"));
+    let hidden = "; the rule \u{201c}Forward to Bo\u{201d}, which runs on its server with parts MailCraft can't show, changes places with it";
+    assert!(passing.contains(hidden) && !passing.contains("deletes mail"), "{passing}");
+    let moved = describe(&s, "rules.move", &params(forward, "up"));
+    assert!(moved.contains("; it runs on its server with parts MailCraft can't show") && !moved.contains("deletes mail"), "{moved}");
 }
 
 #[test]

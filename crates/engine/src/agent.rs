@@ -1999,10 +1999,10 @@ fn rule_deletes_mail(s: &Session, r: &mailcraft_model::Rule) -> bool {
         })
 }
 
-/// The rule kept on its server that deletes mail which `rules.move` with `params` moves: the rule
-/// named (asked about whether or not it can go further), or the one beside it that changes places
-/// with it (#786); its new place changes where it runs among the others there. (A direction the
-/// command refuses moves nothing.)
+/// The rule kept on its server that deletes mail ([`rule_deletes_mail`]) which `rules.move` with
+/// `params` moves: the rule named, whatever the direction and whether or not it can go further, or
+/// else the one beside it that changes places with it (#786), which none does in a direction the
+/// command refuses; its new place changes where it runs among the others there.
 fn server_rule_moved_that_deletes<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model::Rule> {
     let named = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r))?;
     let deletes = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server && rule_deletes_mail(s, r);
@@ -3554,13 +3554,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "rules.move" => {
             let r = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|r2| r2.id == r));
             let way = if p::str(params, "direction") == Some("down") { "down" } else { "up" };
-            // Why it is asked as a deletion: a rule that deletes mail runs at another place on its
-            // server (#786).
-            let deleting = match server_rule_moved_that_deletes(s, params) {
-                Some(d) if r.is_some_and(|r| r.id == d.id) => "; it deletes mail on its server".to_string(),
-                Some(d) => format!("; the rule {}, which deletes mail, changes places with it on its server", quoted(&d.name)),
-                None => String::new(),
-            };
+            // Why it is asked as a deletion: the rule moved, or the one it changes places with, is
+            // kept on its server and deletes mail there, or has parts MailCraft can't show, which
+            // are asked about as if they did (#786).
+            let deleting = server_rule_moved_that_deletes(s, params).map_or_else(String::new, |d| {
+                let does = if d.known() { "deletes mail on its server" } else { "runs on its server with parts MailCraft can't show" };
+                match r {
+                    Some(r) if r.id == d.id => format!("; it {does}"),
+                    _ => format!("; the rule {}, which {does}, changes places with it", quoted(&d.name)),
+                }
+            });
             match r {
                 Some(r) => format!(
                     "move the rule {}{} {way}, which changes which rules run first{deleting}{}",
