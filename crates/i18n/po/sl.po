@@ -7484,6 +7484,12 @@ msgid "From contains"
 msgstr "Od vsebuje"
 
 #. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "From mail"
+msgstr "Iz pošte"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "From outside your organisation."
@@ -8613,8 +8619,8 @@ msgstr "Pomembnost je"
 msgid "Importance:"
 msgstr "Pomembnost:"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Important"
 msgstr "Pomembno"
@@ -12764,6 +12770,12 @@ msgstr "Navadno"
 #, fuzzy
 msgid "Normal Importance"
 msgstr "Običajna pomembnost"
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "Not Important"
+msgstr "Ni pomembno"
 
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs

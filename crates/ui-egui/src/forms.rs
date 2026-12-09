@@ -4552,9 +4552,13 @@ mod task {
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };
             let held = place != 0 && app.tasks_held(place);
             body(ui, |ui| {
-                row(ui, tl!("Title"), |ui| {
-                    pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
-                });
+                if pass.t.cards {
+                    pass.title_text(ui, "title", &mut self.title, tl!("Add a title"));
+                } else {
+                    row(ui, tl!("Title"), |ui| {
+                        pass.text(ui, "title", &mut self.title, f32::INFINITY, "");
+                    });
+                }
                 if self.id.is_some() && (places.len() > 1 || place != 0) {
                     // Where it is, as it stays there.
                     row(ui, tl!("Account"), |ui| {
