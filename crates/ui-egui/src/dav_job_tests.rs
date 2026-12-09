@@ -93,7 +93,7 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
             signed_in: vec![HOME.into()],
             ..Default::default()
         };
-        send.send(DavDone { download }).unwrap();
+        send.send(DavDone { download, renewed: None }).unwrap();
         receive
     }));
     a.dav_tick();
@@ -219,7 +219,7 @@ fn failing_job(a: &mut MailApp, problem: mailcraft_model::DavProblem) -> Arc<Mut
             refused: job.passwords.keys().cloned().collect(),
             ..Default::default()
         };
-        send.send(DavDone { download }).unwrap();
+        send.send(DavDone { download, renewed: None }).unwrap();
         receive
     }));
     jobs
@@ -348,7 +348,7 @@ fn one_account_in_trouble_does_not_hold_up_another() {
             refused: if problem == mailcraft_model::DavProblem::WrongPassword { job.passwords.keys().cloned().collect() } else { Vec::new() },
             ..Default::default()
         };
-        send.send(DavDone { download }).unwrap();
+        send.send(DavDone { download, renewed: None }).unwrap();
         receive
     }));
     for _ in 0..4 {
@@ -378,7 +378,7 @@ fn what_is_held_is_the_password_that_was_sent_unless_the_owner_gave_another_sinc
                 signed_in: vec![HOME.into()],
                 ..Default::default()
             };
-            send.send(DavDone { download }).unwrap();
+            send.send(DavDone { download, renewed: None }).unwrap();
             receive
         }));
         a.dav_tick();
@@ -589,7 +589,7 @@ fn held_job(a: &mut MailApp, problem: mailcraft_model::DavProblem, took: &[&str]
     std::thread::spawn(move || {
         while wait.recv().is_ok() {
             for (send, download) in answers.lock().unwrap().drain(..) {
-                let _ = send.send(DavDone { download });
+                let _ = send.send(DavDone { download, renewed: None });
             }
         }
     });
@@ -679,7 +679,7 @@ fn a_password_taken_and_then_refused_is_not_held() {
             refused: vec![HOME.into()],
             ..Default::default()
         };
-        send.send(DavDone { download }).unwrap();
+        send.send(DavDone { download, renewed: None }).unwrap();
         receive
     }));
     a.dav_passwords.insert((id, HOME.into()), "once".into());
@@ -815,7 +815,7 @@ fn an_account_that_still_arrives_does_not_hurry_another() {
                 download.problem = DavProblem::Limits;
                 download.collections = vec![DavRead { href: collection, state: DavReadState::Read, changes: vec![change], ..Default::default() }];
             }
-            send.send(DavDone { download }).unwrap();
+            send.send(DavDone { download, renewed: None }).unwrap();
             receive
         }));
         // (The first two turns are the two accounts' in their turn.)
