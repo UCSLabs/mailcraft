@@ -76,9 +76,10 @@ fn selected(h: &Window, value: &str) -> Option<String> {
 
 /// In the field whose top is `top`: what a drag from two clicks into "for" to "Friday" selects,
 /// as the field's first touch (it has not got the keyboard yet); what two clicks select; and what
-/// a plain drag between the same two places does.
+/// a plain drag between the same two places does. The places are three quarters into a letter,
+/// not its middle, where which side the cursor takes would be a matter of the font.
 fn by_words(h: &mut Window, top: f32) -> [Option<String>; 3] {
-    let (on, into) = (on_char(h, TEXT, top, 6, 0.5), on_char(h, TEXT, top, 11, 0.5));
+    let (on, into) = (on_char(h, TEXT, top, 6, 0.75), on_char(h, TEXT, top, 11, 0.75));
     clicks_and_drag(h, on, 2, into);
     let dragged = selected(h, TEXT);
     clicks_and_drag(h, on, 2, on);
@@ -101,9 +102,13 @@ fn a_drag_from_two_clicks_in_the_subject_goes_on_by_words() {
     assert_eq!(by_words(&mut h, subject), as_words());
 }
 
+/// (In Classic Light, whose To line is text from the first touch: the card look's shows its
+/// recipients as chips until it is clicked, `compose_chips_tests`.)
 #[test]
 fn a_drag_from_two_clicks_in_the_to_line_goes_on_by_words() {
     let mut h = writing();
+    h.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    h.run_steps(4);
     let to = fields(&h, TEXT)[0].min.y;
     assert_eq!(by_words(&mut h, to), as_words());
 }
@@ -126,7 +131,7 @@ fn a_drag_from_two_clicks_in_the_search_box_goes_on_by_words() {
 fn a_drag_from_two_clicks_run_together_in_the_subject_goes_on_by_words() {
     let mut h = writing();
     let subject = fields(&h, TEXT)[1].min.y;
-    let (on, into) = (on_char(&h, TEXT, subject, 6, 0.5), on_char(&h, TEXT, subject, 11, 0.5));
+    let (on, into) = (on_char(&h, TEXT, subject, 6, 0.75), on_char(&h, TEXT, subject, 11, 0.75));
     let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
     h.input_mut().events.push(Event::PointerMoved(on));
     h.step();

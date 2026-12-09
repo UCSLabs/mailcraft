@@ -2259,6 +2259,9 @@ pub struct MailApp {
     /// The interface language last told the host ([`Services::on_language`]).
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
+    /// Whether the fonts last asked for put Figtree in front (the card look), and in which pass
+    /// ([`egui::Context::cumulative_pass_nr`]) they were asked for; `None` until installed.
+    fonts_figtree: Option<(bool, u64)>,
     pub frame_ms: f64,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
@@ -2450,6 +2453,12 @@ pub(crate) enum MailRun {
 }
 
 impl MailApp {
+    /// Whether the window is in the card look ([`theme::Tokens::cards`]): the light and dark
+    /// themes, not Classic Light.
+    pub(crate) fn card_look(&self) -> bool {
+        self.ui.theme != theme::Appearance::ClassicLight
+    }
+
     pub fn new(session: Session, services: Services) -> Self {
         let saved_rev = session.rev();
         let own_mailbox = session.path.as_ref().map(|p| unconfirmed::kept_path(&p.to_string_lossy()));
@@ -2585,6 +2594,7 @@ impl MailApp {
             motion: motion::Tracker::default(),
             applied_language: None,
             fonts_frames: 0,
+            fonts_figtree: None,
             frame_ms: 0.0,
             sent_title: String::new(),
             shown_zone: None,
@@ -6181,7 +6191,10 @@ impl MailApp {
         if self.styled {
             theme::set_japanese_preferred(ctx, japanese);
         } else {
-            theme::install_fonts_preferring(ctx, japanese);
+            // (With Figtree in front in the card look: see below for a change of theme.)
+            let figtree = self.ui.theme != theme::Appearance::ClassicLight;
+            theme::install_interface_fonts(ctx, japanese, figtree);
+            self.fonts_figtree = Some((figtree, ctx.cumulative_pass_nr()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
@@ -6210,6 +6223,21 @@ impl MailApp {
             self.applied_theme = Some((preference, choice));
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;
+        }
+        // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
+        // with the rest at the start (above), then only put in front or taken out, in the fonts as
+        // they are, when the theme goes to or from Classic Light. Checked against the fonts in
+        // force too: fonts asked for wait for the next pass (all the while the window is hidden,
+        // when only this runs), and a second change of theme before it reads the fonts as they
+        // were, which leaves the first change to win; once a pass has put that one in force, the
+        // theme's are asked for again. (Not twice in one pass: they are waiting.)
+        let figtree = self.card_look();
+        let pass = ctx.cumulative_pass_nr();
+        let asked = self.fonts_figtree;
+        let in_force = theme::figtree_in_front(ctx);
+        if asked != Some((figtree, pass)) && (asked.map(|(on, _)| on) != Some(figtree) || in_force.is_some_and(|on| on != figtree)) {
+            theme::use_figtree(ctx, figtree);
+            self.fonts_figtree = Some((figtree, pass));
         }
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());
         let plays = software::animations_play(self.ui.animations, plays, software::is_software());
@@ -6818,6 +6846,12 @@ impl MailApp {
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
+            // In the card look the module bar runs the window's whole height, beside the title bar
+            // too.
+            let rail_first = chrome::tabs_in_title(self, &t);
+            if rail_first {
+                nav::module_bar(self, ui);
+            }
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
@@ -6831,7 +6865,9 @@ impl MailApp {
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
+            if !rail_first {
+                nav::module_bar(self, ui);
+            }
             ribbon::show(self, ui);
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
                 mailcraft_engine::Module::Mail => mail_view::show(self, ui),

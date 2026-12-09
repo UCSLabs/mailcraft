@@ -365,6 +365,7 @@ fn arrive(app: &mut MailApp, arrival: Arrival) {
     next.ctx = app.ctx.take();
     next.styled = app.styled;
     next.fonts_frames = app.fonts_frames;
+    next.fonts_figtree = app.fonts_figtree;
     next.applied_theme = app.applied_theme;
     // What the styles had before animations were stopped while the mailbox was read (#1183): the
     // window that takes over gives it back when they play again.

@@ -6,7 +6,7 @@
 use egui::{Align2, Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::Value;
 
-use crate::theme::{Tokens, regular, semibold};
+use crate::theme::{Tokens, medium, regular, semibold};
 use crate::{MailApp, icons};
 
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
@@ -218,8 +218,7 @@ pub(crate) fn fold_frame(ui: &mut Ui, icon: &str, title: &str) -> Response {
 pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) {
     let sc = shortcut_text(app, id);
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new(tl!(label)).shortcut_text(sc).min_size(vec2(190.0, 0.0)));
-    if resp.clicked() {
+    if menu_row(ui, enabled, egui::Button::new(tl!(label)).shortcut_text(sc)).clicked() {
         let _ = app.run(id, params);
         ui.close();
     }
@@ -231,11 +230,191 @@ pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: 
     let mark = egui::RichText::new("✓");
     let mark = if checked { mark } else { mark.color(Color32::TRANSPARENT) };
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(190.0, 0.0)));
-    if resp.clicked() {
+    if menu_row(ui, enabled, egui::Button::new((mark, tl!(label))).selected(checked)).clicked() {
         let _ = app.run(id, params);
         ui.close();
     }
+}
+
+/// Adds `button` as a row of a menu. In the card look as the design's menus have their rows: 30
+/// high, at least [`MENU_W`] wide, what it says inset from the edge of its hover, which is a
+/// little rounder than the menu's; elsewhere as egui's menus have them, at least 190 wide.
+pub(crate) fn menu_row(ui: &mut Ui, enabled: bool, button: egui::Button<'_>) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        return ui.add_enabled(enabled, button.min_size(vec2(190.0, 0.0)));
+    }
+    let button = button.min_size(vec2(MENU_W, row_h(ui))).corner_radius(CornerRadius::same(t.control_radius.saturating_sub(2))).gap(MENU_GAP);
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = vec2(MENU_PAD, 0.0);
+        ui.add_enabled(enabled, button)
+    })
+    .inner
+}
+
+/// The card look's menus, as the design has them: the least width of a row (a submenu's, 232
+/// with its frame), its height, the inset of what it says and the room after its icon.
+const MENU_W: f32 = 218.0;
+const MENU_ROW_H: f32 = 30.0;
+const MENU_PAD: f32 = 9.0;
+const MENU_GAP: f32 = 10.0;
+
+/// The height of a row of the card look's menus: with the room between rows, [`MENU_ROW_H`] from
+/// one to the next.
+fn row_h(ui: &Ui) -> f32 {
+    MENU_ROW_H - ui.spacing().item_spacing.y
+}
+
+/// One of the icons drawn in code ([`icons::paint`]) as a part of a button, a menu item's, in `ink`.
+pub(crate) fn icon_atom(icon: &'static str, ink: Color32) -> egui::Atom<'static> {
+    egui::Atom::paint(vec2(16.0, 16.0), move |ui, args| icons::paint(ui.painter(), args.rect, icon, ink, ink))
+}
+
+/// The chevron at the end of a card look's submenu row, in the quieter ink.
+fn chevron_atom(ink: Color32) -> egui::Atom<'static> {
+    egui::Atom::paint(vec2(14.0, 14.0), move |ui, args| icons::paint(ui.painter(), args.rect, "collapsed", ink, ink))
+}
+
+/// The check mark at the end of a chosen row of the card look's menus (a category the message
+/// has), in `ink`.
+pub(crate) fn check_atom(ink: Color32) -> egui::Atom<'static> {
+    egui::Atom::paint(vec2(14.0, 14.0), move |ui, args| {
+        let r = args.rect;
+        let at = |x: f32, y: f32| pos2(r.min.x + r.width() * x, r.min.y + r.height() * y);
+        ui.painter().add(egui::Shape::line(vec![at(0.18, 0.52), at(0.4, 0.74), at(0.84, 0.28)], Stroke::new(2.0, ink)));
+    })
+}
+
+/// A menu item that runs `id`: in the card look with its icon (in `ink`, the icon colour when
+/// `None`) before its name, as the design's menus have them; elsewhere [`mi`].
+pub(crate) fn mi_icon(ui: &mut Ui, app: &mut MailApp, icon: &'static str, ink: Option<Color32>, label: &str, id: &str, params: Value) {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        mi(ui, app, label, id, params);
+        return;
+    }
+    let sc = shortcut_text(app, id);
+    let enabled = app.enabled(id);
+    if menu_icon_row(ui, enabled, icon, ink, tl!(label), &sc).clicked() {
+        let _ = app.run(id, params);
+        ui.close();
+    }
+}
+
+/// A row of the card look's menus with an icon before `label` and `shortcut` at its end (the
+/// caller says what a click does). Elsewhere a plain row.
+pub(crate) fn menu_icon_row(ui: &mut Ui, enabled: bool, icon: &'static str, ink: Option<Color32>, label: &str, shortcut: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        return menu_row(ui, enabled, egui::Button::new(label).shortcut_text(shortcut));
+    }
+    let ink = if enabled { ink.unwrap_or(t.icon) } else { t.text_disabled };
+    let shortcut = egui::RichText::new(shortcut).font(regular(11.5)).color(t.text_dim);
+    menu_row(ui, enabled, egui::Button::new((icon_atom(icon, ink), label)).shortcut_text(shortcut))
+}
+
+/// A submenu named `label`, in a menu: in the card look a row as [`menu_row`] makes them, with
+/// `icon` (in `ink`, the icon colour when `None`) before its name and a chevron at its end, as the
+/// design has them; elsewhere, and outside a menu, egui's own.
+pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<Color32>, label: &str, add: impl FnOnce(&mut Ui) -> R) {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards || !egui::containers::menu::is_in_menu(ui) {
+        ui.menu_button(label, add);
+        return;
+    }
+    let enabled = ui.is_enabled();
+    let chevron = chevron_atom(if enabled { t.text_dim } else { t.text_disabled });
+    let button = match icon {
+        Some(icon) => egui::Button::new((icon_atom(icon, if enabled { ink.unwrap_or(t.icon) } else { t.text_disabled }), label)),
+        None => egui::Button::new(label),
+    };
+    let button = button
+        .right_text(chevron)
+        .min_size(vec2(MENU_W, row_h(ui)))
+        .corner_radius(CornerRadius::same(t.control_radius.saturating_sub(2)))
+        .gap(MENU_GAP);
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = vec2(MENU_PAD, 0.0);
+        egui::containers::menu::SubMenuButton::from_button(button).ui(ui, add);
+    });
+}
+
+/// A small heading over the items of a menu (Categorize's Categories, an account's folders in
+/// Move), set in as its rows' names are, as the design has it.
+pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {
+    let t = Tokens::get(ui.ctx());
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add_space(MENU_PAD);
+        ui.label(egui::RichText::new(text).font(crate::theme::semibold(11.0)).color(t.text_dim));
+    });
+}
+
+/// The search field at the top of a menu (Move's and Copy to Folder's folders): in the card look
+/// as wide as the menu's rows, a magnifier in it and room round what is typed; elsewhere egui's
+/// own, `classic_w` wide.
+pub(crate) fn menu_search(ui: &mut Ui, text: &mut String, hint: &str, limit: usize, classic_w: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let edit = egui::TextEdit::singleline(text).hint_text(hint).char_limit(limit);
+    if !t.cards {
+        return ui.add(edit.desired_width(classic_w));
+    }
+    let edit = edit.desired_width(MENU_W).margin(egui::Margin { left: 30, right: 8, top: 7, bottom: 7 }).font(regular(13.0));
+    let resp = ui.add(edit);
+    let glass = Rect::from_center_size(pos2(resp.rect.min.x + 16.0, resp.rect.center().y), vec2(15.0, 15.0));
+    icons::paint(ui.painter(), glass, "search", t.text_dim, t.text_dim);
+    resp
+}
+
+/// A folder's row of a menu (Move's, Copy to Folder's), in the card look: its icon and its name,
+/// set in by `depth` under the folder it is in, as the menu's other rows; `marked` while the keys
+/// have chosen it. Elsewhere a plain row with the name set in by spaces.
+pub(crate) fn folder_menu_row(ui: &mut Ui, enabled: bool, marked: bool, icon: &'static str, depth: usize, label: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        let button = egui::Button::new(format!("{}{label}", "    ".repeat(depth))).selected(marked).min_size(vec2(200.0, 0.0));
+        return ui.add_enabled(enabled, button);
+    }
+    let ink = if enabled { t.icon } else { t.text_disabled };
+    let button = if depth == 0 {
+        egui::Button::new((icon_atom(icon, ink), label))
+    } else {
+        // (The gap after it is the rows' own: so many steps of 16 in, less that.)
+        let indent = egui::Atom::paint(vec2((depth as f32 * FOLDER_STEP - MENU_GAP).max(1.0), 16.0), |_, _| {});
+        egui::Button::new((indent, icon_atom(icon, ink), label))
+    };
+    menu_row(ui, enabled, button.selected(marked))
+}
+
+/// How far a folder's row of a menu is set in under the folder it is in.
+const FOLDER_STEP: f32 = 16.0;
+
+/// A row of a menu for a colour (a category, a calendar's colour): in the card look its swatch
+/// before its name and, when `on`, a check mark at its end, as the design's Categorize has them;
+/// elsewhere the swatch beside the row, with a check mark on it when `on`.
+pub(crate) fn swatch_row(ui: &mut Ui, color: Color32, label: &str, on: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        return ui
+            .horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                ui.painter().rect_filled(r.shrink(1.0), 3.0, color);
+                if on {
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, "✓", medium(10.0), t.on_swatch);
+                }
+                ui.add(egui::Button::new(label).selected(on).min_size(vec2(170.0, 0.0)))
+            })
+            .inner;
+    }
+    let swatch = egui::Atom::paint(vec2(16.0, 16.0), move |ui, args| {
+        ui.painter().rect_filled(Rect::from_center_size(args.rect.center(), vec2(11.0, 11.0)), 3.0, color);
+    });
+    let button = egui::Button::new((swatch, label));
+    let button = if on { button.right_text(check_atom(t.accent_text)) } else { button };
+    let resp = menu_row(ui, true, button);
+    // Whether it is on, said to whoever has the menu read out, as a selected row says it.
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    resp
 }
 
 /// Where scroll bars float over what they scroll (a Mac's): the handle, a little wider while the
