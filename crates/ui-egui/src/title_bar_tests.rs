@@ -190,3 +190,27 @@ fn the_title_tabs_are_measured_by_the_names_they_show() {
     let expected = laid + tabs.len() as f32 * crate::ribbon::TITLE_TAB_GAP;
     assert!((measured - expected).abs() < 0.5, "measured {measured}, laid out {expected}");
 }
+
+/// With the modules at the foot of the pane the title row starts with MailCraft's mark and, where
+/// the window is wide enough, its name: the row budgets for both before it keeps the name, Undo
+/// and Redo, so that a window made wider never loses the search box a narrower one showed.
+#[test]
+fn a_wider_window_keeps_the_search_box_with_the_modules_at_the_foot() {
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.state_mut().execute("ui.theme", json!({"value": "light"})).unwrap();
+    h.state_mut().execute("view.navigationBar", json!({"value": "foot"})).unwrap();
+    let mut first_shown = None;
+    for width in (640..=1400).step_by(10) {
+        h.set_size(egui::vec2(width as f32, 760.0));
+        h.run_steps(3);
+        assert!(crate::nav::foot_in_use(&h.state().session), "the modules are at the foot");
+        let shown = h.state().search_box_shown;
+        match first_shown {
+            None if shown => first_shown = Some(width),
+            Some(from) => assert!(shown, "the search box at {from} points but not at {width}"),
+            None => {}
+        }
+    }
+    assert!(first_shown.is_some_and(|w| w <= 900), "the search box from {first_shown:?} points");
+}

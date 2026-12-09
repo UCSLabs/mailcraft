@@ -530,10 +530,18 @@ fn card_title_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
             let mut tabs_end = full.min.x;
             let mut right_start = full.max.x;
-            // In a narrow window the tabs draw closer together, then Undo and Redo give way (Ctrl+Z
-            // and Ctrl+Y stay), so that the search box keeps a usable width.
+            // In a narrow window the tabs draw closer together, then MailCraft's name, Undo and Redo
+            // give way (Ctrl+Z and Ctrl+Y stay), so that the search box keeps a usable width.
             let mark = crate::nav::foot_in_use(&app.session);
-            let room_for = |tabs: f32, right: f32| full.width() - tabs - right - if mark { 32.0 } else { 0.0 } - 24.0 >= CARD_SEARCH_MIN;
+            // What the mark takes at the row's left while it keeps its name: the mark, the name and
+            // the gaps beside them, as they are laid out below (2 points of spacing after each).
+            let brand = if mark {
+                let name = ui.ctx().fonts_mut(|f| f.layout_no_wrap("MailCraft".to_string(), crate::theme::semibold(14.0), t.text).size().x);
+                24.0 + 2.0 + 8.0 + name + 2.0 + 14.0
+            } else {
+                0.0
+            };
+            let room_for = |tabs: f32, right: f32| full.width() - tabs - right - brand - 24.0 >= CARD_SEARCH_MIN;
             // (Options is a button there too while the modules are at the foot of the pane.)
             let right_full = CARD_AVATAR + 12.0 + if mark { 5.0 } else { 4.0 } * CARD_BUTTON + 12.0;
             let (wide, narrow) = (
