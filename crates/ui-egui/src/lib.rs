@@ -138,6 +138,11 @@ pub mod digital_signatures;
 mod draft_continue_tests;
 #[cfg(test)]
 mod draft_selection_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod drag_out;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod drag_out_tests;
 mod drag_pointer;
 #[cfg(test)]
 mod drag_pointer_tests;
@@ -536,6 +541,10 @@ pub struct Services {
     /// The same host: fetch messages of an Exchange server account whole
     /// (`mailcraft_ews::fetch_messages`), as `graph_fetch` does for a Microsoft account.
     pub ews_fetch: Option<Box<dyn Fn(ews_mail::EwsFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    /// Desktop: fetch messages of an IMAP account whole by their UID (`mailcraft_net::fetch_imap`,
+    /// #653), those its mail to keep offline left as their headers and preview, on a background
+    /// thread, as `graph_fetch` does for a Microsoft account.
+    pub imap_fetch: Option<Box<dyn Fn(graph_fetch::ImapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
     /// The same host: look names up in an Exchange server account's address list (#1262,
     /// `mailcraft_ews::Client::resolve_names`, one `ResolveNames` for each name), on a background
     /// thread, waking the UI with the answer. Absent where no host does (the browser): Check
@@ -1609,7 +1618,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.keepOffline",
         "Mail to Keep Offline",
         "File › Info",
-        r#"{"account": number (a Microsoft or Exchange server account, not a shared mailbox), "keepOffline": "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all", "confirmed"?: true} — the slider's: how far back the account's mail (and its shared mailboxes') is kept in full on this computer. Shorter asks first, saying how much space it frees (`account.offlineSize`), unless "confirmed"; then the mail now outside goes back to its headers and preview at once (`account.thinOffline`, a few hundred messages a frame) and its files leave the disk with the next save. It stays on the server. Longer fetches the newly covered mail in the background, newest first. Answers {"account", "keepOffline", "changed": bool}"#,
+        r#"{"account": number (a Microsoft or Exchange server account, not a shared mailbox, or an IMAP account), "keepOffline": "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all", "confirmed"?: true} — the slider's: how far back the account's mail (and its shared mailboxes') is kept in full on this computer. Shorter asks first, saying how much space it frees (`account.offlineSize`), unless "confirmed"; then the mail now outside goes back to its headers and preview at once (`account.thinOffline`, a few hundred messages a frame) and its files leave the disk with the next save. It stays on the server. Longer fetches the newly covered mail in the background, newest first. Answers {"account", "keepOffline", "changed": bool}"#,
     ),
     (
         "ui.connectMicrosoft",
@@ -4725,6 +4734,10 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.sync_run = Some((account, None, false, quiet));
+        // The owner asked: a sign-in the server turned down for the downloads is tried again.
+        if !quiet {
+            self.jmap_refused.remove(&account);
+        }
         self.sync_outbox_left = outbox_left;
         // (A refusal said by a run whose thread ended before its last piece is not this run's.)
         self.sync_refused = false;
@@ -6343,6 +6356,10 @@ impl MailApp {
         }
         #[cfg(not(target_arch = "wasm32"))]
         for f in ctx.input(|i| i.raw.dropped_files.clone()) {
+            // A message dragged out and let go back over the window: its file is gone, nothing to do.
+            if drag_out::is_ours(f.path()) {
+                continue;
+            }
             // A file let go over the window is the owner's doing.
             self.by_hand = true;
             let path = f.path().to_string_lossy().to_string();

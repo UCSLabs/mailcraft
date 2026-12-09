@@ -1390,6 +1390,24 @@ pub fn protect(path: &Path, hash: &Digest) {
     lock(&shared(path).ahead).insert(*hash, next_seq());
 }
 
+/// [`protect`], for every content `m` keeps on disk (named on it, not in memory): a message no
+/// saved file names yet, which may be replaced or changed before the save that names it.
+pub fn protect_kept(path: &Path, m: &Message) {
+    if !names_kept(m) {
+        return;
+    }
+    let mut refs: Vec<ContentRef> = Vec::new();
+    if let Some(k) = m.kept.as_deref() {
+        refs.extend(k.text.iter().chain(&k.html).chain(&k.hidden).copied());
+    }
+    refs.extend(m.attachments.iter().filter_map(|a| a.kept));
+    refs.extend(m.original.as_ref().and_then(|o| o.kept));
+    refs.extend(m.header_block.kept);
+    for r in &refs {
+        protect_ref(path, r);
+    }
+}
+
 /// [`protect`], for the content a message names by its [`ContentRef`].
 pub fn protect_ref(path: &Path, r: &ContentRef) {
     protect(path, &Digest(r.sha256));

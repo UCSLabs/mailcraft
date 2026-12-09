@@ -1738,6 +1738,7 @@ dependencies = [
 name = "mailcraft-engine"
 version = "0.16.0"
 dependencies = [
+ "flate2",
  "image",
  "libc",
  "log",
@@ -1757,6 +1758,7 @@ dependencies = [
  "mailcraft-spell",
  "mailcraft-time",
  "mailcraft-vcard",
+ "quick-xml",
  "ring",
  "serde",
  "serde_json",

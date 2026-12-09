@@ -52,6 +52,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(target_os = "windows")]
+mod drag_out;
 #[cfg(test)]
 mod ews_archive_flow;
 #[cfg(test)]
@@ -64,6 +66,9 @@ mod ews_setup;
 mod ews_setup_flow;
 #[cfg(test)]
 mod ews_up_flow;
+mod ews_watch;
+#[cfg(test)]
+mod ews_watch_flow;
 #[cfg(test)]
 mod favorites_flow;
 #[cfg(test)]
@@ -271,10 +276,18 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
+        // Messages dragged out of the window become `.eml` files wherever they are let go.
+        #[cfg(target_os = "windows")]
+        if let Some(out) = self.0.take_drag_out(ui.ctx()) {
+            drag_out::start(frame, out);
+        }
         self.3.show(frame);
         open_pages(ui.ctx(), frame);
     }
     fn on_exit(&mut self) {
+        // Mail a drag out left in the temporary folder, if the system was still holding it.
+        #[cfg(target_os = "windows")]
+        mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
             save_prefs(&self.0);
@@ -1221,6 +1234,7 @@ fn services(
     let check_ctx = ctx.clone();
     let approval_ctx = ctx.clone();
     let fetch_ctx = ctx.clone();
+    let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
@@ -1318,7 +1332,7 @@ fn services(
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, wake) = (stop.clone(), idle_ctx.clone());
             let spawned = std::thread::Builder::new().name("idle".into()).spawn(move || {
-                mailcraft_net::idle::watch(&request, &flag, &mut |note| {
+                let mut tell = |note| {
                     use mailcraft_model::sync::IdleNote;
                     match note {
                         // What matters is that there is news, not how often it was said.
@@ -1330,7 +1344,13 @@ fn services(
                         }
                     }
                     wake.request_repaint();
-                });
+                };
+                // An Exchange server account is told of new mail by its server's notifications, an IMAP one by IDLE.
+                if request.account.kind == mailcraft_model::AccountKind::Exchange {
+                    ews_watch::watch(&request, &flag, &mut tell);
+                } else {
+                    mailcraft_net::idle::watch(&request, &flag, &mut tell);
+                }
             });
             // A dropped sender reads as "ended without a word" in the app.
             if let Err(e) = spawned {
@@ -1363,6 +1383,13 @@ fn services(
             move |job: mailcraft_ui_egui::graph_fetch::GraphFetchJob| {
                 host_job(host.as_ref(), &fetch_ctx, "message download", move || mailcraft_host::fetch::run(job))
             }
+        })),
+        // Messages of an IMAP account fetched whole by their UID, those its mail to keep offline
+        // left as their headers and preview (#653).
+        imap_fetch: Some(Box::new(move |job: mailcraft_ui_egui::graph_fetch::ImapFetchJob| {
+            background(&imap_fetch_ctx, "message download", move || {
+                mailcraft_net::fetch_imap_in(&job.request, &job.secret, &job.cancel, job.language)
+            })
         })),
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
@@ -1714,6 +1741,9 @@ fn main() -> eframe::Result {
         };
         std::process::exit(code);
     }
+    // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
+    #[cfg(target_os = "windows")]
+    mailcraft_ui_egui::drag_out::sweep();
     let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();

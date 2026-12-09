@@ -130,12 +130,15 @@ fn an_unfetched_message_cannot_be_copied_to_another_account() {
         mb.message_mut(m).unwrap().unfetched = false;
         assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
     }
-    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
-    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
-    // server when it can be).
+    // An IMAP account's preview is refused too, here and in its own account (#653): the copy,
+    // which its server isn't told of, would stay a preview for good. Whole, it copies.
     let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
     let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    let held = mb.count(target);
+    assert!(mb.copy_message(m, target).is_err());
+    assert_eq!(mb.count(target), held);
+    mb.message_mut(m).unwrap().unfetched = false;
     assert!(mb.copy_message(m, target).is_ok());
 }
 
@@ -953,7 +956,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
     let server = ServerMessage {
         id: "AAkA".into(),
         folder: "F1".into(),
-        read: true,
+        read: Some(true),
         flag: FlagStatus::Flagged,
         categories: vec!["Red".into()],
         importance: Importance::High,
@@ -976,7 +979,7 @@ fn a_file_from_before_the_jmap_setting_reads_and_writes_as_it_was() {
     };
     as_it_was(
         &plain,
-        r#"{"id":5,"account":2,"folder":9,"messageId":"","from":{"email":""},"to":[],"subject":"","date":0,"received":0,"body":{"text":""},"read":false,"flag":"none","importance":"normal","answered":false,"forwarded":false,"draft":false,"pinned":false,"server":{"id":"AAkB","folder":"F1","read":false,"flag":"none","importance":"normal"}}"#,
+        r#"{"id":5,"account":2,"folder":9,"messageId":"","from":{"email":""},"to":[],"subject":"","date":0,"received":0,"body":{"text":""},"read":false,"flag":"none","importance":"normal","answered":false,"forwarded":false,"draft":false,"pinned":false,"server":{"id":"AAkB","folder":"F1","flag":"none","importance":"normal"}}"#,
     );
     let folder = Folder {
         id: 9,
