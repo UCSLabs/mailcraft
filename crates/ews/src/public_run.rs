@@ -518,16 +518,18 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Only contacts not here before are progress: reading one again is none.)
                     brought |= !contacts.is_empty();
                     book.contacts.extend(contacts);
-                    let again = match self.reread_contacts(&mut book.contacts, &changed, room).await {
-                        Ok(again) => again,
+                    let (again, reread_cut) = match self.reread_contacts(&mut book.contacts, &changed, room).await {
+                        Ok(answer) => answer,
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                        Err(_) => false,
+                        Err(_) => (false, false),
                     };
                     book.complete |= complete && again;
-                    // (Only a read the room cut short is worth another round: one the server
-                    // left a hole in — an entry without a usable id, an unreadable contact, an
-                    // unverified boundary — would meet the same hole again (#1365 review).)
-                    if !book.complete && retry {
+                    // (Only a read the room cut short is worth another round — the listing's
+                    // own or a re-read's: a held contact that outgrew its place fits once
+                    // another book hands its bytes back. One the server left a hole in — an
+                    // entry without a usable id, an unreadable contact, an unverified boundary
+                    // — would meet the same hole again (#1365 review, #1270 review).)
+                    if !book.complete && (retry || reread_cut) {
                         still.push(picked);
                     }
                 }
@@ -675,6 +677,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 // contacts may be taken for gone (#1270 review).)
                 back_to = None;
                 junk = true;
+            } else {
+                // (An id-less group can end a page too: the step back asks for that entry, but
+                // when the next page leads with it there is no id to recognise it by. That
+                // boundary is as unverified as the one-entry page's (#1270 review).)
+                junk |= page.last_listed.is_none();
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }

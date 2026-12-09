@@ -1522,19 +1522,18 @@ impl crate::http::HttpExchange for PagedContacts {
         let body = String::from_utf8_lossy(request.body());
         assert!(body.contains("<m:FindItem"), "{body}");
         // (The exact offset asked for: three entries listed means a step back to offset 2 —
-        // one page may not quietly ask where it likes (#1365 review).)
+        // one page may not quietly ask where it likes. A single-entry page steps whole, so its
+        // page after comes at 1; anything else at 2, and a request without a clean offset is a
+        // fixture failure, not offset 0 (#1365 review).)
         let offset: u32 = body
             .split(r#"Offset=""#)
             .nth(1)
-            .unwrap_or_default()
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>()
-            .parse()
-            .unwrap_or_default();
+            .and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok()))
+            .expect("every listing asks for an offset");
+        let expected = if matches!(self.book, Book::OneEntry) { 1 } else { 2 };
         assert!(
-            offset == 0 || offset == 1 || offset == 2,
-            "the page after is asked for at the overlap offset — or at 1 where the page before it held a single entry and stepped whole — not at {offset}"
+            offset == 0 || offset == expected,
+            "the page after is asked for at the overlap offset {expected} — or at 0 where the walk starts — not at {offset}"
         );
         let item = |id: &str| match id {
             "g" => "<t:DistributionList/>".to_string(),
@@ -1679,4 +1678,55 @@ fn a_page_of_one_entry_leaves_the_next_boundary_unverified() {
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-3", "c-4"], "the walk moves on rather than standing still");
     assert!(!whole, "the page after a one-entry page can't be checked against anything: {ids:?}");
+}
+
+/// Answer every `GetItem` with `c-r-1` as the server now has it: a body far beyond the small
+/// one the run held.
+struct Grower;
+
+impl crate::http::HttpExchange for Grower {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") && body.contains("Id=\"c-r-1\"") {
+            let notes = "x".repeat(10_000);
+            return Ok(crate::http::HttpResponse::new(
+                200,
+                crate::standin::response(
+                    "GetItem",
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-r-1\" ChangeKey=\"K2\"/><t:DisplayName>Grower</t:DisplayName>\
+                         <t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                )
+                .into_bytes(),
+            ));
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindItem", "").into_bytes()))
+    }
+}
+
+/// A held contact that outgrew its place says so as a capacity cut, not as a finished read:
+/// the listing can be whole while the re-read had no room — and a later round, once other
+/// books hand their bytes back, can hold the grown one (#1270 review).
+#[test]
+fn a_reread_the_room_cannot_hold_reports_a_capacity_cut() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &Grower);
+    let held = RemoteContact { id: "c-r-1".into(), change_key: "K1".into(), ..Default::default() };
+    let changed = [("c-r-1".to_owned(), "K2".to_owned())];
+    let mut kept = vec![held.clone()];
+    // (Room for the contact as it was held — and nothing for the body it grew.)
+    let mut tight = ContactsRoom { contacts: 10, bytes: kept_bytes(&held) + 16, ..ContactsRoom::new(0) };
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert!(!whole, "the grown contact isn't in the run yet");
+    assert!(cut, "and the room, not the server, is why: the book is worth another round");
+    // (The same re-read where the room has room to spare stands whole and asks for nothing.)
+    let mut spare = ContactsRoom::new(0);
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert!(whole && !cut, "with room the re-read stands whole: {whole}, {cut}");
 }

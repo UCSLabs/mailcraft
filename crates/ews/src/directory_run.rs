@@ -816,22 +816,25 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// Read again the contacts of `kept` that `changed` names, each in its old copy's place.
-    /// Answers whether all of them are now as the server has them.
+    /// Answers whether all of them are now as the server has them, and whether the room — not
+    /// the server — is why they aren't: a contact that outgrew its place while it was held can
+    /// fit once other books hand their bytes back (#1270 review).
     pub(crate) async fn reread_contacts(
         &mut self,
         kept: &mut Vec<RemoteContact>,
         changed: &[(String, String)],
         room: &mut ContactsRoom,
-    ) -> Result<bool, Asked> {
+    ) -> Result<(bool, bool), Asked> {
         if changed.is_empty() {
-            return Ok(true);
+            return Ok((true, false));
         }
         let named: std::collections::HashSet<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
         let mut places = room.places_of(&old);
-        let (fresh, whole, ..) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
-        Ok(room.adopt(kept, &old, fresh, whole))
+        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
+        let fitted = room.adopt(kept, &old, fresh, whole);
+        Ok((whole && fitted, (out_of_room || !fitted) && !hole))
     }
 
     /// One contacts folder: its contacts, and whether the folder's whole list of them is here.
@@ -995,7 +998,9 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             download.contacts.extend(contacts);
             let whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
-                Ok(again) => whole && again,
+                // (The own books have no round to wait for: whether the room or the server cut
+                // the re-read changes nothing here.)
+                Ok((again, _cut)) => whole && again,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => false,
             };

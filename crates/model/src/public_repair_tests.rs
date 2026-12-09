@@ -153,6 +153,132 @@ fn ambiguous_numbers_are_skipped_when_the_repair_hands_out_numbers() {
     assert_ne!(ids[0], ids[1], "and no number twice");
 }
 
+/// Two accounts saved under one number outside the valid range, and two unpicked public
+/// calendars under that number sharing a calendar id: the renumbering remaps neither calendar,
+/// so the purge must leave their cached events alone too — deleting them would empty two
+/// calendars that both stand (#1365 review).
+#[test]
+fn events_under_an_ambiguous_account_id_are_not_deleted() {
+    let mut mb = Mailbox::default();
+    for email in ["ada@example.org", "bob@example.org"] {
+        mb.accounts.push(Account { id: OUT_OF_RANGE, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
+    }
+    for remote in ["pf-holidays", "pf-birthdays"] {
+        mb.calendars.push(Calendar {
+            id: OUT_OF_RANGE,
+            name: "Public".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: OUT_OF_RANGE, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let one = mb
+        .add_event(Event {
+            calendar: OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let two = mb
+        .add_event(Event {
+            calendar: OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-2".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    mb.repair();
+    assert_eq!(mb.calendars.len(), 2, "both shared mirrors stand, as an ambiguous mirror is nobody's to remove");
+    assert!(mb.event(one).is_some() && mb.event(two).is_some(), "neither account's claim is strong enough to empty the shared number's events");
+}
+
+/// One account under the out-of-range number is its only owner: its unpicked public mirrors'
+/// events go as they did when ownership is clear (#1365 review — the new rule requires a unique
+/// owner, it doesn't suspend the purge).
+#[test]
+fn events_under_a_lone_out_of_range_account_id_still_go() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for remote in ["pf-holidays", "pf-birthdays"] {
+        mb.calendars.push(Calendar {
+            id: OUT_OF_RANGE,
+            name: "Public".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: OUT_OF_RANGE, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let event = mb
+        .add_event(Event {
+            calendar: OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    mb.repair();
+    assert!(mb.event(event).is_none(), "the one account that held the number holds its stale mirrors' events too");
+}
+
+/// A name edit waiting in a book whose account the repair renumbered follows the book: the
+/// load keeps an edit only while its account and its book agree, so an edit left at the
+/// abandoned number would be dropped unheard and the merge would put the server's name back
+/// over the owner's (#1365 review).
+#[test]
+fn a_queued_contact_edit_follows_its_moved_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    assert_ne!(fresh, OUT_OF_RANGE, "the account got a fresh number: {fresh}");
+    let change = mb.contact_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!((change.account, change.folder), (fresh, 50), "the edit names the account its book now names");
+}
+
+/// A picked public book the folder repair drops for a damaged id takes its mirror contacts
+/// with it: kept on, they would sit as local copies that a refresh brings a second time and
+/// closing the book can't clear; gone with the book, the next refresh rebuilds the mirror
+/// (#1365 review).
+#[test]
+fn a_public_book_dropped_for_its_id_takes_its_mirror_contacts() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let contact =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(contact).is_none(), "the mirror's contacts go with the mirror, not to On this computer");
+}
+
 /// The contacts of a book that moves with its renumbered account name that account in their
 /// origin too, as the book does (#1365 review).
 #[test]

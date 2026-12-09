@@ -72,6 +72,9 @@ struct PublicServer {
     /// Answer pf-one with two pages over three entries whose seam is a distribution list: the
     /// step back re-lists the group, and only the raw page bounds tell that from a shift.
     edge_group: bool,
+    /// Answer pf-one like `edge_group`, only the distribution list at the seam carries no id:
+    /// the boundary there can't be checked at all.
+    edge_groupless: bool,
     /// Answer pf-held with two pages over two contacts, the second leading with the first
     /// one's last at a newer version than the caller holds.
     held_overlap: bool,
@@ -122,6 +125,7 @@ impl PublicServer {
             own_big: 0,
             onepager: false,
             edge_group: false,
+            edge_groupless: false,
             held_overlap: false,
             late_book: false,
             busy: false,
@@ -501,6 +505,35 @@ impl HttpExchange for PublicServer {
             let xml: Vec<String> = ids
                 .iter()
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-e-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Edge {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.edge_groupless && body.contains("Id=\"pf-one") {
+            // (The same seam as `edge_group`, only this distribution list carries no id: the
+            // page after leads with an entry the walk can't name, so the boundary can't be
+            // checked (#1270 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-g-1\" ChangeKey=\"K1\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-g-2\" ChangeKey=\"K1\"/></t:Contact>\
+                     <t:Grouped><t:DisplayName>Sales team</t:DisplayName></t:Grouped>",
+                    3,
+                    false,
+                ))
+            } else {
+                Some(items_raw(
+                    "<t:Grouped><t:DisplayName>Sales team</t:DisplayName></t:Grouped>\
+                     <t:Contact><t:ItemId Id=\"c-g-3\" ChangeKey=\"K1\"/></t:Contact>",
+                    3,
+                    true,
+                ))
+            }
+        } else if body.contains("<m:GetItem") && self.edge_groupless && body.contains("Id=\"c-g-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-g-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-g-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Groupless {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
         } else if find_item && self.held_overlap && body.contains("Id=\"pf-held") {
@@ -1219,11 +1252,28 @@ fn a_distribution_list_at_the_page_edge_is_no_shift() {
 }
 
 #[test]
+fn a_group_without_an_id_at_the_page_edge_leaves_the_boundary_unverified() {
+    // (The step back re-lists the entry a page ended with, and the check knows it by its id.
+    // A distribution list without one leads the next page as surely as a named group does —
+    // but nothing names it, so the seam can't be compared: the book isn't whole and none of
+    // its contacts may be taken for gone (#1270 review).)
+    let server = PublicServer { edge_groupless: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-one", "Nameless group at the edge", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-one")).expect("the book is told");
+    let ids: Vec<String> = book.contacts.iter().map(|c| c.id.clone()).collect();
+    assert_eq!(ids, ["c-g-1", "c-g-2", "c-g-3"], "{}", book.contacts.len());
+    assert!(!book.complete, "the id-less group at the seam leaves that boundary unchecked: the book isn't whole");
+    nothing_written(&server);
+}
+
+#[test]
 fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // (The entry a page ended with comes back at the front of the next one. The run holds it
-    // from an earlier read at no known version, and the overlap is where it learns the newer
-    // one: a walk that dropped the repeat unheard would leave the held contact at its old
-    // version for good (#1365 review).)
+    // from an earlier read at the first page's version, and the overlap is the only place it
+    // learns the newer one: a walk that dropped the repeat unheard would leave the held contact
+    // at its old version for good (#1365 review).)
     let server = PublicServer { held_overlap: true, ..PublicServer::new() };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let folder = crate::folder::FolderInfo {
@@ -1238,7 +1288,10 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     };
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), String::new())]);
+    // (Both held at the version the first page lists: only the overlap's newer key can put a
+    // contact on the reread list here — an unknown held version would already queue it from the
+    // first page and hide the overlap path (#1365 review).)
+    let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
     let Some(Ok((contacts, complete, _retry, _listing, changed))) = crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen))
     else {
         panic!("the book wasn't read");

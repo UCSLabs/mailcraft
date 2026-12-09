@@ -4607,6 +4607,10 @@ impl Mailbox {
         let mut seen: HashSet<Id> = HashSet::new();
         let before = std::mem::take(&mut self.contact_folders);
         let mut changed = false;
+        // (The picks still on the accounts: a public book the owner still holds but this pass
+        // drops for a damaged id loses its mirror as a whole, below (#1365 review).)
+        let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+        let mut dropped_mirrors: HashSet<Id> = HashSet::new();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -4619,13 +4623,34 @@ impl Mailbox {
                     changed |= tidy != f;
                     self.contact_folders.push(tidy);
                 }
-                _ => changed = true,
+                _ => {
+                    changed = true;
+                    if f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
+                        dropped_mirrors.insert(id);
+                    }
+                }
             }
         }
         if changed {
             fixed.push("contacts folders tidied".to_string());
         }
         let folders: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+        // (A public mirror dropped here while its pick stands: its contacts are rows of that
+        // mirror, not orphans to keep — kept, they would sit as local copies that a refresh
+        // brings a second time and closing the book can't clear. Gone with the book, the next
+        // refresh rebuilds the mirror; ordinary books keep the fallback below, and a book whose
+        // id survives takes nothing with it (#1365 review).)
+        if !dropped_mirrors.is_empty() {
+            let mirrored: Vec<Id> = self
+                .contacts
+                .iter()
+                .filter(|(_, c)| dropped_mirrors.contains(&c.folder) && !folders.contains(&c.folder))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in mirrored {
+                let _ = self.remove_contact(id);
+            }
+        }
         let lost: Vec<Id> = self.contacts.values().filter(|c| c.folder != 0 && !folders.contains(&c.folder)).map(|c| c.id).collect();
         let homeless: Vec<(Id, Id)> = self
             .contacts
@@ -6262,9 +6287,21 @@ impl Mailbox {
                 keeps.entry(a.id).or_insert(a.kind == crate::AccountKind::Exchange);
             }
         }
+        // (How often each saved account number is saved under: a number two accounts share says
+        // whose mirrors it is for neither one (#1270 review) — and the stale-mirror purge below
+        // defers to the same rule the renumbering holds itself to (#1365 review).)
+        let mut account_count: HashMap<Id, usize> = HashMap::new();
+        for a in &self.accounts {
+            *account_count.entry(a.id).or_default() += 1;
+        }
         for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
             let stale = c.group == crate::PUBLIC_GROUP
                 && keeps.get(&c.origin.account) == Some(&true)
+                // (Under a number no single account holds, ownership stays ambiguous: the
+                // renumbering below remaps neither calendar, so deleting the events here would
+                // empty two calendars that both stand. A valid number stands with the first
+                // account that saved under it (#1365 review).)
+                && (sane(&c.origin.account) || account_count.get(&c.origin.account) == Some(&1))
                 && !shown.contains(&(c.origin.account, c.origin.id.clone()));
             *only_stale.entry(c.id).or_insert(true) &= stale;
         }
@@ -6306,12 +6343,6 @@ impl Mailbox {
         // their account by the id it had in the file — without them, the public-cache repair
         // would look for stale mirrors under an id nobody has any more (#1270 review).)
         let mut account_renamed: HashMap<Id, Id> = HashMap::new();
-        // (How often each saved account number is saved under: a number two accounts share says
-        // whose mirrors it is for neither one (#1270 review).)
-        let mut account_count: HashMap<Id, usize> = HashMap::new();
-        for a in &self.accounts {
-            *account_count.entry(a.id).or_default() += 1;
-        }
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
@@ -6390,12 +6421,18 @@ impl Mailbox {
                 *book_count.entry(f.id).or_default() += 1;
             }
             let mut moved_books: HashMap<(Id, Id), Id> = HashMap::new();
+            // (Of the moved books, the ones the account may write: queued edits only ever wait
+            // in a writable book, so only their moves rewrite an edit (#1365 review).)
+            let mut moved_writable: HashMap<(Id, Id), Id> = HashMap::new();
             for f in &mut self.contact_folders {
                 if let Some(new) = account_renamed.get(&f.account) {
                     let old = f.account;
                     f.account = *new;
                     if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
                         moved_books.insert((f.id, old), *new);
+                        if f.writable {
+                            moved_writable.insert((f.id, old), *new);
+                        }
                     }
                 }
             }
@@ -6403,6 +6440,15 @@ impl Mailbox {
                 for c in self.contacts.values_mut() {
                     if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
                         Arc::make_mut(c).origin.account = *new;
+                    }
+                }
+                // (A queued edit names its account too: the load keeps one only while its
+                // account and its book agree, so an edit waiting in a book that moved with its
+                // renumbered account would be dropped unheard, and the merge would put the
+                // server's name back over the owner's (#1365 review).)
+                for c in &mut self.contact_changes {
+                    if let Some(new) = moved_writable.get(&(c.folder, c.account)) {
+                        c.account = *new;
                     }
                 }
             }
