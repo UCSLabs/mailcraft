@@ -1984,8 +1984,16 @@ fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
         "rules.add" => crate::cmd::rules::rule_from_params(s, params).is_ok_and(|r| there(&r) && deletes(&r)),
         "rules.fromMessage" => crate::cmd::rules::rule_from_message(s, params).is_ok_and(|(r, _)| there(&r) && deletes(&r)),
         "rules.keepOnServer" => crate::cmd::rules::keeping_on_server(s, params).is_ok_and(|(_, r, _)| !there(&r) && deletes(&r)),
-        // Moving a server rule that deletes mail changes where it runs among the others there.
-        "rules.move" => named().is_some_and(|r| there(r) && deletes(r)),
+        // Moving a server rule that deletes mail changes where it runs among the others there; so
+        // does moving the rule beside it, which changes places with it (#786). (A direction the
+        // command refuses moves nothing.)
+        "rules.move" => {
+            let passed = || {
+                let up = crate::cmd::rules::moves_up(params).ok()?;
+                named().and_then(|r| crate::cmd::rules::changes_places_with(&s.mailbox, r.id, up)).and_then(|j| s.mailbox.rules.get(j))
+            };
+            named().is_some_and(|r| there(r) && deletes(r)) || passed().is_some_and(|r| there(r) && deletes(r))
+        }
         // Read as the command reads it, as `rules_onto_another_server` does.
         "rules.enable" => {
             p::opt_bool(params, "value").is_ok_and(|value| named().is_some_and(|r| value.unwrap_or(!r.enabled) && there(r) && deletes(r)))

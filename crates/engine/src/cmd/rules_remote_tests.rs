@@ -779,6 +779,22 @@ fn rule_id(s: &Session, name: &str) -> Id {
     s.mailbox.rules.iter().find(|r| r.name == name).unwrap().id
 }
 
+/// An agent moving a rule past a server rule that deletes mail, one the server locks too, is
+/// asked as when it moves that rule: either way the deleting rule changes its place (#786).
+#[test]
+fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
+    use crate::agent::{Access, Class, classify};
+    let (mut s, account, _, _) = session();
+    let policy = RemoteRule { read_only: true, actions: vec![Action::Delete], ..remote("p", "Company policy", 2) };
+    merge_rules(&mut s.mailbox, &download(account, vec![remote("n", "Newsletters", 1), policy])).unwrap();
+    let (n, p) = (rule_id(&s, "Newsletters"), rule_id(&s, "Company policy"));
+    let class = |id: Id, direction: &str| classify(&s, "rules.move", &json!({"id": id, "direction": direction}));
+    assert_eq!(class(p, "up"), Access::Owner(Class::Delete));
+    assert_eq!(class(n, "down"), Access::Owner(Class::Delete));
+    // At the top, Newsletters passes nothing.
+    assert_ne!(class(n, "up"), Access::Owner(Class::Delete));
+}
+
 #[test]
 fn two_rules_with_one_number_keep_the_lists_order_round_a_locked_one() {
     let (mut s, account, _, _) = session();
@@ -837,10 +853,12 @@ fn an_agent_asks_the_owner_before_a_rule_that_deletes_mail_goes_to_a_server() {
     assert_eq!(classify(&s, "rules.enable", &json!({"id": here, "value": true})), Access::Owner(Class::Delete));
     assert_eq!(classify(&s, "rules.enable", &json!({"id": here})), Access::Owner(Class::Delete));
     assert_eq!(classify(&s, "rules.enable", &json!({"id": here, "value": false})), Access::Owner(Class::Settings));
-    // Moving one that deletes, among the others there, is asked as well; one that doesn't isn't.
+    // Moving one that deletes, among the others there, is asked as well, and so is moving one past
+    // it (#786); one that passes none that does isn't.
     assert_eq!(classify(&s, "rules.move", &json!({"id": here, "direction": "up"})), Access::Owner(Class::Delete));
     let quiet = run(&mut s, "rules.add", params(account, json!({"actions": [{"type": "markRead"}]})))["id"].as_u64().unwrap();
-    assert_eq!(classify(&s, "rules.move", &json!({"id": quiet, "direction": "up"})), Access::Owner(Class::Settings));
+    assert_eq!(classify(&s, "rules.move", &json!({"id": quiet, "direction": "up"})), Access::Owner(Class::Delete));
+    assert_eq!(classify(&s, "rules.move", &json!({"id": quiet, "direction": "down"})), Access::Owner(Class::Settings));
     // Asked of a rule already there, keeping it there is nothing new.
     assert_eq!(classify(&s, "rules.keepOnServer", &json!({"id": here})), Access::Owner(Class::Settings));
     // Moving mail into Deleted Items is deleting it, however it is asked for.

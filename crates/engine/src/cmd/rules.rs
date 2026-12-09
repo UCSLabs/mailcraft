@@ -937,13 +937,33 @@ fn same_list(r: &Rule, account: Id, server: bool) -> bool {
     r.account == account && (account != 0 && r.keep == Keep::Server) == server
 }
 
+/// Whether `rules.move` with `v` moves its rule up (or down), read as the command reads it.
+pub(crate) fn moves_up(v: &Value) -> Result<bool, CmdError> {
+    match p::req_str(v, "direction")? {
+        "up" => Ok(true),
+        "down" => Ok(false),
+        _ => Err(bad("`direction` is \"up\" or \"down\"")),
+    }
+}
+
+/// Where in [`Mailbox::rules`] the rule stands that rule `id` changes places with when it moves
+/// up (`up`) or down among the rules of its list; `None` at the end of the list, or for a rule
+/// that isn't there.
+pub(crate) fn changes_places_with(mb: &Mailbox, id: Id, up: bool) -> Option<usize> {
+    let i = mb.rules.iter().position(|r| r.id == id)?;
+    let rule = mb.rules.get(i)?;
+    let account = rule.account;
+    let server = account != 0 && rule.keep == Keep::Server;
+    if up {
+        mb.rules.iter().enumerate().take(i).rev().find(|(_, r)| same_list(r, account, server)).map(|(j, _)| j)
+    } else {
+        mb.rules.iter().enumerate().skip(i + 1).find(|(_, r)| same_list(r, account, server)).map(|(j, _)| j)
+    }
+}
+
 fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
-    let up = match p::req_str(v, "direction")? {
-        "up" => true,
-        "down" => false,
-        _ => return Err(bad("`direction` is \"up\" or \"down\"")),
-    };
+    let up = moves_up(v)?;
     // A rule the server doesn't let be changed moves too: the server is told, and says whether it
     // has it (#566).
     let i = s.mailbox.rules.iter().position(|r| r.id == id).ok_or_else(|| failed!("no rule with id {id}", id))?;
@@ -951,12 +971,7 @@ fn move_rule(s: &mut Session, v: &Value) -> CmdResult {
     let account = rule.account;
     let server = account != 0 && rule.keep == Keep::Server;
     let rules = &s.mailbox.rules;
-    let next = if up {
-        rules.iter().enumerate().take(i).rev().find(|(_, r)| same_list(r, account, server)).map(|(j, _)| j)
-    } else {
-        rules.iter().enumerate().skip(i + 1).find(|(_, r)| same_list(r, account, server)).map(|(j, _)| j)
-    };
-    let Some(j) = next else {
+    let Some(j) = changes_places_with(&s.mailbox, id, up) else {
         return Ok(json!({"id": id, "moved": false}));
     };
     let other = rules.get(j).ok_or_else(|| failed!("no rule with id {id}", id))?;
