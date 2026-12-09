@@ -37,6 +37,9 @@ use crate::run::{Asked, Run};
 /// Most folders a listing looks at, how deep it goes, and how many requests it makes.
 const MAX_LOOKED_AT: usize = 2_000;
 const MAX_DEPTH: usize = 8;
+/// (What this counts is one `FindFolder` asked of the transport — a resend the transport makes of
+/// that same body while it re-signs itself (NTLM with `Persistent-Auth: false`) is that one call
+/// going through, not a new one; the walk's own re-asks of another folder are.)
 const MAX_REQUESTS: usize = 200;
 /// Folders asked for in one page.
 const PAGE: u32 = 200;

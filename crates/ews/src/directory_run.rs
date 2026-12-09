@@ -864,6 +864,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // it could say a live contact the merge still holds is gone (#1365 review, the page
         // boundary check the public reader makes since #1270).)
         let mut back_to = Option::<String>::None;
+        // (Whether the page before ended with an item nobody could name while the step back
+        // overlapped it: the page after it can't be checked against anything (#1365 review).)
+        let mut blind = false;
         for _ in 0..MAX_PAGES {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = match mailbox {
@@ -876,6 +879,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (Against the raw first and last of each page: a distribution list ends one now and
             // then, and the step back re-lists it — the page after leads with it, not with a
             // contact, and only the raw ids tell a steady listing from a shifted one.)
+            capped |= blind;
             capped |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
             let repeated = std::mem::take(&mut back_to);
             back_to = page.last_listed.clone();
@@ -903,6 +907,9 @@ impl<E: HttpExchange> Run<'_, E> {
             let step = if page.listed <= 1 { page.listed } else { page.listed.saturating_sub(1) };
             if page.listed <= 1 {
                 back_to = None;
+                blind = false;
+            } else {
+                blind = page.last_listed.is_none();
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
@@ -1266,17 +1273,23 @@ impl<E: HttpExchange> Run<'_, E> {
             room.give_back(&read_already);
         }
         let (mut events, all_read, _) = self.read_whole(&listed, room, &|_| true).await?;
-        events.append(&mut reused);
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
-        for mut event in events {
+        // (Charged by the room are the items read now: what was read already had its room given
+        // back before the stretch was listed, and is kept under that bookkeeping.)
+        let read_now = events.len();
+        events.append(&mut reused);
+        // (Where the series id of an occurrence stops fitting: from there on nothing is kept.)
+        let mut cut = events.len();
+        for (at, event) in events.iter_mut().enumerate() {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
                 if let Some(master) = by_uid.get(&event.uid) {
                     // (The series id it is given is kept too: spent from the run's room. When it
                     // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
                     if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
                         download.complete = false;
+                        cut = at;
                         break;
                     }
                     event.series.clone_from(master);
@@ -1287,10 +1300,23 @@ impl<E: HttpExchange> Run<'_, E> {
                     event.kind = RemoteEventKind::Single;
                 }
             }
-            if event.kind != RemoteEventKind::SeriesMaster {
-                download.events.push(event);
+        }
+        // (What was charged for an event that isn't kept goes back to the room: a discarded
+        // occurrence must not cost the next calendar its read, and what a cut download keeps is
+        // exactly what its room pays for (#1365 review).)
+        let mut kept: Vec<RemoteEvent> = Vec::new();
+        let mut dropped: Vec<RemoteEvent> = Vec::new();
+        for (at, event) in events.into_iter().enumerate() {
+            if at < cut && event.kind != RemoteEventKind::SeriesMaster {
+                kept.push(event);
+            } else if at < read_now {
+                dropped.push(event);
             }
         }
+        if !dropped.is_empty() {
+            room.give_back(&dropped);
+        }
+        download.events.extend(kept);
         cap_download(&mut download);
         Ok(download)
     }

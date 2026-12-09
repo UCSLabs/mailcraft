@@ -6298,6 +6298,10 @@ impl Mailbox {
         }
         // Before an account is given a new id, which could be the one a missing default names.
         self.repair_default_account(&mut fixed);
+        // (The ids an account is known by after this loop: calendars and contacts books name
+        // their account by the id it had in the file — without them, the public-cache repair
+        // would look for stale mirrors under an id nobody has any more (#1270 review).)
+        let mut account_renamed: HashMap<Id, Id> = HashMap::new();
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
@@ -6307,6 +6311,7 @@ impl Mailbox {
                 self.next_id = self.next_id.saturating_add(1);
                 // Its list of categories goes with it, unless the old id is another account's.
                 if !seen.contains(&old) {
+                    account_renamed.insert(old, a.id);
                     if let Some(list) = self.account_categories.remove(&old) {
                         self.account_categories.insert(a.id, list);
                     }
@@ -6331,6 +6336,20 @@ impl Mailbox {
                 }
                 seen.insert(a.id);
                 fixed.push("an account id corrected".into());
+            }
+        }
+        // (The mirrors of an account that got a new id go with it: a stale public calendar whose
+        // account was renumbered would otherwise keep its cached events for ever (#1270 review).)
+        if !account_renamed.is_empty() {
+            for c in &mut self.calendars {
+                if let Some(new) = account_renamed.get(&c.origin.account) {
+                    c.origin.account = *new;
+                }
+            }
+            for f in &mut self.contact_folders {
+                if let Some(new) = account_renamed.get(&f.account) {
+                    f.account = *new;
+                }
             }
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a

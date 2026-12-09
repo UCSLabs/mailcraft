@@ -256,6 +256,8 @@ mod pop_tests;
 #[cfg(test)]
 mod public_keys_tests;
 #[cfg(test)]
+mod public_repair_tests;
+#[cfg(test)]
 mod recurrence_tests;
 #[cfg(test)]
 mod relay_without_sign_in_tests;

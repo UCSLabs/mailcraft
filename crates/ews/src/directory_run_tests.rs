@@ -1260,39 +1260,131 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
     );
 }
 
-/// A contacts listing as two pages: `shift` makes the second lead with the entry after the one
-/// the first ended with — what the listing looks like when a contact was deleted while it was
-/// being read.
-struct PagedContacts {
-    shift: bool,
+/// One day of the series `uid-1`, read whole, with no body: the test sizes the room by it.
+fn view_occurrence(id: &str) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k-{id}"/><t:UID>uid-1</t:UID><t:Subject>Stand-up</t:Subject><t:Body BodyType="Text"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Occurrence</t:CalendarItemType><t:ExpandedStart>2026-10-14T09:00:00Z</t:ExpandedStart><t:ExpandedEnd>2026-10-14T10:00:00Z</t:ExpandedEnd></t:CalendarItem>"#
+    )
+}
+
+/// A stand-in for one calendar: the listing brings the series `s-1` (its `uid-1`), the view two
+/// occurrences of it, and every `GetItem` answers without a body.
+struct SeriesOccurrences;
+
+impl crate::http::HttpExchange for SeriesOccurrences {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") { format!("{}{}", view_occurrence("o-1"), view_occurrence("o-2")) } else { master(0) };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            if body.contains(r#"Id="s-1""#) {
+                return reply(get_ok(&master(0)));
+            }
+            // (One response message per asked id, as the schema has it.)
+            let message = |id: &str| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+                    view_occurrence(id)
+                )
+            };
+            let asked: String = ["o-1", "o-2"].into_iter().filter(|id| body.contains(&format!(r#"Id="{id}""#))).map(message).collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// When the room runs out while the occurrences get their series id, the ones that are dropped
+/// give their room back: what the cut download keeps is exactly what the run paid for, and the
+/// discarded occurrences cost the calendars that come after nothing (#1365 review).
+#[test]
+fn a_cut_occurrence_gives_its_room_back() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let a = item_bytes(get_ok(&view_occurrence("o-1")), "o-1");
+    let mut run = directory_run(&client, &SeriesOccurrences);
+    // (Room for the series and both occurrences — and for the series id of exactly one of them.)
+    let mut room = EventsRoom { events: 10, bytes: m + 2 * a + 3, ..EventsRoom::new() };
+    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
+    assert_eq!(download.events.iter().filter(|event| event.kind == RemoteEventKind::Occurrence).count(), 1, "the one occurrence that fit is kept");
+    assert_eq!(room.bytes, a, "the dropped occurrence pays for nothing: {} bytes left, one occurrence costs {a}", room.bytes);
+    assert_eq!(room.events, 8, "and gives its event slot back too");
+}
+
+/// What the server did to a two-page contacts listing between its pages.
+#[derive(Clone, Copy)]
+enum Book {
+    /// Each page leads with the entry the page before ended with: nothing moved.
+    Steady,
+    /// The second page leads with the entry after the one the first ended with — what the
+    /// listing looks like when a contact was deleted while it was being read.
+    Shifted,
     /// The first page ends with a distribution list and the page after leads with it again:
     /// what a group standing at the page boundary looks like on the server.
-    group: bool,
+    GroupAtEdge,
+    /// The first page ends with a group the server gave no id and the page after leads with
+    /// it: the overlap it stands for can't be checked against anything.
+    IdlessTail,
+    /// The pages line up, but the page after leads with a group the server gave no id: its
+    /// first listed entry can't be named, so the overlap can't be confirmed either.
+    IdlessLead,
+}
+
+/// A contacts listing as two pages, answered as `book` plays out between them.
+struct PagedContacts {
+    book: Book,
 }
 
 impl crate::http::HttpExchange for PagedContacts {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
         let body = String::from_utf8_lossy(request.body());
         assert!(body.contains("<m:FindItem"), "{body}");
-        let item = |id: &str| {
-            if id.starts_with("d-") {
-                format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#)
-            } else {
-                format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)
-            }
+        // (The exact offset asked for: three entries listed means a step back to offset 2 —
+        // one page may not quietly ask where it likes (#1365 review).)
+        let offset: u32 = body
+            .split(r#"Offset=""#)
+            .nth(1)
+            .unwrap_or_default()
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>()
+            .parse()
+            .unwrap_or_default();
+        assert!(offset == 0 || offset == 2, "the second page is asked for at the overlap offset 2, not {offset}");
+        let item = |id: &str| match id {
+            "g" => "<t:DistributionList/>".to_string(),
+            id if id.starts_with("d-") => format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#),
+            id => format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#),
         };
         let page = |ids: &[&str], last: bool| {
             let items: String = ids.iter().map(|id| item(id)).collect();
             find_ok(&items, last)
         };
-        let xml = if body.contains(r#"Offset="0""#) {
-            if self.group { page(&["c-1", "c-2", "d-1"], false) } else { page(&["c-1", "c-2", "c-3"], false) }
-        } else if self.shift {
-            page(&["c-4", "c-5"], true)
-        } else if self.group {
-            page(&["d-1", "c-3"], true)
-        } else {
-            page(&["c-3", "c-4"], true)
+        let xml = match (offset, self.book) {
+            (0, Book::GroupAtEdge) => page(&["c-1", "c-2", "d-1"], false),
+            (0, Book::IdlessTail) => page(&["c-1", "c-2", "g"], false),
+            (0, _) => page(&["c-1", "c-2", "c-3"], false),
+            (_, Book::Steady) => page(&["c-3", "c-4"], true),
+            (_, Book::Shifted) => page(&["c-4", "c-5"], true),
+            (_, Book::GroupAtEdge) => page(&["d-1", "c-3"], true),
+            (_, Book::IdlessTail) => page(&["g", "c-3"], true),
+            (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
         };
         Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
     }
@@ -1314,12 +1406,12 @@ fn a_shifted_contacts_listing_is_not_whole() {
         class: "IPF.Contact".into(),
         rights: mailcraft_model::Rights::Edit,
     };
-    let steady = PagedContacts { shift: false, group: false };
+    let steady = PagedContacts { book: Book::Steady };
     let mut run = directory_run(&client, &steady);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(whole, "pages that hold still are whole");
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the stepped-back entry is not kept twice");
-    let shifted = PagedContacts { shift: true, group: false };
+    let shifted = PagedContacts { book: Book::Shifted };
     let mut run = directory_run(&client, &shifted);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(!whole, "a listing that shifted between its pages says nothing: {ids:?}");
@@ -1342,9 +1434,53 @@ fn a_page_ending_with_a_group_is_still_whole() {
         class: "IPF.Contact".into(),
         rights: mailcraft_model::Rights::Edit,
     };
-    let steady = PagedContacts { shift: false, group: true };
+    let steady = PagedContacts { book: Book::GroupAtEdge };
     let mut run = directory_run(&client, &steady);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(whole, "a group at the boundary is re-listed, not read as a shift: {ids:?}");
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3"], "the group takes no contact's place");
+}
+
+/// A page that ends with a group the server gave no id can't say what its last entry was: the
+/// step back overlaps an entry nobody can name, and the page after it could lead with anything —
+/// a listing walked over that must not say a live contact is gone (#1365 review).
+#[test]
+fn a_page_ending_with_an_idless_group_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let idless = PagedContacts { book: Book::IdlessTail };
+    let mut run = directory_run(&client, &idless);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "the overlap with a nameless group can't be checked: {ids:?}");
+}
+
+/// A page that leads with a group the server gave no id can't confirm its overlap either: the
+/// id of a later item must never stand in for the name of its first listed entry — with one,
+/// the run would take a shifted listing for a steady one (#1365 review).
+#[test]
+fn a_page_leading_with_an_idless_group_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let idless = PagedContacts { book: Book::IdlessLead };
+    let mut run = directory_run(&client, &idless);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "the page's first listed entry stays nameless: {ids:?}");
 }

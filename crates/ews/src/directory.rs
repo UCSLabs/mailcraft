@@ -387,7 +387,9 @@ impl FindContacts {
                 }
                 page.listed = page.listed.saturating_add(1);
                 let raw = item_id(item).map(|(id, _)| id);
-                if page.first_listed.is_none() {
+                if page.listed == 1 {
+                    // (The first item's id, or none: a later item's id must never stand in for
+                    // an id-less first one — a run checks the overlap against it (#1365 review).)
                     page.first_listed = raw.clone();
                 }
                 page.last_listed = raw;
