@@ -265,20 +265,20 @@ msgstr "* Velikosti izpuščajo sporočila, katerih velikost tukaj ni znana: na 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ action"
-msgstr "+ dejanje"
+msgid "+ Add a condition"
+msgstr "+ Dodaj pogoj"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ condition"
-msgstr "+ pogoj"
+msgid "+ Add an action"
+msgstr "+ Dodaj dejanje"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ exception"
-msgstr "+ izjema"
+msgid "+ Add an exception"
+msgstr "+ Dodaj izjemo"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -787,6 +787,12 @@ msgid "A message to somebody who has no Public key goes as it is, and the window
 msgstr "Sporočilo osebi brez javnega ključa odide tako, kot je, okno pa na to opozori pred Pošlji."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new rule is for one account: choose it in Rules for"
+msgstr "Novo pravilo velja za en račun: izberite ga v Pravila za"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
@@ -867,6 +873,12 @@ msgstr "Poročilo se zapiše poleg vašega nabiralnika."
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule for every account can't be changed here: make a new rule for one account instead"
+msgstr "Pravila za vse račune tu ni mogoče spremeniti: namesto tega ustvarite novo pravilo za en račun"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Pravilo potrebuje ime in nekaj, kar naj išče."
 
@@ -875,6 +887,36 @@ msgstr "Pravilo potrebuje ime in nekaj, kar naj išče."
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "Pravilo mora nekaj početi: dejanje ali namizno opozorilo."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule still to go to the server stands after those there: it can be moved once it is there"
+msgstr "Pravilo, ki mora še na strežnik, stoji za tistimi, ki so že tam: premaknete ga lahko, ko bo tam"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej strežnikova, nato pravila tega računalnika, nato pravila za Vsi računi."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej strežnikova, nato pravila tega računalnika."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej ta, nato pravila za Vsi računi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1124,8 +1166,8 @@ msgstr "Podpis računa"
 msgid "Accounts"
 msgstr "Računi"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Actions"
 msgstr "Dejanja"
@@ -1617,7 +1659,7 @@ msgid "All Sent Items"
 msgstr "Vsi poslani predmeti"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/widgets.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "All accounts"
 msgstr "Vsi računi"
@@ -1661,8 +1703,8 @@ msgstr "Vse"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "All the conditions must hold"
-msgstr "Izpolnjeni morajo biti vsi pogoji"
+msgid "All of them must hold"
+msgstr "Veljati morajo vsi"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/forms.rs
@@ -1735,6 +1777,12 @@ msgstr "Že dodano"
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "Že med vašimi stiki"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Also"
+msgstr "Tudi"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2031,6 +2079,12 @@ msgstr "Odgovorite na vabilo v svojem koledarju. Organizatorju s tega računa ni
 #, fuzzy
 msgid "Answer the invitation. You are asked whether to tell the organizer."
 msgstr "Odgovorite na vabilo. Program vas vpraša, ali naj obvesti organizatorja."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Any one of them leaves the message alone"
+msgstr "Če velja katera koli od njih, sporočilo ostane nedotaknjeno"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2883,6 +2937,18 @@ msgstr "Nazaj na sporočilo"
 #, fuzzy
 msgid "Back to account settings"
 msgstr "Nazaj na nastavitve računa"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: the rule isn't changed"
+msgstr "Nazaj na pravila: pravilo ni spremenjeno"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: this rule isn't made"
+msgstr "Nazaj na pravila: to pravilo ni ustvarjeno"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -4341,6 +4407,12 @@ msgstr "Dokončano dne {date}"
 msgid "Completed."
 msgstr "Dokončano."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Conditions"
+msgstr "Pogoji"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -5273,8 +5345,8 @@ msgstr "Trajno izbriši"
 msgid "Delete Recurring Item"
 msgstr "Izbriši ponavljajoči se element"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete Rule"
 msgstr "Izbriši pravilo"
@@ -5356,12 +5428,6 @@ msgstr "Želite izbrisati ta dogodek?"
 #, fuzzy
 msgid "Delete this key from this computer"
 msgstr "Izbriši ta ključ iz tega računalnika"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Delete this rule"
-msgstr "Izbriši to pravilo"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -5608,12 +5674,6 @@ msgstr "Prikazno ime"
 #, fuzzy
 msgid "Distribution list"
 msgstr "Seznam prejemnikov"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Do"
-msgstr "Izvedi"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6185,12 +6245,6 @@ msgstr "Uredi podpis kot besedilo"
 msgid "Edit task"
 msgstr "Uredi opravilo"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Edit this rule"
-msgstr "Uredi to pravilo"
-
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -6602,6 +6656,12 @@ msgstr "Vse, kar naredi vmesnik, je ukaz: {commands} ukazov, ki pokrivajo {perce
 #, fuzzy
 msgid "Except if"
 msgstr "Razen če"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Exceptions"
+msgstr "Izjeme"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -8173,6 +8233,12 @@ msgstr "Skrij ta koledar"
 msgid "Hide this message's warning again"
 msgstr "Znova skrij opozorilo tega sporočila"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Hide what this rule does"
+msgstr "Skrij, kaj naredi to pravilo"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
 #, fuzzy
@@ -9018,6 +9084,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "Stisnjeno je z bzip2, ki ga MailCraft še ne zna odpreti."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "Izbriše se tudi na strežniku {address}, ko bo MailCraft smel spreminjati pravila strežnika (Datoteka › Informacije › Vprašaj znova)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "Izbriše se tudi na strežniku {address}."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -9351,8 +9429,8 @@ msgstr "Obdrži pošto v mejah te naprave"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "Pustite, da MailCraft teče za pošto in opomnike, ko zaprete njegovo okno. Kliknite njegovo ikono ob uri, da ga znova pokažete, ali v meniju ikone izberite Končaj. Če sistemske vrstice ni, zapiranje konča MailCraft."
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "Obdrži pravilo na strežniku"
@@ -9428,12 +9506,6 @@ msgstr "Obdrži to"
 #, fuzzy
 msgid "Keep this person in"
 msgstr "Obdrži to osebo v"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "Obdrži to pravilo na strežniku računa: izberite katerega. Nato tam teče ne glede na to, ali je MailCraft odprt, za pošto tega računa"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10161,12 +10233,6 @@ msgstr "Pošta na tem telefonu"
 msgid "Mail only"
 msgstr "Samo pošta"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Mail that any one exception holds for is left alone"
-msgstr "Pošta, za katero velja katera koli izjema, je prepuščena sama sebi"
-
 #. command label, interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10226,6 +10292,12 @@ msgstr "MailCraft ne more hraniti pravil tega računa na njegovem strežniku"
 #, fuzzy
 msgid "MailCraft can't open {name} because of its file type."
 msgstr "MailCraft ne more odpreti {name} zaradi vrste datoteke."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't run a rule with parts it can't show"
+msgstr "MailCraft ne more zagnati pravila z deli, ki jih ne more prikazati"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -10299,8 +10371,8 @@ msgstr "MailCraft map računa JMAP še ne preimenuje in ne premika: njegov stre�
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft še ne podpira POP. Namesto tega uporabite ponudnikov strežnik IMAP (običajno imap.<vaša domena>, vrata 993)."
 
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
 msgstr "MailCraft tega pravila s strežnika še ni prebral: spremenite ga po naslednjem Pošlji/prejmi"
@@ -11272,6 +11344,18 @@ msgid "More commands"
 msgstr "Več ukazov"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for the rule {name}"
+msgstr "Več za pravilo {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for this rule"
+msgstr "Več za to pravilo"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -11424,6 +11508,18 @@ msgstr "Premakni samo sestanke"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Premaknite sporočilo v mapo, da odprete ali shranite njegove priloge"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Premakni pravilo {name} navzdol: izvede se pozneje"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Premakni pravilo {name} navzgor: izvede se prej"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -12484,6 +12580,12 @@ msgstr "Brez odziva"
 #, fuzzy
 msgid "No results in {scope}"
 msgstr "Ni rezultatov v {scope}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "No rule here has that name."
+msgstr "Nobeno pravilo tukaj nima tega imena."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16117,6 +16219,12 @@ msgid "Rules for"
 msgstr "Pravila za"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Pravila iz časa, preden je pravilo veljalo za en račun. Tečejo na pošti vseh računov, po lastnih pravilih računa."
+
+#. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
 msgid "Rules: Microsoft no longer takes the sign-in"
@@ -16170,6 +16278,12 @@ msgstr "Pravila: strežniških pravil s to prijavo ni mogoče prebrati"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Pravila: čakanje na vaše dovoljenje za shranjevanje na strežniku"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run Rule Now"
+msgstr "Zaženi pravilo zdaj"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16207,8 +16321,26 @@ msgstr "Zaženi vsako vključeno pravilo v mapi {folder}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "Zaženi pravilo {name} za pošto, ko prispe"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Zaženi vključena pravila za Vsi računi v mapi {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Zaženi to pravilo za pošto, ko prispe"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run this rule over {folder}"
+msgstr "Zaženi to pravilo na mapi {folder}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16769,6 +16901,12 @@ msgstr "Išči pošto (poskusite from:, has:attachment, is:unread)"
 #, fuzzy
 msgid "Search people"
 msgstr "Išči ljudi"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Search rules by name"
+msgstr "Išči pravila po imenu"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -18060,6 +18198,12 @@ msgstr "Prikazuj uporabniška imena, prikazna imena ali prava imena"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Prikazuj številke tednov v mesečnem pogledu in v izbirniku datuma"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Show what this rule does"
+msgstr "Pokaži, kaj naredi to pravilo"
+
 #. command label, interface, ribbon
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -19071,6 +19215,12 @@ msgstr "Podrs v desno"
 #, fuzzy
 msgid "Switch"
 msgstr "Preklopi"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Switch the rule on to run it"
+msgstr "Vklopite pravilo, da ga zaženete"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21034,6 +21184,12 @@ msgstr "Storitev za poročila trenutno ne deluje. Pozneje poskusite znova ali jo
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Odgovor storitve za poročila ni bil tak, da bi ga MailCraft razumel, zato je poročilo morda prispelo. Pozneje poskusite znova ali ga odprite na GitHubu."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "Pravilo „{name}“ bo izbrisano."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -21043,6 +21199,12 @@ msgstr[0] "Pravilo \"{rule}\" ni moglo premakniti {n} sporočila: {why}"
 msgstr[1] "Pravilo \"{rule}\" ni moglo premakniti {n} sporočil. Prvi razlog: {why}"
 msgstr[2] "Pravilo \"{rule}\" ni moglo premakniti {n} sporočil. Prvi razlog: {why}"
 msgstr[3] "Pravilo \"{rule}\" ni moglo premakniti {n} sporočil. Prvi razlog: {why}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
+msgstr "Stran pravila tega pravila ne more prikazati v celoti: hkrati išče več kategorij ali besede s podpičjem"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -21863,8 +22025,20 @@ msgstr "Tema"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Then"
+msgstr "Potem"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Then run it over the mail already in {folder}"
 msgstr "Nato ga zaženite na pošti, ki je že v {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "Ni mape Prejeto, na kateri bi se pravila zagnala"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -24314,6 +24488,18 @@ msgstr "Izid prejšnjega Pošlji/prejmi: zadnji ni prinesel ničesar novega"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "Kaj se zahteva od povabljenih, določi organizator."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule does to the message"
+msgstr "Kaj pravilo naredi s sporočilom"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Kaj naredi pravilo {name}"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -24415,7 +24601,7 @@ msgid "What's new and how to get it:"
 msgstr "Kaj je novega in kako to dobiti:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "Kdaj"
@@ -25551,6 +25737,12 @@ msgstr "pravilo velja za lastno pošto računa, ne za pošto skupnega poštnega 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's"
+msgstr "pravilo velja za lastno pošto računa, ne za spletni arhiv"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule of one account can't go to another account's server"
 msgstr "pravilo enega računa ne more na strežnik drugega računa"
 
@@ -26090,6 +26282,12 @@ msgstr "mapa {p} ni od tega računa"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "mape so ugnezdene pregloboko"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "for the mail of {account}"
+msgstr "za pošto računa {account}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27189,6 +27387,13 @@ msgstr "naslov prejemnika vsebuje {words}"
 msgid "replies can go to at most {n} addresses"
 msgstr "odgovori lahko gredo na največ {n} naslovov"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "rule"
+msgid "When"
+msgstr "Ko"
+
 #. name
 #: crates/engine/src/agent.rs
 #, fuzzy
@@ -27384,6 +27589,12 @@ msgstr "nekateri prejemniki skrite kopije že imajo svojo kopijo tega sporočila
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ali @example.org"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "stop processing more rules"
+msgstr "ne obdelaj več pravil"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28410,12 +28621,6 @@ msgstr "strežnik se ni oglasil kot strežnik IMAP"
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "strežnik tega ni sprejel ({why})"
-
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
-#, fuzzy
-msgid "the server doesn't let the rule next to it be moved"
-msgstr "strežnik ne dovoli premika sosednjega pravila"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -31940,6 +32145,46 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "+ action"
+#~ msgstr "+ dejanje"
+
+#, fuzzy
+#~ msgid "+ condition"
+#~ msgstr "+ pogoj"
+
+#, fuzzy
+#~ msgid "+ exception"
+#~ msgstr "+ izjema"
+
+#, fuzzy
+#~ msgid "All the conditions must hold"
+#~ msgstr "Izpolnjeni morajo biti vsi pogoji"
+
+#, fuzzy
+#~ msgid "Delete this rule"
+#~ msgstr "Izbriši to pravilo"
+
+#, fuzzy
+#~ msgid "Do"
+#~ msgstr "Izvedi"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "Uredi to pravilo"
+
+#, fuzzy
+#~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
+#~ msgstr "Obdrži to pravilo na strežniku računa: izberite katerega. Nato tam teče ne glede na to, ali je MailCraft odprt, za pošto tega računa"
+
+#, fuzzy
+#~ msgid "Mail that any one exception holds for is left alone"
+#~ msgstr "Pošta, za katero velja katera koli izjema, je prepuščena sama sebi"
+
+#, fuzzy
+#~ msgid "the server doesn't let the rule next to it be moved"
+#~ msgstr "strežnik ne dovoli premika sosednjega pravila"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
