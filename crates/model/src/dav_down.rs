@@ -204,6 +204,10 @@ pub struct DavAsk {
     /// else.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub writes: Vec<DavWrite>,
+    /// The calendars are Google Calendar's ([`crate::DavServer::google`]): read at Google's one
+    /// CalDAV origin with the account's Google sign-in, which the host hands in; never a password.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub google: bool,
 }
 
 /// A resource to put `body` over, only while it still has the ETag `etag`. Its `Debug` shows
@@ -355,6 +359,7 @@ impl std::fmt::Debug for DavAsk {
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
             .field("writes", &self.writes.len())
+            .field("google", &self.google)
             .finish()
     }
 }
@@ -454,6 +459,10 @@ pub enum DavProblem {
     WrongPassword,
     /// The server asks for a kind of sign-in this version doesn't do.
     UnsupportedSignIn,
+    /// Google Calendar: the account's Google sign-in doesn't allow its calendars (it was given
+    /// before they were asked for, or the owner left them out on Google's page), or it has run
+    /// out. The owner signs in again and allows them; no password is ever asked for.
+    SignInAgain,
     /// The server couldn't be reached, or the connection failed.
     Unreachable,
     /// The server's certificate isn't one the system or the owner trusts.
