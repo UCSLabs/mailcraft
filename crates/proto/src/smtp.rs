@@ -232,7 +232,7 @@ impl<S: Read + Write> Smtp<S> {
         }
         let utf8 = !from.is_ascii() || recipients.iter().any(|r| !r.is_ascii()) || has_utf8_header(message);
         if utf8 && (!self.ext.smtp_utf8 || !self.ext.eight_bit_mime) {
-            return Err(ProtoError::Protocol(said!("the server does not support internationalized e-mail addresses or headers")));
+            return Err(ProtoError::UnsupportedMessage(said!("the server does not support internationalized e-mail addresses or headers")));
         }
         let (data, size) = data_block(message);
         let mut mail = format!("MAIL FROM:<{from}>");

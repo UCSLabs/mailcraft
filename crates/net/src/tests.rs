@@ -1018,6 +1018,25 @@ fn one_message_is_sent() {
 }
 
 #[test]
+fn unsupported_international_mail_does_not_block_the_rest_of_the_outbox() {
+    let smtp = Fake::smtp(smtp_world());
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    request.outbox = vec![
+        Message { id: 501, to: vec![Address::new("", "δοκιμή@example.org")], subject: "International".into(), ..Default::default() },
+        Message { id: 502, to: vec![Address::new("", "bob@example.org")], subject: "ASCII".into(), ..Default::default() },
+    ];
+
+    let result = sync(&request);
+    assert_eq!(result.sent, [502], "{result:?}");
+    assert_eq!(result.errors.len(), 1, "{result:?}");
+    assert!(result.errors[0].contains("internationalized"), "{result:?}");
+    assert!(result.refused.is_empty());
+    let world = smtp.world();
+    assert_eq!((world.connections, world.delivered.len()), (1, 1));
+    assert_eq!(world.delivered[0].recipients, ["bob@example.org"]);
+}
+
+#[test]
 fn quoted_and_internationalized_addresses_reach_a_fake_smtp_server() {
     let smtp = Fake::smtp(SmtpWorld { auth: false, offer_smtputf8: true, ..smtp_world() });
     let account = account(None, Some(&smtp));

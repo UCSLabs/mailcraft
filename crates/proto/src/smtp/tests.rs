@@ -406,13 +406,12 @@ fn a_refusal_for_good_is_told_from_one_to_try_again() {
 
 #[test]
 fn unsafe_addresses_are_never_sent() {
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 5] = [
         ("ada@example.org", &[]),
         ("ada@example.org", &["bob@example.org>\r\nRCPT TO:<eve@example.org"]),
         ("ada@example.org", &["bob smith@example.org"]),
         ("ada@example.org", &[""]),
         ("ada@example.org\r\nDATA", &["bob@example.org"]),
-        ("ada@example.org", &["bøb@example.org"]),
     ];
     for (from, to) in cases {
         let mut s = Script::new("250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n");
@@ -449,7 +448,7 @@ fn internationalized_mail_requires_smtputf8_and_eight_bit_mime() {
             let mut s = Script::new(offered);
             let mut smtp = Smtp::resume(&mut s);
             smtp.hello("localhost").unwrap();
-            assert!(smtp.send("ada@example.org", &[recipient], message).is_err());
+            assert!(matches!(smtp.send("ada@example.org", &[recipient], message), Err(ProtoError::UnsupportedMessage(_))));
             assert!(!s.sent().contains("MAIL FROM:"), "{offered:?}");
         }
     }
