@@ -388,7 +388,7 @@ fn message_of<R: Read + Seek>(pst: &mut Pst<R>, m: &mailcraft_pst::Message, item
         out.headers.push(("Sensitivity".to_string(), s.to_string()));
     }
     if let Some(id) = item.named.keywords {
-        let own: Vec<String> = text.list(p, id).iter().filter_map(|c| mailcraft_model::clean_name(c)).take(MAX_CATEGORIES).collect();
+        let own: Vec<String> = text.list(p, id).iter().filter_map(|c| mailcraft_model::remote::category_name(c)).take(MAX_CATEGORIES).collect();
         if !own.is_empty() {
             out.categories = own;
         }
@@ -564,7 +564,9 @@ fn body<R: Read + Seek>(pst: &mut Pst<R>, m: &mailcraft_pst::Message, text: &Tex
 
 /// The categories an item keeps (PidNameKeywords).
 pub(super) fn own_categories(p: &Properties, named: &Named, text: &Text) -> Vec<String> {
-    named.keywords.map_or_else(Vec::new, |id| text.list(p, id).iter().filter_map(|c| mailcraft_model::clean_name(c)).take(MAX_CATEGORIES).collect())
+    named
+        .keywords
+        .map_or_else(Vec::new, |id| text.list(p, id).iter().filter_map(|c| mailcraft_model::remote::category_name(c)).take(MAX_CATEGORIES).collect())
 }
 
 /// The text of an item that isn't mail (an appointment's notes, a task's): its plain text, else

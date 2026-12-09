@@ -131,7 +131,7 @@ pub fn pdf(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<(Vec<u8>, u
     let mut pictures = picture::Pictures::default();
     let (pages, cut) = layout::pages_cut(docs, &mut faces, &mut pictures, options);
     let count = pages.len();
-    Ok((pdf::write(&pages, &mut faces, &pictures, options), count, cut))
+    Ok((pdf::write(&pages, &mut faces, &pictures, options)?, count, cut))
 }
 
 /// The text of each page of `docs` as it is laid out, line by line: what [`pdf`] puts on paper,

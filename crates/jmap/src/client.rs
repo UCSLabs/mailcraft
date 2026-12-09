@@ -210,6 +210,23 @@ impl Client {
         Ok(HttpRequest::new(Method::Post, address, RequestKind::Upload, self.credentials.authorization()).with_octets(media_type, octets))
     }
 
+    /// The HTTP request that opens the event source (RFC 8620 §7.3) for the type names `types` (joined with
+    /// commas), closed by the server after the first state change when `close_after_state`, with a ping
+    /// every `ping` seconds (0: none). The values go in the template the session gave and nowhere else: the
+    /// credentials travel in the `Authorization` field, never in the address. `None` when the session
+    /// names no usable event source, or one on another origin than its own (the credentials go to that
+    /// server alone, as for every other address of a session).
+    pub fn event_source_request(&self, types: &str, close_after_state: bool, ping: u32) -> Result<Option<HttpRequest>, Error> {
+        let Some(template) = self.session.event_source_template() else { return Ok(None) };
+        let ping = ping.to_string();
+        let closeafter = if close_after_state { "state" } else { "no" };
+        let address = template.expand(&[("types", types), ("closeafter", closeafter), ("ping", &ping)])?;
+        if !address.same_origin(self.session.address()) {
+            return Ok(None);
+        }
+        Ok(Some(HttpRequest::new(Method::Get, address, RequestKind::EventSource, self.credentials.authorization())))
+    }
+
     /// Reads the response to a [`Client::upload_request`]: the id of the blob the server made of the octets
     /// (RFC 8620 §6.1 `blobId`).
     pub fn read_upload(&self, request: &HttpRequest, response: &HttpResponse) -> Result<Id, Error> {

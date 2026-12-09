@@ -197,6 +197,9 @@ impl MailApp {
         if mailbox.is_shared() && quiet && self.shared_refused.contains_key(&account) {
             return None;
         }
+        if self.server_searching.renewing_account() == Some(owner.id) {
+            return None;
+        }
         let oauth = owner.oauth.clone()?;
         let kept = self.tokens.get(&owner.id).or(self.graph_tokens.get(&owner.id)).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
         let refresh = kept.or_else(|| self.remembered("refresh", owner.id)).unwrap_or_default();

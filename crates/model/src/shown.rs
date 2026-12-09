@@ -18,6 +18,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{Attachment, Message};
 
+/// Largest picture part the reading pane looks at, in bytes; Save Picture As saves up to the same.
+pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
 /// Most content ids kept from one body.
 pub const MAX_SHOWN_IDS: usize = 4_096;
 /// Most tags looked at in one body.

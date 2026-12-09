@@ -111,3 +111,32 @@ fn space_in_a_text_field_is_typed_not_a_scroll() {
     press(&mut harness, Key::Space);
     assert!((top(&harness, id) - start).abs() < 0.5, "the message didn't move");
 }
+
+/// After a click on a message's row in the list, Space still pages the reading pane.
+#[test]
+fn after_a_click_in_the_list_space_pages_the_reading_pane() {
+    let (mut harness, id) = long_message();
+    let start = top(&harness, id);
+    let row = harness.state().hit.rect("message", id).unwrap().center();
+    click(&mut harness, row);
+    press(&mut harness, Key::Space);
+    assert!(start - top(&harness, id) > 300.0, "Space pages down");
+}
+
+/// Space on a widget that has the keyboard (a group's heading, a button) is that widget's: it
+/// presses it and doesn't page the reading pane too (#2432: `typing` is any widget with the
+/// keyboard, not only a text field).
+#[test]
+fn space_on_a_focused_button_is_the_buttons_not_a_scroll() {
+    use egui_kittest::kittest::{By, Queryable as _};
+    let (mut harness, id) = long_message();
+    let start = top(&harness, id);
+    let group = harness.state_mut().session.rows().iter().find_map(|r| r.group.clone()).expect("the list has groups");
+    harness.query_all(By::new().role(egui::accesskit::Role::Button).label(&group)).next().expect("the group's heading").focus();
+    harness.run_steps(2);
+    assert!(harness.ctx.memory(|m| m.focused()).is_some(), "the heading has the keyboard");
+    press(&mut harness, Key::Space);
+    let s = &harness.state().session;
+    assert!(s.prefs.is_collapsed(s.view.folder, &group), "Space pressed the heading");
+    assert!((top(&harness, id) - start).abs() < 0.5, "the message didn't move");
+}

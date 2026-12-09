@@ -66,7 +66,7 @@ fn page(said: bool) -> MessagePage {
 fn marks() -> MessagePage {
     let messages = MAIL
         .iter()
-        .map(|(id, _, _)| GraphMessage { server: ServerMessage { id: (*id).into(), read: true, ..Default::default() }, ..Default::default() })
+        .map(|(id, _, _)| GraphMessage { server: ServerMessage { id: (*id).into(), read: Some(true), ..Default::default() }, ..Default::default() })
         .collect();
     MessagePage { folder: "F".into(), messages, ..Default::default() }
 }

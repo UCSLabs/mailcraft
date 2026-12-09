@@ -6,6 +6,11 @@
 
 use std::str::FromStr;
 
+thread_local! {
+    /// How many times [`sha256`] has hashed on this thread: what a chain's walk costs, counted.
+    pub(super) static HASHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 use x509_cert::der::asn1::{BitString, Ia5String, ObjectIdentifier, OctetString};
 use x509_cert::der::{Any, Decode, Encode, Reader, SliceReader, Tag};
 use x509_cert::ext::Extension;
@@ -1378,4 +1383,41 @@ fn a_capped_path_without_a_root_doesnt_hide_a_whole_chain() {
     assert_eq!(chain(&leaf_der, &pool, 2), vec![inter_der.clone()]);
     // With no root anywhere: the first path, as far as `max` lets it go.
     assert_eq!(chain(&leaf_der, &[cross_der.clone(), mid_der.clone(), inter_der], 2), vec![cross_der, mid_der]);
+}
+
+/// #2414: a store full of large authorities of two long names, each name with one key, that
+/// name each other and lead to no root, makes the walk take every step it may; each certificate
+/// is hashed and each name compared as a number once, not again at each step, so signing
+/// doesn't wait on it.
+#[test]
+fn a_store_of_look_alike_authorities_is_walked_quickly() {
+    use super::certificate::{MAX_AUTHORITIES, MAX_AUTHORITY_BYTES, chain};
+    let params = |name: String| {
+        let mut p = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        p.distinguished_name = rcgen::DistinguishedName::new();
+        p.distinguished_name.push(rcgen::DnType::CommonName, name);
+        p.use_authority_key_identifier_extension = true;
+        p.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        p.custom_extensions = vec![rcgen::CustomExtension::from_oid_content(&[1, 3, 6, 1, 4, 1, 55555, 1], vec![0x04; 6_000])];
+        p
+    };
+    let (a_key, b_key) = (new_key(), new_key());
+    let (a, b) = (params(format!("A {}", "Example ".repeat(500))), params(format!("B {}", "Example ".repeat(500))));
+    let pool: Vec<Vec<u8>> = (0..MAX_AUTHORITIES)
+        .map(|i| {
+            let (p, key, by, by_key) = if i % 2 == 0 { (&a, &a_key, &b, &b_key) } else { (&b, &b_key, &a, &a_key) };
+            p.clone().signed_by(key, &rcgen::Issuer::new(by.clone(), by_key)).unwrap().der().to_vec()
+        })
+        .collect();
+    assert!(pool.iter().map(Vec::len).sum::<usize>() <= MAX_AUTHORITY_BYTES);
+    let (_, leaf_der) = issued_by_key("Owner", false, &new_key(), Some((&a, &a_key)));
+    HASHES.with(|n| n.set(0));
+    let started = std::time::Instant::now();
+    let found = chain(&leaf_der, &pool, 8);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    // Each certificate of the store once, and the signer's.
+    assert_eq!(HASHES.with(std::cell::Cell::get), MAX_AUTHORITIES + 1);
+    // No root: the first path, as far as `max` lets it go.
+    let at: Vec<Option<usize>> = found.iter().map(|der| pool.iter().position(|p| p == der)).collect();
+    assert_eq!(at, (0..8).map(Some).collect::<Vec<_>>());
 }

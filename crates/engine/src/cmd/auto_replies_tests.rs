@@ -7,7 +7,7 @@ use mailcraft_model::Id;
 use mailcraft_model::auto_replies::MAX_REPLY_TEXT;
 use serde_json::{Value, json};
 
-use super::auto_replies::{NOT_MICROSOFT, NOT_READ, SHARED, any_on};
+use super::auto_replies::{NOT_READ, NOT_SUPPORTED, SHARED, any_on};
 use crate::Session;
 use crate::agent::{self, Access, Class};
 
@@ -151,7 +151,7 @@ fn what_cant_be_is_refused_with_a_reason() {
     }
     assert!(s.run("account.automaticReplies", &json!({"account": 999_999})).is_err());
     let mut alone = Session::at(crate::sample::mailbox(NOW, 0), NOW, 0);
-    assert_eq!(alone.run("account.automaticReplies", &json!({})).unwrap_err().to_string(), NOT_MICROSOFT);
+    assert_eq!(alone.run("account.automaticReplies", &json!({})).unwrap_err().to_string(), NOT_SUPPORTED);
     // A shared mailbox's are its managers'.
     if let Some(a) = s.mailbox.accounts.iter_mut().find(|a| a.id == account) {
         a.kind = mailcraft_model::AccountKind::Microsoft;

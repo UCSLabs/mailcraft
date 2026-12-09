@@ -44,7 +44,7 @@ fn rules_round_trip_as_json() {
         ..Default::default()
     };
     let json = serde_json::to_string(&rule).unwrap();
-    assert!(json.contains(r#""type":"moveTo","value":9"#), "{json}");
+    assert!(json.contains(r#"{"type":"moveTo","value":9}"#), "{json}");
     assert_eq!(serde_json::from_str::<Rule>(&json).unwrap(), rule);
 }
 
@@ -631,4 +631,14 @@ fn sent_only_to_me_doesnt_hold_of_recipients_cut_short() {
     let copied = mb.messages.values().filter(|m| m.folder == theirs).count();
     let placed = mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { account, .. } if *account == other)).count();
     assert!(!rule.matches_in(&msg, &how) && (copied, placed) == (0, 0), "acted on a guess: copies {copied}, placed on the IMAP server {placed}");
+}
+
+#[test]
+fn repeated_words_or_conditions_compare_by_how_many_of_each() {
+    let subject = |w: &[&str]| Condition::SubjectContains(words(w));
+    // (#2430) Every word of one is in the other, but not as often: a change, which is sent.
+    assert!(!same_conditions(&[subject(&["a", "a", "b"])], &[subject(&["a", "b", "b"])]));
+    assert!(!same_conditions(&[subject(&["a"]), subject(&["a"]), subject(&["b"])], &[subject(&["a"]), subject(&["b"]), subject(&["b"])]));
+    assert!(same_conditions(&[subject(&["A", "b", "a"])], &[subject(&["b", "a", "a"])]));
+    assert!(same_conditions(&[Condition::HasAttachment, subject(&["x"])], &[subject(&["X"]), Condition::HasAttachment]));
 }

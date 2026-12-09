@@ -97,6 +97,7 @@ impl MailApp {
     pub(crate) fn calendar_job_for(&self, account: Id) -> bool {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
         self.calendar.jobs.account().is_some_and(|busy| busy == owner || busy == account)
+            || self.server_searching.renewing_account().is_some_and(|busy| busy == owner || busy == account)
     }
 
     /// A Send/Receive the owner asked for was started for `account`: its calendar and contacts
@@ -284,7 +285,8 @@ impl MailApp {
     }
 
     /// A Graph token that a job obtained: kept for the session, and its refresh token is the
-    /// account's newest, for mail and Graph alike.
+    /// account's newest, for mail and Graph alike. A refresh token alone (a job that used the
+    /// access token it was handed, #2353) leaves the access token that is kept as it is.
     pub(crate) fn keep_graph_tokens(&mut self, account: Id, tokens: Tokens) {
         // Somebody else's are neither used nor remembered (#103).
         if self.signed_in_as_other(account, &tokens) {
@@ -296,6 +298,12 @@ impl MailApp {
             if let Some(mail) = self.tokens.get_mut(&account) {
                 mail.refresh = tokens.refresh.clone();
             }
+        }
+        if tokens.access.is_empty()
+            && let Some(held) = self.graph_tokens.get_mut(&account)
+        {
+            held.refresh = tokens.refresh;
+            return;
         }
         let now = mailcraft_time::now();
         self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });

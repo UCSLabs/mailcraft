@@ -22,6 +22,8 @@ fn a_small_picture_gives_its_size_and_pixels() {
 fn junk_and_damaged_pictures_give_none() {
     assert!(picture_rgba(b"").is_none());
     assert!(picture_rgba(b"not a picture at all").is_none());
+    // A drawing is not copied as pixels, and is not read here.
+    assert!(picture_rgba(b"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4'/></svg>").is_none());
     let png = flat(64, 64);
     assert!(picture_rgba(&png[..png.len() / 2]).is_none());
     let mut bad = png.clone();

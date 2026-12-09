@@ -302,3 +302,35 @@ fn the_line_is_worked_out_again_when_always_sign_changes() {
     }
     assert!(!is_marker(crate::encryption::shown(&mut app)));
 }
+
+/// #2422: past the twelve addresses and keys a key conflict names, the stop says how many more
+/// there are (Remove takes them too), as it does for recipients without a key.
+#[test]
+fn the_stop_says_how_many_conflicts_and_keys_it_doesnt_name() {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_engine::cmd::encrypting::{Candidate, KeyConflict};
+    let mut app = app();
+    let compose = app.session.compose_id().unwrap();
+    let candidates: Vec<Candidate> = (0..14).map(|i| Candidate { fingerprint: format!("{i:040X}"), seen: NOW }).collect();
+    let conflicts = (0..13).map(|i| KeyConflict { address: format!("r{i}@lumen.example"), candidates: candidates.clone() }).collect();
+    let shown = (0, String::new(), String::new(), String::new(), String::new());
+    app.dialog = Some(Dialog::EncryptStop(Box::new(crate::encryption::Stop {
+        addresses: Vec::new(),
+        conflicts,
+        format: SignatureFormat::OpenPgp,
+        compose,
+        shown,
+    })));
+    let mut h =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 2000.0)).build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(4);
+    assert!(h.query_by_label("+1 more recipient").is_some(), "the thirteenth address is counted");
+    assert_eq!(h.query_all_by_label("+2 more keys").count(), 12, "the keys past twelve are counted, for each address named");
+}
