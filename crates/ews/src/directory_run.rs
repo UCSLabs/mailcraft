@@ -668,12 +668,19 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, room).await {
+            // (Read against a copy of the room, committed only when the download is kept: what a
+            // read asked for and then lost — a series read, a view refused — must not leave the
+            // later calendars of this run short (#1365 review).)
+            let mut trial = *room;
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut trial).await {
                 Ok(mut download) => {
+                    *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
                     if !download.complete && room.spent() {
+                        // (Cut short: the list is not whole until this calendar's read is.)
                         cut.push(short(folder, remote_id));
+                        list.complete = false;
                     } else {
                         room_alone &= download.complete;
                     }
@@ -691,9 +698,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        if room.spent() {
-            list.complete = false;
-        }
+        // (The list of calendars is short of whole when one was left unread or its download cut
+        // short, both said above: a last read that spent the room whole changes nothing — every
+        // calendar is listed, and its events keep their own flag (#1365 review).)
         out.calendars = Some(list);
         Ok(room_alone)
     }
@@ -849,6 +856,14 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut offset = 0u32;
         let mut capped = false;
         let mut listed = false;
+        // (The entry a page ended with: each later page is asked for one entry back from where
+        // the page before ended, so it must lead with exactly that entry. Leading with another
+        // one — or with none — means the listing shifted between the two requests: a contact
+        // deleted while the book was read lets its successor move up, and whoever moved up is
+        // stepped over by the plain step ahead. A list walked over such a shift is not whole:
+        // it could say a live contact the merge still holds is gone (#1365 review, the page
+        // boundary check the public reader makes since #1270).)
+        let mut back_to = Option::<String>::None;
         for _ in 0..MAX_PAGES {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = match mailbox {
@@ -858,7 +873,14 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             // (A contact the server listed that couldn't be read: the list isn't whole.)
             capped |= page.ids.len() < page.contacts;
+            capped |= back_to.as_ref().is_some_and(|last| page.ids.first().is_none_or(|(id, _)| id != last));
+            let repeated = std::mem::take(&mut back_to);
+            back_to = page.ids.last().map(|(id, _)| id.clone());
             for contact in page.ids {
+                if repeated.as_deref().is_some_and(|last| last == contact.0.as_str()) {
+                    // (The entry the page before ended with: the step back asked for it again.)
+                    continue;
+                }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
                     ids.push(contact);
                 } else {
@@ -872,7 +894,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 listed = page.last && !capped;
                 break;
             }
-            offset = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+            // (One entry back, so the next page leads with this one's last and a shift shows.
+            // A page of a single entry can't step one back without standing still — it steps
+            // whole, and there is nothing to check on the page after it.)
+            let step = if page.listed <= 1 { page.listed } else { page.listed.saturating_sub(1) };
+            if page.listed <= 1 {
+                back_to = None;
+            }
+            offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
         Ok((ids, listed))
     }

@@ -174,7 +174,8 @@ pub fn ews_directory_request(
         (false, false) => (from, to),
     };
     // The series expected in the stretch, by calendar: one the read doesn't bring is asked about.
-    let series = s
+    let is_pick = |id: &str| whole && public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
+    let mut series: Vec<mailcraft_model::remote::CalendarAsk> = s
         .mailbox
         .calendars
         .iter()
@@ -183,17 +184,20 @@ pub fn ews_directory_request(
             // (A picked public calendar is read for its own, wider stretch — a series only that
             // stretch expects must be asked about against it too, or a deleted one of its far
             // days would go unmissed (#1365 review).)
-            let public_calendar =
-                whole && public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == calendar.origin.id);
-            let (cfrom, cto) = if public_calendar { (public_from, public_to) } else { (from, to) };
+            let (cfrom, cto) = if is_pick(&calendar.origin.id) { (public_from, public_to) } else { (from, to) };
             mailcraft_model::remote::CalendarAsk {
                 calendar: calendar.origin.id.clone(),
                 series: super::remote::expected_series(s, account, &calendar.origin.id, cfrom, cto),
             }
         })
         .filter(|ask| !ask.series.is_empty())
-        .take(mailcraft_model::remote::MAX_REMOTE_CALENDARS)
         .collect();
+    // (The picked public calendars take their places first: the cache can hold more calendars
+    // than one run asks about — an own calendar a read left out of its list keeps its place —
+    // and such an own calendar must not use up the room a picked calendar asks with, or a
+    // series deleted there would go unmissed (#1270 review).)
+    series.sort_by_key(|ask| !is_pick(&ask.calendar));
+    series.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,

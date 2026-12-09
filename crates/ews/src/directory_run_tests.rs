@@ -1043,3 +1043,271 @@ fn a_shrinking_replacement_makes_room_for_a_growing_one() {
     assert!(room.adopt(&mut kept, &old, vec![contact("a", "k2", 20), contact("b", "k2", 0)], true));
     assert_eq!(room.bytes, 10);
 }
+
+/// A directory run over `server`, for reading one account's folders and calendars.
+fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server: &'a E) -> crate::run::Run<'a, E> {
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    crate::run::Run {
+        client,
+        exchange: server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+    }
+}
+
+fn calendar_client() -> crate::Client {
+    crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap()
+}
+
+fn find_ok(items: &str, last: bool) -> String {
+    crate::standin::response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    )
+}
+
+fn get_ok(item: &str) -> String {
+    crate::standin::response(
+        "GetItem",
+        &format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+        ),
+    )
+}
+
+/// The series master, with a body of `body` bytes: the tests size the run's room by it.
+fn master(body: usize) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-1"/><t:UID>uid-1</t:UID><t:Subject>Stand-up</t:Subject><t:Body BodyType="Text">{}</t:Body><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#,
+        "m".repeat(body)
+    )
+}
+
+/// One appointment of a calendar view, read whole, with a body of `body` bytes.
+fn appointment(id: &str, body: usize) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k-{id}"/><t:Subject>Review</t:Subject><t:Body BodyType="Text">{}</t:Body><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#,
+        "b".repeat(body)
+    )
+}
+
+/// A stand-in with two calendars of its own: `FirstDiary` holds a series when
+/// `first_lists_series` and one appointment in its view, `SecondDiary` one appointment, the
+/// account's own calendar nothing; `refuse_first_view` answers the first calendar's view with a
+/// refusal the run recovers from. The folders and everything else the stand-in answers.
+struct CalendarReads {
+    stand_in: crate::standin::StandIn,
+    first_lists_series: bool,
+    refuse_first_view: bool,
+}
+
+impl CalendarReads {
+    fn new(first_lists_series: bool, refuse_first_view: bool) -> Self {
+        let stand_in = crate::standin::StandIn::new();
+        {
+            let mut state = stand_in.state();
+            let top = state.folders.iter().find(|folder| folder.distinguished == "msgfolderroot").map(|folder| folder.id.clone()).unwrap();
+            let folder = |name: &str| crate::standin::Folder {
+                distinguished: String::new(),
+                id: format!("AAMk{name}AAA="),
+                name: name.to_owned(),
+                total: 0,
+                unread: 0,
+                parent: top.clone(),
+                class: "IPF.Appointment".to_owned(),
+            };
+            state.folders.extend([folder("FirstDiary"), folder("SecondDiary")]);
+        }
+        Self { stand_in, first_lists_series, refuse_first_view }
+    }
+}
+
+impl crate::http::HttpExchange for CalendarReads {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            if body.contains("<m:CalendarView") {
+                let items = if body.contains("FirstDiary") {
+                    if self.refuse_first_view {
+                        return reply(crate::standin::response(
+                            "FindItem",
+                            r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+                        ));
+                    }
+                    find_ok(&appointment("o-1", 0), true)
+                } else if body.contains("SecondDiary") {
+                    find_ok(&appointment("o-2", 2_000), true)
+                } else {
+                    find_ok("", true)
+                };
+                return reply(items);
+            }
+            return reply(if self.first_lists_series && body.contains("FirstDiary") { find_ok(&master(1_000), true) } else { find_ok("", true) });
+        }
+        if body.contains("<m:GetItem") {
+            if body.contains(r#"Id="s-1""#) {
+                return reply(get_ok(&master(1_000)));
+            }
+            if body.contains(r#"Id="o-1""#) {
+                return reply(get_ok(&appointment("o-1", 0)));
+            }
+            if body.contains(r#"Id="o-2""#) {
+                return reply(get_ok(&appointment("o-2", 2_000)));
+            }
+        }
+        self.stand_in.exchange(request).await
+    }
+}
+
+/// One calendar item as its `GetItem` answer gives it, in the bytes the run keeps of it.
+fn item_bytes(xml: String, id: &str) -> usize {
+    let reply = crate::reply::Reply::parse(xml.as_bytes()).unwrap();
+    let event = crate::directory::GetCalendarItems::new(&[id.to_owned()])
+        .answer(&reply)
+        .unwrap()
+        .into_iter()
+        .next()
+        .and_then(crate::directory::Got::event)
+        .unwrap();
+    event_bytes(&event)
+}
+
+/// The last calendar read is complete and the run's room is spent right there: every calendar is
+/// on the list and the list is whole — room spent by kept downloads says nothing about the list
+/// itself (#1365 review).
+#[test]
+fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
+    let exchange = CalendarReads::new(false, false);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    // Room for exactly the two appointments the two calendars hold.
+    let mut room = EventsRoom { events: 2, ..EventsRoom::new() };
+    let mut cut = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut)) else {
+        panic!("the calendars weren't read")
+    };
+    let list = out.calendars.unwrap();
+    assert!(cut.is_empty(), "nothing was cut short: {}", cut.len());
+    assert!(list.complete, "a room spent after the last kept read leaves the list whole: {:?}", out.errors);
+    assert!(out.events.iter().all(|download| download.complete), "{:?}", out.events.iter().map(|d| (&d.calendar, d.complete)).collect::<Vec<_>>());
+}
+
+/// What a read asked for and then lost — the series came down, the view refused — comes back to
+/// the run: the next calendar still has the room the failed read had taken (#1365 review).
+#[test]
+fn a_read_that_keeps_no_download_gives_its_room_back() {
+    let exchange = CalendarReads::new(true, true);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let series = item_bytes(get_ok(&master(1_000)), "s-1");
+    let second = item_bytes(get_ok(&appointment("o-2", 2_000)), "o-2");
+    let smallest = event_bytes(&RemoteEvent::default());
+    assert!(series > smallest && second > series, "the sizes this test leans on: {series} {second} {smallest}");
+    // Room for the second calendar's appointment, the smallest event and a hair more: enough to
+    // read the series and still ask the view, but once the series is spent the appointment
+    // doesn't fit any more — unless the refused read gives its room back.
+    let mut room = EventsRoom { events: 4, bytes: second + smallest + 1, ..EventsRoom::new() };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut cut = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut)) else {
+        panic!("the calendars weren't read")
+    };
+    assert!(out.errors.iter().any(|e| e.contains("calendar")), "{:?}", out.errors);
+    assert!(out.events.iter().all(|d| d.calendar != "AAMkFirstDiaryAAA="), "the refused read keeps no download");
+    let read = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the second calendar was read");
+    assert!(
+        read.complete,
+        "the refused read left its charge where it belongs: {:?}",
+        out.events.iter().map(|d| (&d.calendar, d.complete, d.events.len())).collect::<Vec<_>>()
+    );
+}
+
+/// A contacts listing as two pages: `shift` makes the second lead with the entry after the one
+/// the first ended with — what the listing looks like when a contact was deleted while it was
+/// being read.
+struct PagedContacts {
+    shift: bool,
+}
+
+impl crate::http::HttpExchange for PagedContacts {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        assert!(body.contains("<m:FindItem"), "{body}");
+        let page = |ids: &[&str], last: bool| {
+            let items: String = ids.iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            find_ok(&items, last)
+        };
+        let xml = if body.contains(r#"Offset="0""#) {
+            page(&["c-1", "c-2", "c-3"], false)
+        } else if self.shift {
+            page(&["c-4", "c-5"], true)
+        } else {
+            page(&["c-3", "c-4"], true)
+        };
+        Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+    }
+}
+
+/// A listing walked page by page is whole only while each page leads with the entry the page
+/// before ended with: after a shift the plain step ahead steps over whoever moved up, and a list
+/// taken over such a shift must not say a live contact is gone (#1365 review).
+#[test]
+fn a_shifted_contacts_listing_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let steady = PagedContacts { shift: false };
+    let mut run = directory_run(&client, &steady);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(whole, "pages that hold still are whole");
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the stepped-back entry is not kept twice");
+    let shifted = PagedContacts { shift: true };
+    let mut run = directory_run(&client, &shifted);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "a listing that shifted between its pages says nothing: {ids:?}");
+}

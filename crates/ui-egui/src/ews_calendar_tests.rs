@@ -423,3 +423,26 @@ fn calendars_the_merge_does_not_take_are_not_taken_for_read() {
     a.poll_ews_calendar(1.0);
     assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.read.contains_key(&account));
 }
+
+/// The wait of a public calendar that keeps coming in part is its own: closing it changes what a
+/// retry is for, and the account's own calendars no longer wait for it (#1365 review).
+#[test]
+fn a_closed_public_calendar_takes_its_retry_wait_with_it() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account), "the days on screen came in part");
+    assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
+    // The owner closes the public calendar: the wait was for that read's calendars alone.
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    assert!(a.ews_calendar_tick_at(3.0), "a read without the closed calendar starts at once");
+}

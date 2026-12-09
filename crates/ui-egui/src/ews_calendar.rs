@@ -64,18 +64,24 @@ struct Job {
     /// The mailbox opening it started under: an answer for another mailbox is nobody's.
     opening: u64,
     stretch: (Timestamp, Timestamp),
+    /// The ids of the public calendars this read covers: a partial read of it only holds the
+    /// days back while those are still picked.
+    picks: Vec<String>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
 }
 
-/// A read that came in part: its stretch, how often in a row, when, and the stretches that
-/// overlap it and were read whole since.
+/// A read that came in part: its stretch, how often in a row, when, the stretches that overlap
+/// it and were read whole since, and the public calendars the read covered.
 #[derive(Debug, Default)]
 struct PartialRead {
     stretch: (Timestamp, Timestamp),
     times: u32,
     at: f64,
     whole_since: Vec<(Timestamp, Timestamp)>,
+    /// The picked public calendars of the read that came in part: closing one of them changes
+    /// what a retry is for, and the old wait must not hold the account's own calendars back.
+    picks: Vec<String>,
 }
 
 impl PartialRead {
@@ -163,19 +169,28 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
-            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.holds(window, now))) {
-                continue;
-            }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
             let Some(secret) = self.ews_secret(account) else { continue };
             let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
                 continue;
             };
+            // (The public calendars this read would cover: a partial read only holds the days
+            // back while the same ones are picked — closing the calendar that came in part
+            // must not leave the account's own calendars waiting for its retry (#1365 review).)
+            let picks: Vec<String> = request
+                .public
+                .iter()
+                .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+                .map(|picked| picked.id.clone())
+                .collect();
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
+                continue;
+            }
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
             let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, cancel, rx });
             return true;
         }
         false
@@ -309,7 +324,7 @@ impl MailApp {
             let parts = self.ews_calendar.partial.entry(account).or_default();
             let times = parts.iter().find(|part| part.stretch == job.stretch).map_or(0, |part| part.times);
             parts.retain(|part| part.stretch != job.stretch);
-            parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new() });
+            parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new(), picks: job.picks });
             if parts.len() > MAX_READ {
                 parts.remove(0);
             }
