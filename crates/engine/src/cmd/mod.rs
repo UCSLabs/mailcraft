@@ -71,6 +71,8 @@ pub mod dav_contacts_up;
 mod dav_contacts_up_tests;
 #[cfg(test)]
 mod dav_settings_change_tests;
+#[cfg(test)]
+mod dav_google_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;

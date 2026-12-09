@@ -61,13 +61,25 @@ pub struct DavJob {
     /// The passwords the account has for its origins, which the host sends only in answer to that
     /// origin's own challenge.
     pub passwords: HashMap<String, String>,
+    /// For Google Calendar's ([`DavAsk::google`]) alone: the account's Google access token, which
+    /// the host sends to Google's CalDAV service and nowhere else. Never with a password.
+    pub token: Option<mailcraft_model::secret::Secret>,
 }
 
-/// Shows nothing of the asking and no password.
+/// Shows nothing of the asking, no password and no token.
 impl std::fmt::Debug for DavJob {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DavJob").field("passwords", &self.passwords.len()).finish()
+        f.debug_struct("DavJob").field("passwords", &self.passwords.len()).field("token", &self.token.is_some()).finish()
     }
+}
+
+/// The account's Google sign-in, as Google Calendar's job would use it.
+enum GoogleToken {
+    Fresh(mailcraft_model::secret::Secret),
+    /// None yet, or one that runs out: Send/Receive signs in or renews it.
+    NotYet,
+    /// It doesn't allow the calendars: the owner signs in again.
+    NotAllowed,
 }
 
 /// What the host read.
@@ -323,6 +335,36 @@ impl MailApp {
         }
         let Some(ask) = self.next_dav_ask(&skip, now, between) else { return };
         let account = ask.account;
+        // Google Calendar's: read with the account's Google sign-in, which Send/Receive renews. A
+        // sign-in that doesn't allow the calendars is told to the owner without asking Google.
+        if ask.google {
+            let token = match self.google_calendar_token(account) {
+                GoogleToken::Fresh(token) => token,
+                // (Send/Receive signs in or renews it: the next tick looks again.)
+                GoogleToken::NotYet => return,
+                GoogleToken::NotAllowed => {
+                    let download = DavDownload {
+                        account,
+                        email: ask.email.clone(),
+                        server: ask.server.clone(),
+                        generation: ask.generation,
+                        problem: DavProblem::SignInAgain,
+                        ..Default::default()
+                    };
+                    self.dav.sent_under = ask.server.clone();
+                    self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+                    self.take_in_dav(DavDone { download });
+                    return;
+                }
+            };
+            let Some(start) = &self.services.dav else { return };
+            self.dav.sent = HashMap::new();
+            self.dav.sent_under = ask.server.clone();
+            self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+            let receive = start(DavJob { ask, passwords: HashMap::new(), token: Some(token) });
+            self.dav.job = Some((account, receive));
+            return;
+        }
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
         let Some(start) = &self.services.dav else { return };
@@ -330,7 +372,7 @@ impl MailApp {
         self.dav.sent_under = ask.server.clone();
         self.dav.sent_generation = ask.generation;
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
-        let receive = start(DavJob { ask, passwords });
+        let receive = start(DavJob { ask, passwords, token: None });
         self.dav.job = Some((account, receive));
     }
 
@@ -362,6 +404,27 @@ impl MailApp {
     pub(crate) fn dav_still_refused(&self, account: Id, refused: Option<(u64, f64)>, now: f64) -> bool {
         refused
             .is_some_and(|(mark, at)| now < at + REFUSED_FOR && self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account)) == mark)
+    }
+
+    /// The account's Google access token for its calendars: one good for a minute more, of the
+    /// account's own sign-in, that allows them.
+    fn google_calendar_token(&self, account: Id) -> GoogleToken {
+        let Some(a) = self.session.mailbox.account(account).filter(|a| a.google_calendar()) else { return GoogleToken::NotYet };
+        // (A sign-in under way brings the token: the job waits for it.)
+        if self.signing_in.as_ref().is_some_and(|s| s.account == account) {
+            return GoogleToken::NotYet;
+        }
+        let Some(tokens) = self.tokens.get(&account) else { return GoogleToken::NotYet };
+        if tokens.someone_else(&a.email, a.login()) {
+            return GoogleToken::NotYet;
+        }
+        if !mailcraft_model::dav_google::calendar_granted(&tokens.granted_scope) {
+            return GoogleToken::NotAllowed;
+        }
+        if !tokens.fresh(mailcraft_time::now() + 60) {
+            return GoogleToken::NotYet;
+        }
+        GoogleToken::Fresh(tokens.access.clone())
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
@@ -574,6 +637,9 @@ impl MailApp {
                     .map(|a| if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() })
                     .unwrap_or_default();
                 let said = match problem {
+                    DavProblem::SignInAgain => Some(tl!(
+                        "Google Calendar of {account} needs you to sign in again and allow the calendar: File › Info, Google Calendar, Sign In Again."
+                    )),
                     DavProblem::WrongPassword | DavProblem::NeedsPassword | DavProblem::UnsupportedSignIn => {
                         Some(tl!("The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."))
                     }

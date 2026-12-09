@@ -557,6 +557,7 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         // (File › Info's own line asks for a password nothing here has.)
         Some(DavProblem::NeedsPassword) if !app.dav_origins_wanting_password(a.id).is_empty() => return None,
         Some(DavProblem::NeedsPassword | DavProblem::WrongPassword | DavProblem::UnsupportedSignIn) => tl!("The server wouldn't sign in."),
+        Some(DavProblem::SignInAgain) => tl!("Google needs you to sign in again and allow the calendar."),
         Some(DavProblem::Certificate) => tl!("The server's certificate isn't trusted, so nothing was sent to it."),
         Some(DavProblem::Unreachable | DavProblem::Busy) => tl!("The server couldn't be reached. MailCraft tries again later."),
         Some(DavProblem::NotCalendarServer) => {
@@ -814,6 +815,52 @@ pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
     another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
 }
 
+/// Whether the account signs in with Google: its calendars are Google Calendar's, never a server
+/// typed here (a password never goes to Google).
+fn signs_in_with_google(a: &Account) -> bool {
+    a.kind == AccountKind::Imap && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google)
+}
+
+/// A Google account's line in File › Info: Google Calendar on or off, how the last read went, and
+/// a new sign-in when Google wants one for the calendar.
+fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
+    let on = a.google_calendar();
+    let wants_sign_in = on && app.dav_trouble(a.id) == Some(DavProblem::SignInAgain);
+    let status = if on { status(app, a) } else { None };
+    ui.horizontal(|ui| {
+        ui.add_space(36.0);
+        let line = if on { tl!("Google Calendar: on") } else { tl!("Google Calendar: off") };
+        ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+        let (link, hover) = if on {
+            (tl!("Turn Off"), tl!("Stop reading this account's Google Calendar. Nothing is removed from Google."))
+        } else {
+            (tl!("Turn On"), tl!("Read this account's Google Calendar with its Google sign-in"))
+        };
+        if ui.link(link).on_hover_text(hover).clicked() {
+            match app.execute("account.googleCalendar", json!({"id": a.id, "on": !on})) {
+                Ok(_) => {
+                    // (Read right away, rather than at the job's next turn.)
+                    app.dav.next = 0.0;
+                }
+                Err(e) => app.status(e),
+            }
+        }
+        if wants_sign_in
+            && ui.link(tl!("Sign In Again…")).on_hover_text(tl!("Sign in with Google and allow the calendar")).clicked()
+            && let Err(e) = app.google_calendar_sign_in(a.id)
+        {
+            app.status(e);
+        }
+    });
+    if let Some(status) = status {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(status).font(regular(11.5)).color(t.text_dim));
+        });
+    }
+    ui.add_space(4.0);
+}
+
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
 /// went, with a way to set them up or change them. While the feature is off, only what is set up,
 /// with a way to stop using it: what was read before stays here and can't be changed.
@@ -831,6 +878,10 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         ui.add_space(4.0);
     }
     if !app.session.dav_enabled || !may_have(a) {
+        return;
+    }
+    if signs_in_with_google(a) {
+        google_row(app, ui, t, a);
         return;
     }
     let status = status(app, a);
