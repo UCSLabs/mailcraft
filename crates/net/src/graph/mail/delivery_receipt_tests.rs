@@ -60,16 +60,25 @@ fn a_message_never_saved_as_a_draft_is_sent_with_the_delivery_receipt_set() {
 
 #[test]
 fn a_refused_receipt_draft_keeps_its_mime_out_of_the_error() {
-    let server = StandIn::start().unwrap();
     let message = going(true);
     let body = crate::graph::mime_body(&message).unwrap();
     let echoed = body.get(..16).unwrap();
-    server.state().fail_next.push(("POST /v1.0/me/messages".into(), 401, echoed.into()));
-    let graph = crate::graph::Graph::at(&server.url(), TOKEN).unwrap();
+    assert!(echoed.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    let refusal = json!({"error": {"code": echoed}}).to_string();
+    let server = crate::fake::FakeHttp::start(move |_, request| {
+        if request.starts_with("POST /v1.0/me/messages ") {
+            crate::fake::json_answer("401 Unauthorized", &refusal)
+        } else {
+            crate::fake::json_answer("200 OK", r#"{"value":[]}"#)
+        }
+    });
+    let graph = crate::graph::Graph::at(&server.url(""), TOKEN).unwrap();
     let error = super::send_with_receipt(&graph, 9, &message, &body, "", &mut Default::default()).unwrap_err();
+    let request = server.request(server.asked() - 1);
+    assert!(request.starts_with("POST /v1.0/me/messages "), "{request}");
+    assert_eq!(request.split_once("\r\n\r\n").unwrap().1, body);
     assert!(error.is_refused_sign_in(), "{error:?}");
     assert!(!error.to_string().contains(echoed), "{error}");
-    assert!(server.state().sent.is_empty());
 }
 
 /// A draft left from an earlier attempt, found by the same marker the send writes.
