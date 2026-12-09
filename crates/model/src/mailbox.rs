@@ -545,6 +545,17 @@ pub struct Account {
     /// one, and for an account that signs in on the provider's page, whose token always goes.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_without_sign_in: bool,
+    /// The user name the outgoing server knows the owner by, when that server has sign-in
+    /// details of its own ([`Account::outgoing_own_sign_in`], #1089). Empty: the name the
+    /// incoming server uses ([`Account::login`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub outgoing_username: String,
+    /// The outgoing server signs in with its own user name and password (#1089). The password is
+    /// kept in the system's credential store, never in the mailbox. Off in a file from before
+    /// there was one, and for an account that signs in on the provider's page or has no outgoing
+    /// server.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub outgoing_own_sign_in: bool,
     /// The signature new messages start with (a [`Signature`] name; empty for none).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,
@@ -1002,6 +1013,18 @@ impl Account {
     pub fn login(&self) -> &str {
         let user = self.username.trim();
         if user.is_empty() { self.email.trim() } else { user }
+    }
+
+    /// The name the outgoing server knows the owner by: its own when the account says it has one
+    /// ([`Account::outgoing_own_sign_in`]) and a name is given, else [`Account::login`].
+    pub fn outgoing_login(&self) -> &str {
+        if self.outgoing_own_sign_in {
+            let user = self.outgoing_username.trim();
+            if !user.is_empty() {
+                return user;
+            }
+        }
+        self.login()
     }
 
     /// A Microsoft account (it signs in with Microsoft) that is still kept in step by IMAP and

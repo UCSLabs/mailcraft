@@ -1649,6 +1649,12 @@ msgstr "Tüm hesaplar"
 msgid "All day"
 msgstr "Tüm gün"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Tüm üst bilgi satırları"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4981,6 +4987,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Kes parametre almaz: seçili olanı keser"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5429,10 +5447,16 @@ msgid "Detail"
 msgstr "Ayrıntı"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Ayrıntılar"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "{subject} ayrıntıları"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7185,6 +7209,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Parola olmadan posta kabul eden bir aktarım sunucusu içindir: parolanız hiçbir zaman gönderilmez."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Başka bir sağlayıcının aktarıcısı gibi kendi kullanıcı adını ve parolasını isteyen bir sunucu için."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7497,12 +7527,6 @@ msgstr "GNOME Çevrimiçi Hesaplar kullanılamıyor. Hesap Ekle’yi yine de kul
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "GNOME hesap isteği iptal edildi."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME SMTP kimlik doğrulaması istiyor, ancak bu sunucu desteklenen bir oturum açma yolu sunmuyor."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -10119,6 +10143,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Çevrimiçi arşivdeki postalar yalnızca arşiv içinde kopyalanır: bunun yerine dışarı taşıyın"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "Giden Kutusu'ndaki postalar bekliyor: giden sunucunun parolası gerekiyor. Gönder/Al'ı kullanın."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -10857,6 +10887,12 @@ msgid ""
 msgstr ""
 "İleti\n"
 "Önizleme"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "İleti Ayrıntıları"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -11643,6 +11679,12 @@ msgstr "Kuruluşumun önce MailCraft'ı onaylaması gerekiyor: ne yapmalıyım"
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Giden sunucum oturum açma gerektirmiyor"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "Giden sunucum farklı oturum açma bilgileri kullanıyor"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13603,6 +13645,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Toplantının saatini yalnızca düzenleyen değiştirebilir."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Yalnızca en üstteki satırlar kendi sunucunuzdan gelir: diğerlerini gönderen yazabilir."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -14182,6 +14230,18 @@ msgstr "Giden Kutusu"
 msgid "Outgoing mail (SMTP)"
 msgstr "Giden posta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Giden parola"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Giden kullanıcı adı"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14361,6 +14421,12 @@ msgstr "Posta kutunuzun bir bölümü bozuk"
 #, fuzzy
 msgid "Password"
 msgstr "Parola"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "{account} hesabının giden sunucusunun parolası"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -16067,6 +16133,12 @@ msgstr "Şimdi Geri Getir"
 msgid "Return Snoozed Mail"
 msgstr "Ertelenen Postayı Geri Getir"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Dönüş yolu"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16288,6 +16360,12 @@ msgstr "S/MIME sertifikası"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256 parmak izi"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17393,6 +17471,18 @@ msgstr "Gönderen ve konu gösterilir"
 msgid "Sender images"
 msgstr "Gönderen resimleri"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "Gönderenin IP adresi"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "Gönderenin IP adresi (gönderenin yazdığı gibi)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17574,6 +17664,12 @@ msgstr "Sunucu Sertifikası"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Sunucu adresi (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Sunucu denetimleri"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18446,6 +18542,12 @@ msgid "Signed by:"
 msgstr "İmzalayan:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Oturum açılan hesap"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18732,6 +18834,12 @@ msgstr "Eski Postaların Kapladığı Alan"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Posta için en fazla alan"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "İstenmeyen posta düzeyi (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20762,6 +20870,12 @@ msgid "The message isn't there any more"
 msgstr "İleti artık orada değil"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "İleti nereden geldiği hakkında hiçbir şey söylemiyor."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
@@ -20862,6 +20976,12 @@ msgstr "Takvimin kendi verdiği ad"
 #, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
 msgstr "Klasör bölmesinin bu paylaşılan posta kutusu için gösterdiği ad ve rengi. Kaldırmak onu ve burada onun için tutulan postaları kapatır."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "Giden sunucunun sizi tanıdığı ad"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -21812,6 +21932,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemin kimlik bilgisi deposu kilitli veya kilidini açma reddedildi"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "MailCraft'ın oturum açma bilgilerini hatırlamasına izin verdiğinizde sistemin kimlik bilgisi deposu bunu bir sonraki sefer için saklar. Posta kutusuna asla yazılmaz."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -22202,6 +22328,12 @@ msgstr "Bu hesap, MailCraft’ın bu sürümünde ayrı kurulum gerektiriyor."
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Bu hesap artık uygulama parolası kullanmıyor"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Bu hesap giden sunucusunda oturum açar, ancak sunucu MailCraft'ın desteklediği bir oturum açma yöntemi sunmuyor."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23635,6 +23767,12 @@ msgstr "Bir gönderen adı yazın, örneğin from:\"Maya Okafor\"."
 msgid "Type the name of the incoming mail server"
 msgstr "Gelen posta sunucusunun adını yazın"
 
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Giden sunucunun parolasını yazın"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -24440,6 +24578,12 @@ msgstr "{when} olduğunda: {then}"
 #, fuzzy
 msgid "Where"
 msgstr "Nerede"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Nereden geldiği"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25949,7 +26093,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "her Gizli alıcı kendine ait bir ileti alır"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "oturum açmak için bir parola girin"
@@ -26909,6 +27053,12 @@ msgstr "ilk Gönder/Al işlemine kadar bilinmiyor"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "gönderilmedi: {why}. Yine de göndermek için \"confirmed\": true ile veya kuruluş dışındaki kişileri önce Gizli alanına taşımak için \"moveToBcc\": true ile gönderin"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "belirtilmemiş"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -29353,6 +29503,12 @@ msgid "you@example.org"
 msgstr "siz@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "sunucunuz"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30942,6 +31098,12 @@ msgstr[0] "{n} not"
 msgstr[1] "{n} not"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} / 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -31606,6 +31768,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME SMTP kimlik doğrulaması istiyor, ancak bu sunucu desteklenen bir oturum açma yolu sunmuyor."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"

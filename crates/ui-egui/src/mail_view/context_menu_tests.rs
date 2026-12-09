@@ -112,7 +112,7 @@ fn forward_as_attachment_is_under_more_actions() {
     right_click(&mut w, id);
     assert!(buttons(&w, "Forward as Attachment").is_empty(), "not at the top level");
     open(&mut w, "More Actions");
-    for label in ["Open in a Window", "Reply and Delete", "Messages from Sender", "Save Message As…", "View Source"] {
+    for label in ["Open in a Window", "Reply and Delete", "Messages from Sender", "Save Message As…", "View Source", "Details"] {
         assert_eq!(buttons(&w, label).len(), 1, "{label} under More Actions");
     }
     button(&w, "Forward as Attachment").click();

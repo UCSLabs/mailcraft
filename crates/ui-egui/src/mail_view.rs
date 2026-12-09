@@ -1941,6 +1941,7 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
         mi(ui, app, "Print…", "file.print", json!({}));
         mi(ui, app, "Save as PDF…", "file.saveAsPdf", json!({}));
         mi(ui, app, "View Source", "mail.viewSource", json!({}));
+        mi(ui, app, "Details", "mail.details", json!({"id": id}));
     });
 }
 

@@ -403,10 +403,33 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     if let Some(username) = &request.smtp_username {
         smtp_account.username = username.clone();
     }
-    let smtp_secret = request.smtp_password.as_deref().unwrap_or_else(|| request.secret());
+    let smtp_secret = match request.smtp_password.as_deref() {
+        Some(password) => password,
+        // An outgoing server with a sign-in of its own is never given the account's password:
+        // it is asked for, rather than sent to a server it was not kept for (#1089).
+        None if smtp_account.outgoing_own_sign_in => {
+            run.failed(said!("Couldn't send mail"), &NetError::Config(said!("enter a password to sign in")));
+            return sent;
+        }
+        None => request.secret(),
+    };
     let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
-        Ok(smtp) => smtp,
+        Ok(smtp) => {
+            run.out.smtp_signed_in = Some(true);
+            smtp
+        }
         Err(e) => {
+            // A refusal of the outgoing server's own password is not the account password's
+            // refusal: the window forgets the right one (#1089).
+            if e.is_refused_sign_in() && (request.smtp_password.is_some() || smtp_account.outgoing_own_sign_in) {
+                run.out.smtp_auth_refused = Some(true);
+                // A sign-in of the outgoing server's own is not the incoming server's: its refusal
+                // is said, never counted as the account's (`auth_refused` stays the incoming one's).
+                if smtp_account.outgoing_own_sign_in {
+                    run.out.problem(because(said!("Couldn't send mail"), &e));
+                    return sent;
+                }
+            }
             run.failed(said!("Couldn't send mail"), &e);
             return sent;
         }

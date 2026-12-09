@@ -141,6 +141,8 @@ fn more(ui: &mut Ui, app: &mut MailApp, m: &Message, id: Id) {
     }
     mi_icon(ui, app, "save", None, "Save Message As…", "file.exportMessage", json!({}));
     mi_icon(ui, app, "notes", None, "View Source", "mail.viewSource", json!({}));
+    // The message's details, as the classic look's menu has them (#2097).
+    mi_icon(ui, app, "info", None, "Details", "mail.details", json!({"id": id}));
 }
 
 /// Whether the message is in a Sent Items folder (its menu offers Resend Message).

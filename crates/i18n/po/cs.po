@@ -1647,6 +1647,12 @@ msgstr "Všechny účty"
 msgid "All day"
 msgstr "Celý den"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Všechny řádky záhlaví"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4982,6 +4988,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Vyjmout nepřijímá žádné parametry: vyjme, co je vybrané"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5431,10 +5449,16 @@ msgid "Detail"
 msgstr "Podrobnost"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Podrobnosti"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "Podrobnosti: {subject}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7196,6 +7220,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Pro relay, který přijímá poštu bez hesla: vaše heslo se mu nikdy neodešle."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Pro server, který vyžaduje vlastní uživatelské jméno a heslo, například relay jiného poskytovatele."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7510,12 +7540,6 @@ msgstr "Online účty GNOME jsou nedostupné. Stále můžete použít Přidat �
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "Žádost o účet GNOME byla zrušena."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME vyžaduje ověření SMTP, ale tento server nenabízí podporované přihlášení."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -10136,6 +10160,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Pošta v online archivu se kopíruje v rámci archivu: místo toho ji přesuňte ven"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "Pošta ve složce Pošta k odeslání čeká: je potřeba heslo serveru odchozí pošty. Použijte Odeslat/přijmout."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -10876,6 +10906,12 @@ msgid ""
 msgstr ""
 "Náhled\n"
 "zprávy"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "Podrobnosti zprávy"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -11663,6 +11699,12 @@ msgstr "Moje organizace musí MailCraft nejprve schválit: co dělat"
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Můj odchozí server nevyžaduje přihlášení"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "Můj server odchozí pošty používá jiné přihlašovací údaje"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13624,6 +13666,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Čas schůzky může změnit jen její organizátor."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Jen horní řádky pocházejí z vašeho vlastního serveru, ostatní může napsat odesílatel."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -14203,6 +14251,18 @@ msgstr "Pošta k odeslání"
 msgid "Outgoing mail (SMTP)"
 msgstr "Odchozí pošta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Heslo pro odchozí poštu"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Uživatelské jméno pro odchozí poštu"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14382,6 +14442,12 @@ msgstr "Část vaší poštovní schránky je poškozená"
 #, fuzzy
 msgid "Password"
 msgstr "Heslo"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "Heslo pro server odchozí pošty účtu {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -16089,6 +16155,12 @@ msgstr "Vrátit teď"
 msgid "Return Snoozed Mail"
 msgstr "Vrátit odloženou poštu"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Zpětná cesta"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16310,6 +16382,12 @@ msgstr "Certifikát S/MIME"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "Otisk SHA-256"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17419,6 +17497,18 @@ msgstr "Zobrazit odesílatele a předmět"
 msgid "Sender images"
 msgstr "Obrázky odesílatelů"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "IP adresa odesílatele"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "IP adresa odesílatele (jak ho uvedl odesílatel)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17601,6 +17691,12 @@ msgstr "Certifikát serveru"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Adresa serveru (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Kontroly serveru"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18473,6 +18569,12 @@ msgid "Signed by:"
 msgstr "Podepsal:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Přihlášen jako"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18759,6 +18861,12 @@ msgstr "Místo zabrané starší poštou"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Místo pro poštu, nejvýše"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Úroveň spamu (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20792,6 +20900,12 @@ msgid "The message isn't there any more"
 msgstr "Zpráva už tam není"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "Zpráva neuvádí, odkud přišla."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
@@ -20892,6 +21006,12 @@ msgstr "Název, který si kalendář dává sám"
 #, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
 msgstr "Název, pod kterým podokno složek ukazuje tuto sdílenou poštovní schránku, a její barva. Odebráním se schránka zavře a odstraní se pošta, která se pro ni uchovává zde."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "Jméno, pod kterým vás zná server odchozí pošty"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -21848,6 +21968,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Úložiště přihlašovacích údajů systému je zamčené, nebo bylo jeho odemčení odmítnuto"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "Úložiště přihlašovacích údajů systému si ho uchová na příště, pokud MailCraftu dovolíte pamatovat si přihlášení. Nikdy se nezapisuje do poštovní schránky."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -22239,6 +22365,12 @@ msgstr "Tento účet vyžaduje samostatné nastavení v této verzi MailCraftu."
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Tento účet už nepoužívá heslo aplikace"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Tento účet se přihlašuje k serveru odchozí pošty, ale server nenabízí žádné přihlášení, které MailCraft podporuje."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23682,6 +23814,12 @@ msgstr "Pošta od určité osoby: napište její jméno za from: (from:\"Maya Ok
 msgid "Type the name of the incoming mail server"
 msgstr "Zadejte název serveru příchozí pošty"
 
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Zadejte heslo serveru odchozí pošty"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -24493,6 +24631,12 @@ msgstr "Když {when}: {then}"
 #, fuzzy
 msgid "Where"
 msgstr "Kde"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Odkud přišla"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -26005,7 +26149,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "každý příjemce ve skryté kopii dostane vlastní zprávu"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "k přihlášení zadejte heslo"
@@ -26965,6 +27109,12 @@ msgstr "neznámé do prvního Odeslat/přijmout"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "neodesláno: {why}. Odešlete s \"confirmed\": true, aby se přesto odeslalo, nebo s \"moveToBcc\": true, aby se lidé mimo organizaci nejprve přesunuli do Skryté kopie"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "neuvedeno"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -29411,6 +29561,12 @@ msgid "you@example.org"
 msgstr "vy@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "váš server"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -31103,6 +31259,12 @@ msgstr[1] "{n} poznámky"
 msgstr[2] "{n} poznámek"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} z 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -31811,6 +31973,10 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME vyžaduje ověření SMTP, ale tento server nenabízí podporované přihlášení."
+
+#, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"
 #~ msgstr "je to kresba druhu, který se nezobrazuje (SVG)"
 
@@ -32144,7 +32310,10 @@ msgstr "−Řádky"
 #~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
 #~ msgstr "Písma rozhraní jsou Inter, Source Sans 3 a JetBrains Mono (SIL Open Font License 1.1). Každá ikona je nakreslena v kódu a je původním dílem. Nejsou zahrnuty žádné grafiky, písma ani texty z jiných poštovních programů."
 
-#, fuzzy
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "{address} je skupina Microsoft 365. Její kalendář se otevře, jakmile správce vaší organizace povolí aplikaci MailCraft číst skupiny (Group.Read.All); do té doby čeká ve vašem seznamu."
+
+#, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details je true nebo false"
 

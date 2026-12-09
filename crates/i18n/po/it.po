@@ -1644,6 +1644,12 @@ msgstr "Tutti gli account"
 msgid "All day"
 msgstr "Tutto il giorno"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Tutte le righe dell'intestazione"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -4970,6 +4976,18 @@ msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "Taglia non accetta parametri: taglia ciò che è selezionato"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "DOMAIN\\user or you@example.org; empty for your address"
@@ -5418,10 +5436,16 @@ msgid "Detail"
 msgstr "Dettaglio"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/context_menu.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Dettagli"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "Dettagli di {subject}"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7172,6 +7196,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Per un relay che accetta posta senza password: la tua non gli viene mai inviata."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Per un server che richiede un nome utente e una password propri, come il relay di un altro provider."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7484,12 +7514,6 @@ msgstr "Gli account online GNOME non sono disponibili. Puoi comunque utilizzare 
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "Richiesta di account GNOME annullata."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME richiede l'autenticazione SMTP, ma questo server non offre un accesso supportato."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -10098,6 +10122,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "La posta in un archivio online si copia all'interno dell'archivio: spostala fuori invece"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "La posta in Posta in uscita è in attesa: serve la password del server in uscita. Usare Invia/Ricevi."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -10836,6 +10866,12 @@ msgid ""
 msgstr ""
 "Anteprima\n"
 "messaggio"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "Dettagli messaggio"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -11621,6 +11657,12 @@ msgstr "La mia organizzazione deve prima approvare MailCraft: cosa fare"
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "Il mio server in uscita non richiede l'accesso"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "Il mio server in uscita usa credenziali di accesso diverse"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13578,6 +13620,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Solo l'organizzatore della riunione può cambiarne l'orario."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Solo le righe più in alto vengono dal tuo server: le altre può scriverle il mittente."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -14157,6 +14205,18 @@ msgstr "Posta in uscita"
 msgid "Outgoing mail (SMTP)"
 msgstr "Posta in uscita (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Password in uscita"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Nome utente in uscita"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14336,6 +14396,12 @@ msgstr "Una parte della tua casella è danneggiata"
 #, fuzzy
 msgid "Password"
 msgstr "Password"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "Password del server in uscita di {account}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -16032,6 +16098,12 @@ msgstr "Riporta ora"
 msgid "Return Snoozed Mail"
 msgstr "Riporta la posta posticipata"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Percorso di ritorno"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16253,6 +16325,12 @@ msgstr "Certificato S/MIME"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "Impronta SHA-256"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -17355,6 +17433,18 @@ msgstr "Mittente e oggetto visibili"
 msgid "Sender images"
 msgstr "Immagini dei mittenti"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "Indirizzo IP del mittente"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "Indirizzo IP del mittente (come l'ha scritto il mittente)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17536,6 +17626,12 @@ msgstr "Certificato del server"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "Indirizzo del server (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Controlli del server"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18402,6 +18498,12 @@ msgid "Signed by:"
 msgstr "Firmato da:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Accesso come"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18687,6 +18789,12 @@ msgstr "Spazio occupato dalla posta meno recente"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "Spazio massimo per la posta"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Livello di spam (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -20713,6 +20821,12 @@ msgid "The message isn't there any more"
 msgstr "Il messaggio non c'è più"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "Il messaggio non dice da dove arriva."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
@@ -20813,6 +20927,12 @@ msgstr "Il nome che il calendario si dà"
 #, fuzzy
 msgid "The name the folder pane shows for this shared mailbox, and its colour. Removing it closes it and the mail kept for it here."
 msgstr "Il nome che il riquadro delle cartelle mostra per questa cassetta postale condivisa, e il suo colore. Rimuoverla la chiude ed elimina la posta conservata qui per essa."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "Il nome con cui il server in uscita ti conosce"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -21762,6 +21882,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "L'archivio credenziali del sistema è bloccato, oppure lo sblocco è stato rifiutato"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "L'archivio delle credenziali del sistema la conserva per la volta successiva se consenti a MailCraft di ricordare gli accessi. Non viene mai scritta nella casella di posta."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -22152,6 +22278,12 @@ msgstr "Questo account necessita di una configurazione separata in questa versio
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Questo account non usa più una password per le app"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Questo account accede al proprio server in uscita, ma il server non offre alcun accesso supportato da MailCraft."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23582,6 +23714,12 @@ msgstr "Posta di qualcuno: digita il suo nome dopo from: (from:\"Maya Okafor\").
 msgid "Type the name of the incoming mail server"
 msgstr "Digitare il nome del server della posta in arrivo"
 
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Digita la password del server in uscita"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -24381,6 +24519,12 @@ msgstr "Quando {when}: {then}"
 #, fuzzy
 msgid "Where"
 msgstr "Dove"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Da dove arriva"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25889,7 +26033,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "ogni destinatario Ccn riceve un messaggio a sé"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "inserire una password per accedere"
@@ -26848,6 +26992,12 @@ msgstr "non noto fino al primo Invia/Ricevi"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "non inviato: {why}. Invia con \"confirmed\": true per inviarlo comunque, oppure con \"moveToBcc\": true per spostare prima in Ccn le persone esterne all'organizzazione"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "non indicato"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -29291,6 +29441,12 @@ msgid "you@example.org"
 msgstr "nome@example.org"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "il tuo server"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "{account} couldn't switch to Microsoft Graph: {why}"
@@ -30880,6 +31036,12 @@ msgstr[0] "{n} nota"
 msgstr[1] "{n} note"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} su 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -31543,6 +31705,10 @@ msgid "−Lines"
 msgstr "−Righe"
 
 #, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME richiede l'autenticazione SMTP, ma questo server non offre un accesso supportato."
+
+#, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"
 #~ msgstr "è un disegno di un tipo che non viene mostrato (SVG)"
 
@@ -32101,7 +32267,10 @@ msgstr "−Righe"
 #~ msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
 #~ msgstr "I caratteri dell'interfaccia sono Inter, Source Sans 3 e JetBrains Mono (SIL Open Font License 1.1). Ogni icona è disegnata nel codice ed è un'opera originale. Non sono inclusi grafica, caratteri o testi di altri programmi di posta."
 
-#, fuzzy
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "{address} è un gruppo Microsoft 365. Il suo calendario si apre quando l'amministratore della tua organizzazione consente a MailCraft di leggere i gruppi (Group.Read.All); fino ad allora resta in attesa nel tuo elenco."
+
+#, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details è true o false"
 
