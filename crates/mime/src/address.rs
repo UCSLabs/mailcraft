@@ -139,15 +139,25 @@ pub(crate) fn parse_list(s: &str) -> Vec<Address> {
                 }
                 let mut address = String::new();
                 let mut quoted = false;
+                let mut literal = false;
                 while let Some(q) = chars.next() {
                     match q {
+                        '\\' if quoted || literal => {
+                            address.push(q);
+                            address.extend(chars.next());
+                        }
+                        ']' if literal => {
+                            literal = false;
+                            address.push(q);
+                        }
+                        '[' if !quoted && address.ends_with('@') => {
+                            literal = true;
+                            address.push(q);
+                        }
+                        q if literal => address.push(q),
                         '"' => {
                             quoted = !quoted;
                             address.push(q);
-                        }
-                        '\\' if quoted => {
-                            address.push(q);
-                            address.extend(chars.next());
                         }
                         '>' if !quoted => break,
                         q => address.push(q),
