@@ -68,6 +68,17 @@ fn the_search_shows_the_rules_by_name_and_a_rule_moves_among_them_all() {
     assert!(h.query_by_label("No rule here has that name.").is_some());
 }
 
+/// The search finds a rule by any part of its name, ignoring case and accents, as the folder
+/// searches do: "Café news" by "cafe", "Straße" by "STRASSE".
+#[test]
+fn the_search_finds_a_name_whatever_its_case_and_accents() {
+    let mut h = window(&["Café news", "Straße"]);
+    type_search(&mut h, "cafe");
+    assert!(h.query_by_label("Café news").is_some() && h.query_by_label("Straße").is_none());
+    type_search(&mut h, "STRASSE");
+    assert!(h.query_by_label("Straße").is_some() && h.query_by_label("Café news").is_none());
+}
+
 #[test]
 fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     let mut h = window(&["Alpha", "Beta"]);

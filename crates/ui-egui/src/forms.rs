@@ -6262,8 +6262,10 @@ pub(crate) mod rules {
                     pass.text(ui, "rules_search", query, ui.available_width(), tl!("Search rules by name"));
                 });
                 ui.add_space(4.0);
-                let wanted = query.trim().to_lowercase();
-                let wanted = |r: &Rule| wanted.is_empty() || r.name.to_lowercase().contains(&wanted);
+                // (Any part of the name, ignoring case and accents, as the folder searches find a
+                // folder: `Café` by "cafe".)
+                let wanted = mailcraft_model::words::fold(query);
+                let wanted = |r: &Rule| wanted.is_empty() || mailcraft_model::words::fold(&r.name).contains(&wanted);
                 let mark_of = |id: Id| marks.iter().find(|(m, _)| *m == id).map(|(_, m)| m.as_str()).unwrap_or("");
                 let mut show_list = |ui: &mut Ui, list: &[Rule], server: bool, none: &str| {
                     let shown_here: Vec<(usize, &Rule)> = list.iter().enumerate().filter(|(_, r)| wanted(r)).collect();
