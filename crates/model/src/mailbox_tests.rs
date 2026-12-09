@@ -130,12 +130,15 @@ fn an_unfetched_message_cannot_be_copied_to_another_account() {
         mb.message_mut(m).unwrap().unfetched = false;
         assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
     }
-    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
-    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
-    // server when it can be).
+    // An IMAP account's preview is refused too, here and in its own account (#653): the copy,
+    // which its server isn't told of, would stay a preview for good. Whole, it copies.
     let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
     let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    let held = mb.count(target);
+    assert!(mb.copy_message(m, target).is_err());
+    assert_eq!(mb.count(target), held);
+    mb.message_mut(m).unwrap().unfetched = false;
     assert!(mb.copy_message(m, target).is_ok());
 }
 
@@ -1448,4 +1451,38 @@ fn a_wrongly_typed_saved_search_is_skipped_and_the_mailbox_still_opens() {
     let opened = from_json(value.to_string().as_bytes(), usize::MAX).expect("one bad saved search must not stop the mailbox opening");
     assert_eq!(opened.search_favorites.len(), 1);
     assert_eq!(opened.search_favorites[0].name, "Ada");
+}
+
+#[test]
+fn an_outgoing_server_with_its_own_sign_in_uses_its_own_name() {
+    let mut a = Account { email: "ada@example.org".into(), username: "ada".into(), ..Default::default() };
+    assert_eq!(a.outgoing_login(), "ada");
+    a.outgoing_own_sign_in = true;
+    assert_eq!(a.outgoing_login(), "ada", "no name of its own: the incoming one");
+    a.outgoing_username = " ada@relay.example ".into();
+    assert_eq!(a.outgoing_login(), "ada@relay.example");
+    a.outgoing_own_sign_in = false;
+    assert_eq!(a.outgoing_login(), "ada", "the choice is off");
+}
+
+#[test]
+fn outgoing_sign_in_details_are_kept_and_old_files_open_without_them() {
+    let old: Account = serde_json::from_str(r#"{"email":"ada@example.org","username":"ada"}"#).unwrap();
+    assert!(!old.outgoing_own_sign_in);
+    assert!(old.outgoing_username.is_empty());
+    assert_eq!(old.outgoing_login(), "ada");
+
+    let a = Account {
+        email: "ada@example.org".into(),
+        username: "ada".into(),
+        outgoing_own_sign_in: true,
+        outgoing_username: "relay@example.org".into(),
+        ..Default::default()
+    };
+    let written = serde_json::to_string(&a).unwrap();
+    assert!(written.contains("\"outgoingOwnSignIn\":true"));
+    assert!(written.contains("\"outgoingUsername\":\"relay@example.org\""));
+    let back: Account = serde_json::from_str(&written).unwrap();
+    assert_eq!(back.outgoing_username, "relay@example.org");
+    assert!(back.outgoing_own_sign_in);
 }

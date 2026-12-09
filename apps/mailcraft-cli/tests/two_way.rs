@@ -483,8 +483,17 @@ fn a_run_called_off_at_any_point_is_finished_by_the_next() {
         }
         // Called off in the middle of the Inbox: it says so, and what came is there to see. The
         // newest message comes on its own first (#2438), so the run is called off after the piece
-        // that follows it.
+        // that follows it. That is when the mail comes whole, in groups: the busy Inbox is older
+        // than a new account's mail to keep offline, whose messages come one by one (#653).
+        let all = |r: &mut Rig| {
+            let account = r.account;
+            r.run("account.edit", json!({"id": account, "keepOffline": "all"}));
+        };
         let mut r = busy(can_move, uidplus);
+        all(&mut r);
+        let (_, lines) = r.sync_in_pieces(usize::MAX, usize::MAX);
+        let mut r = busy(can_move, uidplus);
+        all(&mut r);
         let stop_at = lines.iter().enumerate().filter(|(_, line)| line.starts_with("Inbox: ")).nth(1).unwrap().0 + 1;
         let (totals, _) = r.sync_in_pieces(usize::MAX, stop_at);
         assert!(totals.stopped && totals.new > 0 && totals.new < 60, "{totals:?}");

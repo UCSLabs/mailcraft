@@ -14,6 +14,7 @@ use mailcraft_time::Timestamp;
 mod directory;
 mod drafts;
 mod ews;
+mod imap_fetch;
 mod jmap;
 mod place;
 #[cfg(test)]
@@ -24,6 +25,7 @@ mod zimbra;
 pub use directory::*;
 pub use drafts::*;
 pub use ews::*;
+pub use imap_fetch::*;
 pub use jmap::*;
 pub use place::*;
 pub use progress::*;
@@ -161,6 +163,12 @@ pub struct SyncRequest {
     /// account or from this computer (#451); after `ops`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<ImapPlace>,
+    /// The account's mail to keep offline (#653): the earliest time a message arrived
+    /// (`INTERNALDATE`) for it to come down whole. Of an older one only its header and the start
+    /// of its text come, for a preview ([`Message::unfetched`]); it is fetched whole when it is
+    /// opened. Never in Drafts or the Outbox, never a draft. `None` brings everything whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_since: Option<Timestamp>,
     /// Messages of a Gmail account's Inbox the owner moved to another of Gmail's categories here
     /// (#911), for Gmail's API: after `ops`, before anything is read. Only for an account that
     /// signs in with Google, and only while moves are switched on; empty otherwise.
@@ -579,6 +587,11 @@ pub struct GraphFetchResult {
     /// The server could not be reached: whatever wasn't fetched waits until it can.
     #[serde(skip_serializing_if = "is_false")]
     pub offline: bool,
+    /// An IMAP server refused the sign-in itself (a wrong password, a token it no longer takes):
+    /// the window asks for no more of that account's messages this session, until the owner
+    /// signs in again with Send/Receive (#653).
+    #[serde(skip_serializing_if = "is_false")]
+    pub auth_refused: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy_for: Option<u32>,
 }
@@ -834,6 +847,11 @@ pub struct SyncResult {
     /// run: the tree is there to see before its mail is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub listed: Vec<ListedFolder>,
+    /// `listed` is every mailbox of mail the server named, not the first of them: a folder here
+    /// that follows a mailbox it leaves out is one the server no longer has under that name
+    /// ([`crate::Folder::unlisted`], #653).
+    #[serde(skip_serializing_if = "is_false")]
+    pub listed_all: bool,
     /// Ids of Outbox messages that were sent.
     pub sent: Vec<Id>,
     /// Those of `sent` that have a copy in the server's mailbox for sent mail, or will have: put
@@ -906,6 +924,14 @@ pub struct SyncResult {
     /// `None` retains legacy host/provider token-expiry classification.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server refused the sign-in it was given (#1089): when that is the
+    /// password of its own, the window forgets that one rather than the account's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_auth_refused: Option<bool>,
+    /// The outgoing (SMTP) server took the sign-in it was given (#1089): the window keeps that
+    /// password, even when bringing mail down afterwards failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_signed_in: Option<bool>,
     /// The same problems as texts the window says in its language, for those a host said that
     /// way ([`SyncResult::problem`]); [`SyncResult::problems`] pairs them with `errors`. Never
     /// sent anywhere: an answer that crosses as JSON has the English only.
@@ -994,6 +1020,7 @@ impl SyncResult {
             email: _,
             folders: _,
             listed: _,
+            listed_all: _,
             sent: _,
             filed: _,
             unfiled: _,
@@ -1012,6 +1039,8 @@ impl SyncResult {
             gmail_unsent: _,
             errors: _,
             auth_refused: _,
+            smtp_auth_refused: _,
+            smtp_signed_in: _,
             said: _,
             partial: _,
             progress: _,
@@ -1027,11 +1056,13 @@ impl SyncResult {
         } else {
             self.auth_refused.or(later.auth_refused)
         };
+        self.smtp_auth_refused = self.smtp_auth_refused.or(later.smtp_auth_refused);
+        self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
         (self.account, self.email) = (later.account, later.email);
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);
         if !later.listed.is_empty() {
-            self.listed = later.listed;
+            (self.listed, self.listed_all) = (later.listed, later.listed_all);
         }
         self.sent.extend(later.sent);
         // A copy that didn't get there after all is one that was never said to.

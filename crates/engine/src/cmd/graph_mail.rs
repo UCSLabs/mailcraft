@@ -116,14 +116,22 @@ pub const FULL_SWEEP_EVERY: i64 = 60 * 60;
 
 /// Whether the next Graph run of `account` reads every folder, passing none over for having the
 /// counts it had (#276): the first run after the mailbox is opened, one an hour after the last
-/// whole one, and one while a message the server said left its folder waits for a whole run (a
-/// folder passed over might be where it went). Counts that match can hide a change (one message
+/// whole one, and one while a message the server said left its folder, or mail set aside with a
+/// folder it deleted, waits for a whole run (a folder passed over might be where it went). Counts that match can hide a change (one message
 /// in and one out, one read and another unread, a flag or a category): the sweep is what brings
 /// those, late but never lost.
 fn full_sweep_due(s: &Session, account: Id) -> bool {
     let due = s.graph_swept.get(&account).is_none_or(|at| s.now().saturating_sub(*at) >= FULL_SWEEP_EVERY);
     due || s.mailbox.messages.values().any(|m| m.account == account && m.server.as_ref().is_some_and(|server| server.gone))
+        // Mail set aside with a folder the server deleted may be in a folder passed over (#2401).
+        // (Not for ever: a folder that never finishes would force a full run every time, #2401.)
+        || (s.graph_aside_full.get(&account).copied().unwrap_or(0) < MAX_ASIDE_FULL_RUNS
+            && s.mailbox.gone_with_folders.keys().any(|(a, _)| *a == account))
 }
+
+/// How many full runs in a row that didn't finish every folder mail set aside may force (#2401);
+/// the hourly full sweep still comes, and the mail stays set aside either way.
+const MAX_ASIDE_FULL_RUNS: u8 = 3;
 
 /// The Inbox pass of `account` (#276): only its Inbox's delta, from the link kept for it, to be
 /// run before anything else of a Send/Receive. `None` for an account with no Inbox pass: not one
@@ -401,8 +409,13 @@ pub(super) fn mark_own(mb: &mut Mailbox, account: Id, own: &[String]) {
 /// reached it yet. The undo history stays: undoing a change that reached the server is another
 /// change, which the next run sends (R3.5, [`crate::undo`]).
 pub fn apply_graph_mail(s: &mut Session, result: GraphMailResult) -> CmdResult {
+    // Mail a listing sets aside is in no mailbox file while it waits: its content is held here as
+    // in a command ([`Session::run`]), as this path is taken without one (#2400).
+    let before = s.mailbox.gone_with_folders.clone();
     // (The rules read bodies within a budget: `with_rule_work`.)
     let mut taken = super::with_rule_work(s, |s| apply_graph_news(s, result));
+    s.hold_set_aside(&before);
+    s.protect_restored(&before);
     let said = super::snooze::after(s);
     super::snooze::tell(&mut taken, said);
     taken
@@ -537,7 +550,22 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         if !result.partial && result.timings.skipped == 0 {
             let now = s.now();
             s.graph_swept.insert(account, now);
+            // What was set aside with a folder the server no longer lists and wasn't seen in
+            // another; not after a run that passed a folder over, which may be where it went.
+            down.removed += s.mailbox.forget_gone_with_folders(account);
+            s.graph_aside_full.remove(&account);
         }
+    }
+    // A full run that ended without every folder read counts against the mail set aside.
+    // lean: in memory, one count per account; a persisted back-off if sessions get long.
+    if !result.partial
+        && !result.inbox_pass
+        && !result.whole
+        && result.timings.skipped == 0
+        && s.mailbox.gone_with_folders.keys().any(|(a, _)| *a == account)
+    {
+        let n = s.graph_aside_full.entry(account).or_insert(0);
+        *n = n.saturating_add(1);
     }
     // A shared mailbox is named as its server names it, once its Sent Items say so (#70).
     let named = s.mailbox.name_shared_from_sent(account);
@@ -857,6 +885,14 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         // Mail moved in that the server wasn't given yet isn't in the folder there: it goes back
         // to where it came from, not with the folder (#451).
         super::graph_place::put_back_waiting(mb, |mb, a, message| a == account && mb.message(message).is_some_and(|m| gone.contains(&m.folder)));
+        // Its mail the server knows is set aside, not dropped: moved into another folder before
+        // this one was deleted (a mailbox sorted anew), it is seen there later in the run and
+        // is the same message, not a new one to download again; the rest goes at the end of it.
+        // Only a Microsoft account's: JMAP accounts and Exchange archives take their listings
+        // here too, but their runs end in sweeps of their own, which would never let go of it.
+        if mb.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
+            mb.set_aside_gone_with_folders(account, &gone);
+        }
         mb.remove_folders(&gone);
         taken.removed += super::graph_switch::sweep_unlisted(mb, account);
     }
@@ -1027,6 +1063,10 @@ mod delete_shown_tests;
 #[cfg(test)]
 #[path = "graph_sweep_tests.rs"]
 mod sweep_tests;
+
+#[cfg(test)]
+#[path = "graph_folder_gone_tests.rs"]
+mod folder_gone_tests;
 
 #[cfg(test)]
 #[path = "graph_inbox_first_tests.rs"]
