@@ -14239,8 +14239,9 @@ msgstr "Ihre automatischen Antworten werden vom Server abgerufen…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Reads the text of Office documents (.docx, .xlsx, .pptx) and plain-text attachments in the background, so search finds their words like the message's own. Bounded per file; the first pass over a large mailbox takes a while."
-msgstr ""
+msgstr "Liest im Hintergrund den Text von Office-Dokumenten (.docx, .xlsx, .pptx) und Textanhängen, damit die Suche ihre Wörter wie die der Nachricht selbst findet. Begrenzt pro Datei; der erste Durchlauf über ein großes Postfach dauert eine Weile."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -15824,8 +15825,9 @@ msgstr "Adressliste durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Search the text of attachments"
-msgstr ""
+msgstr "Text von Anhängen durchsuchen"
 
 #. interface
 #: crates/ui-egui/src/zones.rs
