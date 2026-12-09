@@ -1313,6 +1313,34 @@ fn asked_receipt(m: &Message) -> bool {
     m.read_receipt || m.has_header("Disposition-Notification-To")
 }
 
+// A draft marks its HTML signature separately from the editable body and the quoted original.
+const DRAFT_SIGNATURE_START: &str = "<!--mailcraft-draft-signature-->";
+const DRAFT_SIGNATURE_END: &str = "<!--/mailcraft-draft-signature-->";
+
+/// Split a marked draft into the editable text and the HTML signature it was saved with.
+fn draft_signature(html: &str) -> Option<(&str, String, &str)> {
+    if html.len() > mailcraft_html::MAX_INPUT {
+        return None;
+    }
+    let (before, rest) = html.split_once(DRAFT_SIGNATURE_START)?;
+    let (signature, after) = rest.split_once(DRAFT_SIGNATURE_END)?;
+    if signature.len() > mailcraft_model::signature::MAX_HTML
+        || signature.contains(DRAFT_SIGNATURE_START)
+        || before.contains(DRAFT_SIGNATURE_END)
+        || after.contains(DRAFT_SIGNATURE_START)
+        || after.contains(DRAFT_SIGNATURE_END)
+    {
+        return None;
+    }
+    // A server or imported draft can supply the markup. Keep only what is safe to quote.
+    let signature = mailcraft_html::quotable(signature);
+    if signature.is_empty() || signature.len() > mailcraft_model::signature::MAX_HTML {
+        return None;
+    }
+    let after = after.trim_end();
+    Some((before, signature, after.strip_suffix("</body></html>").unwrap_or(after).trim()))
+}
+
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
 fn reopened(s: &Session, m: &Message) -> Compose {
@@ -1356,7 +1384,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     for a in m.attachments.iter().filter(|a| a.inline) {
         inline.entry(a.content_id.as_str()).or_insert(a);
     }
-    let rich = own_html.as_deref().map(|html| {
+    let mut read_rich = |html: &str| {
         mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
             if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
                 return pictures.get(at).map(|p| p.id);
@@ -1391,7 +1419,24 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             taken.push(img.cid.clone());
             Some(id)
         })
-    });
+    };
+    let saved_signature = own_html.as_deref().filter(|_| m.draft && !m.draft_plain).and_then(draft_signature);
+    let (rich, signature) = if let Some((before, html, after)) = saved_signature {
+        let mut paragraphs = read_rich(before).paragraphs().to_vec();
+        let stand_in = super::signature::html_stand_in(&html);
+        paragraphs.extend(stand_in.paragraphs().iter().cloned().map(|mut paragraph| {
+            paragraph.signature = true;
+            paragraph
+        }));
+        if !after.is_empty() {
+            paragraphs.extend_from_slice(read_rich(after).paragraphs());
+        }
+        let rich = RichText::from_paragraphs(paragraphs);
+        let signature = rich.signature().map(|text| InsertedSignature { text, html: Some(html), ..Default::default() });
+        (Some(rich), signature)
+    } else {
+        (own_html.as_deref().map(read_rich), None)
+    };
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
     let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
     let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
@@ -1411,6 +1456,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         },
         pictures,
         picture_seq,
+        signature,
         format: if m.body.html.is_some() && !(m.draft && m.draft_plain) { BodyFormat::Html } else { BodyFormat::Plain },
         quote,
         attachments,
@@ -1999,16 +2045,16 @@ fn low_importance(s: &mut Session, _: &Value) -> CmdResult {
     toggle_importance(s, Importance::Low)
 }
 
-/// The message as written so far. `strict`: every recipient must be a deliverable address. Under
+/// The message as written so far. When sending, every recipient must be a deliverable address. Under
 /// the Message-ID `message_id` when it is given (a draft saved again keeps its own, and so do the
 /// Content-IDs of its pictures).
-fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
+fn build_as(s: &Session, c: &Compose, sending: bool, message_id: Option<&str>) -> Result<Message, CmdError> {
     // Mail written in a shared mailbox is from its address, kept in its Drafts and sent through
     // it (#70): never from its owner's own account instead.
     let account = s.mailbox.account(c.account).or(s.mailbox.default_account()).ok_or_else(|| fail("add an account first (File › Add Account)"))?;
     let parse = |line: &str, what: &'static str| -> Result<Vec<Address>, CmdError> {
         let list = Address::parse_list(line);
-        if strict && let Some(bad_one) = list.iter().find(|a| !a.is_valid()) {
+        if sending && let Some(bad_one) = list.iter().find(|a| !a.is_valid()) {
             return Err(failed!(
                 "\"{address}\" on the {what} line isn't an e-mail address",
                 address = bad_one.email,
@@ -2020,13 +2066,13 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
     let (to, cc, bcc) = (parse(&c.to, "To")?, parse(&c.cc, "Cc")?, parse(&c.bcc, "Bcc")?);
     // Where replies go: an address that isn't one never goes, a draft's included.
     let reply_to: Vec<Address> = parse(&c.reply_to, "Reply-To")?.into_iter().filter(Address::is_valid).take(MAX_REPLY_TO).collect();
-    if strict && to.is_empty() && cc.is_empty() && bcc.is_empty() {
+    if sending && to.is_empty() && cc.is_empty() && bcc.is_empty() {
         return Err(fail("add at least one recipient"));
     }
     // From the sender address chosen (#797), while the account still sends from it; a message
     // sent is never from an address that isn't the account's.
     let from = account.from_address(&c.from);
-    if strict && !c.from.trim().is_empty() && !from.email.eq_ignore_ascii_case(c.from.trim()) {
+    if sending && !c.from.trim().is_empty() && !from.email.eq_ignore_ascii_case(c.from.trim()) {
         return Err(failed!("{address} is no longer one of this account's sender addresses: choose another From", address = shown_address(&c.from)));
     }
     let now = s.now();
@@ -2052,7 +2098,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
         subject: c.subject.trim().to_string(),
         date: now,
         received: now,
-        body: body_of(c, &message_id),
+        body: body_of(c, &message_id, !sending),
         attachments: attachments_of(c, &message_id),
         read: true,
         importance: c.importance,
@@ -2078,7 +2124,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
 
 /// What is sent of the owner's text: HTML with a plain-text part, or plain text only.
 /// The original quoted below follows it, in both forms.
-fn body_of(c: &Compose, message_id: &str) -> Body {
+fn body_of(c: &Compose, message_id: &str, draft: bool) -> Body {
     let text = c.body.text();
     let quote_text = c.quote.as_ref().map_or("", |q| q.text.as_str());
     let quote_html = c.quote.as_ref().map(|q| q.html.as_str());
@@ -2104,12 +2150,14 @@ fn body_of(c: &Compose, message_id: &str) -> Body {
         BodyFormat::Html => {
             let cid = |p: &Picture| signature_cid(p, message_id);
             // An HTML signature goes out as the owner wrote it, cleaned, unless they edited it here.
-            let own = c.signature_html();
-            let html = [
-                before.as_ref().map(|t| to_html_with(t, &img)),
-                Some(own.map_or_else(|| mailcraft_mime_model::rich::signature_html(&sig, &cid), mailcraft_html::quotable)),
-                after.as_ref().map(|t| to_html_with(t, &img)),
-            ];
+            let signature = c.signature_html().map_or_else(
+                || mailcraft_mime_model::rich::signature_html(&sig, &cid),
+                |html| {
+                    let html = mailcraft_html::quotable(html);
+                    if draft { format!("{DRAFT_SIGNATURE_START}{html}{DRAFT_SIGNATURE_END}") } else { html }
+                },
+            );
+            let html = [before.as_ref().map(|t| to_html_with(t, &img)), Some(signature), after.as_ref().map(|t| to_html_with(t, &img))];
             Body { text: plain, html: Some(mailcraft_mime_model::rich::document(&html.into_iter().flatten().collect::<String>(), quote_html)) }
         }
         BodyFormat::Plain => Body { text: plain, html: None },
@@ -2391,7 +2439,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // with the original Compose, so draft-only pictures never leak into a plain-text send.
     if c.format == BodyFormat::Plain && c.has_pictures() {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
-        m.body = body_of(&html, &m.message_id);
+        m.body = body_of(&html, &m.message_id, false);
         m.attachments = attachments_of(&html, &m.message_id);
         m.draft_plain = true;
     }
