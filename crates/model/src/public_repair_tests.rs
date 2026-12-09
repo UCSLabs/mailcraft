@@ -437,6 +437,77 @@ fn a_queued_deletion_moves_its_give_up_copy_with_the_book() {
     assert_eq!(change.base.as_ref().expect("the give-up copy").origin.account, fresh, "and so does the copy a give-up puts back");
 }
 
+/// A queued appointment edit follows the account's renumbering — the next download asks for
+/// the account's pending edits by that number, and an edit left at the abandoned one would be
+/// passed over and the owner's edited copy replaced by the server's — and the copy it keeps
+/// for its give-up goes with it (#1365 review).
+#[test]
+fn a_queued_appointment_edit_follows_its_moved_account() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 45,
+        name: "Work".into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "cal-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event {
+            calendar: 45,
+            title: "Kickoff".into(),
+            origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let base = Event { calendar: 45, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "e-1".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.event_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!((change.account, change.event), (fresh, event), "the edit names the account its appointment now names");
+    assert_eq!(change.base.as_ref().expect("the give-up copy").origin.account, fresh, "and so does the copy a give-up puts back");
+}
+
+/// An edit saved on an appointment of a public calendar carries no renumbering over: the
+/// calendar may only be read, so there is no edit to send for it and none rides the account's
+/// new number (#1365 review).
+#[test]
+fn an_edit_saved_on_a_public_appointment_stays_behind() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event { calendar: 46, origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let base = Event { calendar: 46, origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let change = mb.event_changes.first().expect("the phantom edit is left as it was");
+    assert_eq!(change.account, OUT_OF_RANGE, "a read-only calendar's edit rides no move");
+}
+
 /// The contacts of a book that moves with its renumbered account name that account in their
 /// origin too, as the book does (#1365 review).
 #[test]

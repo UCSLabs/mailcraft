@@ -6418,6 +6418,27 @@ impl Mailbox {
                     }
                 }
             }
+            // (A queued appointment edit is asked for by that number too: one left at the
+            // abandoned number is no edit the next download waits for, and the download then
+            // replaces the owner's edited copy with the server's. Its saved copy goes with it,
+            // when it names the abandoned number; copies of another account's events stay as
+            // they are. An appointment of a public calendar carries no such edit — that
+            // calendar may only be read (#1365 review).)
+            let public_cals: HashSet<Id> = self.calendars.iter().filter(|c| c.group == crate::PUBLIC_GROUP).map(|c| c.id).collect();
+            for c in &mut self.event_changes {
+                let Some(new) = account_renamed.get(&c.account).copied() else { continue };
+                let old = c.account;
+                let calendar = self.events.get(&c.event).map(|e| e.calendar).or_else(|| c.base.as_ref().map(|b| b.calendar));
+                if calendar.is_some_and(|cal| public_cals.contains(&cal)) {
+                    continue;
+                }
+                c.account = new;
+                if let Some(base) = c.base.as_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new;
+                }
+            }
             // The books go with the account, and a moved book's contact must name the account
             // its book now names. A book number no single book holds — one two books share,
             // or 0, the folder of the contacts kept on this computer — hands over nothing,
