@@ -399,7 +399,8 @@ impl Tokens {
             let hover = hex(0x2C2C30);
             self.title_bar = window;
             self.tab_strip = window;
-            self.nav = window;
+            // (The module bar of the card look is a strip of the panes' colour.)
+            self.nav = if self.cards { panel } else { window };
             self.canvas = window;
             self.status_bar = window;
             self.panel = panel;
@@ -429,7 +430,7 @@ impl Tokens {
             self.flagged_row = hex(0x3E282D);
             self.overdue = hex(0xFFB3B3);
             self.off_hours = hex(0x101011);
-            self.find_highlight = Color32::from_rgba_unmultiplied(0xE0, 0xBC, 0x00, 0xA0);
+            self.find_highlight = hex(0xE0BC00);
             self.red = hex(0xFF8A8A);
             self.green = hex(0x7FE0A8);
             self.orange = hex(0xFFB870);
@@ -456,11 +457,12 @@ impl Tokens {
             let hover = hex(0xDCE2EB);
             self.title_bar = window;
             self.tab_strip = window;
-            self.nav = window;
+            // (The module bar and the panes of the card look are white.)
+            self.nav = if self.cards { surface } else { window };
             self.canvas = window;
             self.status_bar = window;
             self.lane = window;
-            self.panel = panel;
+            self.panel = if self.cards { surface } else { panel };
             self.surface = surface;
             self.input = surface;
             self.ribbon = surface;
