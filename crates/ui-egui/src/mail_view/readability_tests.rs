@@ -197,13 +197,11 @@ fn an_empty_rows_lines_ease_up_when_its_body_arrives() {
     }
 }
 
-#[test]
-fn results_on_the_server_alternate_too() {
+/// Four results on the server for "quokka", "Quokka 0" to "Quokka 3", in a Microsoft account's
+/// Inbox, which nothing here says.
+fn with_server_results(app: &mut MailApp) {
     use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, GraphSearchResult, ServerMessage};
     const OWNER: &str = "owner@example.org";
-    let mut app = app();
-    app.execute("view.shadeRows", json!({"value": true})).unwrap();
-    // A Microsoft account with its Inbox, searched everywhere for what nothing here says.
     let s = &mut app.session;
     let owner = s.run("account.add", &json!({"email": OWNER, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
     let inbox = GraphFolder { id: "in".into(), name: "Inbox".into(), kind: mailcraft_model::FolderKind::Inbox, ..Default::default() };
@@ -216,12 +214,20 @@ fn results_on_the_server_alternate_too() {
         .map(|i| GraphMessage {
             server: ServerMessage { id: format!("AAkA-{i}"), folder: "in".into(), ..Default::default() },
             subject: format!("Quokka {i}"),
+            preview: format!("A quokka preview {i}"),
             received: NOW - 60 * (i + 1),
             ..Default::default()
         })
         .collect();
     let found = GraphSearchResult { account: owner, email: OWNER.into(), ticket: asked["ticket"].as_u64().unwrap(), messages, ..Default::default() };
     s.run("sync.applyGraphSearch", &json!({"result": found})).unwrap();
+}
+
+#[test]
+fn results_on_the_server_alternate_too() {
+    let mut app = app();
+    app.execute("view.shadeRows", json!({"value": true})).unwrap();
+    with_server_results(&mut app);
     let harness = window(app);
     let hit = &harness.state().hit;
     assert!(hit.rect("onTheServer", 0).is_some(), "the server's heading is drawn");
@@ -229,4 +235,71 @@ fn results_on_the_server_alternate_too() {
         assert!(hit.rect("serverResult", i).is_some(), "result {i} is drawn");
         assert_eq!(hit.rect("serverResultShade", i).is_some(), i % 2 == 1, "result {i}, number {i} under its heading");
     }
+}
+
+/// What a search found is marked in the server's results as in the rows above them, in the
+/// list's own look and in columns.
+#[test]
+fn what_a_search_found_is_marked_in_the_results_on_the_server() {
+    let mut app = app();
+    with_server_results(&mut app);
+    let mut harness = window(app);
+    let t = crate::theme::Tokens::get(&harness.ctx);
+    assert!(t.cards, "the light theme is the card look");
+    let found = super::card_header_tests::marked(&harness, t.find_highlight);
+    assert!((0..4).all(|i| found.contains(&format!("Quokka {i}"))), "{found:?}");
+    harness.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+    harness.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+    harness.run_steps(4);
+    assert!(harness.state().hit.rect("serverResult", 0).is_some(), "the results are drawn in columns");
+    let found = super::card_header_tests::marked(&harness, t.find_highlight);
+    assert!((0..4).all(|i| found.contains(&format!("Quokka {i}"))), "in columns: {found:?}");
+}
+
+#[test]
+fn matches_on_dark_server_rows_have_readable_ink() {
+    check_dark_server_match_contrast(false, 4.5);
+    check_dark_server_match_contrast(true, 7.0);
+}
+
+fn check_dark_server_match_contrast(high_contrast: bool, minimum: f32) {
+    let mut app = app();
+    app.session.prefs.preview_lines = 1;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.highContrast", json!({"on": high_contrast})).unwrap();
+    app.execute("view.shadeRows", json!({"value": true})).unwrap();
+    with_server_results(&mut app);
+    let mut harness = window(app);
+    let t = Tokens::get(&harness.ctx);
+    assert!(t.dark);
+    assert_eq!(t.high_contrast, high_contrast);
+
+    let assert_readable = |harness: &Window, label: &str, shaded| {
+        let highlight = harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    text.galley.job.sections.iter().find(|section| section.format.background == t.find_highlight)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no highlighted text in {label}"));
+        let row = t.list_row_layers(shaded, false, None, false).under();
+        let paper = crate::theme::over(highlight.format.background, row);
+        let contrast = crate::reading::colors::contrast(highlight.format.color, paper);
+        assert!(contrast >= minimum, "{label}: highlight contrast is {contrast:.2}:1, expected at least {minimum}:1");
+    };
+
+    assert_readable(&harness, "Quokka 0", false);
+    assert_readable(&harness, "A quokka preview 0", false);
+    assert_readable(&harness, "Quokka 1", true);
+    assert_readable(&harness, "A quokka preview 1", true);
+    harness.state_mut().execute("view.readingPane", json!({"value": "off"})).unwrap();
+    harness.state_mut().execute("view.columns", json!({"enabled": true})).unwrap();
+    harness.run_steps(4);
+    assert!(harness.state().hit.rect("columnHeader", mailcraft_engine::columns::Column::Subject as u64).is_some());
+    assert_readable(&harness, "Quokka 0", false);
+    assert_readable(&harness, "Quokka 1", true);
 }

@@ -101,7 +101,7 @@ pub(crate) fn menu(app: &mut MailApp, ui: &mut Ui) {
     match offer(app) {
         Offer::Hidden => {}
         Offer::Open => {
-            ui.menu_button(tl!("Move to Category"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Move to Category"), |ui| {
                 for category in GmailCategory::ALL {
                     if ui.add(egui::Button::new(gmail_name(category)).min_size(vec2(160.0, 0.0))).clicked() {
                         // The selection, unnamed: in conversation view the command takes the
@@ -117,7 +117,7 @@ pub(crate) fn menu(app: &mut MailApp, ui: &mut Ui) {
         }
         Offer::Greyed(why) => {
             let note = if why == NEEDS_GOOGLE_SIGN_IN { tl!("Needs Google sign-in") } else { tl!(why) };
-            ui.add_enabled(false, egui::Button::new(tl!("Move to Category")).min_size(vec2(190.0, 0.0))).on_disabled_hover_text(note);
+            crate::widgets::menu_row(ui, false, egui::Button::new(tl!("Move to Category"))).on_disabled_hover_text(note);
             let t = Tokens::get(ui.ctx());
             ui.label(egui::RichText::new(note).font(regular(11.0)).color(t.text_dim));
         }

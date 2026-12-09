@@ -38,6 +38,8 @@ fn the_flagged_messages_are_rows_of_the_list_and_count() {
 #[test]
 fn the_tick_marks_the_message_complete_and_again_flags_it() {
     let mut w = testing::window("view.tasks");
+    // (Taller while the card look keeps its status bar at the window's foot.)
+    w.set_size(egui::vec2(1280.0, 860.0));
     let id = flagged(&w)[0];
     // All: a message marked complete moves to Completed, still in the list.
     w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();

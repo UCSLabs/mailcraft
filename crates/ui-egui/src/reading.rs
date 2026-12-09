@@ -529,6 +529,13 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
     ("delete", "Delete", "mail.delete"),
 ];
 
+/// Whether the actions go on a line of their own over the subject: beside them (`actions` wide,
+/// in a row `row` wide) the subject would have no room for its widest word (`widest`), or for a
+/// few words at the least, and would break inside its words.
+pub(crate) fn header_actions_apart(row: f32, actions: f32, widest: f32) -> bool {
+    row - actions < widest.max(140.0)
+}
+
 /// Whether the date goes on a line of its own: the pane is too narrow to give the sender a
 /// useful row beside it.
 pub(crate) fn header_date_on_own_line(row: f32, date: f32) -> bool {
@@ -548,11 +555,56 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         unsubscribe::bar(app, ui, m, place, &t);
         // What checking its Digital signature found (#30).
         signature::bar(app, ui, m, place, &t);
-        let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
-        let mut show_subject = |ui: &mut Ui| {
-            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+        let has_subject = !m.subject.trim().is_empty();
+        let subject = if has_subject { m.subject.as_str() } else { tl!("(no subject)") };
+        let found = if place == Place::Pane && has_subject {
+            crate::widgets::search_found_query(app, &t).found_spans(subject, mailcraft_model::words::SUBJECT)
+        } else {
+            Vec::new()
         };
-        if place == Place::Pane {
+        let label = if found.is_empty() {
+            egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text))
+        } else {
+            let format = egui::text::TextFormat { font_id: semibold(17.0), color: t.text, ..Default::default() };
+            egui::Label::new(crate::widgets::found_job(subject, found, format, t.surface, &t))
+        };
+        let show_subject = |ui: &mut Ui| {
+            fields.add(ui, select::Field::Subject, label.wrap());
+        };
+        if place != Place::Pane {
+            show_subject(ui);
+        } else if t.cards {
+            let mut show_actions = |ui: &mut Ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                for (icon, tip, id) in ACTIONS.iter().rev() {
+                    let sc = crate::widgets::shortcut_text(app, id);
+                    if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
+                        let _ = app.run(id, json!({}));
+                    }
+                    // React sits between Forward and Delete (#1544).
+                    if *id == "mail.delete" {
+                        ui.push_id(("react", m.id), |ui| react::button(app, ui, m, false));
+                    }
+                }
+            };
+            let actions_w = (ACTIONS.len() + 1) as f32 * (17.0 + 8.0 + 2.0);
+            let widest = subject
+                .split_whitespace()
+                .map(|word| ui.painter().layout_no_wrap(word.to_owned(), semibold(17.0), t.text).size().x)
+                .fold(0.0, f32::max);
+            let apart = header_actions_apart(ui.available_width(), actions_w, widest);
+            if apart {
+                ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), &mut show_actions));
+            }
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if !apart {
+                        show_actions(ui);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), show_subject);
+                });
+            });
+        } else {
             let spacing = 4.0;
             let buttons = ACTIONS.iter().map(|(_, label, _)| crate::widgets::icon_text_width(ui, tl!(label))).sum::<f32>()
                 + if m.id == 0 { 3.0 * spacing } else { crate::widgets::icon_text_width(ui, react::label()) + 4.0 * spacing };
@@ -563,13 +615,12 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         // Reserve the whole button before its ID scope, so a wrapped row moves it together.
                         let size = vec2(crate::widgets::icon_text_width(ui, react::label()), 24.0);
                         ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m));
+                            ui.push_id(("react", m.id), |ui| react::button(app, ui, m, true));
                         });
                     }
                     let label = tl!(label);
                     let key = crate::widgets::shortcut_text(app, id);
                     let button = crate::widgets::icon_text_button(ui, icon, label, true);
-                    button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                     let button = if key.is_empty() { button } else { button.on_hover_text(format!("{label} ({key})")) };
                     if button.clicked() {
                         let _ = app.run(id, json!({}));
@@ -584,15 +635,13 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                         ui.allocate_ui_with_layout(vec2(buttons, 24.0), egui::Layout::left_to_right(egui::Align::Center), show_actions);
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), &mut show_subject);
-                    })
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), show_subject);
+                    });
                 });
             } else {
                 show_subject(ui);
                 ui.horizontal_wrapped(show_actions);
             }
-        } else {
-            show_subject(ui);
         }
         ui.add_space(4.0);
         // Who and when.
