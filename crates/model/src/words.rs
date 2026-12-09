@@ -142,6 +142,21 @@ fn push_folded(c: char, out: &mut String) -> usize {
     n
 }
 
+fn push_word_char(c: char, word: &mut String, chars: &mut usize) {
+    if *chars >= MAX_WORD {
+        return;
+    }
+    let at = word.len();
+    let added = push_folded(c, word);
+    if *chars + added > MAX_WORD {
+        let keep = word.get(at..).map_or(0, |tail| tail.char_indices().nth(MAX_WORD - *chars).map_or(tail.len(), |(i, _)| i));
+        word.truncate(at + keep);
+        *chars = MAX_WORD;
+    } else {
+        *chars += added;
+    }
+}
+
 /// Call `f` with each word of `text`, folded ([`fold`]), in order, until it returns `true`;
 /// returns whether it did. Nothing is allocated but one word's room. A character that shows
 /// nothing (a soft hyphen, a zero-width space: `mailcraft_names::is_format`) is passed over, as
@@ -165,18 +180,7 @@ pub fn each(text: &str, mut f: impl FnMut(&str) -> bool) -> bool {
             }
             word.clear();
         } else if c.is_alphanumeric() {
-            if chars < MAX_WORD {
-                let at = word.len();
-                let added = push_folded(c, &mut word);
-                if chars + added > MAX_WORD {
-                    // Cut at the limit, at a character's boundary.
-                    let keep: usize = word.get(at..).map_or(0, |tail| tail.char_indices().nth(MAX_WORD - chars).map_or(tail.len(), |(i, _)| i));
-                    word.truncate(at + keep);
-                    chars = MAX_WORD;
-                } else {
-                    chars += added;
-                }
-            }
+            push_word_char(c, &mut word, &mut chars);
         } else if !word.is_empty() {
             if f(&word) {
                 return true;
@@ -186,6 +190,83 @@ pub fn each(text: &str, mut f: impl FnMut(&str) -> bool) -> bool {
         }
     }
     !word.is_empty() && f(&word)
+}
+
+/// The byte ranges of matching terms, with each term's folded words matched in sequence as
+/// in [`starts_in`]. Keep only the preceding words needed for the longest term.
+pub(crate) fn found_spans<'a>(text: &str, wanted: impl Iterator<Item = &'a [String]>) -> Vec<std::ops::Range<usize>> {
+    let wanted: Vec<_> = wanted.filter(|term| !term.is_empty()).collect();
+    let Some(longest) = wanted.iter().map(|term| term.len()).max() else { return Vec::new() };
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut recent: std::collections::VecDeque<(String, usize)> = std::collections::VecDeque::new();
+    let mut finish = |word: &mut String, ends: &mut Vec<(usize, usize)>, start: usize| {
+        if word.is_empty() {
+            return;
+        }
+        let mut matched = None::<std::ops::Range<usize>>;
+        for term in &wanted {
+            let Some((last, prefix)) = term.split_last() else { continue };
+            let Some(first) = recent.len().checked_sub(prefix.len()) else { continue };
+            if !word.starts_with(last.as_str()) || !recent.iter().skip(first).zip(prefix).all(|((w, _), p)| w.starts_with(p.as_str())) {
+                continue;
+            }
+            let left = recent.get(first).map_or(start, |(_, at)| *at);
+            let Some((_, end)) = ends.iter().find(|(folded, _)| *folded >= last.len()) else { continue };
+            let span = matched.get_or_insert(left..*end);
+            span.start = span.start.min(left);
+            span.end = span.end.max(*end);
+        }
+        if let Some(mut span) = matched {
+            while let Some(previous) = out.last().filter(|previous| previous.end > span.start) {
+                span.start = span.start.min(previous.start);
+                out.pop();
+            }
+            out.push(span);
+        }
+        if longest > 1 {
+            let reuse = if recent.len() == longest - 1 { recent.pop_front().map(|(word, _)| word).unwrap_or_default() } else { String::new() };
+            recent.push_back((std::mem::replace(word, reuse), start));
+        }
+        word.clear();
+        ends.clear();
+    };
+
+    let mut word = String::new();
+    let mut ends: Vec<(usize, usize)> = Vec::new();
+    let (mut start, mut chars, mut standalone) = (0, 0, false);
+    for (i, c) in text.char_indices() {
+        let next = i + c.len_utf8();
+        let ignored = is_mark(c) || mailcraft_names::is_format(c);
+        // Kana voicing marks have their own tokens in the index. Include them in the paint
+        // range of the preceding kana while preserving those token boundaries.
+        if (ignored || (standalone && matches!(c, '\u{3099}' | '\u{309A}')))
+            && let Some(last) = ends.last_mut().filter(|last| last.1 == i)
+        {
+            last.1 = next;
+        }
+        if ignored {
+            continue;
+        }
+        let one = stands_alone(c);
+        let word_char = one || c.is_alphanumeric();
+        if standalone || one || !word_char {
+            finish(&mut word, &mut ends, start);
+            chars = 0;
+        }
+        if word_char {
+            if word.is_empty() {
+                start = i;
+            }
+            let before = word.len();
+            push_word_char(c, &mut word, &mut chars);
+            if word.len() > before {
+                ends.push((word.len(), next));
+            }
+        }
+        standalone = one;
+    }
+    finish(&mut word, &mut ends, start);
+    out
 }
 
 /// The words of `text`, folded, in order.
@@ -228,6 +309,24 @@ pub fn starts_in(text: &str, wanted: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn found_spans_mark_the_words_a_search_finds_as_shown() {
+        let spans = |text, words: &[&str]| {
+            let terms: Vec<_> = words.iter().map(|w| [w.to_string()]).collect();
+            found_spans(text, terms.iter().map(|term| term.as_slice()))
+        };
+        let text = "Q4 Roadmap review: the roadmap's draft";
+        assert_eq!(spans(text, &["roadmap"]).iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(), ["Roadmap", "roadmap"]);
+        // From the start of a word, as far as the longest wanted word reaches.
+        assert_eq!(spans("Reviewed and review", &["rev", "review"]).len(), 2);
+        assert_eq!(&"Reviewed"[spans("Reviewed", &["review"])[0].clone()], "Review");
+        assert!(spans("preview", &["view"]).is_empty(), "not inside a word");
+        // Accents and case as typed: the text's own letters are marked.
+        let text = "Café Straße";
+        assert_eq!(spans(text, &["cafe", "strasse"]).iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(), ["Café", "Straße"]);
+        assert!(spans("anything", &[]).is_empty());
+    }
 
     #[test]
     fn words_split_on_what_isnt_a_letter_or_digit() {

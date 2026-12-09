@@ -1850,11 +1850,19 @@ fn calendar_menu(ui: &mut Ui, app: &mut MailApp, row: &CalendarRow, several: boo
         mi_check(ui, app, "Overlay", row.overlaid, "view.overlay", json!({"calendar": row.id}));
     }
     ui.separator();
-    ui.menu_button(tl!("Colour"), |ui| {
+    crate::widgets::sub_menu(ui, None, None, tl!("Colour"), |ui| {
         // Whatever the calendar's own colour is (its server's, for a calendar a server keeps).
         mi_check(ui, app, "Automatic", row.own_color.is_none(), "calendar.color", json!({"id": row.id, "color": null}));
         ui.separator();
         for (name, rgb) in calendar_settings::CALENDAR_COLORS {
+            // In the card look a row as the design's Categorize has them.
+            if Tokens::get(ui.ctx()).cards {
+                if crate::widgets::swatch_row(ui, c32(rgb), tl!(name), row.own_color == Some(rgb)).clicked() {
+                    let _ = app.run("calendar.color", json!({"id": row.id, "color": rgb.hex()}));
+                    ui.close();
+                }
+                continue;
+            }
             let label = format!("       {}", tl!(name));
             let resp = ui.add(egui::Button::new(label).selected(row.own_color == Some(rgb)).min_size(vec2(170.0, 0.0)));
             let swatch = Rect::from_center_size(pos2(resp.rect.min.x + 15.0, resp.rect.center().y), vec2(12.0, 12.0));
@@ -2615,8 +2623,8 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         use crate::widgets::{mi, mi_check};
         // Open is about the item the menu was opened over, as a double click on it is: that item
         // alone is selected, and opened in a window of its own or in the form here.
-        let open = egui::Button::new(tl!("Open")).shortcut_text(crate::widgets::shortcut_text(app, "calendar.edit")).min_size(vec2(190.0, 0.0));
-        if ui.add_enabled(app.enabled("calendar.edit"), open).clicked() {
+        let open = egui::Button::new(tl!("Open")).shortcut_text(crate::widgets::shortcut_text(app, "calendar.edit"));
+        if crate::widgets::menu_row(ui, app.enabled("calendar.edit"), open).clicked() {
             select_one(app, item);
             if app.run_or_else("ui.openWindow", json!({"event": id})).is_err() {
                 let _ = app.run("calendar.edit", json!({}));
@@ -2629,7 +2637,7 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         // Copy and Cut take the whole selected set, as the keys do.
         let ctx = ui.ctx().clone();
         for (label, cut) in [(tl_later!("Copy"), false), (tl_later!("Cut"), true)] {
-            if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+            if crate::widgets::menu_row(ui, true, egui::Button::new(tl!(label))).clicked() {
                 clip(app, &ctx, cut);
                 ui.close();
             }
@@ -2645,7 +2653,7 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
             }
             // Another time, for a meeting whose organizer takes proposals and whose server
             // carries them (its dialog says who is written to, and sends from its own buttons).
-            if ui.add_enabled(proposable, egui::Button::new(tl!("Propose New Time…")).min_size(vec2(190.0, 0.0))).clicked() {
+            if crate::widgets::menu_row(ui, proposable, egui::Button::new(tl!("Propose New Time…"))).clicked() {
                 let _ = app.run("calendar.propose", json!({"id": id}));
                 ui.close();
             }
@@ -2654,7 +2662,7 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         // Joined in the system's browser, by the link its server gave: shown where it leads.
         if let (Some(link), Some(with)) = (&join, online) {
             let label = crate::i18n::fmt(tl!("Join {service} Meeting"), &[("service", tl!(with))]);
-            if ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).on_hover_text(link.as_str()).clicked() {
+            if crate::widgets::menu_row(ui, true, egui::Button::new(label)).on_hover_text(link.as_str()).clicked() {
                 let _ = app.run("ui.joinMeeting", json!({"event": id}));
                 ui.close();
             }
@@ -2676,20 +2684,20 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
             }
         }
         if !others.is_empty() {
-            ui.menu_button(tl!("Move to Calendar"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Move to Calendar"), |ui| {
                 for (calendar, label) in &others {
                     mi(ui, app, label, "calendar.edit", json!({"id": id, "calendar": calendar}));
                 }
             });
         }
         ui.separator();
-        ui.menu_button(tl!("Show As"), |ui| {
+        crate::widgets::sub_menu(ui, None, None, tl!("Show As"), |ui| {
             for s in ShowAs::ALL {
                 mi_check(ui, app, s.label(), s == show_as, "calendar.showAs", json!({"id": id, "value": s.code()}));
             }
         });
         mi_check(ui, app, "Private", private, "calendar.private", json!({"id": id}));
-        ui.menu_button(tl!("Importance"), |ui| {
+        crate::widgets::sub_menu(ui, None, None, tl!("Importance"), |ui| {
             for (label, value) in [("High", Importance::High), ("Normal", Importance::Normal), ("Low", Importance::Low)] {
                 mi_check(ui, app, label, importance == value, "calendar.importance", json!({"id": id, "value": value.code()}));
             }
@@ -7698,6 +7706,9 @@ mod tests {
     fn the_time_scale_sets_the_rows_and_what_a_click_picks() {
         use egui::Key;
         let mut rig = Rig::sample();
+        // (Measured in Classic Light: after a change of scale the hours go on easing for more than
+        // a second in either look. The card look draws every scale below.)
+        rig.run("ui.theme", json!({"value": "classicLight"}));
         rig.run("view.week", json!({}));
         let wednesday = d(2026, 10, 14);
         let tall = |rig: &Rig| rig.at("Design review").height();
@@ -7711,6 +7722,8 @@ mod tests {
         rig.frames(2);
         // A quarter of an hour a row: the hour is four rows, a click picks a quarter of an hour.
         rig.run("view.timeScale", json!({"minutes": 15}));
+        // (The hours may still be scrolling into place: let them settle, then measure.)
+        rig.frames(60);
         let block = rig.at("Design review");
         assert!((block.height() - (4.0 * ROW_H - 2.0)).abs() < 1.0, "{block:?}");
         rig.click(pos2(block.center().x, block.min.y - 2.0 * ROW_H + 8.0), 1);
