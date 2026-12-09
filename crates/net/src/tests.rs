@@ -3399,3 +3399,67 @@ mod sender_address_tests;
 // (What the client calls itself in EHLO, #1885: its own file, with these helpers.)
 #[path = "ehlo_tests.rs"]
 mod ehlo_tests;
+
+#[test]
+fn an_outgoing_server_signs_in_with_its_own_name_and_password() {
+    let imap = Fake::imap(imap_world());
+    // The outgoing server knows a different name and password from the incoming one.
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), auth: true, ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+    let folders = local_folders();
+
+    let req = SyncRequest {
+        outbox: vec![hello()],
+        smtp_username: Some("relay".into()),
+        smtp_password: Some("relay-pass".into()),
+        ..request(a.clone(), folders.clone())
+    };
+    let result = sync(&req);
+    assert_eq!(result.errors, Vec::<String>::new(), "{:?}", result.errors);
+    assert_eq!((result.sent.as_slice(), result.smtp_auth_refused), (&[9][..], None));
+
+    // The outgoing password alone is enough: the name comes from the account (#1089).
+    let req = SyncRequest { outbox: vec![hello()], smtp_password: Some("relay-pass".into()), ..request(a.clone(), folders.clone()) };
+    assert_eq!(sync(&req).sent, [9]);
+
+    // A refusal of the outgoing server's own password is that sign-in's alone: the incoming
+    // server took the account's, and the run says so (#1089).
+    let req = SyncRequest { outbox: vec![hello()], smtp_password: Some("not-it".into()), ..request(a.clone(), folders.clone()) };
+    let result = sync(&req);
+    assert_eq!((result.smtp_auth_refused, result.auth_refused), (Some(true), Some(false)), "{:?}", result.errors);
+    assert!(result.sent.is_empty() && !result.errors.is_empty());
+
+    // The account's own password is never lent to the outgoing server: with none of its own to
+    // send, the run stops before any connection, so neither password is refused (#1089).
+    let req = SyncRequest { outbox: vec![hello()], ..request(a, folders) };
+    let result = sync(&req);
+    assert_eq!(result.smtp_auth_refused, None);
+    assert_ne!(result.auth_refused, Some(true));
+    assert!(result.sent.is_empty());
+}
+
+#[test]
+fn checking_an_account_uses_the_outgoing_servers_own_password() {
+    let imap = Fake::imap(imap_world());
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+
+    crate::test_account_with(&a, PASSWORD, Some("relay-pass")).unwrap();
+    assert!(crate::test_account_with(&a, PASSWORD, Some("not-it")).unwrap_err().is_refused_sign_in());
+    // The account's password alone is never tried on the outgoing server: it is not sent there
+    // at all, so the check asks for one instead.
+    assert!(matches!(crate::test_account(&a, PASSWORD), Err(crate::NetError::Config(_))));
+
+    // A server that offers no sign-in is refused for what it is, whoever set the account up.
+    let smtp = Fake::smtp(SmtpWorld { auth: false, ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+    let said = crate::test_account_with(&a, PASSWORD, Some("relay-pass")).unwrap_err().to_string();
+    assert!(said.contains("This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."), "{said}");
+    assert!(!said.contains("GNOME"), "{said}");
+}
