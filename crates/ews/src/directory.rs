@@ -305,6 +305,12 @@ pub struct ContactsPage {
     /// How many of them were contacts: whether the page's ids are all of its contacts. An item
     /// that isn't one — a distribution list — takes its place in the listing but is none.
     pub contacts: usize,
+    /// The id of the first item the server put in the page, contact or not.
+    pub first_listed: Option<String>,
+    /// The id of the last item the server put in the page, contact or not: the page-boundary
+    /// check of a run compares these two, since the step back re-lists the page's last item
+    /// whatever it was (#1365 review).
+    pub last_listed: Option<String>,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -380,6 +386,11 @@ impl FindContacts {
                     continue;
                 }
                 page.listed = page.listed.saturating_add(1);
+                let raw = item_id(item).map(|(id, _)| id);
+                if page.first_listed.is_none() {
+                    page.first_listed = raw.clone();
+                }
+                page.last_listed = raw;
                 if item.is(TYPES, "Contact") {
                     page.contacts = page.contacts.saturating_add(1);
                     if let Some(id) = item_id(item) {

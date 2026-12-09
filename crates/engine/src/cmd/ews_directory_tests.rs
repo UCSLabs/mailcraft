@@ -757,4 +757,12 @@ fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
         request.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.contains(&"series-1000".to_owned())),
         "the picked calendar keeps its place among the many own ones"
     );
+    // A calendar-only read — the one that reads the picked calendar's series alone — keeps
+    // that place too (#1365 review).
+    let only = ews_directory_request(&s, account, Some(start - DAY), Some(start + 10 * DAY), Part::Calendar, true).unwrap();
+    assert_eq!(only.series.len(), mailcraft_model::remote::MAX_REMOTE_CALENDARS, "as many asks as one run makes, calendar-only too");
+    assert!(
+        only.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.contains(&"series-1000".to_owned())),
+        "the picked calendar keeps its place in a calendar-only read as well"
+    );
 }

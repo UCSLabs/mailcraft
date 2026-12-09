@@ -1265,20 +1265,32 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
 /// being read.
 struct PagedContacts {
     shift: bool,
+    /// The first page ends with a distribution list and the page after leads with it again:
+    /// what a group standing at the page boundary looks like on the server.
+    group: bool,
 }
 
 impl crate::http::HttpExchange for PagedContacts {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
         let body = String::from_utf8_lossy(request.body());
         assert!(body.contains("<m:FindItem"), "{body}");
+        let item = |id: &str| {
+            if id.starts_with("d-") {
+                format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#)
+            } else {
+                format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)
+            }
+        };
         let page = |ids: &[&str], last: bool| {
-            let items: String = ids.iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            let items: String = ids.iter().map(|id| item(id)).collect();
             find_ok(&items, last)
         };
         let xml = if body.contains(r#"Offset="0""#) {
-            page(&["c-1", "c-2", "c-3"], false)
+            if self.group { page(&["c-1", "c-2", "d-1"], false) } else { page(&["c-1", "c-2", "c-3"], false) }
         } else if self.shift {
             page(&["c-4", "c-5"], true)
+        } else if self.group {
+            page(&["d-1", "c-3"], true)
         } else {
             page(&["c-3", "c-4"], true)
         };
@@ -1302,13 +1314,37 @@ fn a_shifted_contacts_listing_is_not_whole() {
         class: "IPF.Contact".into(),
         rights: mailcraft_model::Rights::Edit,
     };
-    let steady = PagedContacts { shift: false };
+    let steady = PagedContacts { shift: false, group: false };
     let mut run = directory_run(&client, &steady);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(whole, "pages that hold still are whole");
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the stepped-back entry is not kept twice");
-    let shifted = PagedContacts { shift: true };
+    let shifted = PagedContacts { shift: true, group: false };
     let mut run = directory_run(&client, &shifted);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(!whole, "a listing that shifted between its pages says nothing: {ids:?}");
+}
+
+/// A listing stays whole when a distribution list stands at a page boundary: the step back
+/// re-lists the group itself, the raw page-boundary ids line up, and no contact moved — a
+/// listing checked against the contacts alone would cry shift on every refresh and leave
+/// server-side deletions unapplied (#1365 review).
+#[test]
+fn a_page_ending_with_a_group_is_still_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let steady = PagedContacts { shift: false, group: true };
+    let mut run = directory_run(&client, &steady);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(whole, "a group at the boundary is re-listed, not read as a shift: {ids:?}");
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3"], "the group takes no contact's place");
 }

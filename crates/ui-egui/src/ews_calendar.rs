@@ -140,6 +140,19 @@ impl MailApp {
             .filter(|id| !self.jmap_refused.contains(id) && !self.ews_certificate.contains_key(id))
     }
 
+    /// The ids of the public calendars a calendar read of `account` would cover: the ones the
+    /// owner picked, as the request builder takes them ([`ews_directory_request`]).
+    fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
+        self.session.mailbox.accounts.iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
+            a.opened_public
+                .iter()
+                .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+                .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+                .map(|picked| picked.id.clone())
+                .collect()
+        })
+    }
+
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.
     pub(crate) fn ews_calendar_tick_at(&mut self, now: f64) -> bool {
         if !self.session.driver.auto_sync() || self.services.ews_calendar.is_none() || self.ews_calendar.job.is_some() || self.offline() {
@@ -169,23 +182,20 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
+            // (The public calendars a read of this account would cover: a partial read only
+            // holds the days back while the same ones are picked — closing the calendar that
+            // came in part must not leave the account's own calendars waiting for its retry
+            // (#1365 review). Taken from the mailbox, before the request is built: while a
+            // read holds, nothing is built at all (#1365 review).)
+            let picks = self.ews_calendar_picks(account);
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
+                continue;
+            }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
             let Some(secret) = self.ews_secret(account) else { continue };
             let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
                 continue;
             };
-            // (The public calendars this read would cover: a partial read only holds the days
-            // back while the same ones are picked — closing the calendar that came in part
-            // must not leave the account's own calendars waiting for its retry (#1365 review).)
-            let picks: Vec<String> = request
-                .public
-                .iter()
-                .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
-                .map(|picked| picked.id.clone())
-                .collect();
-            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
-                continue;
-            }
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
@@ -322,8 +332,10 @@ impl MailApp {
         if came_whole && part {
             self.ews_calendar.failures.remove(&account);
             let parts = self.ews_calendar.partial.entry(account).or_default();
-            let times = parts.iter().find(|part| part.stretch == job.stretch).map_or(0, |part| part.times);
-            parts.retain(|part| part.stretch != job.stretch);
+            // (The wait of the same read: the same stretch with other public calendars picked
+            // is a different read and starts its own wait (#1365 review).)
+            let times = parts.iter().find(|part| part.stretch == job.stretch && part.picks == job.picks).map_or(0, |part| part.times);
+            parts.retain(|part| !(part.stretch == job.stretch && part.picks == job.picks));
             parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new(), picks: job.picks });
             if parts.len() > MAX_READ {
                 parts.remove(0);

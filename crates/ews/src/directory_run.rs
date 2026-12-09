@@ -873,9 +873,12 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             // (A contact the server listed that couldn't be read: the list isn't whole.)
             capped |= page.ids.len() < page.contacts;
-            capped |= back_to.as_ref().is_some_and(|last| page.ids.first().is_none_or(|(id, _)| id != last));
+            // (Against the raw first and last of each page: a distribution list ends one now and
+            // then, and the step back re-lists it — the page after leads with it, not with a
+            // contact, and only the raw ids tell a steady listing from a shifted one.)
+            capped |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
             let repeated = std::mem::take(&mut back_to);
-            back_to = page.ids.last().map(|(id, _)| id.clone());
+            back_to = page.last_listed.clone();
             for contact in page.ids {
                 if repeated.as_deref().is_some_and(|last| last == contact.0.as_str()) {
                     // (The entry the page before ended with: the step back asked for it again.)

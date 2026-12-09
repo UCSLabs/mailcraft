@@ -174,7 +174,9 @@ pub fn ews_directory_request(
         (false, false) => (from, to),
     };
     // The series expected in the stretch, by calendar: one the read doesn't bring is asked about.
-    let is_pick = |id: &str| whole && public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
+    // (A picked public calendar keeps its place in the ask whatever the part says: a
+    // calendar-only read is the one that reads their series alone (#1365 review).)
+    let is_pick = |id: &str| public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
     let mut series: Vec<mailcraft_model::remote::CalendarAsk> = s
         .mailbox
         .calendars

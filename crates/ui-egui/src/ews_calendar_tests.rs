@@ -438,11 +438,21 @@ fn a_closed_public_calendar_takes_its_retry_wait_with_it() {
         name: "Team / Holidays".into(),
         kind: mailcraft_model::PublicFolderKind::Calendar,
     }];
-    assert!(a.ews_calendar_tick_at(0.0));
-    a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.partial.contains_key(&account), "the days on screen came in part");
-    assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
+    // Four partial reads of the picked calendar grow its wait: a minute, two, four, eight.
+    let mut t = 0.0;
+    for times in 1..=4u32 {
+        assert!(a.ews_calendar_tick_at(t), "read {times} starts");
+        a.poll_ews_calendar(t + 1.0);
+        assert!(a.ews_calendar.partial.contains_key(&account), "the days on screen came in part");
+        assert!(!a.ews_calendar_tick_at(t + 2.0), "the same days wait their moment after read {times}");
+        t += 2.0 + 60_000.0 * f64::from(1u32 << (times - 1));
+    }
     // The owner closes the public calendar: the wait was for that read's calendars alone.
     a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
-    assert!(a.ews_calendar_tick_at(3.0), "a read without the closed calendar starts at once");
+    assert!(a.ews_calendar_tick_at(t), "a read without the closed calendar starts at once");
+    a.poll_ews_calendar(t + 1.0);
+    assert!(!a.ews_calendar_tick_at(t + 2.0), "its own days wait a moment too");
+    // And the own-only read counts from one again: a minute, not the grown wait of the closed
+    // selection carried over (#1365 review).
+    assert!(a.ews_calendar_tick_at(t + 1.0 + 61_000.0), "the own-only read waits a minute, not the old count");
 }
