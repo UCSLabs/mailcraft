@@ -48,7 +48,10 @@ fn the_switch_moves_from_the_bar_to_the_foot_and_back() {
     let (width, height) = (1280.0, 800.0);
     assert!(foot[0].min.x < 40.0 && foot[3].max.x < width / 2.0, "{foot:?}");
     assert!(foot[0].min.y > height / 2.0, "at the foot");
-    assert!(window.max.x <= foot[3].max.x + 1.0 && window.max.y < foot[0].min.y, "the row is under the pane, {window:?}");
+    // (The row runs to the pane's end: its last module in Classic Light, the button that moves it
+    // back to the side in the card look.)
+    let end = w.state().hit.rect("moduleNavSide", 0).map_or(foot[3].max.x, |r| r.max.x);
+    assert!(window.max.x <= end + 1.0 && window.max.y < foot[0].min.y, "the row is under the pane, {window:?}");
     // The bar's column is gone, so the pane and everything beside it start further left.
     assert!(window.min.x < with_bar.min.x - 40.0, "{window:?} against {with_bar:?}");
     at_foot(&mut w, false);

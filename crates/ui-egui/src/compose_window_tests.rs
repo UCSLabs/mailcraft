@@ -209,7 +209,9 @@ fn pop_out_moves_the_reading_panes_message_into_a_window() {
     assert_eq!(pane(&h), Some(compose));
     // The button at the top right of the message in the reading pane.
     let rect = h.state().hit.rect_in(0, "composePopOut", 0).expect("Pop Out in the reading pane");
-    assert!(h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("compose.popOut")).is_some(), "and on the Message tab");
+    let in_ribbon = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("compose.popOut")).is_some();
+    let in_more = h.state().hit.rect_in(0, "ribbonMore", 0).is_some() && crate::ribbon::behind_more(&h.ctx).contains(&"compose.popOut");
+    assert!(in_ribbon || in_more, "Pop Out is reachable from the Message tab");
     click(&mut h, rect.center());
     let w = window_of(&h, compose);
     // The reading pane is free; nothing of the message changed; the main window is back on Home.

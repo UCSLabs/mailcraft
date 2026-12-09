@@ -2114,7 +2114,9 @@ fn a_mailto_link_handed_to_the_program_starts_a_message() {
 /// D1: the title bar's pill copies the same report as Help › Copy Diagnostics.
 #[test]
 fn the_title_bar_pill_copies_diagnostics() {
+    // (Classic Light's title bar: the card look's has Copy Diagnostics on the Help tab.)
     let mut a = app();
+    a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     a.services.diagnostics = Some(Box::new(|| "the host's report".into()));
     let mut harness = window(a);
     use egui_kittest::kittest::Queryable as _;

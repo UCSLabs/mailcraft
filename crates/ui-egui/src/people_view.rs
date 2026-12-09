@@ -668,14 +668,14 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         if several {
             let n = app.people_picked.len();
             let label = tln!(n as u64, "Merge {n} Contact…", "Merge {n} Contacts…");
-            if ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).clicked() {
+            if crate::widgets::menu_row(ui, true, egui::Button::new(label)).clicked() {
                 let params = crate::ribbon::merge_params(app);
                 let _ = app.run("people.merge", params);
                 ui.close();
             }
             ui.separator();
         }
-        if ui.add_enabled(has_email, egui::Button::new(tl!("Email")).min_size(vec2(190.0, 0.0))).clicked() {
+        if crate::widgets::menu_row(ui, has_email, egui::Button::new(tl!("Email"))).clicked() {
             let _ = app.run("people.email", json!({"id": id}));
             ui.close();
         }
@@ -685,7 +685,7 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         // (Off with Edit and Delete for a contact of a folder that can only be read.)
         let categorize = app.enabled("people.categorize");
         ui.add_enabled_ui(categorize, |ui| {
-            ui.menu_button(tl!("Categorize"), |ui| {
+            crate::widgets::sub_menu(ui, None, None, tl!("Categorize"), |ui| {
                 let contact = app.session.mailbox.contact(id);
                 let (account, carried) = (contact.map(|c| c.origin.account), contact.map(|c| c.categories.clone()).unwrap_or_default());
                 crate::ribbon::category_menu(

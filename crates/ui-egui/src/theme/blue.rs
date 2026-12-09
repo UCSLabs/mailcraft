@@ -133,7 +133,7 @@ impl Tokens {
             title_bar: window,
             ribbon,
             tab_strip: window,
-            nav: window,
+            nav: panel,
             canvas: window,
             panel,
             surface,
@@ -187,7 +187,7 @@ impl Tokens {
         let hover = hex(0x262F3D);
         self.title_bar = window;
         self.tab_strip = window;
-        self.nav = window;
+        self.nav = panel;
         self.canvas = window;
         self.status_bar = window;
         self.panel = panel;
