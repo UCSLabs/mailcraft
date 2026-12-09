@@ -867,3 +867,15 @@ fn address_domain_literals_round_trip_with_angle_brackets_and_escapes() {
         assert_eq!(crate::address::parse_list(&header), addresses, "{header}");
     }
 }
+
+#[test]
+fn unicode_whitespace_in_addresses_survives_mime_reading() {
+    for email in ["user@example\u{a0}", "\u{a0}user@example.org", "user@example\u{2003}"] {
+        let address = a("", email);
+        let message = Message { to: vec![address.clone()], ..Message::default() };
+        assert_eq!(parse(&write(&message, &WriteOptions::default())).to.as_slice(), std::slice::from_ref(&address), "{email:?}");
+        for header in [format!("\t{email} \t"), format!(" < {email} \t> "), format!("<@relay.example.org: \t{email} \t>")] {
+            assert_eq!(crate::address::parse_list(&header).as_slice(), std::slice::from_ref(&address), "{header:?}");
+        }
+    }
+}

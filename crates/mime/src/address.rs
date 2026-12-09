@@ -41,10 +41,10 @@ impl Parts {
         let address = match parts.angle {
             Some((angle, _)) => {
                 let name = decoded(&parts.text);
-                Address { name: if name.is_empty() { comment } else { name }, email: without_route(angle.trim()).to_string() }
+                Address { name: if name.is_empty() { comment } else { name }, email: without_route(angle.trim_matches([' ', '\t'])).to_string() }
             }
             None => {
-                let raw = parts.raw.trim();
+                let raw = parts.raw.trim_matches([' ', '\t']);
                 if raw.is_empty() {
                     // Nothing, or a comment on its own.
                     return;
@@ -67,7 +67,7 @@ impl Parts {
 
 /// `user@host` from the obsolete routed form `@a,@b:user@host`.
 fn without_route(angle: &str) -> &str {
-    if angle.starts_with('@') { angle.rsplit_once(':').map_or(angle, |(_, address)| address.trim()) } else { angle }
+    if angle.starts_with('@') { angle.rsplit_once(':').map_or(angle, |(_, address)| address.trim_matches([' ', '\t'])) } else { angle }
 }
 
 /// Parse an address header (`To`, `Cc`, `From`…), leniently.
