@@ -33,6 +33,7 @@ fn a_whole_session() {
             auth_xoauth2: true,
             size: Some(35_882_577),
             eight_bit_mime: true,
+            smtp_utf8: false,
             dsn: false
         }
     );
@@ -273,7 +274,16 @@ fn extensions_are_read_whatever_their_case() {
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
     assert_eq!(
         ext,
-        Extensions { starttls: true, auth_plain: true, auth_login: false, auth_xoauth2: false, size: Some(0), eight_bit_mime: true, dsn: false }
+        Extensions {
+            starttls: true,
+            auth_plain: true,
+            auth_login: false,
+            auth_xoauth2: false,
+            size: Some(0),
+            eight_bit_mime: true,
+            smtp_utf8: false,
+            dsn: false
+        }
     );
     let mut s = Script::new("250-x\r\n250 auth=login xoauth2 OAUTHBEARER\r\n");
     let ext = Smtp::resume(&mut s).hello("localhost").unwrap();
@@ -326,7 +336,7 @@ fn eight_bit_mail_says_so_when_the_server_takes_it() {
     let mut s = Script::new("250-x\r\n250 8BITMIME\r\n250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    smtp.send("ada@example.org", &["bob@example.org"], "Subject: é\r\n\r\n".as_bytes()).unwrap();
+    smtp.send("ada@example.org", &["bob@example.org"], "Subject: e\r\n\r\né".as_bytes()).unwrap();
     smtp.send("", &["bob@example.org"], b"Subject: e\r\n\r\n").unwrap();
     let sent = s.sent();
     assert!(sent.contains("MAIL FROM:<ada@example.org> BODY=8BITMIME\r\n"));
@@ -408,6 +418,48 @@ fn unsafe_addresses_are_never_sent() {
         let mut s = Script::new("250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n");
         assert!(matches!(Smtp::resume(&mut s).send(from, to, b"x"), Err(ProtoError::Protocol(_))), "{from:?} {to:?}");
         assert_eq!(s.sent(), "", "{from:?} {to:?}");
+    }
+}
+
+#[test]
+fn quoted_local_parts_go_to_smtp_without_changing_them() {
+    let mut s = Script::new("250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n");
+    Smtp::resume(&mut s).send("ada@example.org", &[r#""first last"@example.org"#], b"x").unwrap();
+    assert!(s.sent().contains("RCPT TO:<\"first last\"@example.org>\r\n"));
+    for bad in ["\"a\r\nb\"@example.org", r#""a"b"@example.org"#, r#""a\"@example.org"#] {
+        let mut s = Script::new("");
+        assert!(Smtp::resume(&mut s).send("ada@example.org", &[bad], b"x").is_err(), "{bad:?}");
+        assert_eq!(s.sent(), "");
+    }
+}
+
+#[test]
+fn internationalized_mail_requires_smtputf8_and_eight_bit_mime() {
+    let responses = "250-example.org\r\n250-SMTPUTF8\r\n250 8BITMIME\r\n250 ok\r\n250 ok\r\n354 go\r\n250 ok\r\n";
+    let mut s = Script::new(responses);
+    let mut smtp = Smtp::resume(&mut s);
+    assert!(smtp.hello("localhost").unwrap().smtp_utf8);
+    smtp.send("ada@example.org", &["δοκιμή@example.org"], "To: δοκιμή@example.org\r\n\r\nHello".as_bytes()).unwrap();
+    assert!(s.sent().contains("MAIL FROM:<ada@example.org> SMTPUTF8 BODY=8BITMIME\r\n"));
+    assert!(s.sent().contains("RCPT TO:<δοκιμή@example.org>\r\n"));
+
+    for offered in ["250 example.org\r\n", "250-example.org\r\n250 SMTPUTF8\r\n", "250-example.org\r\n250 8BITMIME\r\n"] {
+        for (recipient, message) in [("δοκιμή@example.org", b"Subject: hi\r\n\r\n".as_slice()), ("bob@example.org", "Subject: é\r\n\r\n".as_bytes())]
+        {
+            let mut s = Script::new(offered);
+            let mut smtp = Smtp::resume(&mut s);
+            smtp.hello("localhost").unwrap();
+            assert!(smtp.send("ada@example.org", &[recipient], message).is_err());
+            assert!(!s.sent().contains("MAIL FROM:"), "{offered:?}");
+        }
+    }
+}
+
+#[test]
+fn eight_bit_body_is_not_mistaken_for_an_internationalized_header() {
+    for ending in ["\r\n", "\n", "\r"] {
+        let message = format!("Subject: hello{ending}{ending}é");
+        assert!(!has_utf8_header(message.as_bytes()), "{ending:?}");
     }
 }
 

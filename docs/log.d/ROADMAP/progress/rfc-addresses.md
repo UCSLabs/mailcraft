@@ -1,0 +1,1 @@
+| 2026-12-08 | Recipient parsing accepts quoted local parts, comments, groups and internationalized addresses; SMTP negotiates SMTPUTF8 when needed and holds a message if the server does not offer it with 8BITMIME. |

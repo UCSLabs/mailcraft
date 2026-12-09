@@ -61,7 +61,7 @@ fn an_agent_names_the_message_it_resends() {
 }
 
 #[test]
-fn direct_replies_to_checks_each_address_and_strips_line_breaks() {
+fn direct_replies_to_checks_each_address_and_rejects_injected_lines() {
     let mut s = session();
     run(&mut s, "mail.new", json!({}));
     assert!(s.run("compose.replyTo", &json!({"value": "not an address"})).is_err());
@@ -70,10 +70,8 @@ fn direct_replies_to_checks_each_address_and_strips_line_breaks() {
     assert!(s.run("compose.replyTo", &json!({"value": many.join(", ")})).is_err());
     assert_eq!(s.compose.as_ref().unwrap().reply_to, "");
 
-    run(&mut s, "compose.replyTo", json!({"value": "Desk <desk@example.org>\r\nBcc: evil@example.org"}));
-    let line = s.compose.as_ref().unwrap().reply_to.clone();
-    assert!(!line.contains(['\r', '\n', '\0']), "{line:?}");
-    assert!(line.contains("desk@example.org"), "{line}");
+    assert!(s.run("compose.replyTo", &json!({"value": "Desk <desk@example.org>\r\nBcc: evil@example.org"})).is_err());
+    assert_eq!(s.compose.as_ref().unwrap().reply_to, "");
 
     // Clearing it is allowed.
     run(&mut s, "compose.replyTo", json!({"value": ""}));

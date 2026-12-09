@@ -27389,6 +27389,11 @@ msgstr "le serveur n'a pas salué comme un serveur IMAP"
 msgid "the server didn't take it ({why})"
 msgstr "le serveur ne l'a pas acceptée ({why})"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/smtp.rs
+msgid "the server does not support internationalized e-mail addresses or headers"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy

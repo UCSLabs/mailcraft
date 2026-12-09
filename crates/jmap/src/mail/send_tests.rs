@@ -690,7 +690,6 @@ fn an_address_that_could_end_a_line_or_begin_another_is_no_recipient_and_the_mes
         "bob@",
         "bob@@example.org",
         "bob@example.org,eve@example.org",
-        "\"bob\"@example.org",
         "bob@example.org\t eve@example.org",
     ];
     for email in hostile {
@@ -708,7 +707,16 @@ fn an_address_that_could_end_a_line_or_begin_another_is_no_recipient_and_the_mes
     let long_local = format!("{}@example.org", "a".repeat(65));
     let long = format!("a@{}.example.org", "b".repeat(250));
     assert!(!is_address(&long_local) && !is_address(&long) && !is_address(""));
-    for good in ["bob@example.org", "bob.smith+tag@mail.example.org", "o'brien@example.org", "b\u{f6}b@b\u{fc}cher.example"] {
+    for good in [
+        "bob@example.org",
+        "bob.smith+tag@mail.example.org",
+        "o'brien@example.org",
+        "b\u{f6}b@b\u{fc}cher.example",
+        "\"bob\"@example.org",
+        "\"first last\"@example.org",
+        "bob@[IPv6:2001:db8::1]",
+        "\"a@b\"@[tag:@]",
+    ] {
         assert!(is_address(good), "{good}");
     }
 
