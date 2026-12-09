@@ -10,7 +10,8 @@
 //! any package), when the pull request carries the `full-ci` label, when the diff can't be read,
 //! and for anything that isn't a pull request (a push to main, the merge queue, a schedule, a run
 //! by hand). The rules err towards running everything; main runs the whole suite on every merge.
-//! The merge queue runs it on Linux alone; the push to main that follows runs every system.
+//! macOS runs in the merge queue alone (its runners are scarce and shared across the
+//! organisation); every other run is Linux and Windows.
 //!
 //! Two classes of pull request skip the Rust matrix's other legs or the matrix itself: a
 //! translation (only `crates/i18n/po/` and documentation) runs on Linux alone, and a change to the
@@ -24,8 +25,10 @@ use std::path::Path;
 /// The label that runs the whole suite on a pull request.
 pub const FULL_CI_LABEL: &str = "full-ci";
 
-/// The three systems of the full matrix, and Linux alone.
+/// The three systems of the full matrix (the merge queue), Linux and Windows (every other run),
+/// and Linux alone.
 pub const ALL_OS: &str = r#"["ubuntu-24.04","macos-latest","windows-latest"]"#;
+pub const NO_MACOS: &str = r#"["ubuntu-24.04","windows-latest"]"#;
 pub const LINUX_ONLY: &str = r#"["ubuntu-24.04"]"#;
 
 /// Files and folders whose change can reach every package: the whole suite runs.
@@ -95,6 +98,8 @@ pub struct Plan {
     pub rust: bool,
     /// The matrix on Linux alone (a translation).
     pub linux_only: bool,
+    /// The matrix includes macOS (the merge queue alone).
+    pub macos: bool,
     /// Run the Android app's job.
     pub android_app: bool,
     /// Run the check of the phone binding for Android.
@@ -114,7 +119,13 @@ impl Plan {
 
     /// The matrix's systems, as JSON.
     pub fn matrix(&self) -> &'static str {
-        if self.linux_only { LINUX_ONLY } else { ALL_OS }
+        if self.linux_only {
+            LINUX_ONLY
+        } else if self.macos {
+            ALL_OS
+        } else {
+            NO_MACOS
+        }
     }
 
     /// One line for the log and the job's outputs.
@@ -172,15 +183,16 @@ pub fn plan(event: &str, label: bool, changed: Option<&[String]>, packages: &[Pa
         selected: Vec::new(),
         rust: true,
         linux_only: false,
+        macos: false,
         android_app,
         android_rust: true,
     };
-    // The merge queue runs the whole suite on Linux alone: its job is to catch two pull requests
-    // that pass apart and fail together, which is rarely a matter of the system, and macOS's
-    // runners are the scarce ones. The pull request ran its tests on every system, and the push
-    // to main runs the whole suite on every system after the merge.
+    // macOS runs in the merge queue alone: its runners are few and shared by every repository of
+    // the organisation, so one busy repository must not hold up another's release. The merge
+    // queue runs the whole suite on every system before anything reaches main; pull requests and
+    // the push to main run on Linux and Windows.
     if event == "merge_group" {
-        return Plan { linux_only: true, ..full("a merge_group run, on Linux alone".into(), true) };
+        return Plan { macos: true, ..full("a merge_group run, on every system".into(), true) };
     }
     if event != "pull_request" {
         return full(format!("a {event} run"), true);
@@ -239,7 +251,16 @@ pub fn plan(event: &str, label: bool, changed: Option<&[String]>, packages: &[Pa
         } else {
             why.push("only documentation: no Rust tests".into());
         }
-        return Plan { full: None, selected: Vec::new(), why, rust: false, linux_only: false, android_app: any_app, android_rust: any_app };
+        return Plan {
+            full: None,
+            selected: Vec::new(),
+            why,
+            rust: false,
+            linux_only: false,
+            macos: false,
+            android_app: any_app,
+            android_rust: any_app,
+        };
     }
     let mobile_reached = builds_with(MOBILE, packages).iter().any(|p| selected.contains(p));
     Plan {
@@ -248,6 +269,7 @@ pub fn plan(event: &str, label: bool, changed: Option<&[String]>, packages: &[Pa
         why,
         rust: true,
         linux_only: docs_or_po,
+        macos: false,
         android_app,
         android_rust: android_app || mobile_reached,
     }
