@@ -6327,7 +6327,7 @@ pub(crate) mod rules {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     // (With All accounts chosen, those alone, as the button runs them.)
-                    let tip = if account == 0 {
+                    let tip = if apart {
                         tl!("Run the rules of All accounts that are switched on over {folder}")
                     } else {
                         tl!("Run every rule that is switched on over {folder}")
@@ -6343,7 +6343,7 @@ pub(crate) mod rules {
                     {
                         // With All accounts chosen, the rules listed: those for every account
                         // alone, never the hidden own rules of the account whose mail it is.
-                        let params = if account == 0 { json!({"folder": folder, "everyAccount": true}) } else { json!({"folder": folder}) };
+                        let params = if apart { json!({"folder": folder, "everyAccount": true}) } else { json!({"folder": folder}) };
                         *run = Some(("rules.run", params));
                     }
                     if let Some(n) = ran {

@@ -850,8 +850,12 @@ fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
     let said = |id: Id, direction: &str| describe(&s, "rules.move", &json!({"id": id, "direction": direction}));
     let passing = said(n, "down");
     assert!(passing.contains("the rule \u{201c}Company policy\u{201d}, which deletes mail, changes places with it"), "{passing}");
-    assert!(said(p, "up").contains("it deletes mail, and its server runs it at its new place"), "{}", said(p, "up"));
+    assert!(said(p, "up").contains("; it deletes mail on its server"), "{}", said(p, "up"));
     assert!(!said(n, "up").contains("deletes mail"), "{}", said(n, "up"));
+    // Last, Company policy goes no further down: asked about as the rule that deletes mail, with
+    // nothing said of a new place.
+    assert_eq!(class(p, "down"), Access::Owner(Class::Delete));
+    assert!(said(p, "down").contains("; it deletes mail on its server") && !said(p, "down").contains("place"), "{}", said(p, "down"));
 }
 
 #[test]
