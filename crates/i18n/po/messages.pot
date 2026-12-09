@@ -1949,6 +1949,11 @@ msgid "Ask again"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Ask before deleting a conversation"
 msgstr ""
@@ -11670,6 +11675,11 @@ msgstr ""
 msgid "Outgoing user name"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "Outlook's Copy of the Rules"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Outlook's Favorites"
@@ -12754,6 +12764,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/quote_edit.rs
 msgid "Remove Original"
+msgstr ""
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+msgid "Remove Outlook's Copy of the Rules"
 msgstr ""
 
 #. command label, interface
@@ -16023,6 +16038,11 @@ msgstr ""
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 msgid "That account is gone."
@@ -16226,6 +16246,14 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "The Entire Series"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
 msgstr ""
 
 #. why a mail server couldn't be used
@@ -23513,6 +23541,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
 msgstr ""
 
 #. why a mail server couldn't be used

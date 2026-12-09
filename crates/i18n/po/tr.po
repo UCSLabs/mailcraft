@@ -2349,6 +2349,12 @@ msgid "Ask again"
 msgstr "Yeniden sor"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Sunucunun MailCraft'ın kurallarını alabilmesi için Outlook'un kural kopyasının kaldırılıp kaldırılamayacağını yeniden sorun. Bu olmadan yeni kurallar ve değişiklikler bu bilgisayarda kalır."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -14077,6 +14083,12 @@ msgstr "Giden parola"
 msgid "Outgoing user name"
 msgstr "Giden kullanıcı adı"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "Outlook'un Kural Kopyası"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15390,6 +15402,12 @@ msgstr "Eski E-postaları Bu Bilgisayardan Kaldır"
 #, fuzzy
 msgid "Remove Original"
 msgstr "Özgün iletiyi kaldır"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Outlook'un Kural Kopyasını Kaldır"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -19342,6 +19360,12 @@ msgstr "Teşekkür ederiz. MailCraft ekibi bunu bu başvuru numarasıyla aldı."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Teşekkürler, Perşembe saat on bana uyar. Çizimleri getireceğim."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Bu hesap kurallarını bir Exchange sunucusunda tutmuyor"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19587,6 +19611,18 @@ msgstr "Dijital imzanın süresi dolmuş."
 #, fuzzy
 msgid "The Entire Series"
 msgstr "Tüm Seri"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange sunucusu {address} hesabının kurallarının Outlook kopyasını tutuyor ve kuralları ancak Outlook'un kural kopyası kaldırıldıktan sonra değiştiriyor. Kuralların kendisi sunucuda kalır ve çalışmaya devam eder, MailCraft da bunları gösterir; yalnızca Outlook'un kural kopyasında olanlar, örneğin yalnızca tek bir bilgisayarda çalışan kurallar, kaybolur.\n"
+"\n"
+"Siz izin verene kadar yeni kurallar ve değişiklikler bu bilgisayarda kalır ve burada çalışır, Outlook'un kural kopyası da olduğu gibi bırakılır."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -28346,6 +28382,12 @@ msgstr "sunucu bir ret yanıtıyla karşıladı: {reason}"
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: sonraki Gönder/Al işleminden sonra değiştirin"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "sunucu Outlook'un kural kopyasını tutuyor: yanıtınız bekleniyor (Dosya › Bilgi › Yeniden sor)"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

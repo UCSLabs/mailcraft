@@ -289,6 +289,8 @@ mod ribbon_font_tests;
 pub mod rtl;
 pub mod rule_sync;
 #[cfg(test)]
+mod rule_sync_ews_tests;
+#[cfg(test)]
 mod rule_sync_tests;
 pub mod scheduling;
 mod search_pills;
@@ -558,6 +560,12 @@ pub struct Services {
     /// password, on a background thread. Absent where no host does (the browser): File › Info then
     /// has no Automatic Replies for such an account ([`auto_replies`]).
     pub ews_auto_replies: Option<Box<dyn Fn(auto_replies::EwsAutoRepliesJob) -> Receiver<auto_replies::AutoRepliesResult>>>,
+    /// The same host: tell an Exchange server account's server of the rules made, switched, moved
+    /// or deleted here, by rule id, and read its rules whole (#2110, `mailcraft_ews::rules::rules`),
+    /// at the account's own server, with the job's password, on a background thread. Absent where
+    /// no host does (the browser): such an account's rules then stay on this computer
+    /// ([`rule_sync`]).
+    pub ews_rules: Option<Box<dyn Fn(rule_sync::EwsRulesJob) -> Receiver<rule_sync::RulesResult>>>,
     /// The same host: read an Exchange server account's calendars alone, for the days the owner
     /// went to (`mailcraft_ews::sync_directory` with a calendar-only request, #1274). Absent where
     /// no host does: the calendar is then read at Send/Receive only ([`ews_calendar`]).
@@ -1610,6 +1618,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Allow Keeping Rules on the Server",
         "File › Info",
         r#"{"account": number (a Microsoft account), "confirmed": true} — the same as `ui.allowSync` (#661: one page for the to-dos, the rules, the automatic replies and the categories). Answers {"pending": "signIn", "account": number}"#,
+    ),
+    (
+        "ui.removeOutlookRules",
+        "Remove Outlook's Copy of the Rules",
+        "File › Info",
+        r#"{"account": number (an Exchange server account), "confirmed": true} — the owner's yes to removing Outlook's own copy of the account's rules on its Exchange server (`RemoveOutlookRuleBlob`, #2110), which the server asks for before it takes a change: the rules stay on the server and go on running, and what Outlook kept only in its copy (rules that run only on its computer) is lost. The next change that goes to the server removes it, once; until then new rules and changes stay on this computer. The window asks first, when a change finds the copy there; File › Info has "Ask again". Answers {"allowed": true, "account": number}"#,
     ),
     (
         "ui.allowSharedSend",
@@ -3806,6 +3820,13 @@ impl MailApp {
                     self.shared_page_given.remove(&account);
                 }
                 begun
+            }
+            "ui.removeOutlookRules" => {
+                if p.get("confirmed").and_then(Value::as_bool) != Some(true) {
+                    return Some(Err(tl!("Say that this is meant with \"confirmed\": true.").to_string()));
+                }
+                let Some(account) = p.get("account").and_then(Value::as_u64) else { return Some(Err(tl!("`account` is required").to_string())) };
+                self.remove_outlook_rules(account)
             }
             "ui.moreResultsOnServer" => {
                 if !self.enabled("ui.moreResultsOnServer") {

@@ -2347,6 +2347,12 @@ msgid "Ask again"
 msgstr "ხელახლა მოთხოვნა"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "ხელახლა იკითხეთ, შეიძლება თუ არა Outlook-ის წესების საკუთარი ასლის წაშლა, რომ სერვერმა MailCraft-ის წესები მიიღოს. ამის გარეშე ახალი წესები და ცვლილებები ამ კომპიუტერზე რჩება."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -14075,6 +14081,12 @@ msgstr "გამავალი პაროლი"
 msgid "Outgoing user name"
 msgstr "გამავალი მომხმარებლის სახელი"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "წესების Outlook-ის ასლი"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15388,6 +15400,12 @@ msgstr "ძველი ფოსტის წაშლა ამ კომპ�
 #, fuzzy
 msgid "Remove Original"
 msgstr "ორიგინალის წაშლა"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "წესების Outlook-ის ასლის წაშლა"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -19340,6 +19358,12 @@ msgstr "გმადლობთ. MailCraft-ის გუნდმა ის მ
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "გმადლობთ, ხუთშაბათი, ათ საათზე მაწყობს. ნახაზებს წამოვიღებ."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "ეს ანგარიში წესებს Exchange სერვერზე არ ინახავს"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19585,6 +19609,18 @@ msgstr "ციფრულ ხელმოწერას ვადა გაუ
 #, fuzzy
 msgid "The Entire Series"
 msgstr "მთელი სერია"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange სერვერი ინახავს {address}-ის წესების Outlook-ის ასლს და წესებს მხოლოდ მას შემდეგ ცვლის, რაც წესების Outlook-ის ასლი წაიშლება. თავად წესები სერვერზე რჩება და აგრძელებს მუშაობას, MailCraft კი მათ აჩვენებს; რაც მხოლოდ წესების Outlook-ის ასლში იყო, მაგალითად მხოლოდ ერთ კომპიუტერზე მომუშავე წესები, დაიკარგება.\n"
+"\n"
+"სანამ ამას არ დაუშვებთ, ახალი წესები და ცვლილებები ამ კომპიუტერზე რჩება და აქ მუშაობს, წესების Outlook-ის ასლი კი უცვლელი რჩება."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -28345,6 +28381,12 @@ msgstr "სერვერი უარით მოგვესალმა: {r
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: შეცვალეთ შემდეგი გაგზავნა/მიღების შემდეგ"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "სერვერი ინახავს წესების Outlook-ის ასლს: ელოდება თქვენს პასუხს (ფაილი › ინფორმაცია › ხელახლა კითხვა)"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

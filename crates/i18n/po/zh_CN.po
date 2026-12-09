@@ -2341,6 +2341,12 @@ msgid "Ask again"
 msgstr "再次询问"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "再次询问是否可以删除 Outlook 自有的规则副本，以便服务器接受 MailCraft 的规则。否则，新规则和更改会保留在这台计算机上。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -14045,6 +14051,12 @@ msgstr "发件密码"
 msgid "Outgoing user name"
 msgstr "发件用户名"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "规则的 Outlook 副本"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15355,6 +15367,12 @@ msgstr "从本机移除较早的邮件"
 #, fuzzy
 msgid "Remove Original"
 msgstr "移除原邮件"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "删除 Outlook 的规则副本"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -19298,6 +19316,12 @@ msgstr "谢谢。MailCraft 团队已收到报告，并使用此编号跟踪。"
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "谢谢，星期四十点我有空。我会带上图纸。"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "该账户没有将其规则保存在 Exchange 服务器上"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19543,6 +19567,18 @@ msgstr "数字签名已过期。"
 #, fuzzy
 msgid "The Entire Series"
 msgstr "整个系列"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange 服务器保存着 {address} 规则的 Outlook 副本，只有删除规则的 Outlook 副本后，服务器才会更改规则。规则本身会保留在服务器上并继续运行，MailCraft 会显示它们；只存在于规则的 Outlook 副本中的内容（例如只在一台计算机上运行的规则）将会丢失。\n"
+"\n"
+"在您允许之前，新规则和更改会保留在这台计算机上并在此运行，规则的 Outlook 副本保持不变。"
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -28276,6 +28312,12 @@ msgstr "服务器在问候响应中拒绝连接：{reason}"
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "服务器尚未告知是否已创建此规则：请在下次发送/接收后再更改"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "服务器保存着规则的 Outlook 副本：正在等待您的回答（文件 › 信息 › 再次询问）"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

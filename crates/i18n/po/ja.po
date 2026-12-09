@@ -2343,6 +2343,12 @@ msgid "Ask again"
 msgstr "アクセス許可を求める"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "サーバーが MailCraft のルールを受け付けるよう、Outlook 独自のルールのコピーを削除してよいかをもう一度確認します。許可しない場合、新しいルールと変更はこのコンピューターに残ります。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -14050,6 +14056,12 @@ msgstr "送信パスワード"
 msgid "Outgoing user name"
 msgstr "送信ユーザー名"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "ルールの Outlook のコピー"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15362,6 +15374,12 @@ msgstr "このコンピューター上の古いメールの削除"
 #, fuzzy
 msgid "Remove Original"
 msgstr "元のメッセージを削除"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "Outlook のルールのコピーを削除"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -19309,6 +19327,12 @@ msgstr "ありがとうございます。MailCraft チームがこの整理番�
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "ありがとうございます。木曜の10時で大丈夫です。図面を持っていきます。"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "このアカウントはルールを Exchange サーバーに保存していません"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19554,6 +19578,18 @@ msgstr "電子署名の有効期限が切れています。"
 #, fuzzy
 msgid "The Entire Series"
 msgstr "定期的なアイテム全体"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Exchange サーバーには {address} のルールの Outlook のコピーがあり、サーバーはルールの Outlook のコピーが削除されて初めてルールを変更します。ルール自体はサーバーに残って引き続き動作し、MailCraft に表示されます。ルールの Outlook のコピーにしかなかったもの (1 台のコンピューターでのみ実行されるルールなど) は失われます。\n"
+"\n"
+"許可するまで、新しいルールと変更はこのコンピューターに残ってここで実行され、ルールの Outlook のコピーはそのまま残ります。"
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -28281,6 +28317,12 @@ msgstr "サーバーが拒否で応答しました: {reason}"
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "サーバーはこのルールを作成したかどうかをまだ伝えていません: 次の送受信の後で変更してください"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "サーバーにルールの Outlook のコピーがあります: 回答待ち ([ファイル] › [情報] › [もう一度確認])"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs

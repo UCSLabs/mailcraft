@@ -2346,6 +2346,12 @@ msgid "Ask again"
 msgstr "Újbóli engedélykérés"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Ask again whether Outlook's copy of the rules may be removed, so that the server takes MailCraft's rules. Without it, new rules and changes stay on this computer."
+msgstr "Ismét rákérdez, hogy eltávolítható-e az Outlook saját szabálymásolata, hogy a kiszolgáló átvegye a MailCraft szabályait. Enélkül az új szabályok és módosítások ezen a számítógépen maradnak."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Ask before deleting a conversation"
@@ -14052,6 +14058,12 @@ msgstr "Kimenő jelszó"
 msgid "Outgoing user name"
 msgstr "Kimenő felhasználónév"
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Outlook's Copy of the Rules"
+msgstr "A szabályok Outlook-másolata"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -15361,6 +15373,12 @@ msgstr "Az idősebb levél eltávolítása ebből a számítógépből"
 #, fuzzy
 msgid "Remove Original"
 msgstr "Eredeti eltávolítása"
+
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "Remove Outlook's Copy of the Rules"
+msgstr "A szabályok Outlook-másolatának eltávolítása"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -19307,6 +19325,12 @@ msgstr "A MailCraft csapatnak ez a referencia."
 msgid "Thanks, Thursday at ten works for me. I'll bring the drawings."
 msgstr "Köszönöm, csütörtökön tízkor ráérek. Viszem a rajzokat."
 
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "That account doesn't keep its rules on an Exchange server"
+msgstr "Ez a fiók nem Exchange-kiszolgálón tárolja a szabályait"
+
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
@@ -19552,6 +19576,18 @@ msgstr "A digitális aláírás lejárt."
 #, fuzzy
 msgid "The Entire Series"
 msgstr "Az egész sorozat"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid ""
+"The Exchange server holds Outlook's copy of the rules of {address}, and it changes rules only once Outlook's copy of the rules is removed. The rules themselves stay on the server and go on running, and MailCraft shows them; what only Outlook's copy of the rules had, such as rules that run on one computer alone, is lost.\n"
+"\n"
+"Until you allow it, new rules and changes stay on this computer and run here, and Outlook's copy of the rules is left as it is."
+msgstr ""
+"Az Exchange-kiszolgáló tárolja {address} szabályainak Outlook-másolatát, és csak akkor módosítja a szabályokat, ha a szabályok Outlook-másolatát eltávolítják. Maguk a szabályok a kiszolgálón maradnak és tovább működnek, a MailCraft pedig megjeleníti őket; ami csak a szabályok Outlook-másolatában volt meg, például az egyetlen számítógépen futó szabályok, elvész.\n"
+"\n"
+"Amíg nem engedélyezi, az új szabályok és módosítások ezen a számítógépen maradnak és itt futnak, a szabályok Outlook-másolata pedig érintetlen marad."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -28305,6 +28341,12 @@ msgstr "a szerver nem fogadta el: {reason}"
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
 msgstr "a kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: a következő Küldés/fogadás után módosítsa"
+
+#. interface
+#: crates/ui-egui/src/rule_sync.rs
+#, fuzzy
+msgid "the server holds Outlook's copy of the rules: waiting for your answer (File › Info › Ask again)"
+msgstr "a kiszolgáló tárolja a szabályok Outlook-másolatát: a válaszára vár (Fájl › Információ › Kérdezés újra)"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
