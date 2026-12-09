@@ -333,6 +333,110 @@ fn a_public_book_dropped_for_its_id_takes_its_mirror_contacts() {
     assert!(mb.contact(contact).is_none(), "the mirror's contacts go with the mirror, not to On this computer");
 }
 
+/// Two accounts share a valid number: it stands with the first of them, and only that one's
+/// picks say what is shown under the number. The second had opened a book whose mirror lies
+/// under the shared number beside an unpicked one: both mirrors are stale for the number's first
+/// owner, so their cached events go in the pass that still knows the shared calendar id — left
+/// over, the renumbering would strand them on calendars that go next and the merge would move
+/// them into the default calendar (#1365 review).
+#[test]
+fn events_of_mirrors_under_a_shared_valid_id_go_in_the_first_pass() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 5, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut second = Account { id: 5, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    second.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(second);
+    for remote in ["pf-holidays", "pf-birthdays"] {
+        mb.calendars.push(Calendar {
+            id: OUT_OF_RANGE,
+            name: "Public".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 5, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let one = mb
+        .add_event(Event { calendar: OUT_OF_RANGE, origin: Origin { account: 5, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let two = mb
+        .add_event(Event { calendar: OUT_OF_RANGE, origin: Origin { account: 5, id: "e-2".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    assert!(
+        mb.event(one).is_none() && mb.event(two).is_none(),
+        "under the shared number only the first account's picks are shown, and it picked nothing"
+    );
+}
+
+/// An ordinary book the file saved read-only still holds its queued edits — writability says
+/// whether they may go now, not whether they wait — so a renumbered account moves an edit with
+/// the book whatever the book's saved flag says (#1365 review).
+#[test]
+fn a_queued_edit_in_a_read_only_book_follows_its_moved_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: false,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.contact_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!((change.account, change.folder), (fresh, 50), "a read-only spell doesn't send the waiting edit away");
+}
+
+/// The copy a queued deletion keeps for its give-up names its account too: the repair moves it
+/// with the book, so a give-up puts the contact back where its book now stands — one left under
+/// the abandoned number would come back as a second copy the merge never clears (#1365 review).
+#[test]
+fn a_queued_deletion_moves_its_give_up_copy_with_the_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    // (The contact is gone from here already; only its deletion waits to be sent.)
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Delete,
+        contact: 90,
+        folder: 50,
+        remote: "c-1".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.contact_changes.first().expect("the deletion waits on for the renamed account");
+    assert_eq!(change.account, fresh, "the deletion names the account its book now names");
+    assert_eq!(change.base.as_ref().expect("the give-up copy").origin.account, fresh, "and so does the copy a give-up puts back");
+}
+
 /// The contacts of a book that moves with its renumbered account name that account in their
 /// origin too, as the book does (#1365 review).
 #[test]

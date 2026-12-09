@@ -6269,10 +6269,15 @@ impl Mailbox {
         // (A number only stale public calendars shared: their events go with them here, as no
         // later pass could tell whose they were and they would end up in the default calendar.)
         let mut only_stale: HashMap<Id, bool> = HashMap::new();
-        // (The picks as the clamp below keeps them.)
+        // (The picks as the clamp below keeps them, under the number that stands after the
+        // remapping below: of accounts sharing a number the first keeps it, so its picks are
+        // what is shown under that number — a later one's books protect no mirrors there
+        // (#1365 review).)
+        let mut first_account_of: HashSet<Id> = HashSet::new();
         let shown: HashSet<(Id, String)> = self
             .accounts
             .iter()
+            .filter(|a| first_account_of.insert(a.id))
             .filter(|a| !a.opened_public.is_empty())
             .flat_map(|a| {
                 let mut kept = a.clone();
@@ -6423,9 +6428,10 @@ impl Mailbox {
                 *book_count.entry(f.id).or_default() += 1;
             }
             let mut moved_books: HashMap<(Id, Id), Id> = HashMap::new();
-            // (Of the moved books, the ones the account may write: queued edits only ever wait
-            // in a writable book, so only their moves rewrite an edit (#1365 review).)
-            let mut moved_writable: HashMap<(Id, Id), Id> = HashMap::new();
+            // (Of the moved books, the ones edits wait in: an ordinary book keeps its queued
+            // edits through a read-only spell — writability says whether they may go now, not
+            // whether they wait — while a public book carries none (#1365 review).)
+            let mut moved_editable: HashMap<(Id, Id), Id> = HashMap::new();
             for f in &mut self.contact_folders {
                 if let Some(new) = account_renamed.get(&f.account) {
                     let old = f.account;
@@ -6434,9 +6440,12 @@ impl Mailbox {
                         moved_books.insert((f.id, old), *new);
                         // (Public excepted: a file may save a public book writable, and the
                         // folder repair below only marks it read-only afterwards — a queued
-                        // edit must not ride a book the account may not write (#1365 review).)
-                        if f.writable && f.owner != crate::contact_sync::FolderOwner::Public {
-                            moved_writable.insert((f.id, old), *new);
+                        // edit must not ride a book the account may not write. An ordinary
+                        // book holds its edits through a read-only spell, so its saved
+                        // writability says nothing about the edit waiting in it
+                        // (#1365 review).)
+                        if f.owner != crate::contact_sync::FolderOwner::Public {
+                            moved_editable.insert((f.id, old), *new);
                         }
                     }
                 }
@@ -6452,8 +6461,18 @@ impl Mailbox {
                 // renumbered account would be dropped unheard, and the merge would put the
                 // server's name back over the owner's (#1365 review).)
                 for c in &mut self.contact_changes {
-                    if let Some(new) = moved_writable.get(&(c.folder, c.account)) {
-                        c.account = *new;
+                    if let Some(new) = moved_editable.get(&(c.folder, c.account)).copied() {
+                        let old = c.account;
+                        c.account = new;
+                        // (The copy the change keeps for its give-up names its account too:
+                        // one left under the abandoned number would come back over the
+                        // owner's head as a second contact the merge never clears
+                        // (#1365 review).)
+                        if let Some(base) = c.base.as_mut()
+                            && base.origin.account == old
+                        {
+                            base.origin.account = new;
+                        }
                     }
                 }
             }
