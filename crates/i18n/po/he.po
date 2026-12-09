@@ -893,7 +893,7 @@ msgstr "שמירת תיבת הדואר עדיין מתבצעת. יש לנסות 
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "A secure connection to the server couldn't be set up. Check the address."
-msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. בדקו את הכתובת."
+msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. יש לבדוק את הכתובת."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -917,7 +917,7 @@ msgstr "לא ניתן להעביר מכאן סדרת פגישות השמורה �
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "A server asked for a password without saying it keeps calendars or contacts, so none was sent. Type the server's address."
-msgstr "שרת ביקש סיסמה מבלי לומר שהוא מחזיק לוחות שנה או אנשי קשר, ולכן לא נשלחה סיסמה. הקלידו את כתובת השרת."
+msgstr "שרת ביקש סיסמה מבלי לציין שהוא מחזיק לוחות שנה או אנשי קשר, ולכן לא נשלחה סיסמה. יש להקליד את כתובת השרת."
 
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
@@ -2294,7 +2294,7 @@ msgid ""
 "Arrange\n"
 "By"
 msgstr ""
-"סדר\n"
+"סידור\n"
 "לפי"
 
 #. command label, ribbon
@@ -2562,7 +2562,7 @@ msgid ""
 "Attach\n"
 "File"
 msgstr ""
-"צרף\n"
+"צירוף\n"
 "קובץ"
 
 #. command label
@@ -3021,7 +3021,7 @@ msgstr "ייבוא"
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Bring mail from your GNOME accounts into MailCraft."
-msgstr "הכנס דואר מחשבונות ה-GNOME שלך אל MailCraft."
+msgstr "הבאת דואר מחשבונות GNOME אל MailCraft."
 
 #. interface
 #: crates/ui-egui/src/recent_attachments.rs
@@ -3573,8 +3573,9 @@ msgstr "שינוי תשובות אוטומטיות"
 
 #. ribbon location
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Change Picture"
-msgstr ""
+msgstr "החלפת תמונה"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3992,7 +3993,7 @@ msgstr "יש לבחור את השולח"
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Choose your account"
-msgstr "בחר את החשבון שלך"
+msgstr "בחירת חשבון"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -4630,7 +4631,7 @@ msgstr "לא ניתן היה לקרוא חשבונות GNOME."
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
-msgstr "לא ניתן היה לקרוא חשבונות GNOME. בדוק את הגישה לחשבונות GNOME מקוונים ונסה שוב."
+msgstr "לא ניתן היה לקרוא חשבונות GNOME. יש לבדוק את הגישה לחשבונות GNOME מקוונים ולנסות שוב."
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -5882,7 +5883,7 @@ msgstr "הקובץ {name} הורד"
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Downloaded {name}: open it to print"
-msgstr "{name} הורד: פתחו אותו כדי להדפיס"
+msgstr "ההורדה של {name} הושלמה: יש לפתוח להדפסה"
 
 #. interface
 #: crates/ui-egui/src/files.rs
@@ -6114,7 +6115,7 @@ msgstr "עריכת הודעה"
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "Edit Original"
-msgstr "ערוך מקור"
+msgstr "עריכת המקור"
 
 #. command label, interface
 #: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
@@ -6156,7 +6157,7 @@ msgstr "עריכת אירוע"
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Edit original"
-msgstr "ערוך מקור"
+msgstr "עריכת המקור"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -6309,8 +6310,8 @@ msgstr "מוצפן"
 #, fuzzy
 msgid "Encrypted at Send to {n} recipient and you"
 msgid_plural "Encrypted at Send to {n} recipients and you"
-msgstr[0] "מוצפן בשליחה אל {n} נמען ואליכם"
-msgstr[1] "מוצפן בשליחה אל {n} נמענים ואליכם"
+msgstr[0] "מוצפן בשליחה אל {n} נמען ואל כתובת השולח"
+msgstr[1] "מוצפן בשליחה אל {n} נמענים ואל כתובת השולח"
 
 #. command label
 #: crates/engine/src/cmd/encrypting.rs
@@ -6864,7 +6865,7 @@ msgstr "חיפוש גופן"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Find asks the typed addresses, or else public name servers and the usual places for your address's domain. The password goes only to a server of yours that asks for it, or one you agree to."
-msgstr "החיפוש פונה לכתובות שהוקלדו, ואם אין כאלה, לשרתי שמות ציבוריים ולמקומות הרגילים בדומיין של הכתובת שלכם. הסיסמה נשלחת רק לשרת שלכם שמבקש אותה, או לשרת שתאשרו."
+msgstr "החיפוש פונה לכתובות שהוקלדו, ואם אין כאלה — לשרתי שמות ציבוריים ולמקומות הרגילים בדומיין הכתובת. הסיסמה נשלחת רק לשרת של החשבון המבקש אותה, או לשרת שאושר."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -7466,7 +7467,7 @@ msgstr "חשבונות GNOME מקוונים אינם זמינים. פתח את �
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME Online Accounts is unavailable. You can still use Add Account."
-msgstr "חשבונות GNOME מקוונים אינם זמינים. אתה עדיין יכול להשתמש בהוספת חשבון."
+msgstr "חשבונות GNOME מקוונים אינם זמינים. עדיין ניתן להשתמש ב\"הוספת חשבון\"."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -7614,13 +7615,13 @@ msgstr "יש להזין כותרת תחילה"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Give the password first."
-msgstr "הזינו קודם את הסיסמה."
+msgstr "יש להזין קודם את הסיסמה."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it."
-msgstr "הזן את הסיסמה של לוחות השנה ואנשי הקשר של חשבון זה. דבר אינו נשלח עד שהשרת מבקש אותה."
+msgstr "יש להזין את הסיסמה של לוחות השנה ואנשי הקשר של חשבון זה. דבר אינו נשלח עד שהשרת מבקש אותה."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7826,7 +7827,7 @@ msgstr "Google לא אישרה מחדש את החשבון שלא השתנה. פ�
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google did not return to MailCraft. If you saw Error 403 or Access blocked because the app is in testing, ask the developer to add you as a test user. If your organization blocked it, ask its Workspace administrator. Otherwise, retry. Mail and settings are unchanged."
-msgstr "Google לא החזירה אותך אל MailCraft. אם הופיעה שגיאה 403 או הודעה שהגישה נחסמה מפני שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את החשבון כמשתמש בדיקה. אם הארגון חסם את הגישה, יש לפנות למנהל ה־Workspace שלו. אחרת, יש לנסות שוב. הדואר וההגדרות נותרו ללא שינוי."
+msgstr "Google לא החזירה אל MailCraft. אם הופיעה שגיאה 403 או הודעה שהגישה נחסמה מפני שהיישום נמצא בבדיקה, יש לבקש מהמפתח להוסיף את החשבון כמשתמש בדיקה. אם הארגון חסם את הגישה, יש לפנות למנהל ה־Workspace שלו. אחרת, יש לנסות שוב. הדואר וההגדרות נותרו ללא שינוי."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8228,7 +8229,7 @@ msgstr "אופן החתימה של חשבון זה נשמר, אך לא ניתן 
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "How would you like to add it?"
-msgstr "איך תרצה להוסיף אותו?"
+msgstr "באיזו דרך להוסיף אותו?"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -8740,7 +8741,7 @@ msgstr "הכללת נתוני אבחון"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Include the original message when replying"
-msgstr "כלול את ההודעה המקורית בעת מענה"
+msgstr "הכללת ההודעה המקורית במענה"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8962,7 +8963,7 @@ msgstr "הוא יועבר לשרת ברגע של־MailCraft תהיה הרשאה 
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "It goes with the next Send/Receive; the list then takes you off it."
-msgstr "ההודעה תישלח בפעולת השליחה והקבלה הבאה; לאחר מכן רשימת התפוצה תסיר אותך ממנה."
+msgstr "ההודעה תישלח בפעולת השליחה/קבלה הבאה; לאחר מכן הכתובת תוסר מרשימת התפוצה."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -9294,7 +9295,7 @@ msgstr "שמירת שניהם"
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Keep Downloaded Pictures on This Computer"
-msgstr "שמור תמונות שהורדו במחשב זה"
+msgstr "שמירת תמונות שהורדו במחשב זה"
 
 #. command label
 #: crates/engine/src/cmd/device_limits.rs
@@ -9342,7 +9343,7 @@ msgstr "שמירת נתונים"
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "Keep downloaded pictures on this computer"
-msgstr "שמור תמונות שהורדו במחשב זה"
+msgstr "שמירת תמונות שהורדו במחשב זה"
 
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs
@@ -9426,7 +9427,7 @@ msgstr "לסנכרן את משימות ה־To Do?"
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Keep your existing sign-in. GNOME manages the account connection."
-msgstr "שמור על הכניסה הקיימת שלך. GNOME מנהל את חיבור החשבון."
+msgstr "שמירה על הכניסה הקיימת. GNOME מנהל את חיבור החשבון."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -9648,7 +9649,7 @@ msgstr "דילוג על חשבון זה בפעולת השליחה והקבלה �
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Leaves the original out of your message. Undo puts it back."
-msgstr "משמיט את המקור מההודעה שלך. ביטול יחזיר אותו."
+msgstr "משמיט את המקור מההודעה. ביטול פעולה מחזיר אותו."
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -9900,7 +9901,7 @@ msgstr "חיפוש גופנים…"
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Looking for printers…"
-msgstr "מחפש מדפסות…"
+msgstr "איתור מדפסות…"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -10260,7 +10261,7 @@ msgstr "MailCraft עדיין אינו תומך ב־POP. יש להשתמש במק
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
-msgstr "MailCraft עוד לא קרא את הכלל הזה מהשרת: שנו אותו אחרי השליחה/קבלה הבאה"
+msgstr "MailCraft עוד לא קרא את הכלל הזה מהשרת: יש לשנות אותו אחרי השליחה/קבלה הבאה"
 
 #. interface
 #: crates/ui-egui/src/dav_job.rs
@@ -10550,7 +10551,7 @@ msgstr "יוצר פגישת בדיקה אחת בעוד שנה מהיום בלו�
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
-msgstr "הופך את המקור לחלק מהטקסט שלך כדי שתוכל לגזור, להעתיק ולמחוק כל חלק ממנו. ביטול יחזיר אותו כפי שהיה."
+msgstr "הופך את המקור לחלק מטקסט ההודעה כדי שניתן יהיה לגזור, להעתיק ולמחוק כל חלק ממנו. ביטול פעולה מחזיר אותו כפי שהיה."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/ui-egui/src/ribbon.rs
@@ -12152,7 +12153,7 @@ msgstr "ללא לחצנים"
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "No calendar or contacts server was found for this address. Type the server's address."
-msgstr "לא נמצא שרת לוחות שנה או אנשי קשר עבור הכתובת הזו. הקלידו את כתובת השרת."
+msgstr "לא נמצא שרת לוחות שנה או אנשי קשר עבור כתובת זו. יש להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -12452,7 +12453,7 @@ msgstr "לא נשמרו שולחים. בחירה ב־\"הורדת תמונות �
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "No server answered at the usual places for this address. Check the connection, or type the server's address."
-msgstr "אף שרת לא ענה במקומות הרגילים עבור הכתובת הזו. בדקו את החיבור, או הקלידו את כתובת השרת."
+msgstr "אף שרת לא ענה במקומות הרגילים עבור כתובת זו. יש לבדוק את החיבור, או להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -13504,7 +13505,7 @@ msgstr "רק מארגן הפגישה יכול לשנות את מועדה."
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
-msgstr "רק השורות העליונות מגיעות מהשרת שלכם: את האחרות יכול לכתוב השולח."
+msgstr "רק השורות העליונות מגיעות מהשרת המקומי: את האחרות יכול לכתוב השולח."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -13916,7 +13917,7 @@ msgstr "פותח בדפדפן את דף האישור של Microsoft. יש להי
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Opens in your PDF viewer, to print from there"
-msgstr "נפתח בתוכנת ה-PDF שלכם, להדפסה משם"
+msgstr "נפתח במציג ה־PDF, להדפסה משם"
 
 #. interface
 #: crates/ui-egui/src/reading/sharing.rs
@@ -14734,14 +14735,14 @@ msgstr "מדפסת"
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Printing isn't available here: use Save as PDF instead."
-msgstr "ההדפסה אינה זמינה כאן: השתמשו במקום זאת ב\"שמירה כ-PDF\"."
+msgstr "ההדפסה אינה זמינה כאן: יש להשתמש במקום זאת ב\"שמירה כ-PDF\"."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Printing {n} page on {printer}"
 msgid_plural "Printing {n} pages on {printer}"
-msgstr[0] "הדפסת עמוד {n} במדפסת {printer}"
+msgstr[0] "הדפסת {n} עמוד במדפסת {printer}"
 msgstr[1] "הדפסת {n} עמודים במדפסת {printer}"
 
 #. interface
@@ -15386,7 +15387,7 @@ msgstr "הסרת דואר ישן יותר ממחשב זה"
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "Remove Original"
-msgstr "הסר מקור"
+msgstr "הסרת המקור"
 
 #. command label, interface
 #: crates/engine/src/cmd/signature.rs crates/ui-egui/src/signatures.rs
@@ -15516,7 +15517,7 @@ msgstr "מחיקת נתונים מקומיים"
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove original"
-msgstr "הסר מקור"
+msgstr "הסרת המקור"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -15528,7 +15529,7 @@ msgstr "ביטול ההשהיה"
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
-msgstr "הסירו אותם, או שלחו את ההודעה ללא הצפנה: כל מי שבדרך יכול לקרוא אותה."
+msgstr "יש להסיר אותם, או לשלוח את ההודעה ללא הצפנה: כל מי שבדרך יכול לקרוא אותה."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -15686,8 +15687,9 @@ msgstr "החלפה"
 
 #. command label
 #: crates/engine/src/cmd/picture.rs
+#, fuzzy
 msgid "Replace Picture"
-msgstr ""
+msgstr "החלפת תמונה"
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -16371,7 +16373,7 @@ msgstr "שמירה כ־iCalendar…"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Save doesn't keep what was found on {hosts}: MailCraft didn't ask you about it. Type its address to use it."
-msgstr "השמירה לא שומרת את מה שנמצא ב־{hosts}: MailCraft לא שאל אותך על כך. הקלד את הכתובת כדי להשתמש בו."
+msgstr "השמירה אינה שומרת את מה שנמצא ב־{hosts}: MailCraft לא הציג שאלה על כך. יש להקליד את הכתובת כדי להשתמש בו."
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -16907,7 +16909,7 @@ msgstr "שליחת הודעת ביטול"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Send It There"
-msgstr "שלח לשם"
+msgstr "שליחה לשם"
 
 #. command label, interface, name
 #: crates/engine/src/cmd/send_later.rs crates/ui-egui/src/send_later.rs
@@ -17295,7 +17297,7 @@ msgstr "שליחת הדוח…"
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Sending to the printer…"
-msgstr "שולח למדפסת…"
+msgstr "שליחה למדפסת…"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -17531,7 +17533,7 @@ msgstr "כמה כתובות: יש להפריד ביניהן בנקודה־פסי
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "Several different keys came with mail for these recipients, and nothing says which is theirs. Choose the one that is, or send without encryption:"
-msgstr "עם הדואר של הנמענים האלה הגיעו כמה מפתחות שונים, ושום דבר לא אומר איזה מהם שלהם. בחרו את הנכון, או שלחו ללא הצפנה:"
+msgstr "עם הדואר של הנמענים האלה הגיעו כמה מפתחות שונים, ודבר אינו מציין איזה מהם שייך להם. יש לבחור את הנכון, או לשלוח ללא הצפנה:"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -18001,7 +18003,7 @@ msgstr "הצגת מספרי שבועות בתצוגת החודש ובנווט ה
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Show/Hide formatting marks"
-msgstr "הצג או הסתר סימני עיצוב"
+msgstr "הצגה או הסתרה של סימני עיצוב"
 
 #. interface, ribbon
 #: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
@@ -19511,7 +19513,7 @@ msgstr "מפתח זה כבר נמצא בכרטיס"
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "That key wasn't taken: the keys kept for this recipient changed. Press Send again to see them."
-msgstr "המפתח הזה לא התקבל: המפתחות השמורים עבור נמען זה השתנו. לחצו שוב על שליחה כדי לראות אותם."
+msgstr "המפתח הזה לא התקבל: המפתחות השמורים עבור נמען זה השתנו. יש ללחוץ שוב על שליחה כדי לראות אותם."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -19655,7 +19657,7 @@ msgstr "החשבון אינו קיים עוד"
 #: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
-msgstr "החשבון הוסר, אך לא ניתן היה לבטל את הכניסה שלו ב-Google. בחשבון Google שלכם, הסירו את MailCraft תחת חיבורים של צד שלישי."
+msgstr "החשבון הוסר, אך לא ניתן היה לבטל את ההתחברות שלו ב־Google. בחשבון Google, יש להסיר את MailCraft תחת חיבורים של צד שלישי."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -19733,7 +19735,7 @@ msgstr "שרת החשבון יוצר אותה בעת שליחת הפגישה; ה
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The address doesn't lead to calendars or contacts. Check it in Change…."
-msgstr "הכתובת לא מובילה ללוחות שנה או לאנשי קשר. בדקו אותה ב'שינוי…'."
+msgstr "הכתובת אינה מובילה ללוחות שנה או לאנשי קשר. יש לבדוק אותה תחת \"שינוי…\"."
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -20327,7 +20329,7 @@ msgstr[1] "התיקייה \"{name}\" לא נמחקה: בשרת יש בה {n} פ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The folder is gone: choose another"
-msgstr "התיקייה כבר לא קיימת: בחרו תיקייה אחרת"
+msgstr "התיקייה כבר לא קיימת: יש לבחור תיקייה אחרת"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -20357,7 +20359,7 @@ msgstr "גוני האפור של ערכת הנושא הכהה: ניטרלי או
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The https:// addresses your provider gives for calendars (CalDAV) and contacts (CardDAV). Either may be left empty."
-msgstr "כתובות https:// שהספק שלכם נותן ללוחות שנה (CalDAV) ולאנשי קשר (CardDAV). אפשר להשאיר כל אחת מהן ריקה."
+msgstr "כתובות https:// שהספק נותן ללוחות שנה (CalDAV) ולאנשי קשר (CardDAV). אפשר להשאיר כל אחת מהן ריקה."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -20735,7 +20737,7 @@ msgstr "השם שלוח השנה נותן לעצמו"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The name the outgoing server knows you by"
-msgstr "השם שבו שרת הדואר היוצא מכיר אותך"
+msgstr "השם שבו שרת הדואר היוצא מזהה את החשבון"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -20873,13 +20875,13 @@ msgstr "היציאה; יש להשאיר ריק לשימוש ביציאה הרג�
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The printer didn't answer in time. The job may still print: look at the print queue before printing again."
-msgstr "המדפסת לא ענתה בזמן. ייתכן שהמשימה עדיין תודפס: בדקו את תור ההדפסה לפני שתדפיסו שוב."
+msgstr "המדפסת לא ענתה בזמן. ייתכן שהמשימה עדיין תודפס: יש לבדוק את תור ההדפסה לפני הדפסה חוזרת."
 
 #. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The printer didn't take the job. Check that it is on and connected, or Save as PDF instead."
-msgstr "המדפסת לא קיבלה את המשימה. ודאו שהיא פועלת ומחוברת, או השתמשו במקום זאת ב\"שמירה כ-PDF\"."
+msgstr "המדפסת לא קיבלה את המשימה. יש לוודא שהיא פועלת ומחוברת, או להשתמש במקום זאת ב\"שמירה כ-PDF\"."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -20909,7 +20911,7 @@ msgstr "הטווח דורש תאריך התחלה"
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
-msgstr "הנמענים השתנו בזמן שנשאלתם: ההודעה לא נשלחה. לחצו שוב על שליחה."
+msgstr "הנמענים השתנו בזמן האישור: ההודעה לא נשלחה. יש ללחוץ שוב על שליחה."
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -21025,19 +21027,19 @@ msgstr "החיפוש אחר שרת ה־Exchange הופנה אל {host}, שאינ
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
-msgstr "החיפוש מצא את {host} בדומיין הדואר שלכם. זה לא שרת הדואר שלכם, ואולי זה אתר אינטרנט ולא שרת לוחות שנה. לשלוח לשם את הסיסמה?"
+msgstr "החיפוש מצא את {host} בדומיין הדואר. זה אינו שרת הדואר של החשבון, ואולי זה אתר אינטרנט ולא שרת לוחות שנה. לשלוח לשם את הסיסמה?"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search was sent to {host}, which isn't one of your servers. Send your password there?"
-msgstr "החיפוש נשלח אל {host}, שאינו אחד מהשרתים שלכם. לשלוח לשם את הסיסמה?"
+msgstr "החיפוש נשלח אל {host}, שאינו אחד משרתי החשבון. לשלוח לשם את הסיסמה?"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search went on too long without an end. Type the server's address."
-msgstr "החיפוש נמשך זמן רב מדי ללא סיום. הקלידו את כתובת השרת."
+msgstr "החיפוש נמשך זמן רב מדי ללא סיום. יש להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -21049,7 +21051,7 @@ msgstr "ההודעה שנבחרה, כקובץ .eml"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The selected messages as they print, as .pdf"
-msgstr "ההודעות שנבחרו כפי שיודפסו, כקובץ ‎.pdf"
+msgstr "ההודעות שנבחרו כפי שיודפסו, כקובץ .pdf"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -21187,7 +21189,7 @@ msgstr "השרת לא מסר מתי אנשים אחרים עסוקים"
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server didn't say where your calendars or contacts are. Type the server's address."
-msgstr "השרת לא אמר היכן נמצאים לוחות השנה או אנשי הקשר שלכם. הקלידו את כתובת השרת."
+msgstr "השרת לא ציין היכן נמצאים לוחות השנה או אנשי הקשר. יש להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -21343,7 +21345,7 @@ msgstr "לא ניתן להשתמש בכתובת השרת או בשם המשתמ�
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The server's answer couldn't be read, or led somewhere that isn't followed. Type the server's address."
-msgstr "לא ניתן היה לקרוא את תשובת השרת, או שהיא הובילה למקום שאין עוקבים אחריו. הקלידו את כתובת השרת."
+msgstr "לא ניתן היה לקרוא את תשובת השרת, או שהיא הובילה למקום שאין עוקבים אחריו. יש להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21927,7 +21929,7 @@ msgstr "לשרתים האלה יש סיסמה משלהם"
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "These settings can't be used as they are: check the addresses (https://) and the user name."
-msgstr "אי אפשר להשתמש בהגדרות האלה כפי שהן: בדקו את הכתובות (https://) ואת שם המשתמש."
+msgstr "אי אפשר להשתמש בהגדרות האלה כפי שהן: יש לבדוק את הכתובות (https://) ואת שם המשתמש."
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -21981,7 +21983,7 @@ msgstr "הפרטים המשותפים להם: {what}."
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "This GNOME account is missing, disabled, or no longer exposes supported mail access. Check GNOME Online Accounts."
-msgstr "חשבון GNOME זה חסר, מושבת או אינו חושף יותר גישת דואר נתמכת. בדוק חשבונות מקוונים של GNOME."
+msgstr "חשבון GNOME זה חסר, מושבת או אינו חושף יותר גישת דואר נתמכת. יש לבדוק את חשבונות GNOME המקוונים."
 
 #. interface, name, ribbon
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -23521,7 +23523,7 @@ msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשי�
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Type the account's password with Send/Receive first, then change your automatic replies."
-msgstr "הקלידו תחילה את סיסמת החשבון בשליחה/קבלה, ולאחר מכן שנו את התשובות האוטומטיות."
+msgstr "יש להקליד תחילה את סיסמת החשבון בשליחה/קבלה, ולאחר מכן לשנות את התשובות האוטומטיות."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23533,7 +23535,7 @@ msgstr "יש להקליד את שם שרת הדואר הנכנס"
 #: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the outgoing server's password"
-msgstr "הקלידו את הסיסמה של שרת הדואר היוצא"
+msgstr "יש להקליד את הסיסמה של שרת הדואר היוצא"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24665,7 +24667,7 @@ msgstr "תמונות משולח זה יורדות תמיד, אך שרת הדוא
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "You came back from Microsoft's page without having signed in: you said no there, or the page sent you back."
-msgstr "חזרת מהדף של Microsoft בלי להתחבר: סירבת שם, או שהדף החזיר אותך."
+msgstr "החזרה מדף Microsoft בוצעה בלי להתחבר: הגישה נדחתה שם, או שהדף החזיר חזרה."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -24683,7 +24685,7 @@ msgstr "דחית פגישה זו."
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "You didn't agree to send the password to the server the search led to. Type the server's address."
-msgstr "לא הסכמתם לשלוח את הסיסמה לשרת שאליו הובילה החיפוש. הקלידו את כתובת השרת."
+msgstr "לא ניתן אישור לשלוח את הסיסמה לשרת שאליו הוביל החיפוש. יש להקליד את כתובת השרת."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -27192,7 +27194,7 @@ msgstr "קביעת החשיבות ל־{level}"
 #: crates/engine/src/cmd/encrypting.rs
 #, fuzzy
 msgid "several different keys arrived with mail for {recipients} and none is known to be theirs: choose one in the window (the stop that Send opens), or import their key, or send it unencrypted"
-msgstr "הגיעו כמה מפתחות שונים עם הדואר של {recipients} ולא ידוע על אף אחד מהם שהוא שלהם: בחרו אחד בחלון (העצירה שהשליחה פותחת), או ייבאו את המפתח שלהם, או שלחו ללא הצפנה"
+msgstr "הגיעו כמה מפתחות שונים עם הדואר של {recipients} ולא ידוע על אף אחד מהם שהוא שלהם: יש לבחור אחד בחלון (העצירה שהשליחה פותחת), לייבא את המפתח שלהם, או לשלוח ללא הצפנה"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeModel.kt
@@ -27294,7 +27296,7 @@ msgstr "אירוע זה אינו חוזר"
 #: crates/engine/src/cmd/save_picture.rs
 #, fuzzy
 msgid "that is not a PNG, JPEG, GIF or WebP picture"
-msgstr "זו אינה תמונת PNG‏, JPEG‏, GIF או WebP"
+msgstr "זו אינה תמונת PNG, JPEG, GIF או WebP"
 
 #. what a command says
 #: crates/mobile/src/message.rs
@@ -28344,7 +28346,7 @@ msgstr "השרת פתח בסירוב: {reason}"
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "the server hasn't said yet whether it made this rule: change it after the next Send/Receive"
-msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: שנו אותו אחרי השליחה/קבלה הבאה"
+msgstr "השרת עוד לא השיב אם יצר את הכלל הזה: יש לשנות אותו אחרי השליחה/קבלה הבאה"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/idle.rs
@@ -28686,7 +28688,7 @@ msgstr "כבר קיימת חתימה בשם \"{to}\""
 #: crates/engine/src/cmd/encrypting.rs
 #, fuzzy
 msgid "there is no Public key for {recipients}, so the message can't be Encrypted: remove them, import their keys, or send it unencrypted"
-msgstr "אין מפתח ציבורי עבור {recipients}, ולכן לא ניתן להצפין את ההודעה: הסירו אותם, ייבאו את המפתחות שלהם, או שלחו ללא הצפנה"
+msgstr "אין מפתח ציבורי עבור {recipients}, ולכן לא ניתן להצפין את ההודעה: יש להסיר אותם, לייבא את המפתחות שלהם, או לשלוח ללא הצפנה"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
@@ -28902,7 +28904,7 @@ msgstr "הורדה זו הייתה עבור חשבון אחר, לא עבור {na
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this draft is kept Encrypted to your own key, and opening a draft kept Encrypted to edit isn't possible in this version of MailCraft yet: what you wrote is safe here, and it can still be deleted"
-msgstr "טיוטה זו נשמרת מוצפנת במפתח שלך, ופתיחת טיוטה מוצפנת לעריכה עדיין אינה אפשרית בגרסה זו של MailCraft: מה שכתבת בטוח כאן, ועדיין ניתן למחוק את הטיוטה"
+msgstr "טיוטה זו נשמרת מוצפנת במפתח של החשבון, ופתיחת טיוטה מוצפנת לעריכה עדיין אינה אפשרית בגרסה זו של MailCraft: מה שנכתב שמור בבטחה כאן, ועדיין ניתן למחוק את הטיוטה"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29074,7 +29076,7 @@ msgstr "אל {recipient}"
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
 msgid "too many deleted rules wait to be deleted from the server: try again after the next Send/Receive"
-msgstr "יותר מדי כללים שנמחקו ממתינים למחיקה מהשרת: נסו שוב אחרי השליחה/קבלה הבאה"
+msgstr "יותר מדי כללים שנמחקו ממתינים למחיקה מהשרת: יש לנסות שוב אחרי השליחה/קבלה הבאה"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs
@@ -29276,7 +29278,7 @@ msgstr "you@example.org"
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "your server"
-msgstr "השרת שלכם"
+msgstr "שרת החשבון"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -29687,7 +29689,7 @@ msgstr "{names} עדיין נשלחים אל השרתים שלהם: יש לנס�
 #, fuzzy
 msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
-msgstr[0] "{name} (הודעה {n})"
+msgstr[0] "{name} ({n} הודעה)"
 msgstr[1] "{name} ({n} הודעות)"
 
 #. interface
@@ -30095,7 +30097,7 @@ msgstr[1] "ל־{n} חשבונות יש"
 #, fuzzy
 msgid "{n} address book"
 msgid_plural "{n} address books"
-msgstr[0] "פנקס כתובות {n}"
+msgstr[0] "{n} פנקס כתובות"
 msgstr[1] "{n} פנקסי כתובות"
 
 #. interface
@@ -30151,7 +30153,7 @@ msgstr[1] "{n} בתים"
 #, fuzzy
 msgid "{n} calendar"
 msgid_plural "{n} calendars"
-msgstr[0] "לוח שנה {n}"
+msgstr[0] "{n} לוח שנה"
 msgstr[1] "{n} לוחות שנה"
 
 #. interface
@@ -30613,7 +30615,7 @@ msgstr[1] "{n} הודעות כבר נמצאות כאן והן הושמטו"
 #, fuzzy
 msgid "{n} message isn't moved on its mail server, which has moved or removed it since: it's kept on this computer only."
 msgid_plural "{n} messages aren't moved on their mail server, which has moved or removed them since: they're kept on this computer only."
-msgstr[0] "הודעה {n} לא הועברה בשרת הדואר, שהעביר או הסיר אותה מאז: היא נשמרת במחשב זה בלבד."
+msgstr[0] "{n} הודעה לא הועברה בשרת הדואר, שהעביר או הסיר אותה מאז: היא נשמרת במחשב זה בלבד."
 msgstr[1] "{n} הודעות לא הועברו בשרת הדואר, שהעביר או הסיר אותן מאז: הן נשמרות במחשב זה בלבד."
 
 #. what a command says
@@ -30917,7 +30919,7 @@ msgstr[1] "{n} משימות פתוחות"
 #, fuzzy
 msgid "{n} other item isn't read (a task list, a plain file)"
 msgid_plural "{n} other items aren't read (task lists, plain files)"
-msgstr[0] "פריט אחר {n} לא נקרא (רשימת משימות, קובץ רגיל)"
+msgstr[0] "{n} פריט אחר לא נקרא (רשימת משימות, קובץ רגיל)"
 msgstr[1] "{n} פריטים אחרים לא נקראו (רשימות משימות, קבצים רגילים)"
 
 #. interface
@@ -30925,7 +30927,7 @@ msgstr[1] "{n} פריטים אחרים לא נקראו (רשימות משימו�
 #, fuzzy
 msgid "{n} page"
 msgid_plural "{n} pages"
-msgstr[0] "עמוד {n}"
+msgstr[0] "{n} עמוד"
 msgstr[1] "{n} עמודים"
 
 #. interface
@@ -30981,8 +30983,8 @@ msgstr[1] "{n} תמונות בהודעה"
 #, fuzzy
 msgid "{n} picture of the original couldn't be put in your text (from the web, or too large)."
 msgid_plural "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
-msgstr[0] "לא ניתן היה להוסיף תמונה {n} מהמקור לטקסט שלך (מהאינטרנט או גדולה מדי)."
-msgstr[1] "לא ניתן היה להוסיף {n} תמונות מהמקור לטקסט שלך (מהאינטרנט או גדולות מדי)."
+msgstr[0] "לא ניתן היה להוסיף {n} תמונה מהמקור לטקסט ההודעה (מהאינטרנט או גדולה מדי)."
+msgstr[1] "לא ניתן היה להוסיף {n} תמונות מהמקור לטקסט ההודעה (מהאינטרנט או גדולות מדי)."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
