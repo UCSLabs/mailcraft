@@ -58,6 +58,20 @@ fn a_message_never_saved_as_a_draft_is_sent_with_the_delivery_receipt_set() {
     assert!(!copy.draft);
 }
 
+#[test]
+fn a_refused_receipt_draft_keeps_its_mime_out_of_the_error() {
+    let server = StandIn::start().unwrap();
+    let message = going(true);
+    let body = crate::graph::mime_body(&message).unwrap();
+    let echoed = body.get(..16).unwrap();
+    server.state().fail_next.push(("POST /v1.0/me/messages".into(), 401, echoed.into()));
+    let graph = crate::graph::Graph::at(&server.url(), TOKEN).unwrap();
+    let error = super::send_with_receipt(&graph, 9, &message, &body, "", &mut Default::default()).unwrap_err();
+    assert!(error.is_refused_sign_in(), "{error:?}");
+    assert!(!error.to_string().contains(echoed), "{error}");
+    assert!(server.state().sent.is_empty());
+}
+
 /// A draft left from an earlier attempt, found by the same marker the send writes.
 fn leave_draft(server: &StandIn, subject: &str, marker: &str) {
     let body = json!({

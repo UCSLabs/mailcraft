@@ -72,7 +72,7 @@ crates/mime/src/message.rs 2  # the type itself; the field's type
 crates/mobile/src/platform.rs 1  # a notification's body (not a message's)
 crates/model/src/search.rs 3  # inline test; a search term's body
 crates/model/src/signature.rs 6  # a signature's rich body; a signature's own body; a signature's text hashed and compared
-crates/net/src/graph/rules.rs 6  # a Graph rule's request body; a request's body; replies read; a rule's change as sent, echoed back
+crates/net/src/graph/rules.rs 8  # a Graph rule's request body; replies read, including refusals; a rule's change as sent, echoed back
 crates/net/src/graph/standin.rs 3  # the Graph stand-in server (a test server); the fake Graph server's bodies; its events' bodies
 crates/net/src/graph/standin/messages.rs 1  # the Graph stand-in server (a test server)
 crates/openpgp/src/armour.rs 5  # an armour reader's own Body type (and an Option of it)
@@ -106,7 +106,7 @@ crates/model/src/search/advanced.rs 2  # the Advanced Find form's body field (th
 crates/net/src/autoconfig.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/dns.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/dns_srv.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/graph.rs 10  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph.rs 11  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/auto_replies.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/categories.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/check.rs 2  # a Graph request's or reply's body (JSON), not a message's
@@ -124,7 +124,7 @@ crates/net/src/graph/people.rs 1  # a Graph request's or reply's body (JSON), no
 crates/net/src/graph/recategorize.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/settings.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/standin/todo.rs 1  # a stand-in server's own bodies (a test server)
-crates/net/src/graph/tasks.rs 2  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/tasks.rs 3  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/https.rs 3  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's

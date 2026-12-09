@@ -254,11 +254,22 @@ fn a_favorites_refusal_logs_the_status_and_only_a_safe_error_code() {
         let error = favorites_at(&server.url(""), token, &|_| {}).unwrap_err();
         assert!(matches!(error, NetError::Forbidden(_)), "{error:?}");
     }
+    let folder = "ExampleFolderId".to_string();
+    for code in ["ErrorAccessDenied", folder.as_str()] {
+        let body = json!({"responses": [{"id": "0", "status": 403, "body": {"error": {"code": code, "message": "Private folder detail"}}}]});
+        let server = crate::fake::FakeHttp::answering(crate::fake::json_answer("200 OK", &body.to_string()));
+        let graph = Graph::at(&server.url(""), token).unwrap();
+        let error = graph.folder_batch(&[&folder], ASK_TIMEOUT).unwrap_err();
+        assert!(matches!(error, NetError::Forbidden(_)), "{error:?}");
+        assert!(!error.to_string().contains(&folder));
+    }
     assert_eq!(
         LINES.take().unwrap(),
         [
             "graph favorites: Microsoft Graph refused a request (status 403, code=ErrorAccessDenied)",
             "graph favorites: Microsoft Graph refused a request (status 403)",
+            "graph favorites: Microsoft Graph refused a request (status 403)",
+            "graph favorites: Microsoft Graph refused a request (status 403, code=ErrorAccessDenied)",
             "graph favorites: Microsoft Graph refused a request (status 403)",
         ]
     );
