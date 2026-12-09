@@ -149,7 +149,7 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 /// The account `account` and the server it is reached at, when it is an Exchange server account
 /// whose server settings may be used ([`EwsServer::problem`]: a mailbox file can say anything).
 /// An online archive is reached at its owner's server, with its owner's sign-in (#1818).
-fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
+pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
         return Err(failed!("{name} isn't an Exchange server account", name = a.name));
@@ -297,6 +297,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         ews_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?
     };
     request.background = p::bool(v, "background").unwrap_or(false);
+    super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
     // doesn't begin a read).
     if !request.inbox_pass && !request.push_only {
@@ -839,6 +840,10 @@ mod tests;
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]
 pub(crate) mod up_tests;
+
+#[cfg(test)]
+#[path = "ews_sent_copy_tests.rs"]
+mod sent_copy_tests;
 
 #[cfg(test)]
 #[path = "ews_refused_send_tests.rs"]

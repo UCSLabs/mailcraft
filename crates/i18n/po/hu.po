@@ -1,5 +1,6 @@
 # MailCraft's interface in Hungarian. Kept up to date by cargo xtask i18n.
 # The catalogue is a draft for native-speaker review.
+#, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: MailCraft\n"
@@ -1624,6 +1625,12 @@ msgstr "Minden fiók"
 msgid "All day"
 msgstr "Egész nap"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "Az összes fejlécsor"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
 #, fuzzy
@@ -1924,6 +1931,12 @@ msgstr "Egy olyan elem, amely ismétli nem lehet más naptárba így. Tartsa Ctr
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Egy elem oda kerülne, ahol már van; semmi sem lett áthelyezve."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Az online archívumnak nincsenek saját automatikus válaszai: ezeket ahhoz a postafiókhoz kell beállítani, amelyhez tartozik"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2119,6 +2132,12 @@ msgstr "Letöltött szabályok alkalmazása"
 #, fuzzy
 msgid "Apply Downloaded To-dos"
 msgstr "Letöltött feladatok alkalmazása"
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "Apply IMAP Fetch"
+msgstr "IMAP-letöltés alkalmazása"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -2701,8 +2720,8 @@ msgstr "Az automatikus válaszok be vannak kapcsolva ehhez a fiókhoz: {address}
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Az automatikus válaszok a levelezőkiszolgálón tárolódnak, és a MailCraft egyelőre csak a Microsofttal bejelentkező fiókokhoz és az Exchange-kiszolgálói fiókokhoz tudja beállítani őket: az IMAP-nak nincs szabványos módja a beállításukra (a Sieve távolléti válaszok később jöhetnek)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3267,6 +3286,12 @@ msgstr "Itt nem nyitható meg. Mentse, ha meg szeretné tartani."
 #, fuzzy
 msgid "Can't encrypt for everybody"
 msgstr "Nem lehet mindenkinek titkosítani"
+
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+#, fuzzy
+msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
+msgstr "A(z) „{folder}” nem exportálható teljes egészében. A számítógépen nem teljes üzenetek: {n}. Nyissa meg ezeket, amikor online van (vagy a fiók beállításaiban tartson meg minden levelet offline), majd exportáljon újra. A letöltéshez túl nagy üzenet nem exportálható."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -4652,7 +4677,7 @@ msgid "Couldn't delete messages from \"{name}\""
 msgstr "A(z) „{name}” mappából nem sikerült törölni az üzeneteket"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\""
 msgstr "Nem tudtam letölteni egy üzenetet a \"{name}\"-ról."
@@ -4662,6 +4687,12 @@ msgstr "Nem tudtam letölteni egy üzenetet a \"{name}\"-ról."
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\" again"
 msgstr "A(z) „{name}” mappából nem sikerült újra letölteni egy üzenetet"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+#, fuzzy
+msgid "Couldn't download the message"
+msgstr "Az üzenetet nem sikerült letölteni"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4718,7 +4749,7 @@ msgid "Couldn't move messages to \"{name}\": the folder is no longer on the serv
 msgstr "Nem tudtam az üzeneteket a \"{name}\"-ra mozgatni: a mappa már nincs a kiszolgálón"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't open \"{name}\""
 msgstr "Nem sikerült megnyitni: „{name}”"
@@ -4772,10 +4803,16 @@ msgid "Couldn't read Gmail's categories of \"{name}\""
 msgstr "Nem tudtam elolvasni Gmail \"{name}\" kategóriáit."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't read the list of folders"
 msgstr "Nem sikerült elolvasni a mappákat"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+#, fuzzy
+msgid "Couldn't read the sizes of the messages in \"{name}\""
+msgstr "Nem sikerült beolvasni az üzenetek méretét ebben a mappában: „{name}”"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4794,6 +4831,12 @@ msgstr "A \"{subject}\" vázlatot nem sikerült megmenteni a szerveren: a szerve
 #, fuzzy
 msgid "Couldn't save the mailbox: {error}"
 msgstr "Nem menthette meg a postafiókát: {error}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
+msgstr "Nem sikerült elküldeni: „{subject}”, mert még nincs letöltve"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4920,6 +4963,18 @@ msgstr "Vágás"
 #, fuzzy
 msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "A Kivágás nem fogad paramétert: azt vágja ki, ami ki van jelölve"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -5360,10 +5415,16 @@ msgid "Detail"
 msgstr "Részletek"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "Részletek"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "{subject} részletei"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7084,6 +7145,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "Olyan továbbítószerverhez, amely jelszó nélkül fogadja a leveleket: az Ön jelszavát sosem kapja meg."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "Olyan kiszolgálóhoz, amely saját felhasználónevet és jelszót kér, például egy másik szolgáltató továbbítójához."
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7390,12 +7457,6 @@ msgstr "A GNOME Online fiókok nem érhetők el. Továbbra is használhatja a Fi
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "GNOME-fiók kérelme törölve."
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "A GNOME SMTP-hitelesítést igényel, de ez a kiszolgáló nem kínál támogatott bejelentkezést."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -8174,6 +8235,12 @@ msgstr "Felelős vagyok: jóváhagyja MailCraft az én szervezetem számára"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "Ügyvezető vagyok: hagyja jóvá a szervezetem számára."
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "IMAP Fetch Request"
+msgstr "IMAP-letöltési kérés"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9986,6 +10053,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "Az online archívumban lévő levelek az archívumon belül másolhatók: inkább helyezze át őket onnan"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "A Postázandó üzenetek mappában lévő levelek várakoznak: a kimenő kiszolgáló jelszava szükséges. Használja a Küldés/fogadás parancsot."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -10712,6 +10785,12 @@ msgid ""
 msgstr ""
 "Üzenetek\n"
 "előnézete"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "Üzenet részletei"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -11472,6 +11551,12 @@ msgstr "A szervezetemnek előbb jóvá kell hagynia a MailCraft használatát. M
 #, fuzzy
 msgid "My outgoing server needs no sign-in"
 msgstr "A kimenő szerverem nem kér bejelentkezést"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "A kimenő kiszolgálóm más bejelentkezési adatokat használ"
 
 #. interface
 #: crates/ui-egui/src/symbol.rs
@@ -13400,6 +13485,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Csak a találkozó szervezője tudja megváltoztatni az idejét."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "Csak a legfelső sorok származnak a saját szerveréről, a többit a feladó írhatta."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -13955,6 +14046,18 @@ msgstr "Postázandó üzenetek"
 msgid "Outgoing mail (SMTP)"
 msgstr "Kimenő posta (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "Kimenő jelszó"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "Kimenő felhasználónév"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14134,6 +14237,12 @@ msgstr "A postafiókád egy része megsérült."
 #, fuzzy
 msgid "Password"
 msgstr "Jelszó"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "{account} kimenő kiszolgálójának jelszava"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15810,6 +15919,12 @@ msgstr "Vissza!"
 msgid "Return Snoozed Mail"
 msgstr "Visszaküldöm a Snoozed Mailt"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "Visszaút"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16031,6 +16146,12 @@ msgstr "S/MIME tanúsítvány"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256 ujjlenyomat"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -16743,7 +16864,7 @@ msgid "Send & Receive"
 msgstr "Küldés/fogadás"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "Küldés/fogadás"
@@ -17104,6 +17225,18 @@ msgstr "A feladó és a tárgy látszik"
 msgid "Sender images"
 msgstr "Képek küldése"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "A feladó IP-címe"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "A feladó IP-címe (ahogy a feladó megírta)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17285,6 +17418,12 @@ msgstr "Kiszolgáló tanúsítványa"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "A kiszolgáló címe (Kicserélt webszolgáltatások)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "Szerverellenőrzések"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18149,6 +18288,12 @@ msgid "Signed by:"
 msgstr "Aláírva:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "Bejelentkezve mint"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18341,6 +18486,12 @@ msgid "Some characters in this message couldn't be read: the sender's program di
 msgstr "Néhány karakter ebben az üzenetben nem olvasható: a küldő programja nem mondta meg megfelelően, hogyan írták."
 
 #. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "Some messages couldn't be dragged out: any beyond the first 20, and those that couldn't be written."
+msgstr "Néhány üzenetet nem lehetett kihúzni: az első 20 utániakat, és azokat, amelyeket nem sikerült kiírni."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
@@ -18429,6 +18580,12 @@ msgstr "Az űridős levél"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "A levelek legfeljebb ennyi helyet foglalhatnak"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "Spamszint (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -19505,7 +19662,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A fiók levelezési jelszavát használjuk, és csak ezekhez a címekhez."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Előbb meg kell adni a fiók jelszavát: nyomja meg a Küldés/fogadás gombot, és írja be"
@@ -20453,6 +20610,12 @@ msgid "The message isn't there any more"
 msgstr "Az üzenet már nincs ott."
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "Az üzenet nem mondja meg, honnan jött."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
@@ -20547,6 +20710,12 @@ msgstr "A címzettek által látott név; üresen a saját neve"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "A név, amelyet a naptár magának ad"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "A név, amelyen a kimenő kiszolgáló ismer"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -20775,6 +20944,14 @@ msgstr "A riport nem működik, próbáld meg később, vagy nyisd ki GitHub-on.
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "A jelentés nem MailCraft által értett válasz volt, tehát a jelentés talán megérkezett. Próbálja meg később, vagy nyissa ki a GitHub."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
+msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
+msgstr[0] "A(z) „{rule}” szabály nem tudott áthelyezni {n} üzenetet: {why}"
+msgstr[1] "A(z) „{rule}” szabály nem tudott áthelyezni {n} üzenetet. Az első ok: {why}"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -21491,6 +21668,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "A rendszer hiteles boltja zárva van, vagy nem volt hajlandó kinyitni."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "A rendszer hitelesítőadat-tárolója megőrzi a következő alkalomra, ha engedi, hogy a MailCraft megjegyezze a bejelentkezéseket. Soha nem kerül a postafiókba."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -21881,6 +22064,12 @@ msgstr "Ezt a fiókot külön be kell állítani a MailCraft ezen verziójában.
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "Ez a fiók már nem használ alkalmazás jelszót"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "Ez a fiók bejelentkezik a kimenő kiszolgálójára, de a kiszolgáló nem kínál olyan bejelentkezést, amelyet a MailCraft támogat."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22766,6 +22955,12 @@ msgstr "Ezt a képet letöltötték, de nem lehet megmutatni."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Ez eltávolít mindent, amit a MailCraft a számítógépen tart: minden fiók levele, mellékletei, kapcsolatai, naptár és beállítások, a rendszer hiteles boltjában található bejelentkezések, letöltött képek, megnyitott mellékletek és naplók."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Ez a válasz túl hosszú a levelezőkiszolgáló számára: rövidítse le, és próbálja újra"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23301,10 +23496,22 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Írjon be egy nevet a keresőmezőbe a szervezet címlistájában való kereséshez"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Először adja meg a fiók jelszavát a Küldés/fogadás során, majd módosítsa az automatikus válaszait."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "Írja be a bejövő levelező kiszolgáló nevét"
+
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "Írja be a kimenő kiszolgáló jelszavát"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24111,6 +24318,12 @@ msgstr "Ha {when}: {then}"
 #, fuzzy
 msgid "Where"
 msgstr "Ahol"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "Honnan jött"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25604,7 +25817,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "minden Titkos másolat címzett saját üzenetet kap"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "jelszót kell megadnia a bejelentkezéshez"
@@ -26205,17 +26418,17 @@ msgstr "legalább két postafiók szükséges (a megosztott postafiók is szám�
 msgid "never"
 msgstr "Soha"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "no IMAP account with id {id}"
+msgstr "nincs {id} azonosítójú IMAP-fiók"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
 msgid "no Microsoft account is kept in step by IMAP"
 msgstr "a IMAP nem tart lépést Microsoft-fiókkal"
-
-#. why a command can't run
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "no Microsoft or Exchange server account keeps mail offline"
-msgstr "nincs Microsoft vagy Exchange szerver fiókja, amely offline módon kezelné a leveleket"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs crates/engine/src/digital_signature.rs
@@ -26271,6 +26484,12 @@ msgstr "nincs fiókkapcsolat a levelező szerverrel"
 msgid "no account is connected to a mail server (File › Add Account)"
 msgstr "egyetlen fiók sem kapcsolódik levelezési kiszolgálóhoz (Fájl › Fiók hozzáadása)"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "no account is connected to an IMAP server"
+msgstr "egyetlen fiók sincs IMAP-kiszolgálóhoz csatlakoztatva"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
@@ -26283,6 +26502,12 @@ msgstr "nem tartják számon JMAP felett"
 msgid "no account is kept in step through Microsoft Graph"
 msgstr "nincs fiókot lépésben tartani a Microsoft Graph"
 
+#. why a command can't run
+#: crates/engine/src/cmd/offline.rs
+#, fuzzy
+msgid "no account keeps a window of mail on this computer"
+msgstr "egyetlen fiók sem tart levélablakot ezen a számítógépen"
+
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
@@ -26290,7 +26515,7 @@ msgid "no account with id {account}"
 msgstr "nincs ilyen azonosítójú fiók: {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nincs ilyen azonosítójú fiók: {id}"
@@ -26404,7 +26629,7 @@ msgid "no message with id {id}"
 msgstr "nincs ilyen azonosítójú üzenet: {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "a(z) „{name}” mappában nincs ilyen azonosítójú üzenet: {id}"
@@ -26564,6 +26789,12 @@ msgstr "nem ismert az első Küldés/fogadóig"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "nem küldte el: {why}. Küldje a \"confirmed\": true értékkel, hogy mindenképp elmenjen, vagy a \"moveToBcc\": true értékkel, hogy a szervezeten kívüli személyek előbb titkos másolatba kerüljenek"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "nincs megadva"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -28472,7 +28703,7 @@ msgid "there is nothing to take in"
 msgstr "Nincs mit bevinni."
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "these messages were for another account, not for {name}"
 msgstr "ezek az üzenetek másik fiókhoz tartoznak. A jelenlegi fiók: {name}"
@@ -28734,6 +28965,12 @@ msgstr "Ez az üzenet nem tárgya, hogy keresse"
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
 msgstr "Ez az üzenet már a Snoozed mappában van."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
+msgstr "ez az üzenet még nincs letöltve: nyissa meg, ha online van, majd válaszoljon rá vagy továbbítsa"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29006,6 +29243,12 @@ msgstr "másik fiókkal jelentkezett be"
 #, fuzzy
 msgid "you@example.org"
 msgstr "you@pream.org"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "az Ön szervere"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -29600,12 +29843,6 @@ msgid "{name} isn't a Microsoft account kept in step by IMAP"
 msgstr "A {name} nem Microsoft-fiók, amit IMAP vezetett."
 
 #. what a command says
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "{name} isn't a Microsoft or Exchange server account"
-msgstr "A {name} nem Microsoft vagy Exchange szerver fiók"
-
-#. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "{name} isn't a Zimbra account"
@@ -29654,6 +29891,12 @@ msgid "{name} isn't connected to a mail server"
 msgstr "{name} nincs kapcsolatban a postaszerverrel."
 
 #. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "{name} isn't connected to an IMAP server"
+msgstr "{name} nincs IMAP-kiszolgálóhoz csatlakoztatva"
+
+#. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "{name} isn't kept in step over JMAP"
@@ -29670,6 +29913,12 @@ msgstr "A {name} nem halad át a Microsoft Graph-on"
 #, fuzzy
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name} nem várja, hogy a Send/Receive"
+
+#. what a command says
+#: crates/engine/src/cmd/offline.rs
+#, fuzzy
+msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
+msgstr "{name} minden levelét ezen a számítógépen tartja: csak a Microsoft-, az Exchange-kiszolgáló- vagy az IMAP-fiók tart belőlük ablakot"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -30578,6 +30827,12 @@ msgstr[0] "{n} jegyzet"
 msgstr[1] "{n} jegyzet"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} a 9-ből"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -31182,7 +31437,7 @@ msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this
 msgstr "A(z) „{subject}” titkosítva van tárolva, és a titkosított üzenet nincs ezen a számítógépen, ezért nem továbbítható mellékletként"
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” isn't downloaded yet: open it once you're online, then forward it as an attachment"
 msgstr "a(z) „{subject}” üzenet még nincs letöltve. Nyissa meg internetkapcsolattal, majd továbbítsa mellékletként"
@@ -31192,6 +31447,12 @@ msgstr "a(z) „{subject}” üzenet még nincs letöltve. Nyissa meg internetka
 #, fuzzy
 msgid "“{subject}” isn't downloaded yet: open it once you're online, then save it"
 msgstr "„{subject}” még nincs letöltve: nyissa meg, ha online van, majd mentse"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "“{subject}” isn't downloaded yet: open it, then send it again"
+msgstr "„{subject}” még nincs letöltve: nyissa meg, majd küldje el újra"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31242,6 +31503,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
+
+#, fuzzy
+#~ msgid "no Microsoft or Exchange server account keeps mail offline"
+#~ msgstr "nincs Microsoft vagy Exchange szerver fiókja, amely offline módon kezelné a leveleket"
+
+#, fuzzy
+#~ msgid "{name} isn't a Microsoft or Exchange server account"
+#~ msgstr "A {name} nem Microsoft vagy Exchange szerver fiók"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "A GNOME SMTP-hitelesítést igényel, de ez a kiszolgáló nem kínál támogatott bejelentkezést."
 
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"
@@ -31625,6 +31902,13 @@ msgstr "−Sorok"
 #~ msgstr "A MailCraft ezen verziójában nincs alkalmazásazonosító a bejelentkezéshez."
 
 #, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "A details értéke true vagy false"
+
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "A(z) {address} egy Microsoft 365-csoport. A naptára akkor nyílik meg, amikor a szervezet rendszergazdája engedélyezi a MailCraftnak a csoportok olvasását (Group.Read.All); addig a listájában vár."
+
+#, fuzzy
+#~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
+#~ msgstr "Néhány üzenetet nem lehetett kihúzni az ablakból: azokat, amelyek nincsenek teljesen letöltve, és az első 20 utániakat. Ezeket az Üzenet mentése másként paranccsal mentse."
 

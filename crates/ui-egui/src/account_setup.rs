@@ -483,6 +483,13 @@ pub struct AccountSetup {
     /// The outgoing server takes mail without a sign-in (a relay, #836): it is never shown the
     /// password. Only for an account that signs in with one.
     outgoing_without_sign_in: bool,
+    /// The outgoing server signs in with a user name and password of its own (#1089).
+    outgoing_own_sign_in: bool,
+    /// The name it knows the owner by, while [`Self::outgoing_own_sign_in`] is on.
+    outgoing_username: String,
+    /// Its password, while [`Self::outgoing_own_sign_in`] is on. Never written to the mailbox;
+    /// empty on Account Settings means the one kept.
+    outgoing_password: Secret,
     /// The servers are shown on the password page.
     settings_open: bool,
     /// The servers are a guess made from the domain: the page says so.
@@ -572,6 +579,8 @@ pub struct AccountSetup {
     /// The owner clicked the password's eye: it is shown until the next click, the next page, or
     /// the dialog's end (#438).
     reveal: bool,
+    /// The same, for the outgoing server's own password (#1089).
+    outgoing_reveal: bool,
     /// What the Exchange server pages keep (#252).
     exchange: exchange::Exchange,
     /// The settings are of an Exchange server account: where it connects is shown, not changed.
@@ -595,6 +604,10 @@ fn password_id() -> egui::Id {
     field_id(("account", "password"))
 }
 
+fn outgoing_password_id() -> egui::Id {
+    field_id(("account", "outgoingPassword"))
+}
+
 /// Where a wizard that went while its owner was in the browser says so.
 fn left_waiting() -> egui::Id {
     egui::Id::unique("account_setup_left_waiting")
@@ -602,7 +615,10 @@ fn left_waiting() -> egui::Id {
 
 /// Drop what the password field keeps between frames: its undo history holds what was typed.
 fn forget_field(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(password_id()));
+    ctx.data_mut(|d| {
+        d.remove::<egui::text_edit::TextEditState>(password_id());
+        d.remove::<egui::text_edit::TextEditState>(outgoing_password_id());
+    });
 }
 
 /// A Google OAuth conversion must retain the saved IMAP/SMTP servers and user name.
@@ -662,6 +678,9 @@ impl AccountSetup {
             incoming: ServerFields::default(),
             outgoing: ServerFields::default(),
             outgoing_without_sign_in: false,
+            outgoing_own_sign_in: false,
+            outgoing_username: String::new(),
+            outgoing_password: Secret::default(),
             settings_open: false,
             guessed: false,
             found: None,
@@ -701,6 +720,7 @@ impl AccountSetup {
             newer: false,
             ctx: None,
             reveal: false,
+            outgoing_reveal: false,
             exchange: Default::default(),
             ews: None,
         }
@@ -767,13 +787,19 @@ impl AccountSetup {
         w.incoming = ServerFields::of(a.incoming.as_ref());
         w.outgoing = ServerFields::of(a.outgoing.as_ref());
         w.outgoing_without_sign_in = a.outgoing_without_sign_in;
+        w.outgoing_own_sign_in = a.outgoing_own_sign_in;
+        if w.outgoing_own_sign_in {
+            w.outgoing_without_sign_in = false;
+        }
+        w.outgoing_username = line(&a.outgoing_username, LINE);
         if let Some(oauth) = &a.oauth {
             w.client_id = line(&oauth.client_id, 200);
             w.tenant = line(&oauth.tenant, 64);
         }
         w.oauth = a.oauth.clone();
         w.edit = Some(Editing { id: a.id, baseline: w.fields() });
-        if a.kind.has_offline_window() && !a.is_shared() {
+        // (An IMAP account's too, #653.)
+        if a.kind.keeps_offline_window() && !a.is_shared() {
             w.keep_offline = Some((a.keep_offline, a.keep_offline));
         }
         // (A shared mailbox asks as its owner does.)
@@ -868,8 +894,12 @@ impl AccountSetup {
             }
             None => {
                 m.insert("auth".into(), json!("password"));
-                if self.outgoing_without_sign_in && self.outgoing.value().is_some() {
+                if self.outgoing_without_sign_in && !self.outgoing_own_sign_in && self.outgoing.value().is_some() {
                     m.insert("outgoingWithoutSignIn".into(), json!(true));
+                }
+                if self.outgoing_own_sign_in && self.outgoing.value().is_some() {
+                    m.insert("outgoingOwnSignIn".into(), json!(true));
+                    m.insert("outgoingUsername".into(), json!(self.outgoing_username.trim()));
                 }
             }
         }
@@ -907,7 +937,13 @@ impl AccountSetup {
             && self.oauth.is_none()
             && self.outgoing.value().is_some()
         {
-            m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in));
+            m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in && !self.outgoing_own_sign_in));
+            // A sign-in of the outgoing server's own is for the server it was set for too
+            // (#1089): the engine starts another host without it unless this call says.
+            m.insert("outgoingOwnSignIn".into(), json!(self.outgoing_own_sign_in));
+            if self.outgoing_own_sign_in {
+                m.insert("outgoingUsername".into(), json!(self.outgoing_username.trim()));
+            }
         }
         m.insert("id".into(), json!(edit.id));
         Some(("account.edit", Value::Object(m)))
@@ -927,7 +963,12 @@ impl AccountSetup {
             incoming: self.incoming.server(),
             outgoing: self.outgoing.server(),
             username: self.login(email),
-            outgoing_without_sign_in: self.oauth.is_none() && self.outgoing_without_sign_in && self.outgoing.value().is_some(),
+            outgoing_without_sign_in: self.oauth.is_none()
+                && self.outgoing_without_sign_in
+                && !self.outgoing_own_sign_in
+                && self.outgoing.value().is_some(),
+            outgoing_own_sign_in: self.oauth.is_none() && self.outgoing_own_sign_in && self.outgoing.value().is_some(),
+            outgoing_username: if self.outgoing_own_sign_in { self.outgoing_username.trim().to_string() } else { String::new() },
             oauth: self.oauth.clone(),
             ..Default::default()
         })
@@ -954,7 +995,11 @@ impl AccountSetup {
             m.insert("clientId".into(), json!(self.client_id.trim()));
             m.insert("tenant".into(), json!(self.tenant.trim()));
         } else if self.outgoing.value().is_some() {
-            m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in));
+            m.insert("outgoingWithoutSignIn".into(), json!(self.outgoing_without_sign_in && !self.outgoing_own_sign_in));
+            m.insert("outgoingOwnSignIn".into(), json!(self.outgoing_own_sign_in));
+            if self.outgoing_own_sign_in {
+                m.insert("outgoingUsername".into(), json!(self.outgoing_username.trim()));
+            }
         }
         m
     }
@@ -972,6 +1017,9 @@ impl AccountSetup {
         }
         if !outgoing.host.trim().is_empty() && !outgoing.host_ok() {
             return Some(tl!("The outgoing mail server isn't a host name (letters, digits, dots and dashes)").to_string());
+        }
+        if connected && self.oauth.is_none() && self.outgoing_own_sign_in && !outgoing.host.trim().is_empty() && self.outgoing_password.0.is_empty() {
+            return Some(tl!("Type the outgoing server's password").to_string());
         }
         if incoming.port().is_none() || outgoing.port().is_none() {
             return Some(tl!("A port is a number from 1 to 65535").to_string());
@@ -1008,6 +1056,7 @@ impl AccountSetup {
         self.page = page;
         // A password shown on one page is dots on the next.
         self.reveal = false;
+        self.outgoing_reveal = false;
         self.error.clear();
         self.app_passwords = false;
         self.focus = true;
@@ -1484,15 +1533,20 @@ impl AccountSetup {
         // (Working offline, it is added untried.)
         match app.services.test_account.as_ref().filter(|_| !app.offline()) {
             Some(test) => {
-                self.check = Some(test(account, self.password.0.clone()));
+                let outgoing = (self.outgoing_own_sign_in && self.oauth.is_none() && self.outgoing.value().is_some())
+                    .then(|| self.outgoing_password.0.clone())
+                    .filter(|password| !password.is_empty());
+                self.check = Some(test(account, self.password.0.clone(), outgoing));
                 self.go(Page::Checking);
             }
-            None => self.add_with_password(app),
+            None => self.add_with_password(app, false),
         }
     }
 
     /// Add the account the password page describes, and keep its password for this session.
-    fn add_with_password(&mut self, app: &mut MailApp) {
+    /// `checked`: the servers took the passwords just now, so the outgoing server's own is
+    /// remembered at once (#1089): it may be a long while before a run has mail to send.
+    fn add_with_password(&mut self, app: &mut MailApp, checked: bool) {
         let added = match self.add_command("") {
             Some((command, params)) => app.execute(command, params),
             None => Err(tl!("Check the account's settings").to_string()),
@@ -1502,6 +1556,13 @@ impl AccountSetup {
                 let password = self.password.take();
                 if !password.is_empty() {
                     app.adopt_password(id, password);
+                }
+                let outgoing = self.outgoing_password.take();
+                if !outgoing.is_empty() {
+                    app.adopt_outgoing_password(id, outgoing.clone());
+                    if checked {
+                        app.keep_outgoing_password_sent(id, &outgoing);
+                    }
                 }
                 self.finish(app, id);
             }
@@ -1703,6 +1764,7 @@ impl AccountSetup {
     fn unchanged(&self) -> bool {
         self.edit.as_ref().is_some_and(|edit| self.fields() == edit.baseline)
             && self.password.0.is_empty()
+            && self.outgoing_password.0.is_empty()
             && self.signature_changes.iter().all(Option::is_none)
             && self.color.is_none_or(|(was, color)| was == color)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
@@ -1787,6 +1849,11 @@ impl AccountSetup {
         let password = self.password.take();
         if !password.is_empty() && self.oauth.is_none() {
             app.adopt_password(id, password);
+        }
+        // The outgoing server's own password, when one was typed: empty keeps the one in use.
+        let outgoing = self.outgoing_password.take();
+        if !outgoing.is_empty() && self.oauth.is_none() && self.outgoing_own_sign_in {
+            app.adopt_outgoing_password(id, outgoing);
         }
         true
     }
@@ -1943,7 +2010,7 @@ impl AccountSetup {
         };
         self.check = None;
         match answer {
-            Ok(()) => self.add_with_password(app),
+            Ok(()) => self.add_with_password(app, true),
             Err(said) => {
                 // The dialog says it once, in the interface's language; the log keeps the English
                 // for a problem report, and the English is what the kind of refusal is known by.
@@ -1983,6 +2050,8 @@ impl AccountSetup {
     fn forget_password(&mut self) {
         self.password.wipe();
         self.reveal = false;
+        self.outgoing_password.wipe();
+        self.outgoing_reveal = false;
         if let Some(ctx) = &self.ctx {
             forget_field(ctx);
         }
@@ -2329,7 +2398,7 @@ impl AccountSetup {
             ui.add_space(2.0);
             disclosure(ui, tl!("Change account settings"), &mut self.settings_open, &t);
             if self.settings_open {
-                indented(ui, |ui| self.settings(ui, pass));
+                indented(ui, |ui| self.settings(ui, pass, app.secret_watch()));
             }
         });
         problem(ui, &self.error);
@@ -2585,7 +2654,7 @@ impl AccountSetup {
                     let server = self.ews.clone();
                     self.exchange_settings(ui, &t, server.as_ref());
                 } else if !self.graph {
-                    self.settings(ui, pass);
+                    self.settings(ui, pass, app.secret_watch());
                 }
                 if let Some(oauth) = &self.oauth {
                     field(ui, pass, "clientId", tl!("Application (client) ID"), &mut self.client_id, tl!("The one in File › Options"), 200);
@@ -2745,7 +2814,7 @@ impl AccountSetup {
     }
 
     /// The user name and the two servers.
-    fn settings(&mut self, ui: &mut Ui, pass: &mut Pass) {
+    fn settings(&mut self, ui: &mut Ui, pass: &mut Pass, watch: Watch) {
         field(ui, pass, "username", tl!("User name"), &mut self.username, tl!("Usually the whole address"), LINE);
         server_row(ui, pass, tl!("Incoming mail (IMAP)"), "incoming", &mut self.incoming, "imap.example.org", (993, 143));
         server_row(ui, pass, tl!("Outgoing mail (SMTP)"), "outgoing", &mut self.outgoing, "smtp.example.org", (465, 587));
@@ -2755,6 +2824,9 @@ impl AccountSetup {
             let tick = ui
                 .checkbox(&mut self.outgoing_without_sign_in, tl!("My outgoing server needs no sign-in"))
                 .on_hover_text(tl!("For a relay that takes mail without a password: it is never sent yours."));
+            if tick.changed() && self.outgoing_without_sign_in {
+                self.outgoing_own_sign_in = false;
+            }
             // Registered like the fields around it, for the keyboard (focus, Enter).
             pass.field(&tick);
             if self.outgoing_without_sign_in {
@@ -2762,6 +2834,40 @@ impl AccountSetup {
                 note(
                     ui,
                     tl!("The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."),
+                    pass.t.text_dim,
+                );
+            }
+        }
+        // A user name and password of the outgoing server's own (#1089). A token always goes, so
+        // an account that signs in on the provider's page has no such choice.
+        if self.oauth.is_none() && !self.outgoing.host.trim().is_empty() {
+            let tick = ui
+                .checkbox(&mut self.outgoing_own_sign_in, tl!("My outgoing server uses different sign-in details"))
+                .on_hover_text(tl!("For a server that wants a user name and password of its own, such as another provider's relay."));
+            if tick.changed() && self.outgoing_own_sign_in {
+                self.outgoing_without_sign_in = false;
+            }
+            pass.field(&tick);
+            if self.outgoing_own_sign_in {
+                field(
+                    ui,
+                    pass,
+                    "outgoingUsername",
+                    tl!("Outgoing user name"),
+                    &mut self.outgoing_username,
+                    tl!("The name the outgoing server knows you by"),
+                    LINE,
+                );
+                caption(ui, tl!("Outgoing password"), &pass.t);
+                let resp = secret_field::field(ui, &mut self.outgoing_password.0, &mut self.outgoing_reveal, watch, FIELD_MARGIN, |edit| {
+                    edit.id(outgoing_password_id()).char_limit(SECRET).hint_text(tl!("Leave empty to keep the one in use"))
+                });
+                pass.field(&resp);
+                note(
+                    ui,
+                    tl!(
+                        "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+                    ),
                     pass.t.text_dim,
                 );
             }
@@ -3076,6 +3182,8 @@ mod tests {
     mod help;
     /// Explicit confirmation of personal Outlook.com custom-domain aliases.
     mod legacy_alias;
+    /// An outgoing server with sign-in details of its own (#1089).
+    mod outgoing_own_sign_in;
     /// An outgoing server that needs no sign-in (#836).
     mod relay_without_sign_in;
     /// The password's eye (#438).
@@ -3164,19 +3272,19 @@ mod tests {
 
     /// A host that tries accounts on their servers: it answers `answer`, or keeps trying. The log
     /// is the accounts it was handed, each with its secret.
-    fn checks(app: &mut MailApp, answer: Option<Result<(), &str>>) -> Log<(Account, String)> {
+    fn checks(app: &mut MailApp, answer: Option<Result<(), &str>>) -> Log<(Account, String, Option<String>)> {
         let answer = answer.map(|a| a.map_err(mailcraft_i18n::Text::verbatim));
         checks_said(app, answer)
     }
 
     /// [`checks`] with the answer as the host says it: a text for the window to say in its
     /// language.
-    fn checks_said(app: &mut MailApp, answer: Option<Result<(), mailcraft_i18n::Text>>) -> Log<(Account, String)> {
-        let asked: Log<(Account, String)> = Default::default();
+    fn checks_said(app: &mut MailApp, answer: Option<Result<(), mailcraft_i18n::Text>>) -> Log<(Account, String, Option<String>)> {
+        let asked: Log<(Account, String, Option<String>)> = Default::default();
         let log = asked.clone();
         let silent: Log<mpsc::Sender<Result<(), mailcraft_i18n::Text>>> = Default::default();
-        app.services.test_account = Some(Box::new(move |account, secret| {
-            log.lock().unwrap().push((account, secret));
+        app.services.test_account = Some(Box::new(move |account, secret, outgoing| {
+            log.lock().unwrap().push((account, secret, outgoing));
             let (tx, rx) = mpsc::channel();
             match &answer {
                 Some(answer) => tx.send(answer.clone()).unwrap(),
@@ -3835,7 +3943,8 @@ mod tests {
         }
         {
             let tried = tried.lock().unwrap();
-            let (account, secret) = &tried[0];
+            let (account, secret, outgoing) = &tried[0];
+            assert_eq!(outgoing.as_deref(), None, "the one password is the account's");
             assert_eq!(
                 (tried.len(), account.email.as_str(), account.username.as_str(), secret.as_str()),
                 (1, "noor@example.org", "noor@example.org", TYPED)
