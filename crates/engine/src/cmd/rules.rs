@@ -403,8 +403,9 @@ fn own_account(mb: &Mailbox, account: Id) -> Id {
 /// The account a new rule is for: the one `v` names (an online archive's owner for the archive),
 /// or else that of the folder in view (a shared mailbox's or an online archive's owner's), as the
 /// Rules window opens on it. A new rule is always for one account's mail (#566): one for every
-/// account's is only what a mailbox from before rules had accounts holds, or one with no account
-/// yet, whose first account takes it once added.
+/// account's is only what a mailbox from before rules had accounts holds, or one made in a file
+/// with no account at all, which MailCraft never writes (it always keeps one, #313): that rule
+/// stays for every account.
 fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let account = match p::id_strict(v, "account")? {
         // (An online archive named: its owner, whose rules are its, #2276.)

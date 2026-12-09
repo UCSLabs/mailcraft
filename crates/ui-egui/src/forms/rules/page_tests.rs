@@ -92,6 +92,24 @@ fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     assert_eq!(names(&h), ["Beta"]);
 }
 
+/// A rule's menu left open while the list changes under it (as a server's answer reorders it)
+/// stays with its rule: Delete Rule deletes the rule whose menu was opened, not the one now in
+/// its row (#786).
+#[test]
+fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
+    let mut h = window(&["Alpha", "Beta", "Gamma"]);
+    h.get_all_by_label("More for this rule").nth(1).unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Delete Rule").is_some());
+    let gamma = h.state().session.mailbox.rules.iter().find(|r| r.name == "Gamma").unwrap().id;
+    h.state_mut().execute("rules.move", json!({"id": gamma, "direction": "up"})).unwrap();
+    h.run_steps(3);
+    assert_eq!(names(&h), ["Alpha", "Gamma", "Beta"]);
+    h.get_by_label("Delete Rule").click();
+    h.run_steps(3);
+    assert_eq!(names(&h), ["Alpha", "Gamma"]);
+}
+
 #[test]
 fn new_rule_takes_the_lists_place_and_cancel_makes_nothing() {
     let mut h = window(&["Alpha"]);

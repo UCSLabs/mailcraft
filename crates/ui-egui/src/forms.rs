@@ -5596,7 +5596,9 @@ pub(crate) mod rules {
                 *run = Some(("rules.move", place("down")));
             }
             let more = named(icon_button(ui, "more", tl!("More for this rule"), 14.0, true), tl!("More for this rule"), true);
-            egui::Popup::menu(&more).show(|ui| rule_menu(ui, rows, r, &to, edit, run));
+            // Its menu is known by its rule, not by its row's place: one left open stays with its
+            // rule when the list changes under it (a server's answer), never acting on another.
+            egui::Popup::menu(&more).id(ui.make_persistent_id(("rule menu", r.id))).show(|ui| rule_menu(ui, rows, r, &to, edit, run));
             let (icon, tip) = if open { ("expanded", tl!("Hide what this rule does")) } else { ("collapsed", tl!("Show what this rule does")) };
             if named(icon_button(ui, icon, tip, 14.0, true), tip, true).clicked() {
                 unfold(unfolded, r.id);
