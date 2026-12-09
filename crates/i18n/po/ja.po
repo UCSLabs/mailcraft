@@ -11259,6 +11259,12 @@ msgstr "その他のコマンド"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "ルール {name} のその他の操作"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "このルールのその他の操作"
 
@@ -11415,6 +11421,18 @@ msgstr "予定のみ移動"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "添付ファイルを開く、または保存するには、メッセージをフォルダーに移動してください"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "ルール {name} を下に移動: 実行順が後になります"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "ルール {name} を上に移動: 実行順が前になります"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24265,6 +24283,12 @@ msgstr "招待した相手に何を求めるかは、開催者が決めます。
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "ルールがメッセージに対して行う処理"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "ルール {name} の処理"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

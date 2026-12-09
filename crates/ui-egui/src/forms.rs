@@ -5580,26 +5580,35 @@ pub(crate) mod rules {
             } else {
                 tl!("Made in another program or on the web, with parts MailCraft can't show").to_string()
             };
-            if named(resp, &r.name, true).on_hover_text(format!("{words}\n{mark}")).clicked() {
+            // Each opens what the rule does or closes it, and says which, as a folder in the folder
+            // pane does.
+            let opens = |resp: egui::Response| {
+                resp.ctx.accesskit_node_builder(resp.id, |node| node.set_expanded(open));
+                resp
+            };
+            if opens(named(resp, &r.name, true)).on_hover_text(format!("{words}\n{mark}")).clicked() {
                 unfold(unfolded, r.id);
             }
             let place = |direction: &str| json!({"id": r.id, "direction": direction});
+            // A button's tip says "this rule", which is beside it on screen; for a screen reader,
+            // going from button to button, it names the rule.
+            let of_rule = |said: &str| crate::i18n::fmt(said, &[("name", &r.name)]);
             // Greyed where it can't go, and the tip says why.
-            let arrow = |ui: &mut Ui, icon: &str, tip: &'static str, step: Step| {
+            let arrow = |ui: &mut Ui, icon: &str, tip: &'static str, name: &str, step: Step| {
                 let can = step.is_ok();
                 let said = step.err().filter(|why| !why.is_empty()).unwrap_or(tip);
-                named(icon_button(ui, icon, said, 14.0, can), tip, can).clicked() && can
+                named(icon_button(ui, icon, said, 14.0, can), name, can).clicked() && can
             };
-            if arrow(ui, "moveUp", tl!("Move this rule up: it runs earlier"), up) {
+            if arrow(ui, "moveUp", tl!("Move this rule up: it runs earlier"), &of_rule(tl!("Move the rule {name} up: it runs earlier")), up) {
                 *run = Some(("rules.move", place("up")));
             }
-            if arrow(ui, "moveDown", tl!("Move this rule down: it runs later"), down) {
+            if arrow(ui, "moveDown", tl!("Move this rule down: it runs later"), &of_rule(tl!("Move the rule {name} down: it runs later")), down) {
                 *run = Some(("rules.move", place("down")));
             }
-            let more = named(icon_button(ui, "more", tl!("More for this rule"), 14.0, true), tl!("More for this rule"), true);
+            let more = named(icon_button(ui, "more", tl!("More for this rule"), 14.0, true), &of_rule(tl!("More for the rule {name}")), true);
             egui::Popup::menu(&more).show(|ui| rule_menu(ui, rows, r, &to, edit, run));
             let (icon, tip) = if open { ("expanded", tl!("Hide what this rule does")) } else { ("collapsed", tl!("Show what this rule does")) };
-            if named(icon_button(ui, icon, tip, 14.0, true), tip, true).clicked() {
+            if opens(named(icon_button(ui, icon, tip, 14.0, true), &of_rule(tl!("What the rule {name} does")), true)).clicked() {
                 unfold(unfolded, r.id);
             }
         });

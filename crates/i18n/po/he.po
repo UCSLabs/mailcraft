@@ -11281,6 +11281,12 @@ msgstr "פקודות נוספות"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "עוד עבור הכלל {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "עוד עבור כלל זה"
 
@@ -11437,6 +11443,18 @@ msgstr "העברת הפגישות בלבד"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "יש להעביר את ההודעה לתיקייה כדי לפתוח או לשמור את הקבצים המצורפים שלה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "הזזת הכלל {name} למטה: הכלל יופעל מאוחר יותר"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "הזזת הכלל {name} למעלה: הכלל יופעל מוקדם יותר"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24320,6 +24338,12 @@ msgstr "המארגן הוא שקובע מה מתבקש מהמוזמנים."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "מה הכלל עושה להודעה"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "מה הכלל {name} עושה"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

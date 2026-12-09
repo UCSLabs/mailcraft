@@ -11280,6 +11280,12 @@ msgstr "Mais comandos"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "Mais para a regra {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Mais para esta regra"
 
@@ -11436,6 +11442,18 @@ msgstr "Mover Somente os Compromissos"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Mova a mensagem para uma pasta para abrir ou salvar os anexos"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Mover a regra {name} para baixo: executa depois"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Mover a regra {name} para cima: executa antes"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24319,6 +24337,12 @@ msgstr "O que se pede aos convidados cabe ao organizador dizer."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "O que a regra faz com a mensagem"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "O que a regra {name} faz"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

@@ -9356,6 +9356,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "More for the rule {name}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "More for this rule"
 msgstr ""
 
@@ -9484,6 +9489,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading.rs
 msgid "Move the message to a folder to open or save its attachments"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Move the rule {name} down: it runs later"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Move the rule {name} up: it runs earlier"
 msgstr ""
 
 #. interface
@@ -20161,6 +20176,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "What the rule does to the message"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "What the rule {name} does"
 msgstr ""
 
 #. command label

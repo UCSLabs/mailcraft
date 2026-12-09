@@ -10924,6 +10924,12 @@ msgstr "Meer opdrachten"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "Meer voor regel {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Meer voor deze regel"
 
@@ -11073,6 +11079,18 @@ msgstr "Alleen de afspraken verplaatsen"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Verplaats het bericht naar een map om de bijlagen te openen of op te slaan"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Regel {name} omlaag verplaatsen: hij wordt later uitgevoerd"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Regel {name} omhoog verplaatsen: hij wordt eerder uitgevoerd"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -23688,6 +23706,12 @@ msgstr "Wat van de genodigden wordt gevraagd, is aan de organisator."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Wat de regel met het bericht doet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Wat regel {name} doet"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

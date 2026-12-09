@@ -57,10 +57,10 @@ fn the_search_shows_the_rules_by_name_and_a_rule_moves_among_them_all() {
     assert!(h.query_by_label("Gamma").is_some());
     // Gamma alone is shown, and still goes up past Beta, which the search leaves out; it can't go
     // down, being last.
-    h.get_by_label("Move this rule down: it runs later").click();
+    h.get_by_label("Move the rule Gamma down: it runs later").click();
     h.run_steps(3);
     assert_eq!(names(&h), ["Alpha", "Beta", "Gamma"]);
-    h.get_by_label("Move this rule up: it runs earlier").click();
+    h.get_by_label("Move the rule Gamma up: it runs earlier").click();
     h.run_steps(3);
     assert_eq!(names(&h), ["Alpha", "Gamma", "Beta"]);
     // A search nothing has.
@@ -83,20 +83,24 @@ fn the_search_finds_a_name_whatever_its_case_and_accents() {
 fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     let mut h = window(&["Alpha", "Beta"]);
     assert!(h.query_by_label("subject contains \"x\"").is_none());
-    h.get_all_by_label("Show what this rule does").next().unwrap().click();
+    // Its button, and its name, say to a screen reader whose it is and whether it is open.
+    let open = |h: &Harness<'_, MailApp>, label: &str| h.get_by_label(label).accesskit_node().data().is_expanded();
+    assert_eq!((open(&h, "What the rule Alpha does"), open(&h, "Alpha")), (Some(false), Some(false)));
+    h.get_by_label("What the rule Alpha does").click();
     h.run_steps(3);
+    assert_eq!((open(&h, "What the rule Alpha does"), open(&h, "Alpha")), (Some(true), Some(true)));
     assert!(h.query_by_label("subject contains \"x\"").is_some() && h.query_by_label("mark it as read").is_some());
     // The name opens and closes it too.
     h.get_by_label("Alpha").click();
     h.run_steps(3);
     assert!(h.query_by_label("mark it as read").is_none());
     // Its menu: run it now over the folder in view, delete it.
-    h.get_all_by_label("More for this rule").next().unwrap().click();
+    h.get_by_label("More for the rule Alpha").click();
     h.run_steps(3);
     h.get_by_label("Run Rule Now").click();
     h.run_steps(3);
     assert!(h.query(By::new().label_contains("changed")).is_some());
-    h.get_all_by_label("More for this rule").next().unwrap().click();
+    h.get_by_label("More for the rule Alpha").click();
     h.run_steps(3);
     h.get_by_label("Delete Rule").click();
     h.run_steps(3);
@@ -109,7 +113,7 @@ fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
 #[test]
 fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
     let mut h = window(&["Alpha", "Beta", "Gamma"]);
-    h.get_all_by_label("More for this rule").nth(1).unwrap().click();
+    h.get_by_label("More for the rule Beta").click();
     h.run_steps(3);
     assert!(h.query_by_label("Delete Rule").is_some());
     let gamma = h.state().session.mailbox.rules.iter().find(|r| r.name == "Gamma").unwrap().id;
@@ -127,7 +131,7 @@ fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
 #[test]
 fn the_keyboard_stays_on_a_rule_as_it_moves() {
     let mut h = window(&["Alpha", "Beta", "Gamma"]);
-    h.get_all_by_label("Move this rule up: it runs earlier").nth(2).unwrap().focus();
+    h.get_by_label("Move the rule Gamma up: it runs earlier").focus();
     h.run_steps(2);
     key(&mut h, egui::Key::Enter);
     h.run_steps(3);
@@ -237,23 +241,24 @@ fn a_rule_the_server_locks_moves_with_its_arrows_as_any_rule_does() {
     );
     h.run_steps(6);
     let order = |h: &Harness<'_, MailApp>| h.state().session.mailbox.rules.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
-    let greyed = |h: &Harness<'_, MailApp>, label: &str| h.get_all_by_label(label).map(|n| n.accesskit_node().is_disabled()).collect::<Vec<_>>();
-    let (up, down) = ("Move this rule up: it runs earlier", "Move this rule down: it runs later");
+    let greyed =
+        |h: &Harness<'_, MailApp>, label: &str| h.get_all_by_label_contains(label).map(|n| n.accesskit_node().is_disabled()).collect::<Vec<_>>();
+    let (up, down) = (" up: it runs earlier", " down: it runs later");
     // Greyed only at the ends of the list, the locked rule's arrows too.
     assert_eq!(greyed(&h, up), [true, false, false, false]);
     assert_eq!(greyed(&h, down), [false, false, false, true]);
     // Down on the locked rule moves it down; then Alpha goes down, and the locked rule up past it.
-    h.get_all_by_label(down).nth(1).unwrap().click();
+    h.get_by_label("Move the rule Locked down: it runs later").click();
     h.run_steps(3);
     assert_eq!(order(&h), ["Alpha", "Gamma", "Locked", "Delta"]);
     assert!(h.state().dialog.as_ref().is_some_and(|d| d.name() == "rules"));
     // Its new place is told to the server, first.
     let ops = mailcraft_engine::cmd::rules_remote::rule_upload(&h.state().session.mailbox, account).unwrap().ops;
     assert!(ops.first().is_some_and(|op| op.id == "b" && op.locked && op.sequence == Some(3)), "{ops:?}");
-    h.get_all_by_label(down).next().unwrap().click();
+    h.get_by_label("Move the rule Alpha down: it runs later").click();
     h.run_steps(3);
     assert_eq!(order(&h), ["Gamma", "Alpha", "Locked", "Delta"]);
-    h.get_all_by_label(up).nth(2).unwrap().click();
+    h.get_by_label("Move the rule Locked up: it runs earlier").click();
     h.run_steps(3);
     assert_eq!(order(&h), ["Gamma", "Locked", "Alpha", "Delta"]);
 }
@@ -431,9 +436,9 @@ fn rules_for_every_account_are_listed_apart_under_all_accounts() {
     h.run_steps(3);
     assert!(h.query_by_label("Add Rule").is_none());
     // Older goes up past Old, among them alone.
-    let downs = h.get_all_by_label("Move this rule up: it runs earlier").collect::<Vec<_>>().len();
-    assert_eq!(downs, 2);
-    h.get_all_by_label("Move this rule up: it runs earlier").last().unwrap().click();
+    let ups = h.get_all_by_label_contains(" up: it runs earlier").collect::<Vec<_>>().len();
+    assert_eq!(ups, 2);
+    h.get_by_label("Move the rule Older up: it runs earlier").click();
     h.run_steps(3);
     let order: Vec<String> = h.state().session.mailbox.rules.iter().filter(|r| r.account == 0).map(|r| r.name.clone()).collect();
     assert_eq!(order, ["Older", "Old"]);
@@ -579,7 +584,7 @@ fn run_rules_now_runs_the_chosen_accounts_rules_over_that_accounts_mail() {
     assert!(!read(&h, in_a) && !read(&h, archived), "and over nothing else");
     // A rule's own Run Rule Now: the same Inbox.
     h.state_mut().session.mailbox.message_mut(in_b).unwrap().read = false;
-    h.get_all_by_label("More for this rule").next().unwrap().click();
+    h.get_by_label("More for the rule Theirs").click();
     h.run_steps(3);
     h.get_by_label("Run Rule Now").hover();
     h.run_steps(40);

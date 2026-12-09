@@ -11328,6 +11328,12 @@ msgstr "Več ukazov"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "Več za pravilo {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Več za to pravilo"
 
@@ -11484,6 +11490,18 @@ msgstr "Premakni samo sestanke"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Premaknite sporočilo v mapo, da odprete ali shranite njegove priloge"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Premakni pravilo {name} navzdol: izvede se pozneje"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Premakni pravilo {name} navzgor: izvede se prej"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24433,6 +24451,12 @@ msgstr "Kaj se zahteva od povabljenih, določi organizator."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Kaj pravilo naredi s sporočilom"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Kaj naredi pravilo {name}"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

@@ -11284,6 +11284,12 @@ msgstr "Diğer komutlar"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "{name} kuralı için diğer seçenekler"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Bu kural için diğer seçenekler"
 
@@ -11440,6 +11446,18 @@ msgstr "Yalnızca Randevuları Taşı"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Eklerini açmak veya kaydetmek için iletiyi bir klasöre taşıyın"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "{name} kuralını aşağı taşı: daha sonra çalışır"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "{name} kuralını yukarı taşı: daha önce çalışır"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24323,6 +24341,12 @@ msgstr "Davet edilenlerden ne isteneceğine düzenleyicisi karar verir."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Kuralın iletiye yaptığı"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "{name} kuralının ne yaptığı"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

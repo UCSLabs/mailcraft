@@ -242,7 +242,7 @@ fn a_held_key_deletes_one_rule() {
             );
         h.run_steps(6);
         // The first rule's menu, and its Delete Rule.
-        h.get_all_by_label("More for this rule").next().unwrap().click();
+        h.get_by_label("More for the rule One").click();
         h.run_steps(3);
         h.get_by_label("Delete Rule").focus();
         h.run_steps(2);
@@ -285,7 +285,7 @@ fn a_held_key_moves_one_rule_one_place() {
             );
         h.run_steps(6);
         // The first rule's Move Down.
-        h.get_all_by_label("Move this rule down: it runs later").next().unwrap().focus();
+        h.get_by_label("Move the rule One down: it runs later").focus();
         h.run_steps(2);
         let key = |pressed, repeat| egui::Event::Key { key: held, physical_key: None, pressed, repeat, modifiers: egui::Modifiers::NONE };
         h.event(key(true, false));

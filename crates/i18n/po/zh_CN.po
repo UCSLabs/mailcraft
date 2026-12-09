@@ -11256,6 +11256,12 @@ msgstr "更多命令"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "规则 {name} 的更多操作"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "此规则的更多操作"
 
@@ -11412,6 +11418,18 @@ msgstr "仅移动约会"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "将邮件移至文件夹以打开或保存其附件"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "将规则 {name} 下移，使其稍后执行"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "将规则 {name} 上移，使其提前执行"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24254,6 +24272,12 @@ msgstr "要求受邀人做什么由组织者决定。"
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "规则对邮件执行的操作"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "规则 {name} 的作用"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

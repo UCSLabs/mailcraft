@@ -11282,6 +11282,12 @@ msgstr "სხვა ბრძანებები"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "მეტი წესისთვის {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "მეტი ამ წესისთვის"
 
@@ -11438,6 +11444,18 @@ msgstr "მხოლოდ ჩანაწერების გადატა�
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "დანართების გასახსნელად ან შესანახად წერილი საქაღალდეში გადაიტანეთ"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "წესის {name} ჩამოწევა: ის მოგვიანებით შესრულდება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "წესის {name} აწევა: ის უფრო ადრე შესრულდება"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24320,6 +24338,12 @@ msgstr "რას ეკითხებიან მოწვეულებს,
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "რას უკეთებს წესი შეტყობინებას"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "რას აკეთებს წესი {name}"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

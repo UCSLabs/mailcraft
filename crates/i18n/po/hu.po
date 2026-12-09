@@ -11263,6 +11263,12 @@ msgstr "További parancsok"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "További lehetőségek a(z) {name} szabályhoz"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "További lehetőségek ehhez a szabályhoz"
 
@@ -11417,6 +11423,18 @@ msgstr "Csak a kinevezések áthelyezése"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Az üzenet áthelyezése a mappába a mellékletek megnyitásához vagy mentéséhez"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "A(z) {name} szabály lejjebb helyezése. Később fog lefutni."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "A(z) {name} szabály feljebb helyezése. Korábban fog lefutni."
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24286,6 +24304,12 @@ msgstr "Amit az emberek meghívottak kérnek, az az, hogy a szervezője mondja e
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Mit tesz a szabály az üzenettel"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Mit tesz a(z) {name} szabály"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

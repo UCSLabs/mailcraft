@@ -11301,6 +11301,12 @@ msgstr "Mai multe comenzi"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "Mai multe pentru regula {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Mai multe pentru această regulă"
 
@@ -11457,6 +11463,18 @@ msgstr "Mutare doar programări"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Mutați mesajul într-un dosar ca să-i deschideți sau salvați atașamentele"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Mutați regula {name} mai jos: rulează mai târziu"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Mutați regula {name} mai sus: rulează mai devreme"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24373,6 +24391,12 @@ msgstr "Ce li se cere invitaților decide organizatorul."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Ce face regula cu mesajul"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Ce face regula {name}"
 
 #. command label
 #: crates/ui-egui/src/lib.rs

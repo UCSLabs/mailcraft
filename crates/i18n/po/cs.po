@@ -11303,6 +11303,12 @@ msgstr "Další příkazy"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "More for the rule {name}"
+msgstr "Další možnosti pravidla {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "More for this rule"
 msgstr "Další možnosti tohoto pravidla"
 
@@ -11459,6 +11465,18 @@ msgstr "Přesunout jen události"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Chcete-li otevřít nebo uložit přílohy zprávy, přesuňte ji do složky"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "Posunout pravidlo {name} dolů: poběží později"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "Posunout pravidlo {name} nahoru: poběží dříve"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -24375,6 +24393,12 @@ msgstr "Na co se pozvaných ptát, určuje organizátor."
 #, fuzzy
 msgid "What the rule does to the message"
 msgstr "Co pravidlo se zprávou udělá"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Co dělá pravidlo {name}"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
