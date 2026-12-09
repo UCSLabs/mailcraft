@@ -547,10 +547,10 @@ fn hold_refused_reply(graph: &Graph<'_>, reply: &Reply, done: &mut SendDone, ref
     done.outcome = held_refused(reply.status, text(json.get("error").unwrap_or(&Value::Null), "code"), graph.shared());
 }
 
-/// Held for a refusal: why, in plain words. `shared`: it was to go from a shared mailbox (#70).
 /// Why a message is held when Microsoft refuses this account sending it (403).
 pub(in crate::graph) const MAY_NOT_SEND: &str = "Microsoft says this account may not send it";
 
+/// Held for a refusal: why, in plain words. `shared`: it was to go from a shared mailbox (#70).
 fn held_refused(status: u16, code: &str, shared: bool) -> SendOutcome {
     let why = match (status, code) {
         // Exchange's own permission, not the program's: nothing goes from another address.

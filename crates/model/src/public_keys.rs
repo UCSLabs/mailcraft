@@ -47,7 +47,7 @@ pub enum KeySource {
 }
 
 impl KeySource {
-    /// Its name for an agent and a script: `collected`, `imported`.
+    /// Its name for an agent and a script: `collected`, `imported`, or `chosen`.
     pub fn as_str(self) -> &'static str {
         match self {
             KeySource::Collected => "collected",
