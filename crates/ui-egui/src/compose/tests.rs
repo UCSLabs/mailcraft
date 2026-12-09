@@ -78,11 +78,13 @@ pub(super) fn type_in(h: &mut Window, text: &str) {
     h.run_steps(2);
 }
 
-/// A new message with the keyboard in the Subject line, the last of the header's text lines.
-fn in_the_subject() -> Window {
+/// A new message with the keyboard in the Subject line, the last of the header's text lines, in
+/// `theme`.
+fn in_the_subject(theme: &str) -> Window {
     use egui_kittest::kittest::Queryable as _;
 
     let mut a = app();
+    a.execute("ui.theme", json!({"value": theme})).unwrap();
     a.execute("mail.new", json!({})).unwrap();
     a.execute("compose.set", json!({"body": ""})).unwrap();
     let mut h = window(a);
@@ -98,15 +100,17 @@ fn in_the_subject() -> Window {
     h
 }
 
-/// Tab from the Subject goes straight into the body (there is no Bcc link: Cc and Bcc are
-/// switched in Options › Show Fields); the Tab that arrives there types no tab.
+/// Tab from the Subject goes straight into the body, in either look (there is no Bcc link: Cc
+/// and Bcc are switched in Options › Show Fields); the Tab that arrives there types no tab.
 #[test]
 fn tab_from_the_subject_enters_the_body_without_a_tab() {
-    let mut h = in_the_subject();
-    assert!(h.ctx.memory(|m| m.focused()).is_some() && !editor::has_focus(&h.ctx), "the keyboard is in the Subject");
-    key(&mut h, Key::Tab);
-    assert!(editor::has_focus(&h.ctx), "the keyboard is in the body");
-    assert_eq!(plain(&h), "", "no tab typed");
+    for theme in ["classicLight", "light"] {
+        let mut h = in_the_subject(theme);
+        assert!(h.ctx.memory(|m| m.focused()).is_some() && !editor::has_focus(&h.ctx), "{theme}: the keyboard is in the Subject");
+        key(&mut h, Key::Tab);
+        assert!(editor::has_focus(&h.ctx), "{theme}: the keyboard is in the body");
+        assert_eq!(plain(&h), "", "{theme}: no tab typed");
+    }
 }
 
 pub(super) fn plain(h: &Window) -> String {
@@ -126,7 +130,10 @@ fn kinds(h: &Window) -> Vec<ListKind> {
 fn the_inline_toolbar_fits_its_pane() {
     use egui_kittest::kittest::Queryable as _;
 
+    // (Classic Light's bar, every action on it: the card look's has the design's,
+    // `the_card_looks_bar_is_the_designs`.)
     let mut app = app();
+    app.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
     app.execute("mail.new", json!({})).unwrap();
     let mut h = window(app);
     h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
@@ -1201,6 +1208,41 @@ fn a_signature_from_a_linked_file_has_no_edit_as_text_link() {
     h.run_steps(2);
     assert!(h.state().hit.rect("composeSignature", 0).is_some(), "the file signature is not shown");
     assert!(h.state().hit.rect("composeSignatureAsText", 0).is_none());
+}
+
+/// The card look's bar over a message being written, as the design has it: Send and Discard at
+/// its left; what it is, Pop Out and `…` (Send Later, Attach, Save draft, Close) at its right,
+/// none of them over another at any width; and From, always.
+#[test]
+fn the_card_looks_bar_is_the_designs() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let mut app = app();
+    app.execute("mail.new", json!({})).unwrap();
+    let mut h = window(app);
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    for width in [850.0, 1280.0] {
+        h.set_size(egui::vec2(width, 760.0));
+        h.run_steps(5);
+        let send = h.query_all_by_label("Send").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).unwrap();
+        let discard = h.query_all_by_label("Discard").map(|n| n.rect()).max_by(|a, b| a.min.y.total_cmp(&b.min.y)).unwrap();
+        let (pop, more) = (h.state().hit.rect("composePopOut", 0).unwrap(), h.state().hit.rect("composeMore", 0).unwrap());
+        assert!(
+            send.max.x <= discard.min.x && discard.max.x < pop.min.x && pop.max.x <= more.min.x,
+            "{width}: {send:?} {discard:?} {pop:?} {more:?}"
+        );
+        assert!(more.max.x <= width);
+    }
+    assert!(
+        h.query_by_label_contains("From").is_some()
+            || h.output().shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "From"))
+    );
+    let more = h.state().hit.rect("composeMore", 0).unwrap().center();
+    crate::people_view::testing::click(&mut h, more, egui::PointerButton::Primary, 1);
+    h.run_steps(3);
+    for item in ["Send Later…", "Attach", "Save draft", "Close"] {
+        assert!(h.query_all_by_label_contains(item).count() >= 1, "{item} under …");
+    }
 }
 
 /// Edit original, above the original of a reply in HTML, makes it part of the text, where the

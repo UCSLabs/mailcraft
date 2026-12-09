@@ -2384,14 +2384,84 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+fn close_id() -> egui::Id {
+    egui::Id::unique("dialog_close")
+}
+
+pub(crate) fn close_has_focus(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.has_focus(close_id()))
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_with(ctx, title, true, width, add)
+}
+
+/// [`window`], with its title drawn in the card look only when `titled` (a dialog whose page
+/// heads itself has only the button that closes it on its first line).
+pub(crate) fn window_with(ctx: &egui::Context, title: &str, titled: bool, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
     let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    let t = Tokens::get(ctx);
+    if t.cards {
+        // In the card look a dialog is one card: its title and the button that closes it on its
+        // first line, with no band of another colour behind them. Never wider than the window.
+        let width = width.min(ctx.content_rect().width() - 40.0).max(160.0);
+        egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+            .id(id)
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+            .default_width(width)
+            .min_width(width)
+            .max_width(width)
+            .frame(egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin { left: 16, right: 8, top: 8, bottom: 10 }))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                // Its first line: its title (when it has one), as high as the button that closes it.
+                let head = ui
+                    .horizontal(|ui| {
+                        ui.allocate_exact_size(vec2(0.0, 24.0), egui::Sense::hover());
+                        if titled {
+                            ui.label(egui::RichText::new(title).font(semibold(16.0)).color(t.text));
+                        }
+                    })
+                    .response
+                    .rect;
+                // The button that closes it, at the end of that line: as far right as what it holds
+                // reached the frame before (a form wider than it was asked to be moves it). Laid out
+                // first, so that the keyboard comes to it first.
+                let reach = ui.scope_id().with("dialog_reach");
+                let right = ui.data(|d| d.get_temp::<f32>(reach)).unwrap_or(head.max.x).max(head.max.x);
+                let r = egui::Rect::from_center_size(egui::pos2(right - 12.0, head.center().y), vec2(24.0, 24.0));
+                let resp = ui.interact(r, close_id(), egui::Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                if resp.has_focus() {
+                    ui.painter().rect_stroke(r, f32::from(t.control_radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                }
+                crate::icons::paint(ui.painter(), egui::Rect::from_center_size(r.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+                if resp.on_hover_text(tl!("Close")).clicked() {
+                    open = false;
+                    return;
+                }
+                ui.set_max_width(width);
+                add(ui);
+                let reached = ui.min_rect().max.x;
+                if (reached - right).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(reach, reached));
+                    ui.ctx().request_repaint();
+                }
+            });
+        return open;
+    }
     egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
         .open(&mut open)
@@ -2479,7 +2549,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // the boxes of several lines that type them.)
     let layer = crate::keys::dialog_layer();
     let escape = crate::keys::escape(ctx, layer);
-    let enter = crate::keys::enter(ctx, layer);
+    let enter = !close_has_focus(ctx) && crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
     let screen = ctx.content_rect();
@@ -3267,7 +3337,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     ui.label(egui::RichText::new(tl!("Made by UCS Labs")).color(t.text_dim));
                 });
                 crate::backstage::contributors(ui);
-                ui.label(tl!("Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."));
+                ui.label(tl!("Open source under the MIT License or the Apache License 2.0, at your option. The interface fonts are Figtree, Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License). Every icon is drawn in code."));
                 ui.label(tl!("The UCS Labs name and logo are trademarks of UCS Care Group Limited; see TRADEMARKS.md."));
                 let parity = mailcraft_engine::catalog::parity(&app.session.registry);
                 ui.label(
@@ -3294,7 +3364,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::Form(form) => {
             let title = form.title();
             let mut done = false;
-            let open = window(ctx, &title, form.width(), |ui| done = form.show(app, ui));
+            let open = window_with(ctx, &title, !form.own_heading(), form.width(), |ui| done = form.show(app, ui));
             if !open {
                 form.closed(app);
             }

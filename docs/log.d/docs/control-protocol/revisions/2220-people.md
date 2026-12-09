@@ -1,0 +1,1 @@
+| 2026-12-08 | patch | #2220: `peopleBook`: in the card look People's books (all accounts, each account and its contacts folders, this computer, the address lists) are a pane of their own left of the list, in place of the drop-down above it |

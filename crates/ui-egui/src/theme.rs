@@ -293,7 +293,18 @@ pub struct Tokens {
     /// A selected row of the message list is marked by a bar in the accent down its left edge
     /// instead of an outline round it (#1203).
     pub row_bar: bool,
+    /// The window as cards on its own grey (the light and dark themes; not Classic Light): the
+    /// module bar runs the window's whole height with the modules named under their icons, the
+    /// tabs stand in the title bar, the ribbon is a card of its own, every pane is a card with a
+    /// gap round it, and what the status bar said is said in the title bar and at the top of the
+    /// panes ([`CARD_GAP`], [`Tokens::card`]).
+    pub cards: bool,
 }
+
+/// The gap between two cards, and between a card and the window's edge ([`Tokens::cards`]).
+pub const CARD_GAP: f32 = 10.0;
+/// How round a card's corners are ([`Tokens::cards`]).
+pub const CARD_RADIUS: u8 = 12;
 
 impl Tokens {
     /// The light palette: a cool grey window, white and near-white sheets, a blue accent.
@@ -301,10 +312,11 @@ impl Tokens {
     /// The window's own background (title bar, tab strip, module bar, status bar, and what shows
     /// between the panes) is one grey; the ribbon is a card on it and the panes sit beside it.
     pub fn light() -> Self {
-        let window = c(0xF2, 0xF4, 0xF7);
-        let panel = c(0xF8, 0xF9, 0xFB);
+        let window = c(0xEE, 0xF0, 0xF3);
+        // The panes are white cards on the window's grey.
+        let panel = Color32::WHITE;
         let surface = Color32::WHITE;
-        let border = c(0xDD, 0xE2, 0xEA);
+        let border = c(0xE1, 0xE4, 0xE9);
         let text = c(0x1D, 0x23, 0x30);
         let hover = c(0xE8, 0xEC, 0xF2);
         let accent = c(0x0F, 0x68, 0xF0);
@@ -319,7 +331,8 @@ impl Tokens {
             title_bar: window,
             ribbon: Color32::WHITE,
             tab_strip: window,
-            nav: window,
+            // The module bar is a white strip down the window's left edge.
+            nav: surface,
             canvas: window,
             panel,
             surface,
@@ -394,12 +407,13 @@ impl Tokens {
             ink_on_light: text,
             avatar_shade: 1.0,
             dense: false,
-            sheet_radius: 8,
-            control_radius: 6,
+            sheet_radius: CARD_RADIUS,
+            control_radius: 8,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: true,
         }
     }
     /// The dark palette: neutral greys, window to folder pane to list to ribbon, as in the other
@@ -424,9 +438,11 @@ impl Tokens {
             high_contrast: false,
             sender_dark: false,
             title_bar: window,
-            ribbon,
+            // A card like the panes; menus keep their own step up.
+            ribbon: surface,
             tab_strip: window,
-            nav: window,
+            // The module bar is a strip of the panes' grey down the window's left edge.
+            nav: panel,
             canvas: window,
             panel,
             surface,
@@ -501,14 +517,21 @@ impl Tokens {
             ink_on_light: surface,
             avatar_shade: 0.9,
             dense: false,
-            sheet_radius: 8,
-            control_radius: 6,
+            sheet_radius: CARD_RADIUS,
+            control_radius: 8,
             status_band: false,
             tab_caps: false,
             file_tab_fill: false,
             row_bar: false,
+            cards: true,
         }
     }
+    /// A pane as a card of the card look ([`Tokens::cards`]): `fill` with a line round it and round
+    /// corners, and `after` kept clear outside it (the gap before the next card).
+    pub fn card(&self, fill: Color32, after: egui::Margin) -> egui::Frame {
+        egui::Frame::NONE.fill(fill).stroke(Stroke::new(1.0, self.border)).corner_radius(CARD_RADIUS).outer_margin(after)
+    }
+
     /// The tokens in force: the palette last installed in `ctx` ([`apply`]), its dark half or its
     /// light half by the theme egui is on; the built-in palette before any is installed.
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -1078,10 +1101,81 @@ pub fn install_fonts(ctx: &egui::Context) {
     install_fonts_with(ctx, &SystemFont::load());
 }
 
+/// [`install_fonts`], with Figtree in front of the interface's faces when `figtree` (the card
+/// look, [`Tokens::cards`]).
+pub fn install_fonts_for(ctx: &egui::Context, figtree: bool) {
+    ctx.set_fonts(font_definitions_for(&SystemFont::load(), figtree));
+}
+
+/// The card look's typeface, Figtree, put in front of the interface's four families (or taken
+/// out of them) in the fonts already installed, which keeps whatever else is in them (a message's
+/// faces, a language's): a change of theme to or from Classic Light. Nothing is set when nothing
+/// changes.
+pub fn use_figtree(ctx: &egui::Context, on: bool) {
+    // Before the first frame there are no fonts to read yet: they are installed whole.
+    if ctx.cumulative_pass_nr() == 0 {
+        install_fonts_for(ctx, on);
+        return;
+    }
+    let mut defs = ctx.fonts(|f| f.definitions().clone());
+    if figtree_front(&mut defs, on) {
+        ctx.set_fonts(defs);
+    }
+}
+
+/// Whether Figtree heads the interface's faces in the fonts in force (fonts asked for wait for the
+/// next pass: [`egui::Context::set_fonts`]); `None` before the first pass, when there are none.
+pub fn figtree_in_front(ctx: &egui::Context) -> Option<bool> {
+    if ctx.cumulative_pass_nr() == 0 {
+        return None;
+    }
+    Some(ctx.fonts(|f| f.definitions().families.get(&FontFamily::Proportional).and_then(|chain| chain.first()).is_some_and(|name| name == "Figtree")))
+}
+
+/// The faces of Figtree, under their names, by the interface family each heads.
+const FIGTREE: [(&str, &str); 4] = [("", "Figtree"), ("medium", "FigtreeMedium"), ("semibold", "FigtreeSemiBold"), ("bold", "FigtreeBold")];
+
+/// Figtree's faces (the card look's typeface, OFL, `assets/fonts`), in `fonts` for whenever they are
+/// put in front.
+fn add_figtree(fonts: &mut FontDefinitions) {
+    for (name, bytes) in [
+        ("Figtree", &include_bytes!("../../../assets/fonts/Figtree-Regular.ttf")[..]),
+        ("FigtreeMedium", &include_bytes!("../../../assets/fonts/Figtree-Medium.ttf")[..]),
+        ("FigtreeSemiBold", &include_bytes!("../../../assets/fonts/Figtree-SemiBold.ttf")[..]),
+        ("FigtreeBold", &include_bytes!("../../../assets/fonts/Figtree-Bold.ttf")[..]),
+    ] {
+        fonts.font_data.entry(name.into()).or_insert_with(|| Arc::new(FontData::from_static(bytes)));
+    }
+}
+
+/// Figtree in front of the interface's four families when `on`, out of them when not; whether
+/// anything changed.
+fn figtree_front(fonts: &mut FontDefinitions, on: bool) -> bool {
+    add_figtree(fonts);
+    let mut changed = false;
+    for (family, face) in FIGTREE {
+        let key = if family.is_empty() { FontFamily::Proportional } else { FontFamily::Name(family.into()) };
+        let Some(chain) = fonts.families.get_mut(&key) else { continue };
+        let before = chain.clone();
+        chain.retain(|name| !name.starts_with("Figtree"));
+        if on {
+            chain.insert(0, face.to_string());
+        }
+        changed |= *chain != before;
+    }
+    changed
+}
+
 /// [`install_fonts`], with the Japanese face in front of the fallbacks when `japanese` (the
 /// interface is in Japanese, #1870: [`prefer_japanese`]).
 pub fn install_fonts_preferring(ctx: &egui::Context, japanese: bool) {
-    let mut fonts = font_definitions();
+    install_interface_fonts(ctx, japanese, false);
+}
+
+/// The interface's fonts at the start: Figtree in front when `figtree` (the card look), the
+/// Japanese face before the fallbacks when `japanese` ([`install_fonts_preferring`]).
+pub fn install_interface_fonts(ctx: &egui::Context, japanese: bool, figtree: bool) {
+    let mut fonts = font_definitions_for(&SystemFont::load(), figtree);
     let face = if japanese { japanese_face() } else { None };
     prefer_japanese(&mut fonts, face.as_ref(), japanese);
     ctx.set_fonts(fonts);
@@ -1117,6 +1211,18 @@ pub fn with_extra_face(mut fonts: FontDefinitions, name: &str, bytes: Vec<u8>) -
 
 /// The interface fonts with `system` in front of the bundled ones.
 pub fn font_definitions_with(system: &SystemFont) -> FontDefinitions {
+    font_definitions_for(system, false)
+}
+
+/// [`font_definitions_with`], with Figtree in front of the interface's faces when `figtree` (the
+/// card look): the system's faces and Inter stay behind it for the letters it lacks.
+pub fn font_definitions_for(system: &SystemFont, figtree: bool) -> FontDefinitions {
+    let mut fonts = font_definitions_base(system);
+    figtree_front(&mut fonts, figtree);
+    fonts
+}
+
+fn font_definitions_base(system: &SystemFont) -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
@@ -1450,10 +1556,12 @@ fn visuals(t: &Tokens) -> Visuals {
     v.window_fill = t.menu;
     v.extreme_bg_color = t.input;
     v.faint_bg_color = t.panel;
-    v.window_stroke = Stroke::new(1.0, t.border_strong);
+    // In the card look a dialog is a card raised over the window: rounder, with the cards' edge.
+    v.window_stroke = Stroke::new(1.0, if t.cards { t.border } else { t.border_strong });
     let control = CornerRadius::same(t.control_radius);
-    v.window_corner_radius = CornerRadius::same(8);
-    v.menu_corner_radius = control;
+    v.window_corner_radius = CornerRadius::same(if t.cards { CARD_RADIUS + 2 } else { 8 });
+    // In the card look a menu is a small card: rounder than a control, with a deeper shadow.
+    v.menu_corner_radius = if t.cards { CornerRadius::same(CARD_RADIUS - 2) } else { control };
     v.selection.bg_fill = t.text_selection;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent_text;
@@ -1477,8 +1585,16 @@ fn visuals(t: &Tokens) -> Visuals {
     v.widgets.open.bg_fill = t.hover;
     v.widgets.open.weak_bg_fill = t.hover;
     v.widgets.open.corner_radius = control;
-    v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup };
-    v.window_shadow = egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window };
+    v.popup_shadow = if t.cards {
+        egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: t.shadow_popup }
+    } else {
+        egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: t.shadow_popup }
+    };
+    v.window_shadow = if t.cards {
+        egui::Shadow { offset: [0, 16], blur: 48, spread: 0, color: t.shadow_window }
+    } else {
+        egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: t.shadow_window }
+    };
     v
 }
 
@@ -1535,7 +1651,7 @@ impl RowLayers {
 }
 
 /// `src` (premultiplied, as egui's colours are) painted over `dst`, blended as the painter does.
-fn over(src: Color32, dst: Color32) -> Color32 {
+pub(crate) fn over(src: Color32, dst: Color32) -> Color32 {
     let keep = 1.0 - f32::from(src.a()) / 255.0;
     let ch = |s: u8, d: u8| (f32::from(s) + f32::from(d) * keep).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb(ch(src.r(), dst.r()), ch(src.g(), dst.g()), ch(src.b(), dst.b()))
@@ -1807,7 +1923,9 @@ mod tests {
             for (a, b) in [(t.selection, t.panel), (t.selection, t.surface), (t.selection, t.hover), (t.hover, t.panel), (t.hover, t.ribbon)] {
                 assert_ne!(a, b, "{theme}");
             }
-            assert!([t.tab_strip, t.nav, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
+            assert!([t.tab_strip, t.canvas, t.status_bar].iter().all(|c| *c == t.title_bar), "{theme}: the window's own colour");
+            // (The card look's module bar is a strip of the panes' colour.)
+            assert!(t.cards || t.nav == t.title_bar, "{theme}: the module bar is the window's own colour");
             assert_ne!(t.ribbon, t.title_bar, "{theme}: the ribbon is a band on the window");
         }
     }

@@ -301,7 +301,11 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(tl!("Data on this computer")).font(crate::theme::semibold(14.0)).color(t.accent_text));
+    ui.label(egui::RichText::new(tl!("Data on this computer")).font(crate::theme::semibold(if t.cards { 15.0 } else { 14.0 })).color(if t.cards {
+        t.text
+    } else {
+        t.accent_text
+    }));
     ui.label(
         egui::RichText::new(tl!(
             "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."

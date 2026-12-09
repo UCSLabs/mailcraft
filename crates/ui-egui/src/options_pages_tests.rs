@@ -1,0 +1,116 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! File › Options as pages of their own in the card look (General, Mail, Calendar, Accounts,
+//! Appearance, Language, Security, Privacy, Advanced), chosen in Options' own column or with
+//! `ui.backstage`'s `section`; and all of them, one after another, in Classic Light.
+
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use serde_json::json;
+
+use crate::people_view::testing::{self, Window};
+
+fn options(section: &str) -> Window {
+    let mut w = testing::window("view.mail");
+    let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": section})).unwrap();
+    w.run_steps(4);
+    w
+}
+
+fn click(w: &mut Window, kind: &str, id: u64) {
+    let at = w.state().hit.rect(kind, id).unwrap_or_else(|| panic!("no {kind} {id}")).center();
+    testing::click(w, at, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+}
+
+#[test]
+fn a_section_opens_options_on_that_page_and_an_unknown_one_is_refused() {
+    let mut w = options("calendar");
+    let app = w.state_mut();
+    assert_eq!((app.ui.backstage, app.ui.backstage_page.as_str(), app.ui.options_page.as_str()), (true, "options", "calendar"));
+    let answer = app.execute("ui.backstage", json!({"value": true, "section": "privacy"})).unwrap();
+    assert_eq!((answer["page"].as_str(), answer["section"].as_str()), (Some("options"), Some("privacy")));
+    let refused = app.execute("ui.backstage", json!({"value": true, "section": "nowhere"})).unwrap_err();
+    assert!(refused.contains("nowhere"), "{refused}");
+    assert_eq!(app.ui.options_page, "privacy", "nothing changed");
+}
+
+#[test]
+fn the_column_lists_the_pages_and_shows_one_at_a_time() {
+    let mut w = options("general");
+    // Its pages, and the arrow back to File's own column.
+    for n in 0..crate::backstage::OPTION_PAGES.len() as u64 {
+        assert!(w.state().hit.rect("optionsPage", n).is_some(), "page {n}");
+    }
+    // General has the tray, not the week numbers; Calendar the other way round.
+    assert!(w.query_by_label_contains("Show week numbers").is_none());
+    let calendar = crate::backstage::OPTION_PAGES.iter().position(|(code, ..)| *code == "calendar").unwrap() as u64;
+    click(&mut w, "optionsPage", calendar);
+    assert_eq!(w.state().ui.options_page, "calendar");
+    assert!(w.query_by_label_contains("Show week numbers").is_some());
+    click(&mut w, "backstageBack", 0);
+    assert_eq!((w.state().ui.backstage, w.state().ui.backstage_page.as_str()), (true, "info"), "back to File's column");
+}
+
+#[test]
+fn appearance_sets_the_theme_the_greys_high_contrast_and_the_reading_pane() {
+    let mut w = options("appearance");
+    // (Tall enough for every setting of the page to be in view, and so clickable.)
+    w.set_size(egui::vec2(1280.0, 1300.0));
+    w.run_steps(3);
+    // The themes are tiles, the one in use chosen.
+    for name in ["Use system setting", "Light", "Classic Light", "Dark"] {
+        assert!(w.query_by_role_and_label(Role::RadioButton, name).is_some(), "{name}");
+    }
+    w.get_by_role_and_label(Role::RadioButton, "Dark").click();
+    w.run_steps(3);
+    assert_eq!(w.state().ui.theme, crate::theme::Appearance::Dark);
+    w.get_by_role_and_label(Role::RadioButton, "Blue grey").click();
+    w.run_steps(3);
+    assert_eq!(w.state().ui.dark_style, crate::theme::DarkStyle::Blue);
+    assert!(!w.state().ui.high_contrast);
+    w.get_by_role_and_label(Role::CheckBox, "High contrast").click();
+    w.run_steps(3);
+    assert!(w.state().ui.high_contrast);
+    w.get_by_role_and_label(Role::RadioButton, "Bottom").click();
+    w.run_steps(3);
+    assert_eq!(w.state().session.view.reading_pane, mailcraft_engine::Pane::Bottom);
+}
+
+#[test]
+fn classic_light_shows_every_page_one_after_another() {
+    let mut w = options("general");
+    w.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+    w.run_steps(4);
+    assert!(w.state().hit.rect("optionsPage", 0).is_none(), "no column of pages");
+    // General's and Mail's on the one page (what is further down is laid out as it scrolls).
+    assert!(w.query_by_label_contains("Close to system tray").is_some() || cfg!(target_arch = "wasm32"));
+    assert!(w.query_by_label_contains("Animations").is_some());
+}
+
+/// In a window too short for all the pages of Options, they scroll under Back: the last of them,
+/// Advanced, can still be reached.
+#[test]
+fn the_pages_scroll_in_a_short_window() {
+    let mut w = options("general");
+    w.set_size(egui::vec2(1100.0, 400.0));
+    w.run_steps(4);
+    assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back is there");
+    let general = w.state().hit.rect("optionsPage", 0).expect("General");
+    assert!(w.state().hit.rect("optionsPage", 8).is_none(), "Advanced is below the window's foot at first");
+    for _ in 0..10 {
+        w.hover_at(general.center());
+        w.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -120.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+        });
+        w.run_steps(2);
+    }
+    let advanced = w.state().hit.rect("optionsPage", 8).expect("Advanced, scrolled to");
+    assert!(advanced.max.y <= 400.0 + 0.5, "{advanced:?}");
+    assert!(w.state().hit.rect("backstageBack", 0).is_some(), "Back stays");
+}
