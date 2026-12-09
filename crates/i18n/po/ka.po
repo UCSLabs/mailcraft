@@ -899,20 +899,20 @@ msgstr "წესი MailCraft-ს ეუბნება, რა გააკე
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ ამ კომპიუტერის წესები, შემდეგ „ყველა ანგარიშის“ წესები."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ ამ კომპიუტერის წესები."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ „ყველა ანგარიშის“ წესები, შემდეგ ამ კომპიუტერის წესები."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ „ყველა ანგარიშის“ წესები, შემდეგ ეს წესები."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ ეს წესები, შემდეგ „ყველა ანგარიშის“ წესები."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16133,8 +16133,8 @@ msgstr "წესები ანგარიშისთვის"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "წესები იმ დროიდან, როცა წესი ჯერ ერთ ანგარიშს არ ეკუთვნოდა. ისინი ყველა ანგარიშის ფოსტაზე სრულდება: სერვერის წესების შემდეგ, ანგარიშის საკუთარ, ამ კომპიუტერზე არსებულ წესებამდე."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "წესები იმ დროიდან, როცა წესი ჯერ ერთ ანგარიშს არ ეკუთვნოდა. ისინი ყველა ანგარიშის ფოსტაზე სრულდება, ანგარიშის საკუთარი წესების შემდეგ."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31670,6 +31670,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ „ყველა ანგარიშის“ წესები, შემდეგ ამ კომპიუტერის წესები."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ „ყველა ანგარიშის“ წესები, შემდეგ ეს წესები."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "წესები იმ დროიდან, როცა წესი ჯერ ერთ ანგარიშს არ ეკუთვნოდა. ისინი ყველა ანგარიშის ფოსტაზე სრულდება: სერვერის წესების შემდეგ, ანგარიშის საკუთარ, ამ კომპიუტერზე არსებულ წესებამდე."
 
 #~ msgid "New rule"
 #~ msgstr "ახალი წესი"

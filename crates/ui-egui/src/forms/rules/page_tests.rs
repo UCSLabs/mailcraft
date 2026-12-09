@@ -407,7 +407,7 @@ fn rules_for_every_account_are_listed_apart_under_all_accounts() {
     // The account's list: its own rule, and a word on when those of All accounts run.
     assert!(h.query_by_label("Mine").is_some());
     assert!(h.query_by_label("Old").is_none() && h.query_by_label("Older").is_none());
-    assert!(h.query_by_label_contains("those of All accounts first, then these").is_some());
+    assert!(h.query_by_label_contains("these first, then those of All accounts").is_some());
     h.get_by_role(egui::accesskit::Role::ComboBox).click();
     h.run_steps(3);
     h.get_by_label("All accounts").click();

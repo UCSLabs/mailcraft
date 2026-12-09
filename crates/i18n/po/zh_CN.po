@@ -897,20 +897,20 @@ msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行本计算机的规则，最后运行“所有账户”的规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行本计算机的规则。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行“所有账户”的规则，最后运行本计算机的规则。"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行“所有账户”的规则，再运行这些规则。"
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行这些规则，再运行“所有账户”的规则。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16100,8 +16100,8 @@ msgstr "规则适用于"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "来自规则尚不区分账户时的规则。它们对每个账户的邮件运行：在服务器的规则之后，在该账户在本计算机上的规则之前。"
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "来自规则尚不区分账户时的规则。它们对每个账户的邮件运行，在该账户自己的规则之后。"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31456,6 +31456,18 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行“所有账户”的规则，最后运行本计算机的规则。"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行“所有账户”的规则，再运行这些规则。"
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "来自规则尚不区分账户时的规则。它们对每个账户的邮件运行：在服务器的规则之后，在该账户在本计算机上的规则之前。"
 
 #~ msgid "New rule"
 #~ msgstr "新规则"

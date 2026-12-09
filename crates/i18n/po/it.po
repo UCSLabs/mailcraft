@@ -898,20 +898,20 @@ msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle del server, poi quelle di questo computer, poi quelle di Tutti gli account."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle del server, poi quelle di questo computer."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle del server, poi quelle di Tutti gli account, poi quelle di questo computer."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle di Tutti gli account, poi queste."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima queste, poi quelle di Tutti gli account."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16100,8 +16100,8 @@ msgstr "Regole di"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "Regole di quando una regola non era ancora di un solo account. Si applicano alla posta di ogni account: dopo le regole di un server, prima di quelle di un account su questo computer."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Regole di quando una regola non era ancora di un solo account. Si applicano alla posta di ogni account, dopo le regole proprie dell'account."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31605,6 +31605,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle del server, poi quelle di Tutti gli account, poi quelle di questo computer."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "Una regola dice a MailCraft cosa fare con la posta in arrivo. Le regole vengono eseguite dall'alto verso il basso: prima quelle di Tutti gli account, poi queste."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "Regole di quando una regola non era ancora di un solo account. Si applicano alla posta di ogni account: dopo le regole di un server, prima di quelle di un account su questo computer."
 
 #~ msgid "New rule"
 #~ msgstr "Nuova regola"

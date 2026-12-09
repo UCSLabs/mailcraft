@@ -901,20 +901,20 @@ msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurall
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce sunucununkiler, sonra bu bilgisayarınkiler, sonra Tüm hesaplar kuralları."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce sunucununkiler, sonra bu bilgisayarınkiler."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce sunucununkiler, sonra Tüm hesaplar kuralları, sonra bu bilgisayarınkiler."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce Tüm hesaplar kuralları, sonra bunlar."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce bunlar, sonra Tüm hesaplar kuralları."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16135,8 +16135,8 @@ msgstr "Şunun için kurallar"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "Kuralların tek bir hesaba ait olmasından önceki kurallar. Her hesabın postalarında çalışırlar: sunucu kurallarından sonra, bir hesabın bu bilgisayardaki kendi kurallarından önce."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Kuralların tek bir hesaba ait olmasından önceki kurallar. Her hesabın postalarında, hesabın kendi kurallarından sonra çalışırlar."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31670,6 +31670,18 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce sunucununkiler, sonra Tüm hesaplar kuralları, sonra bu bilgisayarınkiler."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce Tüm hesaplar kuralları, sonra bunlar."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "Kuralların tek bir hesaba ait olmasından önceki kurallar. Her hesabın postalarında çalışırlar: sunucu kurallarından sonra, bir hesabın bu bilgisayardaki kendi kurallarından önce."
 
 #, fuzzy
 #~ msgid "+ action"

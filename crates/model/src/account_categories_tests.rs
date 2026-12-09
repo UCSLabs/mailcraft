@@ -446,22 +446,22 @@ fn weekly_rule(mb: &mut Mailbox, name: &str, account: Id) -> Rule {
     }
 }
 
-/// A rule for every account's mail (from before rules had accounts) puts "Red" on new mail. A
-/// Microsoft account A, whose own list has "Red" too (#633 started it from the shared list),
-/// deletes such mail except if it has the category Red. The owner renames Red to
-/// Crimson on the list IMAP accounts and this computer share: A's list keeps Red, and so does
-/// the rule's Categorize, so A's new mail is left alone as before (#566).
+/// A Microsoft account A, whose own list has "Red" (#633 started it from the shared list), puts
+/// Red on new mail; a rule for every account's mail (from before rules had accounts), which runs
+/// after an account's own, deletes such mail except if it has the category Red. The owner
+/// renames Red to Crimson on the list IMAP accounts and this computer share: A's list keeps Red,
+/// so A's new mail is left alone as before (#566).
 #[test]
 fn a_rename_on_the_shared_list_leaves_a_microsoft_accounts_mail_as_it_was() {
     let (mut mb, a, _) = two_accounts();
     mb.categories = vec![tagged("Red", RED)];
     mb.account_categories.insert(a, vec![tagged("Red", RED)]);
-    let mut tag = weekly_rule(&mut mb, "Tag", 0);
+    let mut tag = weekly_rule(&mut mb, "Tag", a);
     tag.actions = vec![Action::Categorize("Red".into())];
-    let mut purge = weekly_rule(&mut mb, "Purge", a);
+    let mut purge = weekly_rule(&mut mb, "Purge", 0);
     purge.exceptions = vec![Condition::Category(vec!["Red".into()])];
     purge.actions = vec![Action::Delete];
-    mb.rules = vec![tag, purge];
+    mb.rules = vec![purge, tag];
     assert!(weekly_arrives(&mut mb, a, &[]), "deleted before the rename");
     let shared = mb.accounts.iter().find(|x| mb.category_list_owner(x.id).is_none()).map(|x| x.id).unwrap();
     mb.rename_category(shared, "Red", "Crimson").unwrap();
@@ -469,25 +469,25 @@ fn a_rename_on_the_shared_list_leaves_a_microsoft_accounts_mail_as_it_was() {
     assert!(weekly_arrives(&mut mb, a, &[]), "A's new mail deleted after a rename on another list; the rules are now {:?}", mb.rules);
 }
 
-/// The same every-account rule. A's own rule files mail with the category Red and stops the
-/// rules after it; a later rule of A deletes "Weekly". The owner renames Red to
-/// Urgent on A's own list: the every-account rule still puts Red on A's mail, and A's rule looks
-/// for both names, so it still stops the delete (#566).
+/// A's own rule puts Red on new mail; a later rule of A files mail with the category Red and
+/// stops the rules after it; a rule for every account, which runs after A's own, deletes
+/// "Weekly". The owner renames Red to Urgent on A's own list: A's rules go by the new name
+/// together, so the filing still stops the delete (#566).
 #[test]
 fn a_rename_on_a_microsoft_accounts_list_keeps_its_stop_rule_holding() {
     let (mut mb, a, _) = two_accounts();
     mb.categories = vec![tagged("Red", RED)];
     mb.account_categories.insert(a, vec![tagged("Red", RED)]);
     let keep_in = mb.add_folder(a, None, "Kept").unwrap();
-    let mut tag = weekly_rule(&mut mb, "Tag", 0);
+    let mut tag = weekly_rule(&mut mb, "Tag", a);
     tag.actions = vec![Action::Categorize("Red".into())];
     let mut keep = weekly_rule(&mut mb, "Keep", a);
     keep.conditions = vec![Condition::Category(vec!["Red".into()])];
     keep.actions = vec![Action::MoveTo(keep_in)];
     keep.stop = true;
-    let mut purge = weekly_rule(&mut mb, "Purge", a);
+    let mut purge = weekly_rule(&mut mb, "Purge", 0);
     purge.actions = vec![Action::Delete];
-    mb.rules = vec![tag, keep, purge];
+    mb.rules = vec![purge, tag, keep];
     assert!(weekly_arrives(&mut mb, a, &[]), "deleted before the rename");
     mb.rename_category(a, "Red", "Urgent").unwrap();
     assert!(weekly_arrives(&mut mb, a, &[]), "A's new mail deleted after the rename; the rules are now {:?}", mb.rules);

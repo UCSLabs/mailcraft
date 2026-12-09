@@ -901,20 +901,20 @@ msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc.
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele ale serverului, apoi cele ale acestui computer, apoi cele din Toate conturile."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele ale serverului, apoi cele ale acestui computer."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele ale serverului, apoi cele din Toate conturile, apoi cele ale acestui computer."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele din Toate conturile, apoi acestea."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi acestea, apoi cele din Toate conturile."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16155,8 +16155,8 @@ msgstr "Reguli pentru"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "Reguli de dinainte ca o regulă să fie pentru un singur cont. Rulează asupra mesajelor tuturor conturilor: după regulile unui server, înaintea celor proprii ale unui cont de pe acest computer."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Reguli de dinainte ca o regulă să fie pentru un singur cont. Rulează asupra mesajelor tuturor conturilor, după regulile proprii ale contului."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31867,6 +31867,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele ale serverului, apoi cele din Toate conturile, apoi cele ale acestui computer."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi cele din Toate conturile, apoi acestea."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "Reguli de dinainte ca o regulă să fie pentru un singur cont. Rulează asupra mesajelor tuturor conturilor: după regulile unui server, înaintea celor proprii ale unui cont de pe acest computer."
 
 #~ msgid "New rule"
 #~ msgstr "Regulă nouă"

@@ -899,20 +899,20 @@ msgstr "ルールは、届いたメールをどう処理するかを MailCraft �
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずサーバーのルール、次にこのコンピューターのルール、最後に [すべてのアカウント] のルールです。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずサーバーのルール、次にこのコンピューターのルールです。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずサーバーのルール、次に [すべてのアカウント] のルール、最後にこのコンピューターのルールです。"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まず [すべてのアカウント] のルール、次にこれらのルールです。"
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずこれらのルール、次に [すべてのアカウント] のルールです。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16107,8 +16107,8 @@ msgstr "ルールの対象"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "ルールが 1 つのアカウント用になる前のルールです。すべてのアカウントのメールに対して、サーバーのルールの後、このコンピューター上の各アカウントのルールの前に実行されます。"
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "ルールが 1 つのアカウント用になる前のルールです。すべてのアカウントのメールに対して、そのアカウント自身のルールの後に実行されます。"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31461,6 +31461,18 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずサーバーのルール、次に [すべてのアカウント] のルール、最後にこのコンピューターのルールです。"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まず [すべてのアカウント] のルール、次にこれらのルールです。"
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "ルールが 1 つのアカウント用になる前のルールです。すべてのアカウントのメールに対して、サーバーのルールの後、このコンピューター上の各アカウントのルールの前に実行されます。"
 
 #~ msgid "New rule"
 #~ msgstr "新しいルール"

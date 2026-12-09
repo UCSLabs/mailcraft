@@ -3990,10 +3990,11 @@ impl Mailbox {
     }
 
     /// The rules for the mail of `account`, as positions in [`Mailbox::rules`], in the order they
-    /// run: those for its server first (the server runs them before anything here does), then
-    /// those for every account (from before rules had accounts, which the Rules window lists
-    /// apart, as All accounts), then the account's own of this computer (#566). Each of the three
-    /// is in its own order, which Move Up and Move Down change.
+    /// run: those for its server first (the server runs them before anything here does), then the
+    /// account's own of this computer, then those for every account (from before rules had
+    /// accounts, which the Rules window lists apart, as All accounts): an account's own rules come
+    /// before those that are no account's (#566). Each of the three is in its own order, which
+    /// Move Up and Move Down change.
     pub fn rules_in_order(&self, account: Id) -> Vec<usize> {
         if !self.rules_reach(account) {
             return Vec::new();
@@ -4002,7 +4003,7 @@ impl Mailbox {
         let every = |r: &Rule| r.account == 0 && !server(r);
         let own = |r: &Rule| r.account == account && !server(r) && !every(r);
         let band = |of: &dyn Fn(&Rule) -> bool| self.rules.iter().enumerate().filter(|(_, r)| of(r)).map(|(i, _)| i).collect::<Vec<_>>();
-        [band(&server), band(&every), band(&own)].concat()
+        [band(&server), band(&own), band(&every)].concat()
     }
 
     /// Run the enabled rules on a message (new mail), by `clock`. Returns the names of the rules

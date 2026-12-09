@@ -902,20 +902,20 @@ msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel.
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán ennek a számítógépnek a szabályai, aztán a Minden fiók szabályai."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán ennek a számítógépnek a szabályai."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán a Minden fiók szabályai, aztán ennek a számítógépnek a szabályai."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a Minden fiók szabályai, aztán ezek."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először ezek, aztán a Minden fiók szabályai."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16104,8 +16104,8 @@ msgstr "A következő szabályok:"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz tartozott. Minden fiók levelein futnak: a kiszolgáló szabályai után, a fiók saját, ezen a számítógépen lévő szabályai előtt."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz tartozott. Minden fiók levelein futnak, a fiók saját szabályai után."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31630,6 +31630,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán a Minden fiók szabályai, aztán ennek a számítógépnek a szabályai."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a Minden fiók szabályai, aztán ezek."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz tartozott. Minden fiók levelein futnak: a kiszolgáló szabályai után, a fiók saját, ezen a számítógépen lévő szabályai előtt."
 
 #, fuzzy
 #~ msgid "+ action"

@@ -901,20 +901,20 @@ msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidl
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla serveru, pak pravidla tohoto počítače, pak pravidla skupiny Všechny účty."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla serveru, pak pravidla tohoto počítače."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla serveru, pak pravidla skupiny Všechny účty, pak pravidla tohoto počítače."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla skupiny Všechny účty, pak tato."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve tato, pak pravidla skupiny Všechny účty."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16157,8 +16157,8 @@ msgstr "Pravidla pro"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "Pravidla z doby, kdy pravidlo ještě nepatřilo jednomu účtu. Spouštějí se na poštu všech účtů: po pravidlech serveru, před vlastními pravidly účtu na tomto počítači."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Pravidla z doby, kdy pravidlo ještě nepatřilo jednomu účtu. Spouštějí se na poštu všech účtů, po vlastních pravidlech účtu."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31873,6 +31873,18 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla serveru, pak pravidla skupiny Všechny účty, pak pravidla tohoto počítače."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve pravidla skupiny Všechny účty, pak tato."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "Pravidla z doby, kdy pravidlo ještě nepatřilo jednomu účtu. Spouštějí se na poštu všech účtů: po pravidlech serveru, před vlastními pravidly účtu na tomto počítači."
 
 #, fuzzy
 #~ msgid "+ action"

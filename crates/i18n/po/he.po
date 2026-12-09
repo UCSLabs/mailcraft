@@ -898,20 +898,20 @@ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מג
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של מחשב זה, אחר כך אלה של כל החשבונות."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של מחשב זה."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של כל החשבונות, אחר כך אלה של מחשב זה."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של כל החשבונות, אחר כך אלה."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה, אחר כך אלה של כל החשבונות."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -16132,8 +16132,8 @@ msgstr "כללים עבור"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-msgstr "כללים מלפני שכלל היה שייך לחשבון אחד. הם פועלים על הדואר של כל חשבון: אחרי הכללים של השרת, לפני הכללים של החשבון עצמו במחשב זה."
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "כללים מלפני שכלל היה שייך לחשבון אחד. הם פועלים על הדואר של כל חשבון, אחרי הכללים של החשבון עצמו."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -31670,6 +31670,18 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+#~ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של כל החשבונות, אחר כך אלה של מחשב זה."
+
+#, fuzzy
+#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+#~ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של כל החשבונות, אחר כך אלה."
+
+#, fuzzy
+#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+#~ msgstr "כללים מלפני שכלל היה שייך לחשבון אחד. הם פועלים על הדואר של כל חשבון: אחרי הכללים של השרת, לפני הכללים של החשבון עצמו במחשב זה."
 
 #~ msgid "New rule"
 #~ msgstr "כלל חדש"
