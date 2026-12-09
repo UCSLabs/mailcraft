@@ -87,7 +87,8 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
         RequestKind::Download => 300,
         // (A message that goes out, uploaded before it is sent: as large as one downloaded whole.)
         RequestKind::Upload => 300,
-        // (The desktop app listens to no event source: the head of an answer alone, as a session's.)
+        // (The head of an event stream's answer alone, as a session's: its body is read as it comes,
+        // `jmap_push.rs`, with no time limit but its silences.)
         RequestKind::EventSource => 30,
     })
 }
@@ -166,7 +167,7 @@ pub(crate) fn response(answer: mailcraft_net::https::Response, now: UnixTime) ->
 pub(crate) const CLOCK_SET: UnixTime = UnixTime::from_secs(1_767_225_600);
 
 /// The clock, for a `Retry-After` date.
-fn now() -> UnixTime {
+pub(crate) fn now() -> UnixTime {
     UnixTime::from_secs(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs()))
 }
 

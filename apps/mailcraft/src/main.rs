@@ -96,6 +96,7 @@ mod graphics;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
+mod jmap_push;
 mod jmap_runner;
 mod key_holders;
 mod launch;
@@ -1237,7 +1238,7 @@ fn services(
     let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
-    let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
+    let (jmap_ctx, jmap_fetch_ctx, jmap_push_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
     let ews_replies_ctx = ctx.clone();
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
@@ -1409,6 +1410,8 @@ fn services(
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
+        // New mail the moment its server has it (#2405): the event source, one thread an account.
+        jmap_push: Some(Box::new(move |job| jmap_push::start(job, &jmap_push_ctx))),
         // Renewal alone; no mailbox download or second Send/Receive is started.
         graph_mail_access: Some(Box::new({
             let ctx = search_ctx.clone();
