@@ -54,7 +54,8 @@ fn servers_found_in_the_domains_records_are_shown_to_check_and_said_to_be_found(
     assert_eq!(page(&h), Some(Page::Checking));
     let asked = checked.lock().unwrap();
     assert_eq!(asked.len(), 1);
-    let (account, secret) = &asked[0];
+    let (account, secret, outgoing) = &asked[0];
+    assert_eq!(outgoing.as_deref(), None, "the one password is the account's");
     assert_eq!(
         (account.incoming.as_ref().map(|s| s.host.as_str()), account.username.as_str(), secret.as_str()),
         (Some("mail.lumen.example"), "noor@lumen.example", TYPED)

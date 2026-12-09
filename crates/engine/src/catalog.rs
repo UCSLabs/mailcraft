@@ -111,6 +111,7 @@ Home|Find|Find Related Messages|mail.findRelated
 Home|Find|Messages from Sender|mail.findFromSender
 Home|Actions|Add Sender to Contacts|people.fromMessage
 Home|Actions|View Source|mail.viewSource
+Home|Actions|Message Details|mail.details
 Home|Actions|Translate|mail.translate
 Home|Actions|Read Aloud|mail.readAloud
 Home|Actions|Resend Message|mail.resend
@@ -339,6 +340,7 @@ Tasks|Follow Up|Next Week|tasks.edit
 Tasks|Follow Up|No Date|tasks.edit
 Tasks|Follow Up|Custom|tasks.edit
 Tasks|Current View|Filter Tasks|view.taskFilter
+Tasks|Current View|To-Do List|view.todoList
 Tasks|Tags|Categorize|tasks.categorize
 Tasks|Tags|Private|tasks.private
 Tasks|Tags|High Importance|tasks.edit

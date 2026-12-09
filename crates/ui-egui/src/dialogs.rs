@@ -125,6 +125,8 @@ pub enum Dialog {
         password: String,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
+        /// The outgoing (SMTP) server's own password, not the account's (#1089).
+        outgoing: bool,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -496,7 +498,12 @@ impl Dialog {
                 let at = app.session.now();
                 Dialog::DateTime { choices: mailcraft_engine::cmd::writing_tools::date_time_choices(&app.session, at), selected: 0, at }
             }
-            "password" => Dialog::Password { account: id("account")?, password: String::new(), shown: false },
+            "password" => Dialog::Password {
+                account: id("account")?,
+                password: String::new(),
+                shown: false,
+                outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
+            },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
             // owner's click would run what an agent named, past what it may do (#442).
@@ -541,7 +548,9 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
     if name == "viewSource" {
         // (The engine reads the source; when it refuses, there is no dialog.)
         let named = params.get("id").map_or_else(|| json!({}), |id| json!({"id": id}));
-        let answer = app.session.run("mail.viewSource", &named).ok()?;
+        // (The details of a message are a command of their own.)
+        let command = if params.get("details").and_then(Value::as_bool) == Some(true) { "mail.details" } else { "mail.viewSource" };
+        let answer = app.session.run(command, &named).ok()?;
         return crate::view_source::Source::from_answer(&answer).map(|s| Dialog::ViewSource(Box::new(s)));
     }
     if name == "print" {
@@ -2944,12 +2953,18 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown } => {
+        Dialog::Password { account, password, shown, outgoing } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
             let token = app.session.mailbox.account(*account).and_then(|a| a.jmap.as_ref()).is_some_and(|server| server.bearer);
-            let asked = if token { tl!("Access token for {account}") } else { tl!("Password for {account}") };
+            let asked = if *outgoing {
+                tl!("Password for the outgoing server of {account}")
+            } else if token {
+                tl!("Access token for {account}")
+            } else {
+                tl!("Password for {account}")
+            };
             // Asked again because the Exchange server turned the last one down (#971).
             let turned_down = app.ews_turned_down(*account);
             let mut submit = false;
@@ -2978,7 +2993,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let r = app.execute("ui.sync", json!({"account": account, "password": password}));
+                let params =
+                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {
@@ -3012,7 +3029,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             close |= !open;
         }
         Dialog::ViewSource(source) => {
-            let title = crate::i18n::fmt(tl!("Source of {subject}"), &[("subject", &source.subject)]);
+            let shown = if source.details { tl!("Details of {subject}") } else { tl!("Source of {subject}") };
+            let title = crate::i18n::fmt(shown, &[("subject", &source.subject)]);
             let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t));
             close |= !open;
         }
