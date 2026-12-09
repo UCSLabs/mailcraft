@@ -27,6 +27,29 @@ fn find_items(items: &str) -> ItemsPage {
 }
 
 #[test]
+fn folder_and_message_pages_require_an_explicit_last_page_flag() {
+    let folders = crate::folder::FindFolder::new(crate::folder::DistinguishedFolder::MessageRoot, true, 0, 100);
+    let items = crate::SyncFolderItems::new("folder", "old", 100, crate::Shape::Full);
+    for (flag, last) in [
+        (None, false),
+        (Some(""), false),
+        (Some("invalid"), false),
+        (Some("false"), false),
+        (Some("0"), false),
+        (Some("1"), true),
+        (Some(" true "), true),
+    ] {
+        let attr = flag.map_or_else(String::new, |v| format!(r#" IncludesLastItemInRange="{v}""#));
+        let root = format!("<m:RootFolder{attr}/>");
+        assert_eq!(folders.answer(&answer("FindFolder", &root)).unwrap().last, last, "FindFolder {flag:?}");
+
+        let element = flag.map_or_else(String::new, |v| format!("<m:IncludesLastItemInRange>{v}</m:IncludesLastItemInRange>"));
+        let changes = format!("<m:SyncState>new</m:SyncState>{element}<m:Changes/>");
+        assert_eq!(items.answer(&answer("SyncFolderItems", &changes)).unwrap().last, last, "SyncFolderItems {flag:?}");
+    }
+}
+
+#[test]
 fn a_calendar_item_is_read_as_an_event() {
     let page = find_items(
         "<t:CalendarItem><t:ItemId Id=\"event-1\" ChangeKey=\"key-1\"/><t:Subject>Budget review</t:Subject>\

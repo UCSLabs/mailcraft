@@ -181,7 +181,7 @@ impl SyncFolderItems {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
-        let last = node.child_in(MESSAGES, "IncludesLastItemInRange").is_none_or(|n| n.text.trim() != "false");
+        let last = crate::reply::includes_last(node.child_in(MESSAGES, "IncludesLastItemInRange").map(|n| n.text.as_str()));
         let mut page = ItemsPage { state, last, ..ItemsPage::default() };
         let Some(changes) = node.child_in(MESSAGES, "Changes") else { return Ok(page) };
         // (What the model takes in of one page: more than that is a page that can't be taken in.)
