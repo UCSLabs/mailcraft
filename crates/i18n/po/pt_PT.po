@@ -1978,6 +1978,12 @@ msgstr "Um item recorrente não pode ir para outro calendário assim. Segure Ctr
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Um item cairia onde já está; nada foi movido."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Um arquivo online não tem respostas automáticas próprias: são definidas para a caixa de correio a que pertence"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2769,8 +2775,8 @@ msgstr "Respostas automáticas estão a ser enviadas para {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Respostas automáticas ficam no servidor de e-mail, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Respostas automáticas ficam no servidor de e-mail, e o MailCraft só as define por agora para contas que entram com a Microsoft e para contas de servidor Exchange: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19807,7 +19813,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A palavra-passe de correio da conta é usada, e só para estes endereços."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "A palavra-passe da conta é necessária primeiro: pressione Enviar/Receber e escreva-a"
@@ -23118,6 +23124,12 @@ msgstr "Esta imagem foi transferida, mas não pode ser mostrada."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Isto remove tudo que o MailCraft guarda neste computador: e-mail de cada conta, anexos, contactos, calendário e definições, entradas lembradas no armazenamento de credenciais, imagens transferidas, anexos abertos e logs."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Esta resposta é demasiado longa para o servidor de correio: encurte-a e tente novamente"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23653,6 +23665,12 @@ msgstr "Tipo"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Escreva um nome na caixa de pesquisa para pesquisar a lista de endereços da organização"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Escreva primeiro a palavra-passe da conta em Enviar/Receber e depois altere as suas respostas automáticas."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31693,21 +31711,6 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-#~ msgstr "Uma regra diz ao MailCraft o que fazer com o e-mail quando chega. As regras são executadas de cima para baixo: primeiro as do servidor, depois as de Todas as contas, depois as deste computador."
-
-#, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-#~ msgstr "Uma regra diz ao MailCraft o que fazer com o e-mail quando chega. As regras são executadas de cima para baixo: primeiro as de Todas as contas, depois estas."
-
-#, fuzzy
-#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-#~ msgstr "Regras de antes de uma regra ser de uma conta. São executadas no e-mail de todas as contas: depois das regras de um servidor, antes das regras próprias de uma conta neste computador."
-
-#~ msgid "New rule"
-#~ msgstr "Nova regra"
-
-#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ ação"
 
@@ -31746,6 +31749,10 @@ msgstr "−Linhas"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "o servidor não permite mover a regra ao lado"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Respostas automáticas ficam no servidor de e-mail, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"
@@ -31801,6 +31808,9 @@ msgstr "−Linhas"
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "Assinaturas ficam neste computador. Não podem ser sincronizadas com o Outlook: noutro dispositivo configure lá, ou cole uma do Outlook na web (Definições › Assinaturas)."
+
+#~ msgid "New rule"
+#~ msgstr "Nova regra"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"

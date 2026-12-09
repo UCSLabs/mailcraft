@@ -1979,6 +1979,12 @@ msgstr "Egy olyan elem, amely ismétli nem lehet más naptárba így. Tartsa Ctr
 msgid "An item would land where it already is; nothing was moved."
 msgstr "Egy elem oda kerülne, ahol már van; semmi sem lett áthelyezve."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "Az online archívumnak nincsenek saját automatikus válaszai: ezeket ahhoz a postafiókhoz kell beállítani, amelyhez tartozik"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2768,8 +2774,8 @@ msgstr "Az automatikus válaszok be vannak kapcsolva ehhez a fiókhoz: {address}
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "Az automatikus válaszok a levelezőkiszolgálón tárolódnak, és a MailCraft egyelőre csak a Microsofttal bejelentkező fiókokhoz és az Exchange-kiszolgálói fiókokhoz tudja beállítani őket: az IMAP-nak nincs szabványos módja a beállításukra (a Sieve távolléti válaszok később jöhetnek)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19776,7 +19782,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A fiók levelezési jelszavát használjuk, és csak ezekhez a címekhez."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Előbb meg kell adni a fiók jelszavát: nyomja meg a Küldés/fogadás gombot, és írja be"
@@ -23087,6 +23093,12 @@ msgstr "Ezt a képet letöltötték, de nem lehet megmutatni."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "Ez eltávolít mindent, amit a MailCraft a számítógépen tart: minden fiók levele, mellékletei, kapcsolatai, naptár és beállítások, a rendszer hiteles boltjában található bejelentkezések, letöltött képek, megnyitott mellékletek és naplók."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "Ez a válasz túl hosszú a levelezőkiszolgáló számára: rövidítse le, és próbálja újra"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23620,6 +23632,12 @@ msgstr "Típus"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Írjon be egy nevet a keresőmezőbe a szervezet címlistájában való kereséshez"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "Először adja meg a fiók jelszavát a Küldés/fogadás során, majd módosítsa az automatikus válaszait."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31656,18 +31674,6 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-#~ msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán a Minden fiók szabályai, aztán ennek a számítógépnek a szabályai."
-
-#, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-#~ msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a Minden fiók szabályai, aztán ezek."
-
-#, fuzzy
-#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-#~ msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz tartozott. Minden fiók levelein futnak: a kiszolgáló szabályai után, a fiók saját, ezen a számítógépen lévő szabályai előtt."
-
-#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ Művelet"
 
@@ -31706,6 +31712,10 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "A szerver nem engedi, hogy a mellette lévő szabályt elmozdítsák."
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "Automatikus válaszok a postaszerveren maradnak, és a MailCraft csak olyan fiókokra tudja beállítani őket, amelyek eddig a Microsoftnál jelentkeztek: IMAP nem tudja a szokásos módon beállítani azokat (a Sieve nyaralási válaszok később is bekövetkezhetnek)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"

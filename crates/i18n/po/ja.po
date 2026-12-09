@@ -1976,6 +1976,12 @@ msgstr "定期的なアイテムは、この方法では別の予定表に移せ
 msgid "An item would land where it already is; nothing was moved."
 msgstr "アイテムが今の場所に移動することになるため、何も移動されませんでした。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "オンライン アーカイブには独自の自動応答はありません。自動応答は、アーカイブが属するメールボックスに設定されます"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2764,8 +2770,8 @@ msgstr "{address}の自動応答を送信中です"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントと Exchange サーバー アカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19778,7 +19784,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "アカウントのメール用パスワードが使われ、これらのアドレスにのみ送信されます。"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "先にアカウントのパスワードが必要です。送受信を押して入力してください"
@@ -23068,6 +23074,12 @@ msgstr "この画像はダウンロードされましたが、表示できませ
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "MailCraft がこのコンピューターに保存しているすべてを削除します。全アカウントのメール、添付ファイル、連絡先、予定表、設定、システムの資格情報ストアに記憶されたサインイン、ダウンロードした画像、開いた添付ファイル、ログが対象です。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "この返信はメール サーバーには長すぎます。短くしてもう一度お試しください"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23603,6 +23615,12 @@ msgstr "種類"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "検索ボックスに名前を入力すると、組織のアドレス一覧を検索できます"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "先に [送受信] でアカウントのパスワードを入力してから、自動応答を変更してください。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31487,21 +31505,6 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-#~ msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まずサーバーのルール、次に [すべてのアカウント] のルール、最後にこのコンピューターのルールです。"
-
-#, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-#~ msgstr "ルールは、届いたメールをどう処理するかを MailCraft に指示します。ルールは上から順に実行されます。まず [すべてのアカウント] のルール、次にこれらのルールです。"
-
-#, fuzzy
-#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-#~ msgstr "ルールが 1 つのアカウント用になる前のルールです。すべてのアカウントのメールに対して、サーバーのルールの後、このコンピューター上の各アカウントのルールの前に実行されます。"
-
-#~ msgid "New rule"
-#~ msgstr "新しいルール"
-
-#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ 処理"
 
@@ -31540,6 +31543,10 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "サーバーでは、隣のルールを移動できません"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"
@@ -31593,6 +31600,9 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "署名はこのコンピューターに保存されます。Outlook と同期を保つことはできません。他のデバイスではそこで設定するか、Outlook on the web (設定 › 署名) から貼り付けてください。"
+
+#~ msgid "New rule"
+#~ msgstr "新しいルール"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"

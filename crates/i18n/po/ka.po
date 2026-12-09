@@ -1978,6 +1978,12 @@ msgstr "განმეორებადი ელემენტი სხვ�
 msgid "An item would land where it already is; nothing was moved."
 msgstr "ელემენტი იქ აღმოჩნდებოდა, სადაც უკვე არის; არაფერი გადატანილა."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "ონლაინ არქივს საკუთარი ავტომატური პასუხები არ აქვს: ისინი იმ საფოსტო ყუთისთვის დგინდება, რომელსაც ის ეკუთვნის"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2769,8 +2775,8 @@ msgstr "ავტომატური პასუხები იგზავ�
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "ავტომატური პასუხები საფოსტო სერვერზე ინახება და MailCraft-ს ჯერჯერობით მათი დაყენება მხოლოდ იმ ანგარიშებისთვის შეუძლია, რომლებიც Microsoft-ით შედიან: IMAP-ს მათი დაყენების სტანდარტული გზა არ აქვს (Sieve-ის შვებულების პასუხები შეიძლება მოგვიანებით დაემატოს)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "ავტომატური პასუხები საფოსტო სერვერზე ინახება და MailCraft-ს ჯერჯერობით მათი დაყენება მხოლოდ იმ ანგარიშებისთვის შეუძლია, რომლებიც Microsoft-ით შედიან, და Exchange სერვერის ანგარიშებისთვის: IMAP-ს მათი დაყენების სტანდარტული გზა არ აქვს (Sieve-ის შვებულების პასუხები შეიძლება მოგვიანებით დაემატოს)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19809,7 +19815,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "გამოიყენება ანგარიშის ფოსტის პაროლი, და მხოლოდ ამ მისამართებისთვის."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "ჯერ ანგარიშის პაროლია საჭირო: დააჭირეთ „გაგზავნა/მიღებას“ და შეიყვანეთ ის"
@@ -23119,6 +23125,12 @@ msgstr "ეს სურათი ჩამოიტვირთა, მაგ�
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "ეს შლის ყველაფერს, რასაც MailCraft ამ კომპიუტერზე ინახავს: ყველა ანგარიშის ფოსტას, დანართებს, კონტაქტებს, კალენდარს და პარამეტრებს, სისტემის ავტორიზაციის მონაცემების საცავში დამახსოვრებულ შესვლებს, ჩამოტვირთულ სურათებს, გახსნილ დანართებს და ჟურნალებს."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "ეს პასუხი ფოსტის სერვერისთვის ზედმეტად გრძელია: შეამოკლეთ და სცადეთ ხელახლა"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23654,6 +23666,12 @@ msgstr "ტიპი"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "ორგანიზაციის მისამართების სიაში მოსაძებნად საძიებო ველში აკრიფეთ სახელი"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "ჯერ აკრიფეთ ანგარიშის პაროლი გაგზავნა/მიღებით, შემდეგ შეცვალეთ ავტომატური პასუხები."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31696,21 +31714,6 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-#~ msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ „ყველა ანგარიშის“ წესები, შემდეგ ამ კომპიუტერის წესები."
-
-#, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-#~ msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ „ყველა ანგარიშის“ წესები, შემდეგ ეს წესები."
-
-#, fuzzy
-#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-#~ msgstr "წესები იმ დროიდან, როცა წესი ჯერ ერთ ანგარიშს არ ეკუთვნოდა. ისინი ყველა ანგარიშის ფოსტაზე სრულდება: სერვერის წესების შემდეგ, ანგარიშის საკუთარ, ამ კომპიუტერზე არსებულ წესებამდე."
-
-#~ msgid "New rule"
-#~ msgstr "ახალი წესი"
-
-#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ მოქმედება"
 
@@ -31749,6 +31752,10 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "სერვერი არ იძლევა მის გვერდით მდგომი წესის გადაადგილების ნებას"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "ავტომატური პასუხები საფოსტო სერვერზე ინახება და MailCraft-ს ჯერჯერობით მათი დაყენება მხოლოდ იმ ანგარიშებისთვის შეუძლია, რომლებიც Microsoft-ით შედიან: IMAP-ს მათი დაყენების სტანდარტული გზა არ აქვს (Sieve-ის შვებულების პასუხები შეიძლება მოგვიანებით დაემატოს)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"
@@ -31804,6 +31811,9 @@ msgstr "−სტრ."
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "ხელმოწერები ინახება ამ კომპიუტერზე. მათი Outlook-თან სინქრონიზაცია შეუძლებელია: სხვა მოწყობილობაზე იქვე დააყენეთ ან ჩასვით Outlook-ის ვებვერსიიდან (Settings › Signatures)."
+
+#~ msgid "New rule"
+#~ msgstr "ახალი წესი"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"

@@ -1977,6 +1977,12 @@ msgstr "לא ניתן להעביר פריט חוזר ללוח שנה אחר בד
 msgid "An item would land where it already is; nothing was moved."
 msgstr "פריט היה נוחת במקום שבו הוא כבר נמצא; דבר לא הועבר."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "לארכיון מקוון אין תשובות אוטומטיות משלו: הן מוגדרות עבור תיבת הדואר שאליה הוא שייך"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2768,8 +2774,8 @@ msgstr "תשובות אוטומטיות נשלחות עבור {address}"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft ולחשבונות של שרת Exchange: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -19808,7 +19814,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "סיסמת הדואר של החשבון משמשת, ורק עבור הכתובות האלה."
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "נדרשת תחילה סיסמת החשבון: יש ללחוץ על שלח/קבל ולהקליד אותה"
@@ -23119,6 +23125,12 @@ msgstr "תמונה זו הורדה, אך אי אפשר להציג אותה."
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "פעולה זו מסירה את כל הנתונים ש־MailCraft שומר במחשב זה: הודעות הדוא״ל, הקבצים המצורפים, אנשי הקשר, לוחות השנה וההגדרות של כל החשבונות, פרטי ההתחברות השמורים במאגר של המערכת, תמונות שהורדו, קבצים מצורפים שנפתחו וקובצי יומן."
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "תשובה זו ארוכה מדי עבור שרת הדואר: קצרו אותה ונסו שוב"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23654,6 +23666,12 @@ msgstr "סוג"
 #, fuzzy
 msgid "Type a name in the search box to search the organisation's address list"
 msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשימת הכתובות של הארגון"
+
+#. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "הקלידו תחילה את סיסמת החשבון בשליחה/קבלה, ולאחר מכן שנו את התשובות האוטומטיות."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -31696,21 +31714,6 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
-#~ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של השרת, אחר כך אלה של כל החשבונות, אחר כך אלה של מחשב זה."
-
-#, fuzzy
-#~ msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
-#~ msgstr "כלל אומר ל־MailCraft מה לעשות בדואר כשהוא מגיע. הכללים פועלים מלמעלה למטה: קודם אלה של כל החשבונות, אחר כך אלה."
-
-#, fuzzy
-#~ msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
-#~ msgstr "כללים מלפני שכלל היה שייך לחשבון אחד. הם פועלים על הדואר של כל חשבון: אחרי הכללים של השרת, לפני הכללים של החשבון עצמו במחשב זה."
-
-#~ msgid "New rule"
-#~ msgstr "כלל חדש"
-
-#, fuzzy
 #~ msgid "+ action"
 #~ msgstr "+ פעולה"
 
@@ -31749,6 +31752,10 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "the server doesn't let the rule next to it be moved"
 #~ msgstr "השרת אינו מאפשר להזיז את הכלל שלצדו"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
 
 #, fuzzy
 #~ msgid "no Microsoft or Exchange server account keeps mail offline"
@@ -31804,6 +31811,9 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
 #~ msgstr "החתימות נשמרות במחשב זה ואינן מסתנכרנות עם Outlook. במכשיר אחר יש להגדיר אותן בנפרד, או להדביק חתימה מ־Outlook באינטרנט (הגדרות › חתימות)."
+
+#~ msgid "New rule"
+#~ msgstr "כלל חדש"
 
 #, fuzzy
 #~ msgid "this account doesn't send mail from here, so its messages can't be Digitally signed: turn Sign off"
