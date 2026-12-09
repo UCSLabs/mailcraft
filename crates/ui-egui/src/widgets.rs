@@ -339,6 +339,75 @@ pub(crate) fn sub_menu<R>(ui: &mut Ui, icon: Option<&'static str>, ink: Option<C
     });
 }
 
+/// The current search used for highlights in the card look.
+pub(crate) fn search_found_query(app: &MailApp, t: &Tokens) -> mailcraft_model::search::Query {
+    if !t.cards {
+        return mailcraft_model::search::Query::default();
+    }
+    mailcraft_model::search::Query::parse(&app.session.view.search)
+}
+
+/// Lay out text with the matching ranges on the find highlight (a range out of order, past the
+/// end or off a character's edge is left unmarked).
+pub(crate) fn found_job(
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    format: egui::text::TextFormat,
+    background: Color32,
+    t: &Tokens,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut highlighted = None;
+    let mut at = 0;
+    for r in spans {
+        if r.start < at {
+            continue;
+        }
+        let (Some(before), Some(found)) = (text.get(at..r.start), text.get(r.clone())) else { continue };
+        if !before.is_empty() {
+            job.append(before, 0.0, format.clone());
+        }
+        let highlight = highlighted.get_or_insert_with(|| egui::text::TextFormat {
+            color: t.text_ink_on(format.color, crate::theme::over(t.find_highlight, background)),
+            background: t.find_highlight,
+            ..format.clone()
+        });
+        job.append(found, 0.0, highlight.clone());
+        at = r.end;
+    }
+    if let Some(rest) = text.get(at..).filter(|rest| !rest.is_empty()) {
+        job.append(rest, 0.0, format);
+    }
+    job
+}
+
+/// One line of `text` cut to `width` with an ellipsis, as [`crate::theme::paint_clipped`] paints
+/// it, with what `spans` cover on the find highlight. Returns the width used.
+pub(crate) fn paint_found_clipped(
+    p: &egui::Painter,
+    pos: egui::Pos2,
+    width: f32,
+    text: &str,
+    spans: Vec<std::ops::Range<usize>>,
+    font: egui::FontId,
+    color: Color32,
+    background: Color32,
+    t: &Tokens,
+) -> f32 {
+    if spans.is_empty() {
+        return crate::theme::paint_clipped(p, pos, width, text, font, color);
+    }
+    if width <= 4.0 || text.is_empty() {
+        return 0.0;
+    }
+    let mut job = found_job(text, spans, egui::text::TextFormat { font_id: font, color, ..Default::default() }, background, t);
+    job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let galley = p.layout_job(job);
+    let size = galley.size();
+    p.galley(pos2(pos.x, pos.y - size.y / 2.0), galley, color);
+    size.x
+}
+
 /// A small heading over the items of a menu (Categorize's Categories, an account's folders in
 /// Move), set in as its rows' names are, as the design has it.
 pub(crate) fn menu_heading(ui: &mut Ui, text: &str) {
@@ -456,6 +525,42 @@ pub(crate) fn overlay_scroll_style(ui: &mut Ui, t: &Tokens) {
     (widgets.inactive.bg_fill, widgets.inactive.corner_radius) = (ink, round);
     (widgets.hovered.bg_fill, widgets.hovered.corner_radius) = (ink.lerp_to_gamma(t.text, 0.35), round);
     (widgets.active.bg_fill, widgets.active.corner_radius) = (ink.lerp_to_gamma(t.text, 0.6), round);
+}
+
+/// A segmented control of the card look: `options` side by side on a quiet pill `h` high, the one
+/// at `chosen` raised on the card's own colour in the heavier weight; their text `size` points.
+/// The pill's rect and each option's response, in order.
+pub(crate) fn segmented(ui: &mut Ui, id: egui::Id, options: &[&str], chosen: usize, h: f32, size: f32) -> (Rect, Vec<Response>) {
+    let t = Tokens::get(ui.ctx());
+    let pad = 2.0;
+    let widths: Vec<f32> = options.iter().map(|o| text_w_font(ui, o, &semibold(size)) + 16.0).collect();
+    let (outer, _) = ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 2.0 * pad, h), Sense::hover());
+    let radius = f32::from(t.control_radius);
+    ui.painter().rect_filled(outer, radius, t.pill_quiet);
+    let mut x = outer.min.x + pad;
+    let mut out = Vec::with_capacity(options.len());
+    for (i, (label, w)) in options.iter().zip(&widths).enumerate() {
+        let r = Rect::from_min_size(pos2(x, outer.min.y + pad), vec2(*w, h - 2.0 * pad));
+        let resp = ui.interact(r, id.with(i), Sense::click());
+        let on = i == chosen;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, *label));
+        if on {
+            // Raised: the card's colour with a hairline round it.
+            ui.painter().rect(r, (radius - 2.0).max(0.0), t.surface, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(r, (radius - 2.0).max(0.0), t.hover);
+        }
+        let font = if on { semibold(size) } else { regular(size) };
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, *label, font, if on { t.text } else { t.text_dim });
+        out.push(resp);
+        x += w;
+    }
+    (outer, out)
+}
+
+/// How wide `text` is in `font`.
+fn text_w_font(ui: &Ui, text: &str, font: &egui::FontId) -> f32 {
+    ui.ctx().fonts_mut(|f| f.layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE).size().x)
 }
 
 /// A bare icon button (pane toolbars, the title bar). `true` on the frame it is clicked.
