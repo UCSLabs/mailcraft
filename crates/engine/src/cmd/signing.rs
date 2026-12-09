@@ -36,8 +36,8 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// Whether `account` can send a Digital signature at all: an account whose mail goes from here
-/// (IMAP and SMTP, Microsoft Graph, Exchange Web Services). A JMAP account doesn't send yet, and a
-/// local one sends nothing.
+/// (IMAP and SMTP, Microsoft Graph, Exchange Web Services). A JMAP account sends, but nothing signs
+/// or Encrypts what it sends yet (its send holds such a message); a local one sends nothing.
 pub fn can_sign(account: &Account) -> bool {
     matches!(account.kind, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange)
 }

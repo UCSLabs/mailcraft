@@ -34,7 +34,9 @@ const FIELD_URIS: &[&str] = &[
     "item:Size",
     "message:InternetMessageId",
     "item:HasAttachments",
+    "item:IsDraft",
     "item:Attachments",
+    "message:IsDeliveryReceiptRequested",
 ];
 
 /// A message of the mailbox.
@@ -79,6 +81,8 @@ pub struct Item {
     pub reply_to: Vec<(String, String)>,
     /// It asks for a read receipt (`IsReadReceiptRequested`).
     pub read_receipt: bool,
+    /// It asks for a delivery receipt (`IsDeliveryReceiptRequested`).
+    pub delivery_receipt: bool,
     /// The body, and whether it is HTML.
     pub body: (bool, String),
     /// The flag's status as the server has it: `NotFlagged`, `Flagged` or `Complete`.
@@ -175,6 +179,7 @@ impl State {
             cc: Vec::new(),
             reply_to: Vec::new(),
             read_receipt: false,
+            delivery_receipt: false,
             received: when.clone(),
             sent: when,
             read,
@@ -383,30 +388,34 @@ impl State {
         let element = item.element.as_str();
         let mut xml = format!("<t:{element}><t:ItemId Id=\"{}\" ChangeKey=\"{}\"/>", escape(id), escape(&item.change_key));
         let wants = |uri: &str| extra.iter().any(|e| e == uri);
+        // A property as its element, by the name it is asked for by.
+        let named = |uri: &str| -> String {
+            match uri {
+                "item:Subject" => format!("<t:Subject>{}</t:Subject>", escape(&item.subject)),
+                "item:DateTimeReceived" => format!("<t:DateTimeReceived>{}</t:DateTimeReceived>", item.received),
+                "item:Size" => format!("<t:Size>{}</t:Size>", item.mime.len()),
+                "item:Importance" => format!("<t:Importance>{}</t:Importance>", item.importance),
+                "item:DateTimeSent" => format!("<t:DateTimeSent>{}</t:DateTimeSent>", item.sent),
+                "item:HasAttachments" => format!("<t:HasAttachments>{}</t:HasAttachments>", item.attachments),
+                "item:IsDraft" => format!("<t:IsDraft>{}</t:IsDraft>", item.draft),
+                "message:From" => people("From", std::slice::from_ref(&item.from)),
+                "message:InternetMessageId" => format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)),
+                "message:IsRead" => format!("<t:IsRead>{}</t:IsRead>", item.read),
+                _ => String::new(),
+            }
+        };
+        // Those of `uris` that are asked for.
+        let asked = |xml: &mut String, uris: &[&str]| uris.iter().copied().filter(|uri| wants(uri)).for_each(|uri| xml.push_str(&named(uri)));
         if shape != "IdOnly" && element != "Message" {
             // A meeting's message, as Exchange Server 2019 gives it in the `Default` shape: its
             // times, size, sender, importance and `Message-ID` only when they are asked for.
             xml.push_str(&format!("<t:Subject>{}</t:Subject><t:Sensitivity>Normal</t:Sensitivity>", escape(&item.subject)));
-            if wants("item:DateTimeReceived") {
-                xml.push_str(&format!("<t:DateTimeReceived>{}</t:DateTimeReceived>", item.received));
-            }
-            if wants("item:Size") {
-                xml.push_str(&format!("<t:Size>{}</t:Size>", item.mime.len()));
-            }
-            if wants("item:Importance") {
-                xml.push_str(&format!("<t:Importance>{}</t:Importance>", item.importance));
-            }
-            if wants("item:DateTimeSent") {
-                xml.push_str(&format!("<t:DateTimeSent>{}</t:DateTimeSent>", item.sent));
-            }
+            asked(&mut xml, &["item:DateTimeReceived", "item:Size", "item:Importance", "item:DateTimeSent"]);
             xml.push_str(&format!("<t:HasAttachments>{}</t:HasAttachments><t:IsAssociated>false</t:IsAssociated>", item.attachments));
-            if wants("message:From") {
-                xml.push_str(&people("From", std::slice::from_ref(&item.from)));
+            asked(&mut xml, &["message:From", "message:InternetMessageId"]);
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
             }
-            if wants("message:InternetMessageId") {
-                xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)));
-            }
-            xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
             if element == "MeetingRequest" {
                 xml.push_str(&people("Organizer", std::slice::from_ref(&item.from)));
             }
@@ -424,7 +433,27 @@ impl State {
                 item.attachments
             ));
             xml.push_str(&people("From", std::slice::from_ref(&item.from)));
-            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId><t:IsRead>{}</t:IsRead>", escape(&item.message_id), item.read));
+            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)));
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            }
+        } else {
+            // `IdOnly`: what is asked for by name, and nothing else.
+            asked(
+                &mut xml,
+                &[
+                    "item:Subject",
+                    "item:DateTimeReceived",
+                    "item:Size",
+                    "item:Importance",
+                    "item:DateTimeSent",
+                    "item:HasAttachments",
+                    "item:IsDraft",
+                    "message:From",
+                    "message:InternetMessageId",
+                    "message:IsRead",
+                ],
+            );
         }
         if wants("message:ToRecipients") {
             xml.push_str(&people("ToRecipients", &item.to));
@@ -441,6 +470,9 @@ impl State {
         }
         if wants("item:Flag") {
             xml.push_str(&format!("<t:Flag><t:FlagStatus>{}</t:FlagStatus></t:Flag>", if item.flagged { item.flag.as_str() } else { "NotFlagged" }));
+        }
+        if wants("message:IsDeliveryReceiptRequested") {
+            xml.push_str(&format!("<t:IsDeliveryReceiptRequested>{}</t:IsDeliveryReceiptRequested>", item.delivery_receipt));
         }
         if wants("item:ConversationId") {
             xml.push_str(&format!("<t:ConversationId Id=\"{}\"/>", escape(&item.conversation_id())));
@@ -669,12 +701,18 @@ impl State {
             }
         };
         let in_folder: Vec<&Item> = self.items.iter().filter(|i| i.folder == folder.id).collect();
+        // Zimbra's: an item's id only in the `IdOnly` shape with nothing else asked for.
+        let drops_ids = self.zimbra_ids && (base != "IdOnly" || !extra.is_empty());
+        let item_xml = |item: &Item| {
+            let xml = self.message_xml(item, &base, &extra);
+            if drops_ids { without_item_id(&xml) } else { xml }
+        };
         let mut changes = String::new();
         let (state, last) = match from {
             From::Listing { done, rev } => {
                 let page: Vec<&&Item> = in_folder.iter().skip(done).take(max).collect();
                 for item in &page {
-                    changes.push_str(&format!("<t:Create>{}</t:Create>", self.message_xml(item, &base, &extra)));
+                    changes.push_str(&format!("<t:Create>{}</t:Create>", item_xml(item)));
                 }
                 let reached = done.saturating_add(page.len());
                 if reached >= in_folder.len() {
@@ -699,12 +737,8 @@ impl State {
                             escape(&item.change_key),
                             item.read
                         )),
-                        (ItemChange::Create, Some(item)) => {
-                            changes.push_str(&format!("<t:Create>{}</t:Create>", self.message_xml(item, &base, &extra)))
-                        }
-                        (ItemChange::Update, Some(item)) => {
-                            changes.push_str(&format!("<t:Update>{}</t:Update>", self.message_xml(item, &base, &extra)))
-                        }
+                        (ItemChange::Create, Some(item)) => changes.push_str(&format!("<t:Create>{}</t:Create>", item_xml(item))),
+                        (ItemChange::Update, Some(item)) => changes.push_str(&format!("<t:Update>{}</t:Update>", item_xml(item))),
                         _ => {}
                     }
                 }
@@ -738,7 +772,14 @@ impl State {
             Check::empty(one)?;
             let id = Check::attribute(one, "Id")?;
             let code = match self.item(id).filter(|_| !self.gone_from_get_item.iter().any(|gone| gone == id)) {
-                Some(_) if self.lacks_conversation && extra.iter().any(|e| e == "item:ConversationId") => {
+                Some(_) if self.refused_in_get_item.iter().any(|refused| refused == id) => {
+                    messages.push_str(&error_message("GetItem", "ErrorAccessDenied"));
+                    "ErrorAccessDenied"
+                }
+                Some(_)
+                    if (self.lacks_conversation && extra.iter().any(|e| e == "item:ConversationId"))
+                        || (self.lacks_preview && extra.iter().any(|e| e == "item:Preview" || e == "item:Flag")) =>
+                {
                     messages.push_str(&error_message("GetItem", "ErrorInvalidPropertyRequest"));
                     "ErrorInvalidPropertyRequest"
                 }
@@ -761,5 +802,18 @@ impl State {
             }
         }
         Ok((200, first, response("GetItem", &messages)))
+    }
+}
+
+/// An item's XML without its `ItemId` element, as Zimbra's `SyncFolderItems` gives it.
+fn without_item_id(xml: &str) -> String {
+    match xml.find("<t:ItemId ") {
+        Some(start) => match xml.get(start..).and_then(|rest| rest.find("/>")) {
+            Some(len) => {
+                format!("{}{}", xml.get(..start).unwrap_or_default(), xml.get(start.saturating_add(len).saturating_add(2)..).unwrap_or_default())
+            }
+            None => xml.to_owned(),
+        },
+        None => xml.to_owned(),
     }
 }

@@ -56,3 +56,10 @@ fn a_job_becomes_lp_arguments_with_the_file_last() {
     );
     assert!(!usable_name("-dfoo") && !usable_name("a b") && usable_name("Office_Laser"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_program_still_running_at_a_deadline_already_past_is_stopped() {
+    let past = Instant::now();
+    assert!(matches!(output_by("sleep", &["5"], past), Ran::TimedOut));
+}

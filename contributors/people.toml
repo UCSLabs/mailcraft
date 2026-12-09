@@ -78,3 +78,6 @@ sync_github_name = true
 [people.inluck]
 real_name = "Jon Mitchell"
 display_name = "Jon Mitchell"
+
+[people.sealad886]
+sync_github_name = true

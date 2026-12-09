@@ -14,8 +14,12 @@ use crate::transport::{self, Patience, Service, Stream};
 use crate::{NetError, not_signed_in};
 use mailcraft_i18n::{Arg, said};
 
-/// What the client calls itself in EHLO: an address literal that says nothing about this machine.
-const CLIENT_NAME: &str = "[127.0.0.1]";
+/// What the client calls itself in EHLO on a connection that isn't encrypted yet, and when the
+/// account's address gives no name to use: an address literal that says nothing about the owner
+/// or this machine.
+const CLIENT_LITERAL: &str = "[127.0.0.1]";
+/// Longest domain name given in EHLO (RFC 1035 §2.3.4).
+const MAX_CLIENT_NAME: usize = 253;
 /// Longest address sent in an envelope.
 const MAX_ADDRESS: usize = 254;
 
@@ -122,7 +126,9 @@ pub(crate) fn open_smtp_configured<'a>(
 ) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
-    let user = account.login();
+    // An account that signs in on the provider's page shows the token under the account's name;
+    // any other may give the outgoing server a name of its own (#1089).
+    let user = if account.oauth.is_some() { account.login() } else { account.outgoing_login() };
     if account.oauth.is_some() {
         if user.is_empty() {
             return Err(NetError::Config(said!("the account has no user name or e-mail address to sign in with")));
@@ -135,7 +141,12 @@ pub(crate) fn open_smtp_configured<'a>(
     let (mut stream, host) = transport::open(server, Service::Smtp, patience)?;
     stream.watch(cancel);
     let mut smtp = Smtp::connect(stream)?;
-    let mut offered = smtp.hello(CLIENT_NAME)?;
+    // The account's domain goes only inside TLS (#1885). A connection that isn't encrypted yet
+    // (before STARTTLS, or a plain one, which goes only to this machine) is greeted with the
+    // literal, so the greeting itself names nothing of the owner's in the clear; RFC 3207 has the
+    // client greet again after STARTTLS.
+    let name = client_name(account);
+    let mut offered = smtp.hello(if server.security == Security::Tls { name.as_str() } else { CLIENT_LITERAL })?;
     if server.security == Security::StartTls {
         // Never carry on in the clear when encryption was asked for.
         if !offered.starttls {
@@ -143,10 +154,17 @@ pub(crate) fn open_smtp_configured<'a>(
         }
         let plain = smtp.starttls()?;
         smtp = Smtp::resume(transport::upgrade(plain, &host)?);
-        offered = smtp.hello(CLIENT_NAME)?;
+        offered = smtp.hello(&name)?;
     }
-    if require_password && (!offered.auth_plain && !offered.auth_login || secret.is_empty() || user.is_empty()) {
-        return Err(NetError::Config(said!("GNOME requires SMTP authentication, but this server does not offer a supported sign-in.")));
+    if require_password {
+        if secret.is_empty() || user.is_empty() {
+            return Err(NetError::Config(said!("Type the outgoing server's password")));
+        }
+        if !offered.auth_plain && !offered.auth_login {
+            return Err(NetError::Config(said!(
+                "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+            )));
+        }
     }
     if account.oauth.is_some() {
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
@@ -157,38 +175,41 @@ pub(crate) fn open_smtp_configured<'a>(
     Ok(smtp)
 }
 
+/// What the client calls itself in EHLO once the connection is encrypted: the domain of the
+/// account's address (`example.org`), and nothing about this machine. Some hosts' filters throw
+/// away mail from a client that greets with `[127.0.0.1]` after taking it (the `fightspamHG`
+/// router on HostGator's servers, #1885). The domain is the account's own: the server mostly
+/// learns it from the sign-in or `MAIL FROM` as well, but not from a relay account sending from
+/// an address on another domain, so it goes only inside TLS, to the server the owner chose. An
+/// address whose domain isn't a plain host name of two labels or more (`localhost`, a number,
+/// non-ASCII, too long) gives [`CLIENT_LITERAL`] instead.
+pub(crate) fn client_name(account: &Account) -> String {
+    let domain = account.email.trim().rsplit_once('@').map_or("", |(_, domain)| domain);
+    // One final dot is the root (`example.org.`); more than one is no host name.
+    let domain = domain.strip_suffix('.').unwrap_or(domain).to_ascii_lowercase();
+    let label = |l: &str| {
+        (1..=63).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-')
+    };
+    let labels: Vec<&str> = domain.split('.').collect();
+    let named = domain.len() <= MAX_CLIENT_NAME
+        && labels.len() >= 2
+        && labels.iter().all(|l| label(l))
+        && labels.last().is_some_and(|top| !top.bytes().all(|b| b.is_ascii_digit()) && *top != "localhost");
+    if named { domain } else { CLIENT_LITERAL.to_string() }
+}
+
 /// The message as it goes out: one that was never dated is dated now.
 pub(crate) fn dated(message: &Message) -> Cow<'_, Message> {
     if message.date == 0 { Cow::Owned(Message { date: mailcraft_time::now(), ..message.clone() }) } else { Cow::Borrowed(message) }
 }
 
-/// Whether the server's words ask for a sign-in: a 530, or an enhanced status code of class 7
-/// ("security or policy", `5.7.x`; `4.7.x` for a refusal that may be tried again), which is how a relay
-/// refuses at MAIL or at RCPT ("554 5.7.1 Relay access denied", the address in front of it).
-/// Not when it asks for STARTTLS, which a 530 says too.
-fn wants_sign_in(said: &str) -> bool {
-    if said.to_ascii_lowercase().contains("starttls") {
-        return false;
-    }
-    said.split_whitespace().any(|word| word == "530" || is_security_status(word))
-}
-
-/// `4.7.1`, `5.7.0`, `5.7.26`: an enhanced status code (RFC 3463) of class 7.
-fn is_security_status(word: &str) -> bool {
-    let mut parts = word.split('.');
-    let (class, subject, detail) = (parts.next(), parts.next(), parts.next());
-    matches!(class, Some("4" | "5"))
-        && subject == Some("7")
-        && detail.is_some_and(|d| (1..=3).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
-        && parts.next().is_none()
-}
-
-/// What a relay that was told "no sign-in" says when it turns out to want one (530, or 5.7.x:
-/// "authentication required", "relay access denied"): what the server said, with a hint to untick the choice (#836). Anything else is
-/// left as it is.
+/// What a relay that was told "no sign-in" says when it turns out to want one ([`asks_for_sign_in`]:
+/// "authentication required", "relay access denied"): what the server said, with a hint to untick
+/// the choice (#836). Anything else is left as it is, as a refusal by policy that is held in the
+/// Outbox ([`refused_for_good`]), which the same words tell apart (#2426).
 pub(crate) fn relay_hint(account: &Account, e: NetError) -> NetError {
     match e {
-        NetError::Proto(ProtoError::Rejected(why)) if account.outgoing_without_sign_in && wants_sign_in(&why.to_string()) => {
+        NetError::Proto(ProtoError::Rejected(why)) if account.outgoing_without_sign_in && asks_for_sign_in(&why.to_string()) => {
             NetError::Proto(ProtoError::Rejected(said!(
                 "{server} (This server wants a sign-in: untick \"My outgoing server needs no sign-in\" in the account's settings.)",
                 server = Arg::said(why)
@@ -211,24 +232,34 @@ pub(crate) fn refused_for_good(smtp: &Smtp<Stream<'_>>, account: &Account, e: &N
     }
 }
 
-/// Whether a refusal asks for a sign-in in so many words: a 530, or one that names
-/// authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for STARTTLS.
-/// Only the server's reply is read, from its code on: never the address put in front of it.
+/// Whether a refusal asks for a sign-in in so many words: a 530, or one with a word of its own
+/// that names authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for
+/// STARTTLS. Only the server's reply is read, from its code on: never the address put in front of
+/// it, nor one it repeats ("<relay-desk@example.org>: Recipient address rejected", #2426).
 pub(crate) fn asks_for_sign_in(said: &str) -> bool {
     let reply: Vec<&str> = said.split_whitespace().skip_while(|word| !(word.len() == 3 && word.bytes().all(|b| b.is_ascii_digit()))).collect();
     let lower = reply.join(" ").to_ascii_lowercase();
-    !lower.contains("starttls") && (reply.first() == Some(&"530") || lower.contains("authenticat") || lower.contains("relay"))
+    // Words of its own: never an address, and split at any punctuation ("Authentication/Authorization").
+    let words = || {
+        lower
+            .split_whitespace()
+            .filter(|word| !word.contains('@'))
+            .flat_map(|word| word.split(|c: char| !c.is_alphanumeric()))
+            .filter(|word| !word.is_empty() && word.chars().all(char::is_alphabetic))
+    };
+    let names = |part: &str| words().any(|word| word.contains(part));
+    !lower.contains("starttls") && (reply.first() == Some(&"530") || names("authenticat") || names("relay") || words().any(|word| word == "auth"))
 }
 
-/// Hand one message to an open session.
-pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<(), NetError> {
+/// Hand one message to an open session. When the message asks for a delivery receipt and the
+/// server offered DSN, the request goes with it (RFC 3461). Returns whether it did.
+pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<bool, NetError> {
     let message = dated(message);
     // Bcc recipients are in the envelope only.
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
     let bytes = mailcraft_mime_model::write_to_send(&message, &options);
     let recipients: Vec<&str> = envelope.recipients.iter().map(String::as_str).collect();
-    smtp.send(&envelope.from, &recipients, &bytes)?;
-    Ok(())
+    Ok(smtp.send_with(&envelope.from, &recipients, &bytes, message.delivery_receipt)?)
 }
 
 /// Hand a message to an open session, and the message each of its Bcc recipients is given of
@@ -236,24 +267,37 @@ pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message:
 /// keys), each to them alone. The Bcc recipients whose message went are put in `went` as it goes,
 /// also when a later one fails: a message cut off part way is sent again to the rest alone, never
 /// to them twice. A message to Bcc recipients alone has none but theirs.
-pub(crate) fn deliver_all(smtp: &mut Smtp<Stream<'_>>, account: &Account, message: &Message, went: &mut Vec<String>) -> Result<(), NetError> {
+///
+/// `receipt` is whether a delivery receipt went with what was accepted. On success that is the
+/// message; on failure it is the copies that did go, or false when none did. The same server
+/// answers for every copy.
+pub(crate) fn deliver_all(
+    smtp: &mut Smtp<Stream<'_>>,
+    account: &Account,
+    message: &Message,
+    went: &mut Vec<String>,
+    receipt: &mut bool,
+) -> Result<bool, NetError> {
     let envelope = Envelope::of(account, message)?;
+    *receipt = false;
     for (address, copy) in message.blind_messages(false) {
         if mailcraft_mime_model::body_not_encrypted(&copy) {
             return Err(NetError::Config(said!("it was to be Encrypted and wasn't, so it wasn't sent")));
         }
-        deliver(smtp, &envelope.to_one(&address)?, &copy)?;
+        *receipt = deliver(smtp, &envelope.to_one(&address)?, &copy)?;
         went.push(address);
     }
     if envelope.recipients.is_empty() {
-        return Ok(());
+        return Ok(*receipt);
     }
-    deliver(smtp, &envelope, message)
+    *receipt = deliver(smtp, &envelope, message)?;
+    Ok(*receipt)
 }
 
 /// Send one message through the account's outgoing server.
 ///
-/// `secret` is the account's password, or the access token of an account that signs in with
+/// `secret` is the account's password (the outgoing server's own when it has one,
+/// [`Account::outgoing_own_sign_in`], #1089), or the access token of an account that signs in with
 /// OAuth ([`Account::oauth`]).
 pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), NetError> {
     // A message that can't be sent is found out before any connection is made.
@@ -265,7 +309,7 @@ pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), Ne
         return Err(NetError::Config(said!("a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs")));
     }
     let mut smtp = open_smtp(account, secret).map_err(|e| e.without(secret))?;
-    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new()).map_err(|e| relay_hint(account, e).without(secret));
+    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new(), &mut false).map(|_| ()).map_err(|e| relay_hint(account, e).without(secret));
     let _ = smtp.quit();
     sent
 }
