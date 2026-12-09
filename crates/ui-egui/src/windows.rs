@@ -1410,7 +1410,8 @@ pub(crate) fn dialog_compose(app: &MailApp) -> Option<u64> {
 /// written in it (`writing`), if it shows one; else opened or brought in by their kind.
 #[cfg(not(target_arch = "wasm32"))]
 fn let_go_here(app: &mut MailApp, ctx: &egui::Context, writing: Option<u64>) {
-    let files = ctx.input(|i| i.raw.dropped_files.clone());
+    // A message dragged out and let go back here: its file is gone, nothing to do.
+    let files: Vec<_> = ctx.input(|i| i.raw.dropped_files.clone()).into_iter().filter(|f| !crate::drag_out::is_ours(f.path())).collect();
     if files.is_empty() {
         return;
     }

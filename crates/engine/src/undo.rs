@@ -544,6 +544,20 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // Reminders kept for a sent copy to come down are what was learnt of the server, not the owner's
     // change: an undo leaves them as they are now (#948).
     out.follow_ups_pending = now.follow_ups_pending.clone();
+    // Mail set aside with a folder its server deleted waits for the delta that lists it elsewhere
+    // (#2400): what the server did, not the owner, so an undo leaves it as it is now; but for the
+    // accounts the undo takes away, whose mail goes with them, and the categories the change
+    // renamed or removed on it, which go back as they were.
+    let mut parked = now.gone_with_folders.clone();
+    parked.retain(|(account, _), _| out.account(*account).is_some());
+    for (key, m) in &mut parked {
+        if let Some(was) = out.gone_with_folders.get(key)
+            && was.categories != m.categories
+        {
+            Arc::make_mut(m).categories.clone_from(&was.categories);
+        }
+    }
+    out.gone_with_folders = parked;
     returned(&mut out, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
@@ -1267,7 +1281,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 let mut f = t;
                 (f.remote, f.uid_validity, f.uid_seen, f.uid_from) = (c.remote.clone(), c.uid_validity, c.uid_seen, c.uid_from);
                 f.uid_gaps.clone_from(&c.uid_gaps);
-                (f.whole, f.server, f.awaiting_listing) = (c.whole, c.server.clone(), c.awaiting_listing);
+                (f.whole, f.server, f.awaiting_listing, f.unlisted) = (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted);
                 f.imap_status = c.imap_status;
                 kept.push(f);
             }

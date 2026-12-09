@@ -161,3 +161,17 @@ fn an_account_that_keeps_mail_offline_has_a_tile_with_its_controls() {
     assert!(download.min.y > settings.max.y + 16.0, "on a tile of its own under Account Settings: {download:?} {settings:?}");
     assert!(w.state().hit.rect("keepOffline", imap).is_some(), "and how far back it is kept");
 }
+
+/// An IMAP account keeps a window of its mail too (#653): its tile has how far back the mail is
+/// kept, but not Download messages in full, which is for the accounts that fetch it whole in the
+/// background.
+#[test]
+fn an_imap_account_has_a_tile_with_how_far_back_its_mail_is_kept() {
+    let (mut w, imap) = info(1280.0);
+    assert_eq!(w.state().session.mailbox.account(imap).unwrap().kind, mailcraft_model::AccountKind::Imap);
+    w.state_mut().execute("ui.backstage", json!({"value": true, "account": imap})).unwrap();
+    w.run_steps(4);
+    assert!(drawn(&w, "Mail on This Computer").is_some(), "the tile");
+    assert!(w.state().hit.rect("keepOffline", imap).is_some(), "how far back the mail is kept");
+    assert!(w.query_by_label_contains("Download messages in full").is_none(), "not Download messages in full");
+}

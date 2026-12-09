@@ -130,12 +130,15 @@ fn an_unfetched_message_cannot_be_copied_to_another_account() {
         mb.message_mut(m).unwrap().unfetched = false;
         assert!(mb.copy_message(m, target).is_ok(), "{kind:?}");
     }
-    // IMAP has no thinned window: its unfetched flag is not set by thinning, and an unfetched
-    // copy to a local folder was allowed before and stays allowed (the copy is queued for its
-    // server when it can be).
+    // An IMAP account's preview is refused too, here and in its own account (#653): the copy,
+    // which its server isn't told of, would stay a preview for good. Whole, it copies.
     let imap = mb.add_account(Account { email: "ada@imap.example".into(), kind: AccountKind::Imap, ..Default::default() });
     let inbox = mb.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     let m = mb.add_message(Message { unfetched: true, ..mail(inbox, "Held", 1) }).unwrap();
+    let held = mb.count(target);
+    assert!(mb.copy_message(m, target).is_err());
+    assert_eq!(mb.count(target), held);
+    mb.message_mut(m).unwrap().unfetched = false;
     assert!(mb.copy_message(m, target).is_ok());
 }
 

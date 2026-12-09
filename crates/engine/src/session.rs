@@ -1459,6 +1459,9 @@ pub struct Session {
     /// for having the counts it had (#276): the next full sweep is due an hour later. Empty when
     /// a mailbox is opened, so the first run reads everything. Never saved.
     pub(crate) graph_swept: std::collections::HashMap<Id, Timestamp>,
+    /// Runs in a row, per Microsoft account, that read in full without finishing every folder while
+    /// mail waited set aside (#2401): after a few, that mail no longer forces a full run. Never saved.
+    pub(crate) graph_aside_full: std::collections::HashMap<Id, u8>,
     /// Microsoft and JMAP accounts whose last folder listing was cut short (#276): a folder it left
     /// out wasn't read, so the run that follows is no full sweep (and a JMAP run lists again).
     pub(crate) graph_listed_short: std::collections::HashSet<Id>,
@@ -1834,6 +1837,7 @@ impl Session {
             jmap_said: std::collections::HashMap::new(),
             jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
+            graph_aside_full: Default::default(),
             graph_listed_short: Default::default(),
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
@@ -3433,6 +3437,39 @@ impl Session {
         self.hold(made.iter().skip(1).filter(|(was, lean)| !Arc::ptr_eq(was, lean)).map(|(_, lean)| lean));
     }
 
+    /// Mail set aside with a folder its server no longer lists
+    /// ([`Mailbox::gone_with_folders`](mailcraft_model::Mailbox::gone_with_folders)) is in no
+    /// mailbox file while it waits to be seen in another folder. Set aside, it is the message the
+    /// save that dropped its record keeps from the sweep; one a command changed while it waits
+    /// (a category renamed) is another, and what it keeps on disk (its content, its header block)
+    /// is kept here: every one set aside or changed since `before` (#2400). Held weakly: once it
+    /// is let go of, so is its content.
+    pub(crate) fn hold_set_aside(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+        let parked = &self.mailbox.gone_with_folders;
+        if parked.is_empty() {
+            return;
+        }
+        self.hold(parked.iter().filter(|(key, m)| before.get(*key).is_none_or(|was| !Arc::ptr_eq(was, m))).map(|(_, m)| m));
+    }
+
+    /// Mail set aside with a folder (`before`, as [`Session::hold_set_aside`] takes it) that a
+    /// listing has since seen in another folder is back in the mailbox as a new copy, which no
+    /// saved file names yet and which a hold on the copy set aside no longer covers: what it keeps
+    /// on disk is kept from every sweep until a save names it (#2400).
+    pub(crate) fn protect_restored(&self, before: &BTreeMap<(Id, String), Arc<Message>>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = &self.path {
+            let parked = &self.mailbox.gone_with_folders;
+            for (_, was) in before.iter().filter(|(key, _)| !parked.contains_key(*key)) {
+                if let Some(m) = self.mailbox.messages.get(&was.id) {
+                    crate::store::protect_kept(path, m);
+                }
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = before;
+    }
+
     /// Keep what `messages` keep on disk from the sweep while something holds them.
     fn hold<'a>(&self, messages: impl IntoIterator<Item = &'a Arc<Message>>) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -4290,6 +4327,7 @@ impl Session {
         self.signatures.forget_messages();
         self.decryptions.forget_messages();
         self.graph_swept.clear();
+        self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
         self.jmap_read.clear();
@@ -5342,6 +5380,7 @@ impl Session {
                     let changes: Vec<(Id, Option<Arc<Message>>, Option<Arc<Message>>)> =
                         self.mailbox.messages.changes(&before.mailbox.messages).into_iter().map(|(id, a, b)| (id, a.cloned(), b.cloned())).collect();
                     self.hold_replaced(&changes);
+                    self.hold_set_aside(&before.mailbox.gone_with_folders);
                     // One an older build read whose bytes it came as just arrived (Check Again,
                     // a move's source copy) is read again at the next command.
                     self.note_to_read_again(changes.iter().map(|(id, _, _)| *id));

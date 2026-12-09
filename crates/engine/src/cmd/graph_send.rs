@@ -676,6 +676,10 @@ fn send_again(s: &mut Session, v: &Value) -> CmdResult {
     if m.draft {
         return Err(fail("that message is a draft: open it and send it"));
     }
+    // Sent as it is here: a preview of an IMAP account's mail would go out as the message (#653).
+    if m.only_a_part_here() {
+        return Err(failed!("“{subject}” isn't downloaded yet: open it, then send it again", subject = super::compose::subject_of(m)));
+    }
     // Kept as Encrypted bytes, it holds a note where its text was (#30 part 7): judged from its
     // bytes read back when the store keeps them apart (CodeRabbit on #1116).
     let loaded = s.loaded_message(id)?;

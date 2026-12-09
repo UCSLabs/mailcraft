@@ -726,8 +726,9 @@ fn info_cards(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcraft_
         ui.add_space(gap);
     }
     // Which messages are kept whole on this computer (R3.2) and how far back (#143); a shared
-    // mailbox keeps as much as its owner's account (#70).
-    if a.kind.has_offline_window() && !a.is_shared() {
+    // mailbox keeps as much as its owner's account (#70). An IMAP account keeps a window too
+    // (#653): its messages come whole from its server when they are opened.
+    if a.kind.keeps_offline_window() && !a.is_shared() {
         let detail = tl!("Older mail keeps its headers and a preview, and downloads when you open it. It stays on the server.");
         action_tile(ui, t, "archive", tl!("Mail on This Computer"), detail, &[], |ui| keep_offline_rows(app, ui, &a, 0.0));
         ui.add_space(gap);
@@ -805,9 +806,12 @@ fn consent_link(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account) {
 }
 
 /// How much of an account's mail is downloaded whole and how far back it is kept (R3.2, #143),
-/// `indent` in.
+/// `indent` in. (Only how far back for an IMAP account, #653: its mail isn't fetched whole in the
+/// background.)
 fn keep_offline_rows(app: &mut MailApp, ui: &mut Ui, a: &mailcraft_model::Account, indent: f32) {
-    download_in_full(app, ui, a, indent);
+    if a.kind.has_offline_window() {
+        download_in_full(app, ui, a, indent);
+    }
     crate::rtl::line(ui, |ui| {
         ui.add_space(indent);
         ui.label(tl!("Mail to keep offline:"));
@@ -897,6 +901,16 @@ fn info_accounts(app: &mut MailApp, ui: &mut Ui, t: &Tokens, accounts: &[mailcra
         if a.kind.has_offline_window() && !a.is_shared() {
             ui.add_space(4.0);
             keep_offline_rows(app, ui, a, 12.0);
+            ui.add_space(8.0);
+        }
+        // An IMAP account keeps a window of its mail too (#653): its messages come whole from
+        // its server when they are opened.
+        if a.kind == AccountKind::Imap {
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
+                ui.label(tl!("Mail to keep offline:"));
+                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
+            });
             ui.add_space(8.0);
         }
         // A mailbox of the organisation that the owner was given Full Access to (#70).

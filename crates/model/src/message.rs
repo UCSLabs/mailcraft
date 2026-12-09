@@ -791,6 +791,12 @@ fn is_zero_u64(n: &u64) -> bool {
 }
 
 impl Message {
+    /// Whether only part of this message is here: headers and a preview, or a message cut
+    /// short. An Outbox must send the whole message (#653).
+    pub fn only_a_part_here(&self) -> bool {
+        self.unfetched || self.incomplete || self.not_downloaded > 0
+    }
+
     /// Whether the message waits for its Send time (#950) at the clock's `now`: it has one and it
     /// has not come. The one test every run asks before it sends from an Outbox, so that nothing
     /// delayed goes early, whatever the account; a clock set back only makes it wait longer.
@@ -906,17 +912,23 @@ impl Message {
     /// Encrypted message came as (#30), in memory or where they are kept.
     pub fn size(&self) -> u64 {
         let kept = self.kept.as_deref();
+        let text_and_html = self.body_size();
+        let hidden = if self.hidden_text.is_empty() { kept.and_then(|k| k.hidden).map_or(0, |r| r.len) } else { self.hidden_text.len() as u64 };
+        let original = self.original.as_ref().map_or(0, Original::size);
+        self.attachments.iter().map(|a| a.size() as u64).fold(text_and_html.saturating_add(hidden).saturating_add(original), u64::saturating_add)
+    }
+
+    /// Bytes of the text and the HTML, in memory or where they are kept: the part of
+    /// [`Message::size`] that goes up to a server as text, which a mail writes as quoted-printable
+    /// when it isn't ASCII (#653).
+    pub fn body_size(&self) -> u64 {
+        let kept = self.kept.as_deref();
         let text = if self.body.text.is_empty() { kept.and_then(|k| k.text).map_or(0, |r| r.len) } else { self.body.text.len() as u64 };
         let html = match &self.body.html {
             Some(h) => h.len() as u64,
             None => kept.and_then(|k| k.html).map_or(0, |r| r.len),
         };
-        let hidden = if self.hidden_text.is_empty() { kept.and_then(|k| k.hidden).map_or(0, |r| r.len) } else { self.hidden_text.len() as u64 };
-        let original = self.original.as_ref().map_or(0, Original::size);
-        self.attachments
-            .iter()
-            .map(|a| a.size() as u64)
-            .fold(text.saturating_add(html).saturating_add(hidden).saturating_add(original), u64::saturating_add)
+        text.saturating_add(html)
     }
 
     /// To be fetched again, whole, from the server that has it (#793): its headers, marks and
