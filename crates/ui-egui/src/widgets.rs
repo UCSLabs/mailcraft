@@ -618,6 +618,41 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
     resp
 }
 
+/// An icon with a label beside it: in the card look an outlined button of the primary button's
+/// height (a contact's Edit, Favorite, Move, Delete), elsewhere [`icon_text_button`].
+pub fn outline_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    if !t.cards {
+        return icon_text_button(ui, icon, label, enabled);
+    }
+    let (r, resp) = ui.allocate_exact_size(vec2(icon_text_width(ui, label) + 10.0, 30.0), Sense::click());
+    let fill = if resp.hovered() && enabled { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let c = if enabled { t.icon } else { t.text_disabled };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)),
+        icon,
+        c,
+        if enabled { t.accent } else { c },
+    );
+    ui.painter().text(pos2(r.min.x + 29.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.5), if enabled { t.text } else { t.text_disabled });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    resp
+}
+
+/// An outlined button with an icon alone (`tip` its name), as high as [`outline_button`] in the
+/// card look: a contact's `…`.
+pub(crate) fn outline_icon_button(ui: &mut Ui, icon: &str, tip: &str, height: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(height + 2.0, height), Sense::click());
+    let fill = if resp.hovered() { if resp.is_pointer_button_down_on() { t.pressed } else { t.hover } } else { t.surface };
+    ui.painter().rect(r, f32::from(t.control_radius), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(16.0, 16.0)), icon, t.icon, t.accent);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    resp.on_hover_text(tip)
+}
+
 /// A filled button in the app colour (Send, Save, the default answer of a dialog).
 pub fn primary_button(ui: &mut Ui, label: &str, enabled: bool) -> Response {
     let t = Tokens::get(ui.ctx());
@@ -782,8 +817,10 @@ pub fn account_choice(
 /// the folder pane's own headings.
 pub fn pane_heading(ui: &mut Ui, text: &str) {
     let t = Tokens::get(ui.ctx());
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 10.0, r.center().y), r.width() - 16.0, text, regular(14.667), t.text);
+    // (The card look's: a row of 30, 14 points in the medium weight, as its folder pane has them.)
+    let (h, left, font) = if t.cards { (30.0, 14.0, crate::theme::medium(14.0)) } else { (24.0, 10.0, regular(14.667)) };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + left, r.center().y), r.width() - left - 6.0, text, font, t.text);
 }
 
 /// A colour swatch `size` square that opens the palette (`mailcraft_model::PALETTE`), with a
