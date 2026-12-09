@@ -539,8 +539,9 @@ msgstr "Идёт импорт файла .pst: повторите попытку
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
-msgstr ""
+msgstr "Скрытая копия «{subject}» ушла без уведомления о доставке: сервер исходящей почты их не поддерживает"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -2434,8 +2435,9 @@ msgstr "Запросить уведомление о прочтении сооб
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
-msgstr ""
+msgstr "Запросить уведомление, когда сообщение дойдёт до почтового ящика получателя. Учётная запись JMAP пока не запрашивает его"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -2890,8 +2892,9 @@ msgstr "Скрытая копия"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them"
-msgstr ""
+msgstr "Скрытые копии «{subject}» ушли без уведомления о доставке: сервер исходящей почты их не поддерживает"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -4871,8 +4874,9 @@ msgstr "Создать правило"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Create Rule…"
-msgstr ""
+msgstr "Создать правило…"
 
 #. command label
 #: crates/engine/src/cmd/signature.rs
@@ -7379,8 +7383,9 @@ msgstr "От {name}"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "From {sender}"
-msgstr ""
+msgstr "От {sender}"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
@@ -17246,13 +17251,15 @@ msgstr "Отправлено"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
+#, fuzzy
 msgid "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them"
-msgstr ""
+msgstr "«{subject}» отправлено без уведомления о доставке: сервер исходящей почты их не поддерживает"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
 msgid "Sent '{subject}' without a delivery receipt: a JMAP account does not ask yet"
-msgstr ""
+msgstr "«{subject}» отправлено без уведомления о доставке: учётная запись JMAP пока не запрашивает его"
 
 #. name
 #: crates/model/src/mailbox.rs
@@ -17286,8 +17293,9 @@ msgstr "Отправлено команде MailCraft конфиденциаль
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Sent to {address}"
-msgstr ""
+msgstr "Отправлено на {address}"
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -17563,8 +17571,9 @@ msgstr "Показывать как"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Show Bcc"
-msgstr ""
+msgstr "Показать поле «Скрытая копия»"
 
 #. command label
 #: crates/engine/src/cmd/calendar.rs
@@ -17574,8 +17583,9 @@ msgstr "Показать календарь"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Show Cc"
-msgstr ""
+msgstr "Показать поле «Копия»"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -17597,8 +17607,9 @@ msgstr "Показать участников"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
+#, fuzzy
 msgid "Show Fields"
-msgstr ""
+msgstr "Показать поля"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23155,8 +23166,9 @@ msgstr "Чтобы использовать другой сервер или и�
 
 #. command label, interface
 #: crates/engine/src/cmd/todo.rs crates/ui-egui/src/tasks_view.rs
+#, fuzzy
 msgid "To-Do List"
-msgstr ""
+msgstr "Список дел"
 
 #. command label
 #: crates/engine/src/cmd/tasks_remote.rs
@@ -26031,8 +26043,9 @@ msgstr "в нём два однотипных исключения, которы
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
+#, fuzzy
 msgid "it is a drawing (SVG) that is damaged or can't be shown"
-msgstr ""
+msgstr "это рисунок (SVG), который повреждён или не может быть показан"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -31220,11 +31233,12 @@ msgstr[2] "{n} сообщений, оказавшихся пустыми пос�
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
 msgid "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\"."
 msgid_plural "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\"."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "{n} сообщение, которое было только на этом компьютере, лежало в папке, которой больше нет на сервере. Теперь оно в папке «{name}»."
+msgstr[1] "{n} сообщения, которые были только на этом компьютере, лежали в папке, которой больше нет на сервере. Теперь они в папке «{name}»."
+msgstr[2] "{n} сообщений, которые были только на этом компьютере, лежали в папке, которой больше нет на сервере. Теперь они в папке «{name}»."
 
 #. interface
 #: crates/ui-egui/src/lib.rs

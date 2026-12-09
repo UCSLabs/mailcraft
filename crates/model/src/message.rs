@@ -617,11 +617,21 @@ pub struct Message {
     pub sealed: crate::encrypting::Sealed,
     /// A Microsoft account's draft sent here as the draft its server has (#1160): kept in Sent
     /// Items under that server id while the server may still list it in Drafts, a draft, for a
-    /// while. No move into Sent Items goes up for it (Exchange files it there itself), and a
-    /// listing of it as a draft outside Sent Items is not followed. Cleared once the server says
-    /// it is gone from a folder other than Sent Items. False for every other message.
+    /// while. An Exchange server account's message sent as MIME is kept the same way, with no
+    /// server id, until the server's copy is listed and taken for it by its Message-ID
+    /// ([`Message::sent_clear`]). No move into Sent Items goes up for it (Exchange files it there
+    /// itself), and a listing of it as a draft outside Sent Items is not followed. Cleared once the
+    /// server says it is gone from a folder other than Sent Items. False for every other message.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_here: bool,
+    /// An Exchange server account's message that the run it was handed to sends neither Signed nor
+    /// Encrypted, as decided when the run was asked for (#2211): only such a message is kept here
+    /// as what was sent once it has gone, whatever its account's settings are by the time the
+    /// answer comes. Stays with it, through moves, until the server's copy is listed and taken for
+    /// it by its Message-ID; one deleted for good before then has that copy deleted when it is
+    /// listed ([`crate::Mailbox::sent_copies_unwanted`]). False when not known: never kept.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_clear: bool,
     /// For a reply or forward written here and not sent yet: the message it answers or forwards,
     /// which is marked so once this has gone (#154), not when Send is pressed. `None` for every
     /// other message, and once it is sent.
@@ -791,6 +801,9 @@ impl Message {
         }
         // (Moved on in its account and back while it waits, it waits as before.)
         self.vanished &= uid == 0 && account == self.account;
+        // Kept as sent by the account it was sent from, it is not another account's (#2211 review):
+        // that one's server files no copy of it to take it for, nor to delete when it goes.
+        self.sent_clear &= account == self.account;
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }

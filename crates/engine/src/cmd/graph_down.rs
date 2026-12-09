@@ -155,6 +155,23 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
     let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
+    // What was sent from here as MIME and is kept in Sent Items until the server's copy comes down
+    // (`graph_send::send_done_at`): that copy, listed, is the same message, taken by its Message-ID.
+    // Wherever the message is now: one the owner moved out of Sent Items before the server's copy
+    // was listed is still that message (a move clears `sent_here`, not `sent_clear`), so it is
+    // looked for by Message-ID among the account's messages sent so that wait for no server, not
+    // only in this folder; never one placed here from elsewhere that waits for its upload.
+    let mut sent_waiting: Vec<(String, Id)> = if sent_items {
+        mb.messages
+            .values()
+            .filter(|m| {
+                m.account == account && m.server.is_none() && !m.draft && !m.sending && m.held.is_empty() && !m.message_id.is_empty() && m.sent_clear
+            })
+            .map(|m| (m.message_id.clone(), m.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
     // What was sent from here as MIME and turned away (or is being sent): a server that refuses a
     // send (Send As denied, say) may have kept what it was given in Drafts, under an id this
     // mailbox has never seen. That copy, listed, is the same message, taken by its Message-ID: not
@@ -284,6 +301,28 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // only when the server says so (`update`), and is a draft again when moved back.
                 if sent_items {
                     message.draft = false;
+                    // The copy of a message kept here as sent: the server's id is put on it, and it
+                    // stays the one message it was (its conversation, its place in the list).
+                    if let Some(at) = sent_waiting.iter().position(|(id, _)| *id == message.message_id) {
+                        let (_, mine) = sent_waiting.swap_remove(at);
+                        if let Ok(m) = mb.message_mut(mine) {
+                            m.server = message.server.clone();
+                            m.sent_clear = false;
+                        }
+                        index.note(mb, account, &there.server.id, mine);
+                        down.changed += 1;
+                        continue;
+                    }
+                    // The copy of one kept here as sent that the owner deleted for good before it
+                    // was listed: deleted there too, never brought back (#2211).
+                    if !message.message_id.is_empty() && mb.take_sent_copy_unwanted(account, &message.message_id, down.clock.map(|c| c.now)) {
+                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
+                        if !mb.queued.contains(&queued) {
+                            mb.queued.push(queued);
+                        }
+                        down.changed += 1;
+                        continue;
+                    }
                 }
                 // The server's copy of a message held in the Outbox, kept in Drafts when it refused
                 // the send: its id is put on the message held, which stays the one message it was.
