@@ -96,7 +96,7 @@ fn a_sieve_rule_goes_in_its_place_with_its_name_and_one_require_and_the_script_c
     let sieve = answer["id"].as_u64().unwrap();
     let r = rule(&s, sieve);
     assert!(r.is_sieve() && r.enabled && r.keep == Keep::Server && r.conditions.is_empty() && r.actions.is_empty());
-    assert_eq!(r.name, "Lists */ andmore", "the name as names are kept");
+    assert_eq!(r.name, "Lists */ and more", "the name as names are kept");
     // A trailing comment without its line break: the next rule still starts on a line of its own.
     let last = add(&mut s, account, "Last", "if size :over 10M { discard; stop; } # big");
     let text = due(&s, account);
