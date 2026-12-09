@@ -7509,7 +7509,7 @@ msgstr "General"
 #: crates/model/src/rich.rs
 #, fuzzy
 msgid "Georgia"
-msgstr "Geòrgia"
+msgstr "Georgia"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -8017,7 +8017,7 @@ msgstr ""
 "\n"
 "{link}\n"
 "\n"
-"Després que ho aproveu, el navegador pot mostrar una pàgina que no es pot assolir. És normal: és una adreça del meu propi ordinador, on no hi ha res escoltant, i l'aprovació ja s'ha donat aleshores.\n"
+"Després que ho aproveu, el navegador pot mostrar una pàgina que no es pot assolir. És normal: és una adreça del vostre propi ordinador, on no hi ha res escoltant, i l'aprovació ja s'ha donat aleshores.\n"
 "\n"
 "Gràcies"
 
@@ -8041,7 +8041,7 @@ msgstr ""
 "\n"
 "{link}\n"
 "\n"
-"Després que ho aproveu, el navegador pot mostrar una pàgina que no es pot assolir. És normal: és una adreça del meu propi ordinador, on no hi ha res escoltant, i l'aprovació ja s'ha donat aleshores.\n"
+"Després que ho aproveu, el navegador pot mostrar una pàgina que no es pot assolir. És normal: és una adreça del vostre propi ordinador, on no hi ha res escoltant, i l'aprovació ja s'ha donat aleshores.\n"
 "\n"
 "Gràcies"
 
