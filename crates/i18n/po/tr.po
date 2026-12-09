@@ -16265,6 +16265,12 @@ msgstr "{name} kuralını posta geldikçe çalıştır"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Tüm hesaplar kurallarından açık olanları {folder} üzerinde çalıştır"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Bu kuralı posta geldikçe çalıştır"
 

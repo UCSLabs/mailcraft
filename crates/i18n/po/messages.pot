@@ -13474,6 +13474,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
 msgid "Run this rule on mail as it arrives"
 msgstr ""
 

@@ -16230,6 +16230,12 @@ msgstr "Esegui la regola {name} sulla posta all'arrivo"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Esegui su {folder} le regole attive di Tutti gli account"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Esegui questa regola sulla posta all'arrivo"
 

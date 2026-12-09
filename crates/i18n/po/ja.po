@@ -16237,6 +16237,12 @@ msgstr "ルール {name} を受信時のメールに実行する"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "[すべてのアカウント] のオンになっているルールを{folder}に対して実行"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "このルールを受信時のメールに実行する"
 

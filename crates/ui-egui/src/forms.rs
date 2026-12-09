@@ -6326,7 +6326,13 @@ pub(crate) mod rules {
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let tip = crate::i18n::fmt(tl!("Run every rule that is switched on over {folder}"), &[("folder", &over)]);
+                    // (With All accounts chosen, those alone, as the button runs them.)
+                    let tip = if account == 0 {
+                        tl!("Run the rules of All accounts that are switched on over {folder}")
+                    } else {
+                        tl!("Run every rule that is switched on over {folder}")
+                    };
+                    let tip = crate::i18n::fmt(tip, &[("folder", &over)]);
                     // The rules of All accounts run over any account's mail too.
                     let any = !(there.is_empty() && here.is_empty()) || any_apart;
                     let button = ui.add_enabled(any && run_in.is_some(), egui::Button::new(tl!("Run Rules Now"))).on_hover_text(tip);

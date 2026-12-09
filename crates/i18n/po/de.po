@@ -15392,6 +15392,12 @@ msgstr "Regel {name} auf eingehende E-Mails anwenden"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Die eingeschalteten Regeln von Alle Konten auf {folder} anwenden"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Diese Regel auf eingehende E-Mails anwenden"
 

@@ -833,10 +833,11 @@ fn rule_id(s: &Session, name: &str) -> Id {
 }
 
 /// An agent moving a rule past a server rule that deletes mail, one the server locks too, is
-/// asked as when it moves that rule: either way the deleting rule changes its place (#786).
+/// asked as when it moves that rule: either way the deleting rule changes its place (#786). The
+/// question names it and says it deletes mail, which is why it is asked as a deletion.
 #[test]
 fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
-    use crate::agent::{Access, Class, classify};
+    use crate::agent::{Access, Class, classify, describe};
     let (mut s, account, _, _) = session();
     let policy = RemoteRule { read_only: true, actions: vec![Action::Delete], ..remote("p", "Company policy", 2) };
     merge_rules(&mut s.mailbox, &download(account, vec![remote("n", "Newsletters", 1), policy])).unwrap();
@@ -846,6 +847,11 @@ fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
     assert_eq!(class(n, "down"), Access::Owner(Class::Delete));
     // At the top, Newsletters passes nothing.
     assert_ne!(class(n, "up"), Access::Owner(Class::Delete));
+    let said = |id: Id, direction: &str| describe(&s, "rules.move", &json!({"id": id, "direction": direction}));
+    let passing = said(n, "down");
+    assert!(passing.contains("the rule \u{201c}Company policy\u{201d}, which deletes mail, changes places with it"), "{passing}");
+    assert!(said(p, "up").contains("it deletes mail, and its server runs it at its new place"), "{}", said(p, "up"));
+    assert!(!said(n, "up").contains("deletes mail"), "{}", said(n, "up"));
 }
 
 #[test]

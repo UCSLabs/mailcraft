@@ -16262,6 +16262,12 @@ msgstr "הפעלת הכלל {name} על דואר עם הגעתו"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "הפעלת הכללים הפעילים של כל החשבונות על {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "הפעלת כלל זה על דואר עם הגעתו"
 

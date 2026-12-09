@@ -1969,31 +1969,13 @@ pub(crate) fn undo_rules_onto_named(s: &Session, to: &Mailbox) -> (Vec<String>, 
 /// delete mail, or send it away.
 fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
     let named = || p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r));
-    // Moving mail into Deleted Items, or a folder under it, is deleting it.
-    let binned = |id: &Id| s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Deleted).any(|f| s.mailbox.subtree(f.id).contains(id));
-    let deletes = |r: &mailcraft_model::Rule| {
-        !r.known()
-            || r.actions.iter().any(|a| match a {
-                mailcraft_model::Action::Delete => true,
-                mailcraft_model::Action::MoveTo(f) => binned(f),
-                _ => false,
-            })
-    };
+    let deletes = |r: &mailcraft_model::Rule| rule_deletes(s, r);
     let there = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server;
     match id {
         "rules.add" => crate::cmd::rules::rule_from_params(s, params).is_ok_and(|r| there(&r) && deletes(&r)),
         "rules.fromMessage" => crate::cmd::rules::rule_from_message(s, params).is_ok_and(|(r, _)| there(&r) && deletes(&r)),
         "rules.keepOnServer" => crate::cmd::rules::keeping_on_server(s, params).is_ok_and(|(_, r, _)| !there(&r) && deletes(&r)),
-        // Moving a server rule that deletes mail changes where it runs among the others there; so
-        // does moving the rule beside it, which changes places with it (#786). (A direction the
-        // command refuses moves nothing.)
-        "rules.move" => {
-            let passed = || {
-                let up = crate::cmd::rules::moves_up(params).ok()?;
-                named().and_then(|r| crate::cmd::rules::changes_places_with(&s.mailbox, r.id, up)).and_then(|j| s.mailbox.rules.get(j))
-            };
-            named().is_some_and(|r| there(r) && deletes(r)) || passed().is_some_and(|r| there(r) && deletes(r))
-        }
+        "rules.move" => server_rule_moved_that_deletes(s, params).is_some(),
         // Read as the command reads it, as `rules_onto_another_server` does.
         "rules.enable" => {
             p::opt_bool(params, "value").is_ok_and(|value| named().is_some_and(|r| value.unwrap_or(!r.enabled) && there(r) && deletes(r)))
@@ -2003,6 +1985,32 @@ fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
         "rules.edit" => edited(s, params).is_some_and(|r| there(&r) && deletes(&r)),
         _ => false,
     }
+}
+
+/// Whether rule `r` deletes mail: it deletes it, or moves it into Deleted Items or a folder under
+/// it, or has parts MailCraft can't read, which may.
+fn rule_deletes(s: &Session, r: &mailcraft_model::Rule) -> bool {
+    let binned = |id: &Id| s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Deleted).any(|f| s.mailbox.subtree(f.id).contains(id));
+    !r.known()
+        || r.actions.iter().any(|a| match a {
+            mailcraft_model::Action::Delete => true,
+            mailcraft_model::Action::MoveTo(f) => binned(f),
+            _ => false,
+        })
+}
+
+/// The rule kept on its server that deletes mail and takes another place there when `rules.move`
+/// moves the rule `params` names: that rule, or the one beside it, which changes places with it
+/// (#786); its new place changes where it runs among the others there. (A direction the command
+/// refuses moves nothing.)
+fn server_rule_moved_that_deletes<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model::Rule> {
+    let named = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r))?;
+    let deletes = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server && rule_deletes(s, r);
+    if deletes(named) {
+        return Some(named);
+    }
+    let up = crate::cmd::rules::moves_up(params).ok()?;
+    crate::cmd::rules::changes_places_with(&s.mailbox, named.id, up).and_then(|j| s.mailbox.rules.get(j)).filter(|r| deletes(r))
 }
 
 /// The rule `rules.edit` would leave, or `None` for an edit the command refuses (which does
@@ -3546,9 +3554,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "rules.move" => {
             let r = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|r2| r2.id == r));
             let way = if p::str(params, "direction") == Some("down") { "down" } else { "up" };
+            // Why it is asked as a deletion: a rule that deletes mail runs at another place on its
+            // server (#786).
+            let deleting = match server_rule_moved_that_deletes(s, params) {
+                Some(d) if r.is_some_and(|r| r.id == d.id) => "; it deletes mail, and its server runs it at its new place".to_string(),
+                Some(d) => format!("; the rule {}, which deletes mail, changes places with it on its server", quoted(&d.name)),
+                None => String::new(),
+            };
             match r {
                 Some(r) => format!(
-                    "move the rule {}{} {way}, which changes which rules run first{}",
+                    "move the rule {}{} {way}, which changes which rules run first{deleting}{}",
                     quoted(&r.name),
                     whose(s, r.account),
                     beside_said(s, r.account, r.id, true)

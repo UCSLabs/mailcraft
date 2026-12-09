@@ -16285,6 +16285,12 @@ msgstr "Rulați regula {name} asupra e-mailurilor la sosire"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Rulați asupra {folder} regulile pornite din Toate conturile"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Rulați această regulă asupra e-mailurilor la sosire"
 

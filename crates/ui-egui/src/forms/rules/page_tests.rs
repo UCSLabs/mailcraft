@@ -451,7 +451,7 @@ fn rules_for_every_account_are_listed_apart_under_all_accounts() {
 }
 
 /// With All accounts chosen, Run Rules Now runs the rules listed there, those for every account,
-/// and leaves the account's own alone, which that list doesn't show (#786).
+/// and leaves the account's own alone, which that list doesn't show (#786); its tip says so.
 #[test]
 fn run_rules_now_under_all_accounts_runs_the_rules_listed_there_alone() {
     let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
@@ -485,6 +485,10 @@ fn run_rules_now_under_all_accounts_runs_the_rules_listed_there_alone() {
     h.get_by_label("All accounts").click();
     h.run_steps(4);
     assert!(h.query_by_label("Old").is_some() && h.query_by_label("Mine").is_none());
+    // Its tip says so.
+    h.get_by_label("Run Rules Now").hover();
+    h.run_steps(40);
+    assert!(h.query_by_label_contains("Run the rules of All accounts that are switched on over Inbox").is_some());
     h.get_by_label("Run Rules Now").click();
     h.run_steps(3);
     let message = h.state().session.mailbox.message(m).unwrap().clone();

@@ -16287,6 +16287,12 @@ msgstr "Spouštět pravidlo {name} na poštu, jak přichází"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "Spustit zapnutá pravidla skupiny Všechny účty na složku {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "Spouštět toto pravidlo na poštu, jak přichází"
 
