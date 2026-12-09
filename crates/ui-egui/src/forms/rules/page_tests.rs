@@ -110,6 +110,22 @@ fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
     assert_eq!(names(&h), ["Alpha", "Gamma"]);
 }
 
+/// Enter on a rule's Move Up, twice, moves that rule up twice: the keyboard stays on the rule as
+/// its row changes, not on the row's place, where the second Enter would move the rule now
+/// there back down (#786).
+#[test]
+fn the_keyboard_stays_on_a_rule_as_it_moves() {
+    let mut h = window(&["Alpha", "Beta", "Gamma"]);
+    h.get_all_by_label("Move this rule up: it runs earlier").nth(2).unwrap().focus();
+    h.run_steps(2);
+    key(&mut h, egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(names(&h), ["Alpha", "Gamma", "Beta"]);
+    key(&mut h, egui::Key::Enter);
+    h.run_steps(3);
+    assert_eq!(names(&h), ["Gamma", "Alpha", "Beta"]);
+}
+
 #[test]
 fn new_rule_takes_the_lists_place_and_cancel_makes_nothing() {
     let mut h = window(&["Alpha"]);
@@ -437,8 +453,8 @@ fn a_rule_edit_rule_is_greyed_for_opens_no_page() {
     assert!(!f.is_editing() && !f.open);
 }
 
-/// With no account yet, a rule is the first account's once one is added: the dialog lists it
-/// with no All accounts, nor a word about them, and New Rule makes more (#566).
+/// With no account at all (a file MailCraft didn't make), a rule is listed with no All accounts,
+/// nor a word about them, and New Rule makes more (#566).
 #[test]
 fn with_no_account_yet_there_is_no_all_accounts() {
     let mut app = MailApp::new(Session::at(Mailbox::default(), NOW, 0), Services::default());

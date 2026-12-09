@@ -5172,7 +5172,7 @@ pub(crate) mod rules {
 
     /// Whether "Rules for" has All accounts: the rules for every account, from before rules had
     /// accounts, listed apart from each account's own (#566). Only beside an account: with none
-    /// yet, a rule is the first account's once it is added.
+    /// at all, every rule is listed as the mailbox's only list.
     fn every_account_rules(mb: &Mailbox, accounts: &[(Id, String)]) -> bool {
         accounts.iter().any(|(id, _)| *id != 0) && mb.rules.iter().any(|r| r.account == 0)
     }
@@ -5596,9 +5596,7 @@ pub(crate) mod rules {
                 *run = Some(("rules.move", place("down")));
             }
             let more = named(icon_button(ui, "more", tl!("More for this rule"), 14.0, true), tl!("More for this rule"), true);
-            // Its menu is known by its rule, not by its row's place: one left open stays with its
-            // rule when the list changes under it (a server's answer), never acting on another.
-            egui::Popup::menu(&more).id(ui.make_persistent_id(("rule menu", r.id))).show(|ui| rule_menu(ui, rows, r, &to, edit, run));
+            egui::Popup::menu(&more).show(|ui| rule_menu(ui, rows, r, &to, edit, run));
             let (icon, tip) = if open { ("expanded", tl!("Hide what this rule does")) } else { ("collapsed", tl!("Show what this rule does")) };
             if named(icon_button(ui, icon, tip, 14.0, true), tip, true).clicked() {
                 unfold(unfolded, r.id);
@@ -6203,8 +6201,7 @@ pub(crate) mod rules {
             // All accounts: the rules for every account, which aren't in an account's lists; a
             // new rule is for one account.
             let apart = account == 0 && accounts.iter().any(|(id, _)| *id != 0);
-            // (With no account yet, a rule is the first account's once it is added, not All
-            // accounts'.)
+            // (With no account at all, its rules are the only list, not All accounts'.)
             let any_apart = accounts.iter().any(|(id, _)| *id != 0) && mb.rules.iter().any(|r| r.account == 0);
             let rules: Vec<Rule> =
                 mb.rules_in_order(account).into_iter().filter_map(|i| mb.rules.get(i)).filter(|r| r.account == account).cloned().collect();
@@ -6280,8 +6277,15 @@ pub(crate) mod rules {
                                 between(ui, t);
                             }
                             // Its place up or down is among all the rules of its list, those the
-                            // search leaves out too: Move Up and Move Down move it there.
-                            rule_row(ui, &rows, r, (mark_of(r.id), steps(list, i, server)), (&mut *unfolded, &mut edit), run);
+                            // search leaves out too: Move Up and Move Down move it there. Its row
+                            // is known by its rule, not by its place, so what stays from one frame
+                            // to the next goes with the rule when the list changes under it (its
+                            // own Move Up, a server's answer): the keyboard's focus, its menu left
+                            // open, never acting on the rule now in its place.
+                            let row = egui::UiBuilder::new().scope_id(ui.make_persistent_id(("rule row", r.id)));
+                            ui.scope_builder(row, |ui| {
+                                rule_row(ui, &rows, r, (mark_of(r.id), steps(list, i, server)), (&mut *unfolded, &mut edit), run);
+                            });
                         }
                     });
                 };
