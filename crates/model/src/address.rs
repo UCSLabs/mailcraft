@@ -4,14 +4,31 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Whether `email` looks deliverable: `local@domain`, no spaces.
-pub fn is_valid_email(email: &str) -> bool {
-    match email.split_once('@') {
-        Some((local, domain)) => {
-            !local.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.') && !email.contains(char::is_whitespace)
+/// Read an address as written in a header into a mailbox for an envelope.
+pub fn canonical_email(email: &str) -> Option<String> {
+    crate::address_parse::email(email, false)
+}
+
+/// Split a mailbox at the `@` outside its quoted local part.
+pub fn split_email(email: &str) -> Option<(&str, &str)> {
+    let (mut quoted, mut escaped) = (false, false);
+    for (i, c) in email.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if quoted && c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            quoted = !quoted;
+        } else if c == '@' && !quoted {
+            return Some((email.get(..i)?, email.get(i + 1..)?));
         }
-        None => false,
     }
+    None
+}
+
+/// Whether `email` is an address in the Internet message format.
+pub fn is_valid_email(email: &str) -> bool {
+    canonical_email(email).is_some()
 }
 
 /// A mailbox: an optional display name and an address.
@@ -24,30 +41,68 @@ pub struct Address {
 
 impl Address {
     pub fn new(name: impl Into<String>, email: impl Into<String>) -> Address {
-        Address { name: name.into().trim().to_string(), email: email.into().trim().to_string() }
+        Address { name: name.into().trim().to_string(), email: email.into().trim_matches([' ', '\t']).to_string() }
     }
 
     /// From `Name <a@b>`, `"Last, First" <a@b>`, `<a@b>` or `a@b`. `None` for an empty string.
     pub fn parse(s: &str) -> Option<Address> {
-        let s = s.trim();
+        let s = s.trim_matches([' ', '\t']);
         if s.is_empty() {
             return None;
         }
-        if let (Some(open), Some(close)) = (s.rfind('<'), s.rfind('>'))
+        let (mut quoted, mut escaped, mut open, mut close, mut comment, mut literal, mut bad_angle) =
+            (false, false, None, None, 0usize, false, false);
+        for (i, c) in s.char_indices() {
+            if escaped {
+                escaped = false;
+            } else if (quoted || comment > 0 || literal) && c == '\\' {
+                escaped = true;
+            } else if literal {
+                if c == ']' {
+                    literal = false;
+                }
+            } else if !quoted && c == '(' {
+                comment = comment.saturating_add(1);
+            } else if comment > 0 && c == ')' {
+                comment -= 1;
+            } else if comment == 0 && c == '"' {
+                quoted = !quoted;
+            } else if comment == 0 && !quoted && c == '[' {
+                literal = true;
+            } else if comment == 0 && !quoted && !literal && c == '<' {
+                bad_angle |= open.is_some() || close.is_some();
+                open = Some(i);
+            } else if comment == 0 && !quoted && !literal && c == '>' {
+                bad_angle |= open.is_none() || close.is_some();
+                close = Some(i);
+            }
+        }
+        if bad_angle {
+            return Some(Address::new("", s));
+        }
+        if let (Some(open), Some(close)) = (open, close)
             && open < close
         {
-            let email = s.get(open + 1..close)?.trim();
-            let name = s.get(..open)?.trim();
-            let name = name.strip_prefix('"').unwrap_or(name);
-            let name = name.strip_suffix('"').unwrap_or(name).replace("\\\"", "\"");
-            return Some(Address::new(name.trim(), email));
+            let email = s.get(open + 1..close)?;
+            let name = s.get(..open)?;
+            let after = s.get(close + 1..)?;
+            if crate::address_parse::only_cfws(after)
+                && let (Some(email), Some(name)) = (crate::address_parse::email(email, true), crate::address_parse::phrase(name))
+            {
+                let name = if name.is_empty() { crate::address_parse::trailing_comment(s).unwrap_or_default() } else { name };
+                return Some(Address::new(name, email));
+            }
+            return Some(Address::new("", s));
+        }
+        if let Some(email) = crate::address_parse::email(s, false) {
+            return Some(Address::new(crate::address_parse::trailing_comment(s).unwrap_or_default(), email));
         }
         // Wholly quoted (a name written back as it was typed): `\"` and `\\` stand for what they
         // escape.
         if let Some(inner) = s.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
             return Some(Address::new("", unescape(inner)));
         }
-        Some(Address::new("", s.trim_matches('"')))
+        Some(Address::new("", s))
     }
 
     /// The address part quoted for a recipient line, `"` and `\` escaped, so that a comma, a
@@ -56,29 +111,49 @@ impl Address {
         format!("\"{}\"", self.email.replace('\\', "\\\\").replace('"', "\\\""))
     }
 
-    /// Split a recipient line on `,` and `;` (outside quotes and angle brackets) and parse each part.
+    /// Split a recipient line on `,` and `;`, including RFC 5322 groups.
     pub fn parse_list(s: &str) -> Vec<Address> {
         let mut out = Vec::new();
         let mut part = String::new();
-        let (mut quoted, mut angle) = (false, false);
-        let mut prev = '\0';
+        let (mut quoted, mut angle, mut literal, mut bare_at) = (false, false, false, false);
+        let mut comment = 0usize;
+        let mut group = None;
+        let mut escaped = false;
         for c in s.chars() {
             match c {
-                '"' if prev != '\\' => quoted = !quoted,
-                '<' if !quoted => angle = true,
-                '>' if !quoted => angle = false,
-                ',' | ';' if !quoted && !angle => {
+                _ if escaped => escaped = false,
+                '\\' if quoted || comment > 0 || literal => escaped = true,
+                ']' if literal => literal = false,
+                _ if literal => {}
+                '(' if !quoted => comment = comment.saturating_add(1),
+                ')' if comment > 0 => comment -= 1,
+                '"' if comment == 0 => quoted = !quoted,
+                '[' if !quoted && comment == 0 && (angle || bare_at) => literal = true,
+                '<' if !quoted && comment == 0 && !literal => angle = true,
+                '>' if !quoted && comment == 0 && !literal => angle = false,
+                '@' if !quoted && comment == 0 && !angle => bare_at = true,
+                ':' if !quoted && comment == 0 && !angle && !literal && !bare_at && group.is_none() && !part.trim().is_empty() => {
+                    group = Some(std::mem::take(&mut part));
+                    bare_at = false;
+                    continue;
+                }
+                ',' | ';' if !quoted && comment == 0 && !angle && !literal => {
                     out.extend(Address::parse(&part));
                     part.clear();
-                    prev = c;
+                    bare_at = false;
+                    if c == ';' {
+                        group = None;
+                    }
                     continue;
                 }
                 _ => {}
             }
             part.push(c);
-            prev = c;
         }
         out.extend(Address::parse(&part));
+        if let Some(group) = group {
+            out.push(Address::new("", format!("{group}:")));
+        }
         out
     }
 
@@ -93,7 +168,11 @@ impl Address {
             return self.email.clone();
         }
         let plain = self.name.chars().all(|c| c.is_alphanumeric() || " .'-_".contains(c));
-        if plain { format!("{} <{}>", self.name, self.email) } else { format!("\"{}\" <{}>", self.name.replace('"', "\\\""), self.email) }
+        if plain {
+            format!("{} <{}>", self.name, self.email)
+        } else {
+            format!("\"{}\" <{}>", self.name.replace('\\', "\\\\").replace('"', "\\\""), self.email)
+        }
     }
 
     /// Up to two initials for an avatar.
@@ -160,7 +239,7 @@ pub fn format_list_capped(list: &[Address], max: usize) -> (String, usize) {
 }
 
 /// Text between quotes with each `\x` read as `x`.
-fn unescape(inner: &str) -> String {
+pub(super) fn unescape(inner: &str) -> String {
     let mut out = String::with_capacity(inner.len());
     let mut chars = inner.chars();
     while let Some(c) = chars.next() {
@@ -202,7 +281,7 @@ mod tests {
         assert_eq!((a.display(), a.initials().as_str()), ("Ada Lovelace", "AL"));
         assert_eq!(Address::new("", "grace.hopper@example.org").initials(), "GH");
         assert!(a.is_valid());
-        for bad in ["", "ada", "ada@", "@example.org", "ada@example", "a da@example.org", "ada@.org"] {
+        for bad in ["", "ada", "ada@", "@example.org", "a da@example.org", "ada@.org"] {
             assert!(!Address::new("", bad).is_valid(), "{bad}");
         }
         assert!(a.same_mailbox(&Address::new("A.", "ADA@example.org")));

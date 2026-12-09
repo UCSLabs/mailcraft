@@ -14,6 +14,9 @@ use crate::transport::{self, Patience, Service, Stream};
 use crate::{NetError, not_signed_in};
 use mailcraft_i18n::{Arg, said};
 
+#[cfg(test)]
+mod send_tests;
+
 /// What the client calls itself in EHLO on a connection that isn't encrypted yet, and when the
 /// account's address gives no name to use: an address literal that says nothing about the owner
 /// or this machine.
@@ -43,8 +46,8 @@ impl Envelope {
             return Err(NetError::Config(said!("it was to be Encrypted and wasn't, so it wasn't sent")));
         }
         let from = match account.sender_address(&message.from.email) {
-            Some(sender) => sender.email.trim(),
-            None => account.email.trim(),
+            Some(sender) => sender.email.trim_matches([' ', '\t']),
+            None => account.email.trim_matches([' ', '\t']),
         };
         if !is_address(from) {
             return Err(NetError::Config(said!("the account has no usable e-mail address to send from")));
@@ -54,7 +57,7 @@ impl Envelope {
         let main = message.for_main();
         let mut recipients: Vec<String> = Vec::new();
         for address in main.recipients() {
-            let email = address.email.trim();
+            let email = address.email.trim_matches([' ', '\t']);
             if email.is_empty() {
                 continue;
             }
@@ -62,7 +65,11 @@ impl Envelope {
             if !is_address(email) {
                 return Err(NetError::Config(said!("\"{address}\" isn't an address mail can be sent to", address = shown(email))));
             }
-            if !recipients.iter().any(|r| r.eq_ignore_ascii_case(email)) {
+            if !recipients.iter().any(|r| {
+                mailcraft_model::split_email(r)
+                    .zip(mailcraft_model::split_email(email))
+                    .is_some_and(|((l1, d1), (l2, d2))| l1 == l2 && d1.eq_ignore_ascii_case(d2))
+            }) {
                 recipients.push(email.to_string());
             }
         }
@@ -77,7 +84,7 @@ impl Envelope {
 
     /// The same sender, and this one address (a Bcc recipient's message of their own).
     fn to_one(&self, address: &str) -> Result<Envelope, NetError> {
-        let to = address.trim();
+        let to = address.trim_matches([' ', '\t']);
         if !is_address(to) {
             return Err(NetError::Config(said!("\"{address}\" isn't an address mail can be sent to", address = shown(to))));
         }
@@ -85,10 +92,11 @@ impl Envelope {
     }
 }
 
-/// `local@domain` in visible ASCII, safe to put on an SMTP command line.
+/// A mailbox safe to put on an SMTP command line.
 fn is_address(email: &str) -> bool {
-    let plain = email.len() <= MAX_ADDRESS && email.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'<' | b'>' | b',' | b';' | b'"'));
-    plain && email.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'))
+    email.len() <= MAX_ADDRESS
+        && mailcraft_model::canonical_email(email).is_some_and(|canonical| canonical == email)
+        && mailcraft_proto::smtp::is_address(email)
 }
 
 /// An address for an error message: short, and without control characters.
@@ -322,7 +330,7 @@ mod tests {
     fn the_envelope_has_every_recipient_once() {
         let message = Message {
             to: to(&["bob@example.org", "carol@example.org"]),
-            cc: to(&["BOB@example.org", "dave@example.org", ""]),
+            cc: to(&["bob@EXAMPLE.ORG", "dave@example.org", ""]),
             bcc: to(&["erin@example.org", "carol@example.org"]),
             ..Default::default()
         };
@@ -339,9 +347,7 @@ mod tests {
         };
         assert_eq!(config(&account(), &Message::default()), "the message has no recipients");
         assert_eq!(config(&account(), &Message { to: to(&["", "  "]), ..Default::default() }), "the message has no recipients");
-        for bad in
-            ["bob", "bob@", "@example.org", "bob smith@example.org", "bob@example.org>\r\nRCPT TO:<eve@example.org", "bøb@example.org", "a@b@c"]
-        {
+        for bad in ["bob", "bob@", "@example.org", "bob smith@example.org", "bob@example.org>\r\nRCPT TO:<eve@example.org", "a@b@c"] {
             let why = config(&account(), &Message { to: to(&["carol@example.org", bad]), ..Default::default() });
             assert!(why.contains("isn't an address"), "{bad:?}: {why}");
             assert!(!why.contains('\r') && !why.contains('\n'));

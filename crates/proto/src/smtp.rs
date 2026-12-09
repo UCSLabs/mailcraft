@@ -40,6 +40,8 @@ pub struct Extensions {
     /// The largest message the server takes; `Some(0)` when it names no limit.
     pub size: Option<u64>,
     pub eight_bit_mime: bool,
+    /// The server accepts internationalized addresses and headers (RFC 6531).
+    pub smtp_utf8: bool,
     /// The server offers delivery status notifications (`DSN`, RFC 3461).
     pub dsn: bool,
 }
@@ -228,12 +230,19 @@ impl<S: Read + Write> Smtp<S> {
         if let Some(bad) = recipients.iter().find(|r| !is_address(r)) {
             return Err(bad_address(bad));
         }
+        let utf8 = !from.is_ascii() || recipients.iter().any(|r| !r.is_ascii()) || has_utf8_header(message);
+        if utf8 && (!self.ext.smtp_utf8 || !self.ext.eight_bit_mime) {
+            return Err(ProtoError::Protocol(said!("the server does not support internationalized e-mail addresses or headers")));
+        }
         let (data, size) = data_block(message);
         let mut mail = format!("MAIL FROM:<{from}>");
+        if utf8 {
+            mail.push_str(" SMTPUTF8");
+        }
         if self.ext.size.is_some() {
             mail.push_str(&format!(" SIZE={size}"));
         }
-        if self.ext.eight_bit_mime && !message.is_ascii() {
+        if self.ext.eight_bit_mime && (utf8 || !message.is_ascii()) {
             mail.push_str(" BODY=8BITMIME");
         }
         // RET=HDRS and NOTIFY=SUCCESS,FAILURE only when EHLO named DSN, and only when the lines
@@ -383,6 +392,7 @@ fn extensions(lines: &[String]) -> Extensions {
         match words.next() {
             Some("STARTTLS") => ext.starttls = true,
             Some("8BITMIME") => ext.eight_bit_mime = true,
+            Some("SMTPUTF8") => ext.smtp_utf8 = true,
             Some("DSN") => ext.dsn = true,
             Some("SIZE") => ext.size = Some(words.next().and_then(|n| n.parse().ok()).unwrap_or(0)),
             Some("AUTH") => {
@@ -407,8 +417,62 @@ fn is_word(s: &str) -> bool {
 }
 
 /// An address that can go between `<` and `>` as it is.
-fn is_address(s: &str) -> bool {
-    is_word(s) && s.len() <= MAX_ADDRESS && !s.contains(['<', '>'])
+pub fn is_address(s: &str) -> bool {
+    if s.len() > MAX_ADDRESS {
+        return false;
+    }
+    if let Some(local) = s.strip_prefix('"') {
+        let mut chars = local.char_indices();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '"' => {
+                    let domain = local.get(i + 1..).and_then(|rest| rest.strip_prefix('@')).unwrap_or("");
+                    return safe_domain(domain);
+                }
+                '\\' => {
+                    if !chars.next().is_some_and(|(_, next)| next.is_ascii() && !next.is_ascii_control()) {
+                        return false;
+                    }
+                }
+                c if !c.is_ascii_control() => {}
+                _ => return false,
+            }
+        }
+        false
+    } else {
+        let (local, domain) = s.split_once('@').unwrap_or((s, ""));
+        !local.is_empty()
+            && local.chars().all(|c| !c.is_ascii_control() && !(c.is_ascii() && c.is_whitespace()) && !"<>\u{22}\\@".contains(c))
+            && (domain.is_empty() || safe_domain(domain))
+    }
+}
+
+fn safe_domain(domain: &str) -> bool {
+    if let Some(inner) = domain.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        return inner.chars().all(|c| matches!(c as u32, 33..=90 | 94..=126));
+    }
+    !domain.is_empty() && domain.chars().all(|c| !c.is_ascii_control() && !(c.is_ascii() && c.is_whitespace()) && !"<>\u{22}@\\[]".contains(c))
+}
+
+fn has_utf8_header(message: &[u8]) -> bool {
+    let mut bytes = message.iter().copied().peekable();
+    let mut line_empty = true;
+    while let Some(b) = bytes.next() {
+        if b == b'\r' || b == b'\n' {
+            if line_empty {
+                return false;
+            }
+            if b == b'\r' {
+                bytes.next_if_eq(&b'\n');
+            }
+            line_empty = true;
+        } else if !b.is_ascii() {
+            return true;
+        } else {
+            line_empty = false;
+        }
+    }
+    false
 }
 
 fn bad_address(address: &str) -> ProtoError {

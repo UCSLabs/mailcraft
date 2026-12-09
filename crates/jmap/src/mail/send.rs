@@ -119,18 +119,10 @@ pub(super) const BAD_RECIPIENT: &str = "a recipient's address isn't one mail can
 pub(super) const TOO_MANY: &str = "the message has more recipients than can be sent to at once";
 pub(super) const TOO_LARGE: &str = "the message is larger than the server takes";
 
-/// Whether `email` is an address a message can be sent to or from, as it goes into an envelope: one `@`
-/// with something on both sides, no longer than a server takes, and no space, control character, angle
-/// bracket or other character that ends an address or begins something else.
+/// Whether `email` is a canonical mailbox within the envelope's size limits.
 pub(super) fn is_address(email: &str) -> bool {
-    let Some((local, domain)) = email.split_once('@') else { return false };
-    let plain = |c: char| !c.is_control() && !c.is_whitespace() && !"<>()[]\\,;:\"@".contains(c);
-    email.len() <= MAX_ADDRESS
-        && !local.is_empty()
-        && local.len() <= MAX_LOCAL
-        && !domain.is_empty()
-        && local.chars().all(plain)
-        && domain.chars().all(plain)
+    let Some((local, _)) = mailcraft_model::split_email(email) else { return false };
+    email.len() <= MAX_ADDRESS && local.len() <= MAX_LOCAL && mailcraft_model::canonical_email(email).is_some_and(|canonical| canonical == email)
 }
 
 /// Who `message` goes to, for the envelope: every To, Cc and Bcc address, once (the first of each, the
@@ -146,7 +138,7 @@ pub(super) fn recipients(message: &Message) -> Result<Vec<String>, &'static str>
         if !is_address(email) {
             return Err(BAD_RECIPIENT);
         }
-        let key = match email.split_once('@') {
+        let key = match mailcraft_model::split_email(email) {
             Some((local, domain)) => format!("{local}@{}", domain.to_lowercase()),
             None => email.to_string(),
         };

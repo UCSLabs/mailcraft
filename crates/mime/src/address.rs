@@ -204,7 +204,7 @@ fn is_addr_spec(s: &str) -> bool {
     let mut prev = None;
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
-        if c.is_control() || closed {
+        if c.is_ascii_control() || closed {
             return false;
         }
         if literal {
@@ -213,7 +213,8 @@ fn is_addr_spec(s: &str) -> bool {
                     literal = false;
                     closed = true;
                 }
-                c if c.is_ascii_alphanumeric() || ".:-".contains(c) => {}
+                '\\' if chars.next().is_some_and(|c| c.is_ascii() && !c.is_ascii_control()) => {}
+                c if matches!(c as u32, 33..=90 | 94..=126) => {}
                 _ => return false,
             }
         } else if quoted {
@@ -226,7 +227,7 @@ fn is_addr_spec(s: &str) -> bool {
             quoted = true;
         } else if c == '[' && prev == Some('@') {
             literal = true;
-        } else if c.is_whitespace() || "<>(),;:\\".contains(c) {
+        } else if (c.is_ascii() && c.is_whitespace()) || "<>(),;:\\".contains(c) {
             return false;
         }
         prev = Some(c);
@@ -237,7 +238,7 @@ fn is_addr_spec(s: &str) -> bool {
 /// An address that is safe between angle brackets: kept when well formed, else stripped of every
 /// character that could break out of it.
 fn safe_email(email: &str) -> String {
-    let email = email.trim();
+    let email = email.trim_matches([' ', '\t']);
     if is_addr_spec(email) {
         return email.to_string();
     }

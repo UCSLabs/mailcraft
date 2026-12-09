@@ -703,6 +703,17 @@ fn message(to: &str, bcc: &str) -> Box<Message> {
 }
 
 #[test]
+fn quoted_and_internationalized_recipients_go_as_written() {
+    let standin = StandIn::new();
+    for (id, email) in ["\"first last\"@example.org", "δοκιμή@example.org"].into_iter().enumerate() {
+        let send = SendUp { message: id as u64 + 1, draft: None, mime: Some(message(email, "")), discard: String::new() };
+        let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
+        assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
+        assert!(String::from_utf8_lossy(standin.state().outgoing.last().unwrap()).contains(&format!("To: Zoe <{email}>")));
+    }
+}
+
+#[test]
 fn a_message_never_saved_goes_as_mime_with_its_bcc_and_a_copy_is_filed_in_sent_items() {
     let standin = StandIn::new();
     let send = SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "kit@example.org")), discard: String::new() };

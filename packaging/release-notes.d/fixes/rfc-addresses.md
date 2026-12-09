@@ -1,0 +1,1 @@
+- MailCraft accepts quoted recipient addresses containing spaces and internationalized addresses; SMTP reports when the server cannot send them.
