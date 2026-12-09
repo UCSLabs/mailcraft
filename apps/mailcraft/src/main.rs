@@ -1514,7 +1514,13 @@ fn services(
         dav: Some(Box::new(move |job: mailcraft_ui_egui::DavJob| {
             background(&dav_ctx, "calendar server", move || {
                 let passwords = job.passwords;
-                let (download, certificate) = mailcraft_net::dav::look(&job.ask, &|origin: &str| passwords.get(origin).cloned());
+                let lookup = |origin: &str| passwords.get(origin).cloned();
+                // (Google Calendar's: the account's Google token, to Google's CalDAV service alone.)
+                let sign = match job.token.as_deref() {
+                    Some(token) => mailcraft_net::dav::Sign::Token(token),
+                    None => mailcraft_net::dav::Sign::Passwords(&lookup),
+                };
+                let (download, certificate) = mailcraft_net::dav::look_signed(&job.ask, sign);
                 if certificate.is_some() {
                     log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
                 }
@@ -1953,6 +1959,8 @@ fn main() -> eframe::Result {
                 // Calendar and contacts servers (#209) ship switched off: `MAILCRAFT_DAV=1` turns
                 // them on, until they are ready.
                 session.dav_enabled = std::env::var("MAILCRAFT_DAV").is_ok_and(|v| v == "1");
+                // (And with them Google Calendar, whose sign-in asks for the calendar beside the mail.)
+                mailcraft_net::oauth::ask_google_calendar(session.dav_enabled);
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
                 let mut services = services(file_dialog, ctx.clone(), kept_pictures, host_updates.as_ref());
