@@ -280,6 +280,7 @@ fn a_round_fills_one_bar_and_long_words_keep_to_their_room() {
     h.run_steps(3);
     let said = h.state().hit.rect("syncStatus", 0).unwrap();
     let left = h.state().hit.rect("statusMessage", 0).unwrap();
+    assert!(left.width() > 25.0, "the notice keeps readable space: {left:?}");
     assert!(left.max.x < said.min.x, "{left:?} runs into {said:?}");
     assert!(said.min.x >= 0.0 && said.max.x <= 1100.0);
 }

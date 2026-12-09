@@ -1087,6 +1087,17 @@ pub struct UiState {
     pub tab: String,
     pub backstage: bool,
     pub backstage_page: String,
+    /// The page of File › Options in view in the card look (`general`, `mail`, `appearance`…:
+    /// [`backstage::OPTION_PAGES`]).
+    pub options_page: String,
+    /// The account File › Info shows in the card look, which shows one at a time (`None`: the
+    /// first; one since removed is the first too: [`backstage::info_account`]). Only for the
+    /// mailbox it was chosen in (`info_opening`, [`Session::openings`]): another mailbox's account
+    /// of the same number is another account. Not kept between runs.
+    #[serde(skip)]
+    pub info_account: Option<mailcraft_model::Id>,
+    #[serde(skip)]
+    pub info_opening: u64,
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
@@ -1281,6 +1292,9 @@ impl Default for UiState {
             tab: "Home".into(),
             backstage: false,
             backstage_page: "info".into(),
+            options_page: "general".into(),
+            info_account: None,
+            info_opening: 0,
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
             show_formatting_marks: false,
@@ -1315,7 +1329,8 @@ impl Default for UiState {
             people_account_address: String::new(),
             signature_files: Default::default(),
             folder_pane_width: 230.0,
-            list_width: 380.0,
+            // (The list's card and the gap after it: 380 of list.)
+            list_width: 392.0,
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
@@ -1400,8 +1415,19 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
-    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
+    (
+        "ui.backstage",
+        "File",
+        "Ribbon",
+        r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"signatures"|"about", "section"?: "general"|"mail"|"calendar"|"accounts"|"appearance"|"language"|"security"|"privacy"|"advanced", "account"?: id} — `section` opens File › Options on that page (the card look shows one page of Options at a time; Classic Light shows them all); `account` opens File › Info on that account (the card look shows one account at a time; Classic Light lists them all); either opens File though it is open, and nothing changes when any of what is given is refused. Answers {"value", "page", "section", "account"}"#,
+    ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
+    (
+        "ui.searchKeyword",
+        "Refine Search",
+        "Search",
+        r#"{"keyword": "from:"|"subject:"|"has:attachment"|"is:unread"|"is:flagged"|"received:\"this week\""} — the Search tab's buttons: adds the keyword to the search in the box, or takes it out again when it is there (from: and subject: are always added, and the box takes the keyboard after them, for the name or the words); refused when it would take the search past 2,000 printable characters. Answers {"query"}, the search as it now is"#,
+    ),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
         "ui.showFormattingMarks",
@@ -2259,6 +2285,9 @@ pub struct MailApp {
     /// The interface language last told the host ([`Services::on_language`]).
     applied_language: Option<i18n::Lang>,
     fonts_frames: u32,
+    /// Whether the fonts last asked for put Figtree in front (the card look), and in which pass
+    /// ([`egui::Context::cumulative_pass_nr`]) they were asked for; `None` until installed.
+    fonts_figtree: Option<(bool, u64)>,
     pub frame_ms: f64,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
@@ -2450,6 +2479,12 @@ pub(crate) enum MailRun {
 }
 
 impl MailApp {
+    /// Whether the window is in the card look ([`theme::Tokens::cards`]): the light and dark
+    /// themes, not Classic Light.
+    pub(crate) fn card_look(&self) -> bool {
+        self.ui.theme != theme::Appearance::ClassicLight
+    }
+
     pub fn new(session: Session, services: Services) -> Self {
         let saved_rev = session.rev();
         let own_mailbox = session.path.as_ref().map(|p| unconfirmed::kept_path(&p.to_string_lossy()));
@@ -2585,6 +2620,7 @@ impl MailApp {
             motion: motion::Tracker::default(),
             applied_language: None,
             fonts_frames: 0,
+            fonts_figtree: None,
             frame_ms: 0.0,
             sent_title: String::new(),
             shown_zone: None,
@@ -2716,7 +2752,7 @@ impl MailApp {
         self.ui.tab = "Home".into();
         self.ui.backstage_page = "info".into();
         self.ui.folder_pane_width = if self.ui.folder_pane_width.is_finite() { self.ui.folder_pane_width.clamp(150.0, 500.0) } else { 230.0 };
-        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 380.0 };
+        self.ui.list_width = if self.ui.list_width.is_finite() { self.ui.list_width.clamp(240.0, 900.0) } else { 392.0 };
         self.ui.list_height =
             if self.ui.list_height.is_finite() && self.ui.list_height > 0.0 { self.ui.list_height.clamp(120.0, 4000.0) } else { 0.0 };
         (self.ui.sync_panel_width, self.ui.sync_panel_height) = sync_panel::sane_size(self.ui.sync_panel_width, self.ui.sync_panel_height);
@@ -3438,6 +3474,10 @@ impl MailApp {
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
+                // (Review names Format in the card look's message being written, which has its
+                // proofing.)
+                let shown = ribbon::tabs(self);
+                let tab = if tab == "Review" && !shown.contains(&"Review") && shown.contains(&"Format Text") { "Format Text" } else { tab };
                 if tab == "File" {
                     if !self.ui.backstage {
                         self.ui.backstage_page = "info".into();
@@ -3453,19 +3493,52 @@ impl MailApp {
                 Ok(json!({"tab": self.ui.tab}))
             }
             "ui.backstage" => {
+                // What is asked for is checked first, all of it: a refusal changes nothing.
+                let page = s("page");
+                if let Some(page) = page
+                    && !backstage::PAGES.iter().any(|(code, _, _)| *code == page)
+                {
+                    return Some(Err(format!("no File page \"{page}\"")));
+                }
+                let section = s("section");
+                if let Some(section) = section
+                    && !backstage::OPTION_PAGES.iter().any(|(code, _, _)| *code == section)
+                {
+                    return Some(Err(format!("no Options page \"{section}\"")));
+                }
+                let account = match p.get("account") {
+                    Some(account) => match account.as_u64().filter(|id| self.session.mailbox.account(*id).is_some()) {
+                        Some(id) => Some(id),
+                        None => return Some(Err(format!("no account {account}"))),
+                    },
+                    None => None,
+                };
                 let was_open = self.ui.backstage;
-                self.ui.backstage = b("value").unwrap_or(!self.ui.backstage);
+                // An Options page or an account to show opens File there, though it is open; else
+                // File opens or closes (`value` says which, when it is given).
+                let destined = section.is_some() || account.is_some();
+                self.ui.backstage = b("value").unwrap_or(destined || !self.ui.backstage);
                 // As in Outlook, File opens on Info; a page is kept only while it stays open.
                 if self.ui.backstage && !was_open {
                     self.ui.backstage_page = "info".into();
                 }
-                if let Some(page) = s("page") {
-                    if !backstage::PAGES.iter().any(|(code, _, _)| *code == page) {
-                        return Some(Err(format!("no File page \"{page}\"")));
-                    }
+                if let Some(page) = page {
                     self.ui.backstage_page = page.to_string();
                 }
-                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
+                // Options' own page: it opens there.
+                if let Some(section) = section {
+                    self.ui.options_page = section.to_string();
+                    self.ui.backstage_page = "options".into();
+                }
+                // The account File › Info shows, in the mailbox open now: it opens there.
+                if let Some(id) = account {
+                    self.ui.info_account = Some(id);
+                    self.ui.info_opening = self.session.openings();
+                    self.ui.backstage_page = "info".into();
+                }
+                let section = backstage::options_page(self);
+                let account = backstage::info_account(self);
+                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page, "section": section, "account": account}))
             }
             "ui.swipeAction" => {
                 let Some(action) = s("action").and_then(swipe::Action::from_code) else {
@@ -3507,6 +3580,33 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            "ui.searchKeyword" => {
+                let Some(keyword) = s("keyword").and_then(|k| ribbon::SEARCH_KEYWORDS.into_iter().find(|w| w.eq_ignore_ascii_case(k))) else {
+                    return Some(Err(format!("`keyword` is one of {}", ribbon::SEARCH_KEYWORDS.join(", "))));
+                };
+                let query = ribbon::with_keyword(&self.session.view.search, keyword);
+                // The search keeps 2,000 printable characters: a filter that would go past them is
+                // refused rather than cut short (taking one out always fits).
+                if query.chars().filter(|c| !c.is_control()).count() > ribbon::SEARCH_MAX_CHARS {
+                    return Some(Err(tl!("The search is too long to add that to it.").to_string()));
+                }
+                if let Err(e) = self.execute("view.search", json!({"query": query})) {
+                    return Some(Err(e));
+                }
+                // The box says the search as it now is, the caret at its end, even while it has the
+                // keyboard (when it follows the engine's search only once it is left): what is typed
+                // next goes on after the keyword.
+                self.search_text.clone_from(&self.session.view.search);
+                if let Some(ctx) = &self.ctx {
+                    chrome::caret_at_end(ctx, &self.search_text);
+                }
+                // The name or the words go after from: and subject:, typed in the box.
+                if keyword.ends_with(':') {
+                    self.search_focus = true;
+                }
+                // (What the search now is, as the engine took it.)
+                Ok(json!({"query": self.session.view.search}))
             }
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);
@@ -6181,7 +6281,10 @@ impl MailApp {
         if self.styled {
             theme::set_japanese_preferred(ctx, japanese);
         } else {
-            theme::install_fonts_preferring(ctx, japanese);
+            // (With Figtree in front in the card look: see below for a change of theme.)
+            let figtree = self.ui.theme != theme::Appearance::ClassicLight;
+            theme::install_interface_fonts(ctx, japanese, figtree);
+            self.fonts_figtree = Some((figtree, ctx.cumulative_pass_nr()));
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
             // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
@@ -6210,6 +6313,21 @@ impl MailApp {
             self.applied_theme = Some((preference, choice));
             // (In case a theme ever sets them: its styles are told again whether animations play.)
             self.motion.applied = None;
+        }
+        // The card look draws in Figtree, Classic Light in the system's face and Inter: installed
+        // with the rest at the start (above), then only put in front or taken out, in the fonts as
+        // they are, when the theme goes to or from Classic Light. Checked against the fonts in
+        // force too: fonts asked for wait for the next pass (all the while the window is hidden,
+        // when only this runs), and a second change of theme before it reads the fonts as they
+        // were, which leaves the first change to win; once a pass has put that one in force, the
+        // theme's are asked for again. (Not twice in one pass: they are waiting.)
+        let figtree = self.card_look();
+        let pass = ctx.cumulative_pass_nr();
+        let asked = self.fonts_figtree;
+        let in_force = theme::figtree_in_front(ctx);
+        if asked != Some((figtree, pass)) && (asked.map(|(on, _)| on) != Some(figtree) || in_force.is_some_and(|on| on != figtree)) {
+            theme::use_figtree(ctx, figtree);
+            self.fonts_figtree = Some((figtree, pass));
         }
         let plays = self.motion.plays(self.ui.animations, ctx.input(|i| i.time), self.services.animations_enabled.as_deref());
         let plays = software::animations_play(self.ui.animations, plays, software::is_software());
@@ -6815,9 +6933,17 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
-        if self.ui.backstage {
+        if self.ui.backstage && !t.cards {
             backstage::show(self, ui);
         } else {
+            // In the card look the module bar runs the window's whole height, beside the title bar
+            // too.
+            // The Search tab in front while a search starts, Home again when it ends.
+            ribbon::follow_search(self, &ctx);
+            let rail_first = chrome::tabs_in_title(self, &t);
+            if rail_first {
+                nav::module_bar(self, ui);
+            }
             // The module bar stands beside the tabs and the ribbon, from under the title bar down
             // to the status bar across the window's foot: both are laid out before the ribbon.
             chrome::title_bar(self, ui);
@@ -6831,14 +6957,28 @@ impl MailApp {
             unconfirmed::bar(self, ui);
             // Undo Send's wait is running: "Sending in 5 s · Undo".
             send_later::undo_bar(self, ui);
-            nav::module_bar(self, ui);
-            ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            if !rail_first {
+                nav::module_bar(self, ui);
+            }
+            if self.ui.backstage {
+                // File view in the card look: a card under the title bar, the module bar beside it.
+                backstage::show(self, ui);
+            } else {
+                ribbon::show(self, ui);
+                // The panes: cards with a gap round them in the card look.
+                let gap = if t.cards { theme::CARD_GAP as i8 } else { 0 };
+                // (The ribbon leaves a gap under itself; folded away, the panes keep one under the title bar.)
+                let top = if self.ui.ribbon_collapsed { gap } else { 0 };
+                let margin = egui::Margin { left: gap, right: gap, top, bottom: gap };
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin)).show(ui, |ui| {
+                    match self.session.view.module {
+                        mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                        mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                        mailcraft_engine::Module::People => people_view::show(self, ui),
+                        mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                    }
+                });
+            }
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

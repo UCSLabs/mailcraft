@@ -658,13 +658,13 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
 
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
 /// went, with a way to set them up or change them. Only while the feature is on.
-pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
+pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account, indent: f32) {
     if !app.session.dav_enabled || !may_have(a) {
         return;
     }
     let status = status(app, a);
-    ui.horizontal(|ui| {
-        ui.add_space(36.0);
+    crate::rtl::line(ui, |ui| {
+        ui.add_space(indent);
         let (line, link) = match a.dav.as_ref() {
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
             Some(server) => {
@@ -678,8 +678,8 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         }
     });
     if let Some(status) = status {
-        ui.horizontal(|ui| {
-            ui.add_space(36.0);
+        crate::rtl::line(ui, |ui| {
+            ui.add_space(indent);
             ui.label(egui::RichText::new(status).font(regular(11.5)).color(t.text_dim));
         });
     }

@@ -150,7 +150,19 @@ fn sort_mark_x(cell: Rect, written: f32) -> Option<f32> {
 
 /// Metadata only: no body or attachment is loaded to paint a column, but for the seal, whose check
 /// reads the bytes a signed message came as, one row a frame ([`crate::reading::signature_seal`]).
-pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread: bool, members: usize, under: bool, server: bool) {
+/// What `found` finds in the subject is marked, as in the list without columns.
+pub(super) fn paint(
+    app: &mut MailApp,
+    ui: &Ui,
+    m: &Message,
+    rect: Rect,
+    background: egui::Color32,
+    unread: bool,
+    members: usize,
+    under: bool,
+    server: bool,
+    found: &mailcraft_model::search::Query,
+) {
     let t = Tokens::get(ui.ctx());
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
@@ -162,6 +174,8 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
         let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
         let arrow_end = if i == 0 && members > 1 { rect.min.x + super::TEXT_LEFT } else { cell.min.x };
         let mut left = (cell.min.x + 7.0).max(arrow_end);
+        // What of the cell's text the search found.
+        let mut spans = Vec::new();
         let text = match column {
             Column::From => {
                 left += std::mem::take(&mut indent);
@@ -169,11 +183,28 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             }
             Column::Subject => {
                 left += std::mem::take(&mut indent);
-                let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { &m.subject };
-                let subject = crate::people_view::one_line(subject, 512);
-                let draft = if m.draft { tl!("[Draft]") } else { "" };
-                let count = if members > 1 { format!(" ({members})") } else { String::new() };
-                format!("{draft} {subject}{count}").trim_start().to_string()
+                let blank = m.subject.trim().is_empty();
+                let subject = crate::people_view::one_line(if blank { tl!("(no subject)") } else { &m.subject }, 512);
+                let subject = subject.trim_start();
+                let mut text = String::new();
+                if m.draft {
+                    text.push_str(tl!("[Draft]"));
+                    text.push(' ');
+                }
+                // ("(no subject)" is never found.)
+                let at = text.len();
+                if !blank {
+                    spans = found
+                        .found_spans(subject, mailcraft_model::words::SUBJECT)
+                        .into_iter()
+                        .map(|r| r.start.saturating_add(at)..r.end.saturating_add(at))
+                        .collect();
+                }
+                text.push_str(subject);
+                if members > 1 {
+                    text.push_str(&format!(" ({members})"));
+                }
+                text
             }
             Column::Date => crate::dates::list_label(
                 mailcraft_engine::list::when(m),
@@ -255,7 +286,17 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 left += 16.0;
             }
         }
-        paint_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, font.clone(), ink);
+        crate::widgets::paint_found_clipped(
+            &p,
+            pos2(left, cell.center().y),
+            (cell.max.x - left - 7.0).max(0.0),
+            &text,
+            spans,
+            font.clone(),
+            ink,
+            background,
+            &t,
+        );
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {
             app.hit.add("messageColumn", (m.id.saturating_mul(16)).saturating_add(column as u64), cell);

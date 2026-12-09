@@ -663,7 +663,8 @@ fn the_calendar_button_shows_the_day_and_the_option_files_the_request_away() {
     let (app, account, ids) =
         mail_app(vec![Meeting::default().mail(), Meeting { uid: "uid-other".into(), title: "Budget", ..Default::default() }.mail()]);
     let (first, second) = (ids[0], ids[1]);
-    let mut harness = window(app, (1280.0, 420.0));
+    // (40 points taller while the card look keeps its status bar at the window's foot.)
+    let mut harness = window(app, (1280.0, 460.0));
     select(&mut harness, first);
     // Unless the owner turns it on, an answered request stays where it is.
     assert!(!harness.state().session.prefs.delete_answered_requests);
@@ -672,7 +673,7 @@ fn the_calendar_button_shows_the_day_and_the_option_files_the_request_away() {
     harness.state_mut().execute("calendar.respond", json!({"message": first, "response": "accept"})).unwrap();
     assert_eq!(harness.state().session.mailbox.message(first).map(|m| m.folder), Some(inbox));
     // Turned on in File › Options: the next one goes to Deleted Items, and is not deleted for good.
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
     harness.run_steps(3);
     // A short window puts it below the fold, as a taller system font (Segoe UI on Windows) does.
     harness.get_by_label("Delete meeting requests from the Inbox after responding").scroll_to_me();
@@ -1019,7 +1020,7 @@ fn shots_of_meeting_mail() {
         harness.state_mut().execute("ui.openWindow", json!({"message": ids[1]})).unwrap();
         shot(&mut harness, "meeting-10-window");
         harness.state_mut().execute("ui.closeWindow", json!({"all": true})).unwrap();
-        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+        harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "calendar"})).unwrap();
         shot(&mut harness, "meeting-11-options");
     }
 }

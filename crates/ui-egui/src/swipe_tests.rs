@@ -352,7 +352,7 @@ fn swipe_selectors_have_distinct_accessible_names() {
         );
     w.run_steps(4);
     let _ = w.state_mut().execute("ui.dismissReminder", json!({"all": true}));
-    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options", "section": "mail"})).unwrap();
     w.run_steps(4);
     for name in ["Swipe to the left", "Swipe to the right"] {
         assert!(w.query_by_role_and_label(egui::accesskit::Role::ComboBox, name).is_some(), "{name}");

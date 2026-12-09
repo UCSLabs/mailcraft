@@ -189,7 +189,11 @@ fn general_and_the_tabs_still_to_come() {
     a.run("folder.properties", json!({"id": inbox})).unwrap();
     let mut h = window(a);
     for label in ["Name", "Type", "Location", "Messages", "Unread", "Mail folder: the account's Inbox", "Folder Size…"] {
-        assert!(h.query_by_label(label).is_some(), "{label}");
+        // (Not the list's own Unread, a choice of its filters in the card look.)
+        assert!(
+            h.query_all_by_label(label).any(|n| egui_kittest::kittest::NodeT::accesskit_node(&n).role() != egui::accesskit::Role::RadioButton),
+            "{label}"
+        );
     }
     for tab in [Tab::AutoArchive, Tab::Policy, Tab::Permissions, Tab::Synchronization] {
         click(&mut h, tab.label());
