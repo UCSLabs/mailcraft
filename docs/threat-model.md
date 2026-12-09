@@ -79,19 +79,40 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   memory, only a part that is a picture is taken to be one it shows.
 - **Nothing is fetched by itself.** Pictures attached to the message (`cid:`) are shown, and so are
   pictures written into it (`data:image/…;base64,` in an `<img>`, #533): only a PNG, JPEG, GIF or
-  WebP by its declared type and its own bytes (never SVG, HTML or text), decoded within caps
-  checked before decoding (10 MB a picture, 32 pictures and 40 MB a message), anything else a
-  placeholder; a `data:` address is never a link (`crates/html/src/data.rs`). A picture behind a
+  WebP by its declared type and its own bytes, or a plain SVG drawing (below, #565); never HTML or
+  text. They are decoded within caps checked before decoding (10 MB a picture, 32 pictures and
+  40 MB a message), anything else a placeholder; a `data:` address is never a link
+  (`crates/html/src/data.rs`). A picture behind a
   table, a cell, a block or the body is shown only when it is attached (`cid:`) or written into the
   message (`data:`, within the same caps; none for a box that is hidden or 2 px or less across,
-  #601); an address on the web is never one: `crates/html/src/bg.rs` keeps none, so nothing asks for
+  #601), and never an SVG drawing (that is the picture of an `<img>` only); an address on the web is never one: `crates/html/src/bg.rs` keeps none, so nothing asks for
   it, in Junk E-mail or out of it, whatever the owner allows.
-  Under a reply or forward, each one the reading pane would show goes as a part of its own beside
+  Under a reply or forward, each one the reading pane would show (never an SVG drawing) goes as a part of its own beside
   the HTML, which refers to it by a Content-ID naming nothing of the owner (#602,
   `mailcraft_html::quotable_with_pictures`); one refused, hidden or past the caps is left out, and
   a `data:` address is never sent on. Pictures on the web only on the owner's say-so, and only
   `<img>` addresses (no backgrounds, style sheets, fonts or frames, nothing 2 px or smaller), so a
   tracking pixel doesn't fire.
+- **An SVG picture is a stranger's program for a renderer that was not made for strangers, so
+  only the plainest drawings are shown** (#565, `crates/ui-egui/src/reading/svg.rs`; fuzzed by the
+  `svg` target). An `<img>` of one (attached by `cid:`, written into the message, or on the web
+  once the owner asked) is read with `resvg` built with none of its features: no text, so no font
+  is looked for, and the resolvers that would load another drawing, a picture or a file answer
+  nothing, so nothing a drawing names is fetched or read. An `<svg>` element in the message is
+  never drawn. Before anything reads it: at most 256 KB of UTF-8 (`svgz` is not unpacked), 40
+  levels deep (counted with no stack, ahead of the XML reader, which recurses), 20,000 nodes, no
+  entity or internal subset, an `<svg>` root in SVG's namespace. Then an allowlist: the shapes,
+  groups and gradients, their geometry and paint (a `style` of those properties alone, `opacity` on a
+  shape alone); no `<use>`, style sheet (of any namespace), `href`, clip, mask, marker, pattern,
+  filter, dash, blend mode, text or picture, and at most 5,000 shapes. A stroke is weighed
+  twice, as the text says it will be (the lines of the paths, round joins and caps most, and
+  its width against the drawing's size: usvg strokes every path as it builds its tree, to find
+  its bounds, and a stroke far wider than its curve makes that very slow) and again in the tree
+  usvg made (no clip, mask, filter or layer in a layer; at most 2,000,000 weighted lines). A
+  drawing is read and drawn only on a thread of its own, one at a time, never on the window's; one
+  that takes longer than 10 seconds is a broken picture and holds the next back until it ends. It
+  is drawn at the size it is shown, with fewer pixels the more shapes, layers and lines it has.
+  The browser build, which has no threads, shows none. A panic in the renderer is a broken picture.
 - **"Always download pictures" is not a trust in a `From:` line**, and nor is "Download pictures
   in mail from people in my contacts" (#891): a contact is an address anybody can write in a
   `From:` too. A remembered sender or domain, and a sender in the contacts (that address exactly,
@@ -352,7 +373,8 @@ Gets the request for a picture the owner asked for.
   unique-local and similar addresses are refused, checked on every redirect and against the
   addresses actually connected to (DNS rebinding).
 - **Bounded:** at most five redirects (`MAX_REDIRECTS`), 8 MB (`MAX_BYTES`), a time limit, and what
-  arrives must be a PNG, JPEG, GIF or WebP by its own bytes.
+  arrives must be a PNG, JPEG, GIF or WebP by its own bytes, or an SVG drawing that passes the
+  reader above.
 - The picture cache (`apps/mailcraft/src/picture_cache.rs`) names files by hashes and never writes
   the address; it is capped and read back through the same checks as a download.
 
@@ -863,6 +885,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-11-17 | patch | #1568: a failed check gives way to Exchange Online's `compauth=none reason=905`, its word that it didn't enforce DMARC because the mail came through another service first (a filtering gateway), for a sender outside the account's own domain; no other `compauth=none` code does, such mail is still not vouched for, and the limit (a spoof of an outside domain sent past the gateway) is said |
 | 2026-11-17 | patch | #566 part 2: a rule by a category reads a sender's `Keywords` on IMAP mail, as Outlook does |
 | 2026-11-16 | minor | #1544: a reaction sent by one click: six fixed emoji, one recipient (the sender, never the Reply-To, shown beside the emoji), nothing quoted, refused for a message with a sender warning, for drafts, own mail, Junk E-mail and automated mail, held back by Undo Send, asked about for an agent |
+| 2026-11-15 | minor | #565: SVG pictures are attack surface: an `<img>` of one is read by a reader of our own (an allowlist, caps before and after usvg's tree, a stroke weighed by its width) with `resvg` built with none of its features, nothing it names is fetched or read, and it is read and drawn only on a thread of its own; fuzzed (`svg`) |
 | 2026-11-15 | patch | #891: what an agent opens with `file.open` is marked too, a server's update keeps the mark, and the People card says which contacts don't bring pictures and why |
 | 2026-11-15 | patch | Known limits: S/MIME and OpenPGP signatures are checked; encrypting and signing sent mail are not built |
 | 2026-11-14 | minor | #1393: People's Address Book downloads an Exchange server account's Offline Address Book from its own server alone, reads it with a capped reader of its own, and keeps of each person what a look-up keeps and their S/MIME certificates (capped, never trusted for being there), in memory alone |

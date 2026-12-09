@@ -17,6 +17,10 @@ const MAX_PIXELS: u64 = 25_000_000;
 /// The most pixels of the pictures of one document (a message), and of a whole print.
 const MAX_DOC_PIXELS: u64 = 150_000_000;
 const MAX_JOB_PIXELS: u64 = 600_000_000;
+/// The most stored bytes of the pictures of one document, and of a whole print: a JPEG passed
+/// through is kept as it is, however few pixels it has.
+const MAX_DOC_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_JOB_BYTES: u64 = 256 * 1024 * 1024;
 /// The most pictures one document prints, and a whole print.
 const MAX_DOC_PICTURES: usize = 500;
 const MAX_JOB_PICTURES: usize = 2_000;
@@ -28,6 +32,17 @@ pub(crate) struct Picture {
     pub width: u32,
     pub height: u32,
     pub data: Data,
+}
+
+impl Picture {
+    /// The bytes the picture takes in the PDF.
+    fn stored_bytes(&self) -> u64 {
+        let n = match &self.data {
+            Data::Jpeg { bytes, .. } => bytes.len(),
+            Data::Raw { rgb, alpha } => rgb.len().saturating_add(alpha.as_ref().map_or(0, Vec::len)),
+        };
+        n as u64
+    }
 }
 
 pub(crate) enum Data {
@@ -50,8 +65,8 @@ pub(crate) struct Pictures {
     no_room: HashSet<(usize, usize)>,
     key: RandomState,
     /// What this print has taken, and what the document being laid out has.
-    job: (usize, u64),
-    doc: (usize, u64),
+    job: (usize, u64, u64),
+    doc: (usize, u64, u64),
 }
 
 impl Default for Pictures {
@@ -63,8 +78,8 @@ impl Default for Pictures {
             hashed: HashMap::new(),
             no_room: HashSet::new(),
             key: RandomState::new(),
-            job: (0, 0),
-            doc: (0, 0),
+            job: (0, 0, 0),
+            doc: (0, 0, 0),
         }
     }
 }
@@ -73,7 +88,7 @@ impl Pictures {
     /// A new document starts: its pictures have caps of their own, so that one message can't
     /// use up the others'.
     pub fn start_doc(&mut self) {
-        self.doc = (0, 0);
+        self.doc = (0, 0, 0);
         self.no_room.clear();
     }
 
@@ -125,8 +140,12 @@ impl Pictures {
         let room = MAX_DOC_PIXELS.saturating_sub(self.doc.1).min(MAX_JOB_PIXELS.saturating_sub(self.job.1));
         let p = decode(bytes, room)?;
         let pixels = u64::from(p.width) * u64::from(p.height);
-        self.doc = (self.doc.0 + 1, self.doc.1.saturating_add(pixels));
-        self.job = (self.job.0 + 1, self.job.1.saturating_add(pixels));
+        let stored = p.stored_bytes();
+        if self.doc.2.saturating_add(stored) > MAX_DOC_BYTES || self.job.2.saturating_add(stored) > MAX_JOB_BYTES {
+            return Err(Refused::NoRoom);
+        }
+        self.doc = (self.doc.0 + 1, self.doc.1.saturating_add(pixels), self.doc.2.saturating_add(stored));
+        self.job = (self.job.0 + 1, self.job.1.saturating_add(pixels), self.job.2.saturating_add(stored));
         self.list.push(p);
         Ok(self.list.len() - 1)
     }

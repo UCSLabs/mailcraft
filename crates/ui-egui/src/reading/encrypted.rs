@@ -50,10 +50,13 @@ fn outside_said(outside: Outside) -> Option<String> {
         (true, 0) => tl!("There was also text that wasn't encrypted, and nobody signed it. It isn't shown here.").to_string(),
         (false, n) => tln!(
             n,
-            "There was also {n} file that wasn't encrypted. It isn't shown here.",
-            "There were also {n} files that weren't encrypted. They aren't shown here."
+            "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted.",
+            "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
         ),
-        (true, _) => tl!("There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here.").to_string(),
+        (true, _) => tl!(
+            "There was also text and files that weren't encrypted, and nobody signed them. The text isn't shown here; the files are listed first, marked not encrypted."
+        )
+        .to_string(),
     })
 }
 
@@ -106,10 +109,16 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
             ui.label(egui::RichText::new(tl!("Encrypted")).font(semibold(11.5)).color(t.text));
             ui.add(egui::Label::new(egui::RichText::new(&lead).font(regular(11.5)).color(t.text)).wrap());
             if retry && app.session.enabled("mail.decryptAgain") {
-                again = ui.small_button(tl!("Try Again")).on_hover_text(tl!("Try to open this message again with your keys")).clicked();
+                let resp = ui.small_button(tl!("Try Again")).on_hover_text(tl!("Try to open this message again with your keys"));
+                if place == Place::Pane {
+                    app.hit.add("decryptAgain", m.id, resp.rect);
+                }
+                // (Not for an injected click either: it asks for the owner's PIN or passphrase, #2423.)
+                again = resp.clicked() && !app.driven;
             }
             if check {
-                check_again = ui.small_button(tl!("Check Again")).on_hover_text(tl!("Download the bytes this message came as again")).clicked();
+                check_again =
+                    ui.small_button(tl!("Check Again")).on_hover_text(tl!("Download the bytes this message came as again")).clicked() && !app.driven;
             }
             if open {
                 let resp = ui.small_button(tl!("Open")).on_hover_text(tl!("Open this message with your keys"));

@@ -116,14 +116,16 @@ impl MailApp {
             return false;
         }
         // A Send/Receive of an Exchange server account goes first, and may be sending a change.
-        if matches!(self.sync_rx, Some(MailRun::Ews { .. })) {
+        // (Nothing is read for a mailbox whose servers the owner hasn't confirmed, #2418.)
+        if matches!(self.sync_rx, Some(MailRun::Ews { .. })) || self.unconfirmed {
             return false;
         }
         let window = self.session.calendar_window();
         let accounts: Vec<Id> = self.ews_calendar_accounts().collect();
         for account in accounts {
-            // About to have its Send/Receive: that reads the calendar.
-            if self.session.driver.round.is_queued(account) {
+            // About to have its Send/Receive, or having it beside the first: that reads the
+            // calendar, and may be sending a change (#2418).
+            if self.session.driver.round.is_queued(account) || self.ews_extra_for(account) {
                 continue;
             }
             if self.ews_calendar_read_lately(account, window, now) {
@@ -136,13 +138,9 @@ impl MailApp {
             }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
             let Some(secret) = self.ews_secret(account) else { continue };
-            let Ok(mut request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
+            let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
                 continue;
             };
-            // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
-            if self.unconfirmed {
-                request.trusted.clear();
-            }
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
@@ -171,12 +169,37 @@ impl MailApp {
         }
     }
 
+    /// A Send/Receive's piece was taken in: the stretch of the calendar it read counts as read
+    /// (#1274), when its calendar part came whole and was taken in.
+    pub(crate) fn ews_calendar_run_read(&mut self, stretch: Option<(Id, Timestamp, Timestamp)>, said: &serde_json::Value) {
+        if let Some((account, from, to)) = stretch
+            && said["calendarTaken"].as_bool() == Some(true)
+        {
+            self.ews_calendar_was_read(account, from, to, crate::now_ms());
+        }
+    }
+
     /// A Send/Receive of an Exchange server account starts: a read in flight is called off, and
     /// nothing of it is taken in (it may have been asked for before a change went up).
     pub(crate) fn ews_calendar_stop(&mut self) {
         if let Some(job) = self.ews_calendar.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// As [`ews_calendar_stop`](Self::ews_calendar_stop), for a read of `account` only (a run
+    /// beside the first starts, #2418).
+    pub(crate) fn ews_calendar_stop_for(&mut self, account: Id) {
+        if self.ews_calendar.job.as_ref().is_some_and(|job| job.account == account) {
+            self.ews_calendar_stop();
+        }
+    }
+
+    /// Another mailbox took the place of the open one: a read in flight is called off, and what
+    /// was read and failed is forgotten (its account ids may name others there, #2418).
+    pub(crate) fn ews_calendar_forget(&mut self) {
+        self.ews_calendar_stop();
+        self.ews_calendar = EwsCalendar::default();
     }
 
     /// Take in the answer of the job in flight, once it is there.
@@ -254,7 +277,14 @@ impl MailApp {
 /// The account and the stretch a calendar read that went well read; `None` for one that didn't. A
 /// Send/Receive's calendar part that came whole and was taken in counts as read so.
 pub(crate) fn read_stretch(result: &EwsDirectoryResult) -> Option<(Id, i64, i64)> {
-    if !result.errors.is_empty() || result.auth_refused || !result.untrusted.is_empty() || result.busy_for.is_some() {
+    // (A calendar list or a calendar that came in part leaves the days to be read again, #2416, #2418.)
+    if !result.errors.is_empty()
+        || result.auth_refused
+        || !result.untrusted.is_empty()
+        || result.busy_for.is_some()
+        || result.calendars.as_ref().is_some_and(|list| !list.complete)
+        || result.events.iter().any(|download| !download.complete)
+    {
         return None;
     }
     let from = result.events.iter().map(|download| download.from).min()?;

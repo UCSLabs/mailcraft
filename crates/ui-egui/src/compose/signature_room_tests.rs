@@ -38,9 +38,15 @@ fn rect(h: &Window, kind: &str) -> Rect {
     h.state().hit.rect(kind, 0).unwrap_or_else(|| panic!("{kind} is drawn"))
 }
 
-/// How far below the end of the owner's text the original starts.
+/// The top of the first thing drawn under the owner's text: the quote links where they are drawn
+/// (#1006), otherwise the original.
+fn under_text(h: &Window) -> f32 {
+    h.state().hit.rect("composeEditQuote", 0).map(|r| r.min.y).unwrap_or_else(|| rect(h, "composeQuote").min.y)
+}
+
+/// How far below the end of the owner's text the original starts, or the links above it where they are drawn (#1006).
 fn gap(h: &Window) -> f32 {
-    rect(h, "composeQuote").min.y - rect(h, "composeBody").max.y
+    under_text(h) - rect(h, "composeBody").max.y
 }
 
 #[test]
@@ -126,8 +132,8 @@ fn a_reply_under_an_html_signature_shown_as_designed_keeps_its_room() {
 }
 
 /// An HTML signature edited as its simpler copy: the copy is laid out in the text, as any
-/// signature in it is, and only the way back to the HTML is drawn under it; the original follows
-/// that, with no room kept under the copy.
+/// signature in it is, and the way back to the HTML is drawn under it; what follows (the original,
+/// or the links above it, #1006) starts within a line, with no room kept under the copy.
 #[test]
 fn a_reply_under_the_simpler_copy_of_an_html_signature_ends_with_it() {
     let mut a = app();
@@ -146,7 +152,8 @@ fn a_reply_under_the_simpler_copy_of_an_html_signature_ends_with_it() {
     let quote = rect(&h, "composeQuote");
     assert!(body.height() < ROOM, "the copy ends the text, with no room under it: {body:?}");
     assert!(back.min.y >= body.max.y - 1.0 && quote.min.y >= back.max.y, "the link, then the original, under the text: {body:?} {back:?} {quote:?}");
-    assert!(quote.min.y - back.max.y <= LINE, "the original follows the link: {back:?} {quote:?}");
+    let next = under_text(&h);
+    assert!(next - back.max.y <= LINE, "what follows the link is within a line: {back:?} next {next}");
 }
 
 #[test]

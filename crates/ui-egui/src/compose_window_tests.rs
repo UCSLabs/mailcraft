@@ -502,6 +502,19 @@ fn a_reply_quotes_the_message_as_the_place_it_was_asked_for_reads_it() {
     }
 }
 
+/// Details, from the toolbar of a message's own window: its window opens, for that message.
+#[test]
+fn details_in_a_messages_window_open_the_details_of_that_message() {
+    let mut h = window(app());
+    let message = h.state().session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
+    script(&mut h, "ui.openWindow", json!({"message": message}));
+    let rect = h.state().hit.rect("windowDetails", message).expect("Details in the message's window");
+    click(&mut h, rect.center());
+    let Some(crate::dialogs::Dialog::ViewSource(source)) = h.state().dialog.as_ref() else { panic!("Details isn't open") };
+    assert!(source.details);
+    assert!(source.text.contains("Subject: "), "{}", source.text);
+}
+
 #[test]
 fn insert_link_in_a_forwards_window_comes_up_over_that_window() {
     let mut h = window(app());

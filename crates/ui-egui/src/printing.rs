@@ -73,6 +73,7 @@ impl PrintError {
         match self {
             PrintError::Printer => tl!("That printer can't be printed to.").to_string(),
             PrintError::Pages => tl!("The pages to print aren't a list of page numbers.").to_string(),
+            PrintError::File(e) if e.is_empty() => tl!("The file to print couldn't be written.").to_string(),
             PrintError::File(e) => crate::i18n::fmt(tl!("The file to print couldn't be written: {error}"), &[("error", e)]),
             PrintError::Refused => tl!("The printer didn't take the job. Check that it is on and connected, or Save as PDF instead.").to_string(),
             PrintError::NoAnswer => {
@@ -188,6 +189,30 @@ pub fn valid_range(text: &str) -> bool {
             _ => false,
         }
     })
+}
+
+/// How many of a print's `total` pages the range `text` (see [`valid_range`]) picks: each page
+/// once, none past the last.
+pub fn pages_in_range(text: &str, total: usize) -> usize {
+    let mut picked = std::collections::BTreeSet::new();
+    for part in text.split(',') {
+        let mut ends = part.splitn(2, '-').map(|n| n.trim().parse::<usize>().ok());
+        let (Some(Some(a)), b) = (ends.next(), ends.next()) else { continue };
+        let b = b.flatten().unwrap_or(a).min(total);
+        picked.extend(a.max(1)..=b);
+    }
+    picked.len()
+}
+
+/// What the report says of a print sent to `{printer}`: the `chosen` pages it prints and, for a
+/// print cut at the most pages (#2263), how many the print kept, which a range doesn't change (#2431).
+pub fn printing_said(chosen: usize, pages: usize, cut: bool) -> String {
+    let printing = tln!(chosen, "Printing {n} page on {printer}", "Printing {n} pages on {printer}");
+    if !cut {
+        return printing;
+    }
+    let kept = tln!(pages, "Only the first {n} page is printed: the rest is left out", "Only the first {n} pages are printed: the rest is left out");
+    format!("{printing}. {kept}")
 }
 
 /// A print laid out for one paper: its bytes, page count and whether it stops at the most pages
@@ -604,17 +629,9 @@ impl PrintDialog {
                     color: self.color,
                     paper: if self.letter { "Letter" } else { "A4" },
                 };
-                // The report outlives the dialog (#2263): a print cut at the most pages says so.
-                let said = if cut {
-                    tln!(
-                        pages,
-                        "Printing {n} page on {printer}. Only the first {n} page is printed: the rest is left out",
-                        "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
-                    )
-                } else {
-                    tln!(pages, "Printing {n} page on {printer}", "Printing {n} pages on {printer}")
-                };
-                let said = crate::i18n::fmt(&said, &[("printer", &printer.label)]);
+                // What the range picks is what prints, not the whole print (#2431).
+                let chosen = if self.all_pages { pages } else { pages_in_range(&self.range, pages) };
+                let said = crate::i18n::fmt(&printing_said(chosen, pages, cut), &[("printer", &printer.label)]);
                 let submit = host.submit.clone();
                 app.print_job = Some(Sending { answer: background("print-job", move || submit(job)), said });
                 self.sent = true;

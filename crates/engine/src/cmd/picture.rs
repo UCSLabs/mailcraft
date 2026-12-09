@@ -37,7 +37,36 @@ pub fn specs() -> Vec<CommandSpec> {
                 r#"{"id": number (a picture in the message's text, as insert.picture answered), "width": number (pixels; more than 1920 is 1920) | null (its own width)} — the width the picture is shown and sent at, its height in proportion; one step of the message's undo (compose.undo). The width is the picture's, not the place's: where one picture stands twice in the text (a draft that names one cid: twice), both are sized. Answers {"id", "width"}"#,
             )
             .when_writing(needs_resize),
+        CommandSpec::new("compose.picture.replace", "Replace Picture", "Picture Format › Change Picture", replace)
+            .pure()
+            .params(
+                r#"{"id": number (a picture in the message's text, as insert.picture answered), "data": base64 (the new picture's bytes), "file"?: string (its name)} — puts the new picture in the place of the one `id` names, which keeps its width and description; the same caps as insert.picture. Not a step of the message's undo: it is for a picture that was put in as a still frame and is replaced by the animated one when that has come (#2132). Answers {"id", "bytes"}"#,
+            )
+            .when_writing(needs_resize),
     ]
+}
+
+fn replace(s: &mut Session, v: &Value) -> CmdResult {
+    if let Some(reason) = needs_resize(s) {
+        return Err(fail(reason));
+    }
+    let id = p::u64(v, "id").and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad("`id` is a picture's id (a number)"))?;
+    let data = p::str(v, "data").ok_or_else(|| bad("`data` is the new picture's bytes, in base64"))?;
+    if data.len() > MAX_SOURCE_BYTES / 3 * 4 + 1024 {
+        return Err(failed!("a picture in a message is at most {mb} MB", mb = MAX_PICTURE_BYTES >> 20));
+    }
+    let (_, bytes) = super::source(&json!({"data": data}))?;
+    let file = p::str(v, "file").unwrap_or("picture");
+    let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
+    if !c.body.text().pictures().contains(&id) {
+        return Err(failed!("no picture {id} was put in this message", id));
+    }
+    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    model::replace(&mut c.pictures, &held, id, file, bytes).map_err(|e| fail(e.to_string()))?;
+    c.dirty = true;
+    c.note_body_edit();
+    let bytes: usize = c.pictures.iter().filter(|p| held.contains(&p.id)).map(|p| p.data.len()).sum();
+    Ok(json!({"id": id, "bytes": bytes}))
 }
 
 /// Enabled as [`needs_picture`] is: a signature's pictures are sized with signature.picture.set.

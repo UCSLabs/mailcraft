@@ -21,7 +21,8 @@ pub(super) fn check(t: &RichText) {
         assert!(p.list == ListKind::None || p.align == Align::Left, "a list item is left: {t:?}");
         for r in &p.runs {
             assert!(!r.text.is_empty(), "{t:?}");
-            assert!(r.text.chars().all(|c| c == '\t' || !c.is_control()), "{t:?}");
+            // A tab stays. Naming the manual line break matches `!is_control` for U+2028.
+            assert!(r.text.chars().all(|c| c == '\t' || c == LINE_BREAK || !c.is_control()), "{t:?}");
             assert_eq!(r.style.clone().clean(), r.style);
         }
         for w in p.runs.windows(2) {
@@ -44,6 +45,42 @@ fn plain_text_is_one_paragraph_per_line() {
     check(&t);
     assert_eq!(RichText::from_plain("").paragraphs().len(), 1);
     assert!(RichText::new().is_empty());
+}
+
+#[test]
+fn a_manual_line_break_stays_inside_its_paragraph() {
+    let typed = RichText::from_plain(&format!("one{LINE_BREAK}two"));
+    assert_eq!(typed.paragraphs().len(), 1);
+    assert_eq!(typed.text(), format!("one{LINE_BREAK}two"));
+    assert_eq!(typed.to_plain(), "one\ntwo");
+    // U+2028 is not a control character, so naming it in `clean_line` does not change the filter.
+    // The text an agent reads is a newline of the same length.
+    assert!(!LINE_BREAK.is_control());
+    assert_eq!(RichBody::new(typed.clone()).plain(), "one\ntwo");
+    assert_eq!(RichBody::new(typed.clone()).plain().chars().count(), typed.len());
+    check(&typed);
+    let mut t = RichText::from_plain("one");
+    let n = t.insert(t.len(), &LINE_BREAK.to_string(), &Style::default()).unwrap();
+    t.insert(n, "two", &Style::default()).unwrap();
+    assert_eq!(t.text(), typed.text());
+    check(&t);
+}
+
+#[test]
+fn backspace_after_a_manual_line_break_in_a_list_deletes_the_break() {
+    let mut b = RichBody::from_plain(&format!("Agenda{LINE_BREAK}see notes"));
+    b.toggle_list(ListKind::Numbered).unwrap();
+    let at = "Agenda".chars().count() + 1;
+    b.select(at, at).unwrap();
+    b.backspace().unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), "Agendasee notes");
+    // At the item's real start, Backspace still ends the list before it joins anything.
+    b.select(0, 0).unwrap();
+    b.backspace().unwrap();
+    assert_eq!(b.text().list_at(0), ListKind::None);
+    assert_eq!(b.text().text(), "Agendasee notes");
 }
 
 #[test]
@@ -779,6 +816,58 @@ fn failed_edits_change_nothing() {
 }
 
 #[test]
+fn writing_the_plain_text_back_keeps_a_manual_line_break() {
+    let mut b = RichBody::from_plain(&format!("one{LINE_BREAK}two"));
+    b.select(0, 3).unwrap();
+    b.toggle_bold().unwrap();
+    b.toggle_list(ListKind::Numbered).unwrap();
+    let seen = b.plain();
+    assert_eq!(seen, "one\ntwo");
+    // What an agent read, written back unchanged: still one item, the break still a break.
+    b.set_plain(&seen).unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}two"));
+    assert!(b.text().all(0, 3, |s| s.bold).unwrap());
+    // A change after the break keeps the break.
+    b.set_plain("one\nthree").unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}three"));
+    // A newline in the part that changed starts a paragraph.
+    b.set_plain("one\nthree\nfour").unwrap();
+    assert_eq!(b.text().paragraphs().len(), 2);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}three\nfour"));
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+}
+
+#[test]
+fn a_paragraph_break_next_to_a_manual_break_keeps_its_newline() {
+    let mut t = RichText::from_plain(&format!("one{LINE_BREAK}\ntwo"));
+    assert_eq!(t.paragraphs().len(), 2);
+    // Written back unchanged: the manual break stays a break, and the paragraph stays a paragraph.
+    t.set_text("one\n\ntwo").unwrap();
+    assert_eq!(t.text(), format!("one{LINE_BREAK}\ntwo"));
+    // One newline left. It is the paragraph break; the manual break was the one beside it.
+    t.set_text("one\ntwo").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.text(), "one\ntwo");
+
+    let mut t = RichText::from_plain(&format!("one\n{LINE_BREAK}two"));
+    t.set_text("one\n\ntwo").unwrap();
+    assert_eq!(t.text(), format!("one\n{LINE_BREAK}two"));
+    t.set_text("one\ntwo").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.text(), "one\ntwo");
+
+    let mut t = RichText::from_plain(&format!("one{LINE_BREAK}\ntwo"));
+    t.set_text("one\n\nTWO").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.paragraphs()[0].text(), format!("one{LINE_BREAK}"));
+    assert_eq!(t.paragraphs()[1].text(), "TWO");
+}
+
+#[test]
 fn a_plain_editor_change_keeps_formatting_and_is_one_step() {
     let mut b = RichBody::from_plain("Hello world");
     b.select(0, 5).unwrap();
@@ -1130,4 +1219,34 @@ fn a_font_read_from_a_file_that_isnt_one_costs_a_run_its_font_and_nothing_else()
     // An empty or absurd name is no font either, and `clean` lets it go.
     assert!(serde_json::from_str::<Style>(r#"{"font":""}"#).unwrap().clean().font.is_none());
     assert!(serde_json::from_str::<Style>(&format!(r#"{{"font":"{}"}}"#, "z".repeat(5000))).unwrap().clean().font.is_none());
+}
+
+/// A manual line break (Shift+Enter) ends a sentence's word and a typing step as Enter does (#2429).
+#[test]
+fn a_manual_line_break_capitalises_and_ends_the_typing_step_as_enter_does() {
+    for end in ["\n", &LINE_BREAK.to_string()] {
+        let mut body = RichBody::default();
+        for ch in "hello. world".chars() {
+            body.type_with_auto_capitalization(&ch.to_string(), "en").unwrap();
+        }
+        body.type_with_auto_capitalization(end, "en").unwrap();
+        assert!(body.plain().starts_with("Hello. World"), "{end:?}: {:?}", body.plain());
+        body.type_text("next").unwrap();
+        assert!(body.undo());
+        assert!(body.plain().starts_with("Hello. World") && !body.plain().contains("next"), "{end:?}: {:?}", body.plain());
+    }
+}
+
+/// Typed without capitalising, a manual line break is a typing step's end too: Undo takes back
+/// what came after it, then the break, each alone (#2429).
+#[test]
+fn a_manual_line_break_ends_a_plain_typing_step() {
+    let mut body = RichBody::default();
+    body.type_text("abc").unwrap();
+    body.type_text(&LINE_BREAK.to_string()).unwrap();
+    body.type_text("next").unwrap();
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc\n", "the break is kept");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc");
 }

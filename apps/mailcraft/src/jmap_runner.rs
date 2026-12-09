@@ -87,6 +87,8 @@ pub(crate) fn patience(kind: RequestKind) -> Duration {
         RequestKind::Download => 300,
         // (A message that goes out, uploaded before it is sent: as large as one downloaded whole.)
         RequestKind::Upload => 300,
+        // (The desktop app listens to no event source: the head of an answer alone, as a session's.)
+        RequestKind::EventSource => 30,
     })
 }
 

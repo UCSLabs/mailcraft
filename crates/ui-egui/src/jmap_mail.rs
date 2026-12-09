@@ -77,6 +77,14 @@ impl MailApp {
         self.passwords.get(&account).cloned()
     }
 
+    /// The server of the JMAP account `account` turned its secret down: it is forgotten, the next
+    /// Send/Receive asks for it again (the host for its own), and no round by itself goes back until
+    /// then. A run's end ([`MailApp::poll_jmap`]) and a watch's ([`crate::idle_watch`], #1522) alike.
+    pub(crate) fn jmap_secret_refused(&mut self, account: Id) {
+        self.passwords.remove(&account);
+        self.jmap_refused.insert(account);
+    }
+
     /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has
     /// just typed. Asks for it the first time, unless the host holds the credential.
     pub(crate) fn start_jmap_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
@@ -208,10 +216,7 @@ impl MailApp {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
             if std::mem::take(&mut self.sync_refused) {
-                // Turned down: the next Send/Receive asks for it again (the host for its own), and
-                // no round by itself goes back until then.
-                self.passwords.remove(&account);
-                self.jmap_refused.insert(account);
+                self.jmap_secret_refused(account);
             } else if whole {
                 // And nothing is left of the last run's problems.
                 self.note_sync_problems(account, &[], true);
