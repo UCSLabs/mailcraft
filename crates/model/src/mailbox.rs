@@ -4033,6 +4033,13 @@ impl Mailbox {
         self.rules_on(id, if now { Ruling::Now } else { Ruling::Arriving }, clock).0
     }
 
+    /// Run Rules Now over message `id` with the rules `among` takes alone, in the order they run:
+    /// the Rules window's All accounts runs those for every account, and leaves the account's own
+    /// out (#786).
+    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> Vec<String> {
+        self.rules_on_among(id, Ruling::Now, clock, &among).0
+    }
+
     /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
     /// A first download, older mail, or a move from another device is already there; a mailbox
     /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
@@ -4048,13 +4055,23 @@ impl Mailbox {
     }
 
     fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(String, String)>) {
+        self.rules_on_among(id, ruling, clock, &|_| true)
+    }
+
+    fn rules_on_among(
+        &mut self,
+        id: Id,
+        ruling: Ruling,
+        clock: &crate::RuleClock,
+        among: &dyn Fn(&Rule) -> bool,
+    ) -> (Vec<String>, Vec<(String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
         // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
         // is no new mail of the owner's, and theirs leave it alone (#2276).
         let ruled = if now { self.rules_owner(account) } else { account };
-        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
+        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).filter(|r| among(r)).cloned().collect();
         // What the pane shows of its body, worked out once for the rules that read it, within
         // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
         // wait, in order, for a later turn ([`Mailbox::run_rules_due`]), and run then as they

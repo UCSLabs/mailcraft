@@ -36,12 +36,12 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"account"?: number} — the rules (of that account, an online archive's owner's for the archive, and those for every account, in the order they run); each says where it is kept: "server", "waiting" (to go to the server), "here" (with why when it can't go there) or "everyAccount""#,
         ),
         CommandSpec::new("rules.run", "Run Rules Now", "Folder › Clean Up", run)
-            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
+            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone), "everyAccount"?: bool (true: the rules for every account alone, as the Rules window's All accounts lists them; not with `id`)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
         CommandSpec::new("rules.fromMessage", "Always Move Messages From", "Home › Move", from_message)
             .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
         CommandSpec::new("rules.move", "Move Rule", "Home › Move", move_rule).params(
-            r#"{"id": number, "direction": "up"|"down"} — within its list: the rules its account's server keeps, those of this computer for its account, or those for every account (from before rules had accounts; they run after the server's rules and before the account's own of this computer); a rule the server doesn't let be changed moves too, and goes back to its place there if the server won't have it"#,
+            r#"{"id": number, "direction": "up"|"down"} — within its list: the rules its account's server keeps, those of this computer for its account, or those for every account (from before rules had accounts; they run after the account's own); a rule the server doesn't let be changed moves too, and goes back to its place there if the server won't have it"#,
         ),
         CommandSpec::new("rules.keepOnServer", "Keep Rule on Server", "Home › Move", keep_on_server).params(
             r#"{"id": number, "account"?: number (for a rule for every account: the Microsoft account whose server is to keep it, which it is then for alone)} — a rule kept on this computer goes to its Microsoft account's server at the next look, when the server can do all of it"#,
@@ -797,21 +797,65 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"rules": rules}))
 }
 
-/// Run every enabled rule for the folder's account on the messages of `folder`, those its server
-/// has among them, or the rule `only` alone; answers how many messages a rule acted on.
-fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
+/// Which rules `rules.run` runs, read from its params once, for the command and the agent's
+/// question alike: every rule switched on for the mail's account, the one `id` names, or with
+/// `everyAccount` those for every account alone, as the Rules window's All accounts lists them
+/// (#786).
+#[derive(Clone, Copy)]
+pub(crate) enum Running {
+    All,
+    One(Id),
+    ForEveryAccount,
+}
+
+impl Running {
+    pub(crate) fn of(v: &Value) -> Result<Self, CmdError> {
+        match (p::id_strict(v, "id")?, p::opt_bool(v, "everyAccount")?.unwrap_or(false)) {
+            (Some(_), true) => Err(bad("name one rule by `id`, or the rules for every account by `everyAccount`, not both")),
+            (Some(rule), false) => Ok(Self::One(rule)),
+            (None, true) => Ok(Self::ForEveryAccount),
+            (None, false) => Ok(Self::All),
+        }
+    }
+
+    /// The rule named by `id`.
+    pub(crate) fn one(self) -> Option<Id> {
+        match self {
+            Self::One(rule) => Some(rule),
+            _ => None,
+        }
+    }
+
+    /// Whether rule `r` is among those run, whatever mail they run over.
+    fn takes(self, r: &Rule) -> bool {
+        match self {
+            Self::All => true,
+            Self::One(rule) => r.id == rule,
+            Self::ForEveryAccount => r.account == 0,
+        }
+    }
+
+    /// Whether rule `r` runs over the mail of `ruled` (an online archive's: its owner, #2276).
+    pub(crate) fn runs(self, r: &Rule, ruled: Id) -> bool {
+        r.enabled && r.is_for(ruled) && self.takes(r)
+    }
+}
+
+/// Run the enabled rules `running` takes for the folder's account on the messages of `folder`,
+/// those its server has among them; answers how many messages a rule acted on.
+fn run_on(s: &mut Session, folder: Id, running: Running) -> usize {
     let ids: Vec<Id> = s.mailbox.messages_in(folder).map(|m| m.id).collect();
     // (An online archive's folder: its owner's rules, #2276.)
     let account = s.mailbox.folder(folder).map_or(0, |f| s.mailbox.rules_owner(f.account));
     // A rule that reads the body reads it whole, and a calendar part: one kept on disk is brought
     // in first (one that can't be read says so in its place, and is matched as that). A calendar
     // part too large to be shown isn't brought in for a rule either.
-    let running = |r: &&Rule| r.enabled && r.is_for(account) && only.is_none_or(|o| o == r.id);
-    let reads_bodies = s.mailbox.rules.iter().filter(running).any(Rule::reads_body);
+    let runs = |r: &&Rule| running.runs(r, account);
+    let reads_bodies = s.mailbox.rules.iter().filter(runs).any(Rule::reads_body);
     // So does one that reads the lines of the header block kept outside memory (words in the
     // header, an automatic reply's mark): brought in for the rules, and let go of again once they
     // have run.
-    let reads_headers = s.mailbox.rules.iter().filter(running).any(Rule::reads_header);
+    let reads_headers = s.mailbox.rules.iter().filter(runs).any(Rule::reads_header);
     let clock = s.rule_clock();
     ids.into_iter()
         .filter(|id| {
@@ -819,9 +863,9 @@ fn run_on(s: &mut Session, folder: Id, only: Option<Id>) -> usize {
                 let _ = s.load_where(*id, crate::session::is_readable_calendar_part);
             }
             let brought = if reads_headers { bring_in_header(s, *id) } else { None };
-            let ran = match only {
-                Some(rule) => s.mailbox.run_rule(*id, rule, &clock),
-                None => !s.mailbox.run_rules(*id, true, &clock).is_empty(),
+            let ran = match running {
+                Running::One(rule) => s.mailbox.run_rule(*id, rule, &clock),
+                _ => !s.mailbox.run_rules_among(*id, |r| running.takes(r), &clock).is_empty(),
             };
             if let Some(brought) = brought {
                 let_go_of_header(s, *id, brought);
@@ -859,19 +903,19 @@ fn let_go_of_header(s: &mut Session, id: Id, (was, whole): (Arc<Message>, Arc<Me
 
 fn run(s: &mut Session, v: &Value) -> CmdResult {
     let folder = p::id_strict(v, "folder")?.unwrap_or(s.view.folder);
-    let only = p::id_strict(v, "id")?;
+    let running = Running::of(v)?;
     let Some(account) = s.mailbox.folder(folder).map(|f| f.account) else {
         return Err(failed!("no folder with id {id}", id = folder));
     };
     if !s.mailbox.rules_reach(account) {
         return Err(failed!("The rules leave a shared mailbox's mail alone: its rules are its own."));
     }
-    if let Some(rule) = only
+    if let Some(rule) = running.one()
         && !s.mailbox.rules.iter().any(|r| r.id == rule)
     {
         return Err(failed!("no rule with id {id}", id = rule));
     }
-    let matched = run_on(s, folder, only);
+    let matched = run_on(s, folder, running);
     Ok(json!({"matched": matched}))
 }
 
@@ -925,7 +969,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let id = s.mailbox.alloc_id();
     rule.id = id;
     s.mailbox.rules.push(rule);
-    let matched = run_on(s, source, Some(id));
+    let matched = run_on(s, source, Running::One(id));
     Ok(json!({"id": id, "matched": matched}))
 }
 

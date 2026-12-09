@@ -309,6 +309,58 @@ fn a_rule_for_every_account_moves_among_those_alone_and_runs_after_an_accounts_o
     assert_eq!(both(&s), (strings(&["Mine", "Every", "Second"]), strings(&["Theirs", "Every", "Second"])));
 }
 
+/// Run Rules Now with the rules for every account alone, as the Rules window's All accounts
+/// lists them, runs those over the account's mail and leaves its own rules alone, which that list
+/// doesn't show (#786); without it, both run. A rule named too is refused, as is a flag as text.
+#[test]
+fn run_rules_now_for_every_account_leaves_an_accounts_own_rules_alone() {
+    let (mut s, account, _, _) = session();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let m = s.mailbox.add_message(Message { folder: inbox, account, subject: "Weekly".into(), ..Default::default() }).unwrap();
+    s.mailbox.rules.push(Rule {
+        id: 900,
+        name: "Every".into(),
+        enabled: true,
+        conditions: vec![Condition::SubjectContains(vec!["Weekly".into()])],
+        actions: vec![Action::Flag],
+        ..Default::default()
+    });
+    add(&mut s, account, "Mine", json!([{"type": "subjectContains", "value": "Weekly"}]), json!([{"type": "markRead"}]));
+    let every = json!({"folder": inbox, "everyAccount": true});
+    assert_eq!(run(&mut s, "rules.run", every)["matched"], 1);
+    let flagged = |s: &Session| s.mailbox.message(m).unwrap().flag == mailcraft_model::FlagStatus::Flagged;
+    assert!(flagged(&s), "the rule for every account ran");
+    assert!(!s.mailbox.message(m).unwrap().read, "the account's own rule ran under All accounts");
+    s.mailbox.message_mut(m).unwrap().flag = mailcraft_model::FlagStatus::None;
+    assert_eq!(run(&mut s, "rules.run", json!({"folder": inbox}))["matched"], 1);
+    assert!(flagged(&s) && s.mailbox.message(m).unwrap().read, "both run over the account's mail");
+    for wrong in [json!({"folder": inbox, "id": 900, "everyAccount": true}), json!({"folder": inbox, "everyAccount": "yes"})] {
+        assert!(s.run("rules.run", &wrong).is_err(), "{wrong}");
+    }
+}
+
+/// An agent's Run Rules Now with the rules for every account alone is asked about as that: the
+/// question says so, and an account's own rule that would move its mail onto another server,
+/// which doesn't run, doesn't make it a send (#786).
+#[test]
+fn an_agents_run_of_the_rules_for_every_account_is_asked_as_those_alone() {
+    use crate::agent::{Access, Class, classify, describe};
+    let (mut s, account, _, _) = session();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let other = run(&mut s, "account.add", json!({"email": "noor@example.org", "kind": "microsoft"}))["id"].as_u64().unwrap();
+    let theirs = s.mailbox.add_folder(other, None, "Kept").unwrap();
+    let file = json!({"name": "File", "account": account, "server": false, "conditions": [{"type": "subjectContains", "value": "Weekly"}],
+        "actions": [{"type": "moveTo", "value": theirs}]});
+    run(&mut s, "rules.add", file);
+    let all = json!({"folder": inbox});
+    assert!(matches!(classify(&s, "rules.run", &all), Access::Owner(Class::Send)), "{:?}", classify(&s, "rules.run", &all));
+    let every = json!({"folder": inbox, "everyAccount": true});
+    assert!(!matches!(classify(&s, "rules.run", &every), Access::Owner(Class::Send)), "{:?}", classify(&s, "rules.run", &every));
+    let said = describe(&s, "rules.run", &every);
+    assert!(said.starts_with("run the rules for every account on "), "{said}");
+    assert!(!said.contains("noor@example.org"), "{said}");
+}
+
 #[test]
 fn a_rule_deleted_while_the_server_was_making_it_is_deleted_there_too() {
     let deleted_while_sent = || {

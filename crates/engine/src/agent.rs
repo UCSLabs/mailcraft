@@ -1344,11 +1344,11 @@ fn rules_make_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String, 
             }
         }
         "rules.run" => {
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else { return out };
+            let (Ok(folder), Ok(running)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else { return out };
             if let Some(a) = mb.folder(folder.unwrap_or(s.view.folder)).map(|f| f.account) {
                 // (Over an online archive's mail, its owner's rules, as `rules.run` runs them: #2276.)
                 let ruled = mb.rules_owner(a);
-                for r in mb.rules.iter().filter(|r| r.enabled && r.is_for(ruled) && only.is_none_or(|o| o == r.id)) {
+                for r in mb.rules.iter().filter(|r| running.runs(r, ruled)) {
                     rule_makes_in_outlook(mb, r, Some(a), Counted::Alone, &mut out);
                 }
             }
@@ -2096,12 +2096,12 @@ fn rules_onto_another_server(s: &Session, id: &str, params: &Value) -> bool {
         }
         // The rules that run over the folder: those for its account's mail, or the one named.
         "rules.run" => {
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else { return false };
+            let (Ok(folder), Ok(running)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else { return false };
             let from = mb.folder(folder.unwrap_or(s.view.folder)).map(|f| f.account).filter(|a| mb.rules_reach(*a));
             // (Over an online archive's mail, its owner's rules, moving the archive's mail: #2276.)
             from.is_some_and(|a| {
                 let ruled = mb.rules_owner(a);
-                mb.rules.iter().any(|r| r.enabled && r.is_for(ruled) && only.is_none_or(|o| o == r.id) && rule_onto_server(s, r, Some(a)).is_some())
+                mb.rules.iter().any(|r| running.runs(r, ruled) && rule_onto_server(s, r, Some(a)).is_some())
             })
         }
         _ => false,
@@ -3489,18 +3489,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         // Named whatever it is asked as: the folder, its account and the rules (#566).
         "rules.run" => {
             // (Named wrongly, the command refuses it: not the folder in view or every rule.)
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else {
+            let (Ok(folder), Ok(which)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else {
                 return "run the rules on a folder or a rule named in a way that can't be read".to_string();
             };
+            let only = which.one();
             let folder = folder.unwrap_or(s.view.folder);
             let from = s.mailbox.folder(folder).map(|f| f.account);
             // (Over an online archive's mail, its owner's rules, moving the archive's mail: #2276.)
-            let running: Vec<&mailcraft_model::Rule> = s
-                .mailbox
-                .rules
-                .iter()
-                .filter(|r| r.enabled && from.is_some_and(|a| r.is_for(s.mailbox.rules_owner(a))) && only.is_none_or(|o| o == r.id))
-                .collect();
+            let running: Vec<&mailcraft_model::Rule> =
+                s.mailbox.rules.iter().filter(|r| from.is_some_and(|a| which.runs(r, s.mailbox.rules_owner(a)))).collect();
             // The accounts whose servers the run moves mail onto, and those it copies mail onto,
             // each once.
             let (mut moves, mut copies): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
@@ -3537,6 +3534,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             );
             let what = match only.and_then(|o| s.mailbox.rules.iter().find(|r| r.id == o)) {
                 Some(r) => format!("the rule {}", quoted(&r.name)),
+                None if matches!(which, crate::cmd::rules::Running::ForEveryAccount) => "the rules for every account".to_string(),
                 None => "the rules".to_string(),
             };
             let mut text = format!("run {what} on {place}");

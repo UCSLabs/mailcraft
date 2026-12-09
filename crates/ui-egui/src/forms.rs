@@ -6224,9 +6224,9 @@ pub(crate) mod rules {
             let room = error_room(ui, &self.error);
             body_over(ui, room, |ui| {
                 let said = match (apart, any_apart, on_server) {
-                    (true, _, _) => tl!(
-                        "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
-                    ),
+                    (true, _, _) => {
+                        tl!("Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules.")
+                    }
                     (false, true, true) => tl!(
                         "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
                     ),
@@ -6324,7 +6324,10 @@ pub(crate) mod rules {
                     if button.clicked()
                         && let Some(folder) = run_in
                     {
-                        *run = Some(("rules.run", json!({"folder": folder})));
+                        // With All accounts chosen, the rules listed: those for every account
+                        // alone, never the hidden own rules of the account whose mail it is.
+                        let params = if account == 0 { json!({"folder": folder, "everyAccount": true}) } else { json!({"folder": folder}) };
+                        *run = Some(("rules.run", params));
                     }
                     if let Some(n) = ran {
                         // (What the rules changed, as the status bar says it.)

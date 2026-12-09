@@ -434,6 +434,48 @@ fn rules_for_every_account_are_listed_apart_under_all_accounts() {
     assert!(h.query_by_label("All accounts").is_none());
 }
 
+/// With All accounts chosen, Run Rules Now runs the rules listed there, those for every account,
+/// and leaves the account's own alone, which that list doesn't show (#786).
+#[test]
+fn run_rules_now_under_all_accounts_runs_the_rules_listed_there_alone() {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    let rule = json!({"name": "Mine", "conditions": [{"type": "subjectContains", "value": "x"}], "actions": [{"type": "markRead"}]});
+    app.execute("rules.add", rule).unwrap();
+    let id = app.session.mailbox.alloc_id();
+    app.session.mailbox.rules.push(Rule {
+        id,
+        name: "Old".into(),
+        enabled: true,
+        conditions: vec![mailcraft_model::Condition::SubjectContains(vec!["x".into()])],
+        actions: vec![Action::Flag],
+        ..Default::default()
+    });
+    let inbox = app.session.mailbox.inbox().unwrap();
+    let m = app.session.mailbox.add_message(mailcraft_model::Message { folder: inbox, subject: "x".into(), ..Default::default() }).unwrap();
+    app.session.view.folder = inbox;
+    app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
+    let mut h = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+        |ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        app,
+    );
+    h.run_steps(6);
+    h.get_by_role(egui::accesskit::Role::ComboBox).click();
+    h.run_steps(3);
+    h.get_by_label("All accounts").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Old").is_some() && h.query_by_label("Mine").is_none());
+    h.get_by_label("Run Rules Now").click();
+    h.run_steps(3);
+    let message = h.state().session.mailbox.message(m).unwrap().clone();
+    assert_eq!(message.flag, mailcraft_model::FlagStatus::Flagged, "the rule listed ran");
+    assert!(!message.read, "the account's own rule, not listed, ran too");
+}
+
 /// The window named open on a rule Edit Rule is greyed for (here an old one for every account, as
 /// `ui.dialog` with `edit` can name it) opens on the lists, not on a page that can't save it.
 #[test]
