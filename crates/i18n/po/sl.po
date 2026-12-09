@@ -5972,7 +5972,7 @@ msgid "Draft"
 msgstr "Osnutek"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Draft saved"
 msgstr "Osnutek je shranjen"
@@ -11269,8 +11269,8 @@ msgstr "Več rezultatov na strežniku"
 msgid "More about this"
 msgstr "Več o tem"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesBanner.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "More actions"
 msgstr "Več dejanj"
@@ -15695,8 +15695,8 @@ msgstr "Odstrani to izjemo"
 msgid "Remove your {format} key for {who} from this computer? It is deleted from the system's credential store, and MailCraft can't sign with it any more. Keep a copy of the file if you may need it again."
 msgstr "Želite s tega računalnika odstraniti svoj ključ {format} za {who}? Izbriše se iz sistemske shrambe poverilnic in MailCraft z njim ne more več podpisovati. Obdržite kopijo datoteke, če bo še potrebna."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Remove {name}"
 msgstr "Odstrani {name}"
@@ -17075,7 +17075,7 @@ msgid "Send Later"
 msgstr "Pošlji pozneje"
 
 #. interface
-#: crates/ui-egui/src/send_later.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Send Later…"
 msgstr "Pošlji pozneje…"

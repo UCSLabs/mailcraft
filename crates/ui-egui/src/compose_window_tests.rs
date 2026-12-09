@@ -172,7 +172,7 @@ fn new_email_starts_in_the_reading_pane_and_pops_out_into_a_window() {
     // It is on screen with its ribbon, in its own tabs, and the To line has the keyboard: what
     // is typed goes to it.
     assert!(h.state().hit.rect("window", w).is_some());
-    for tab in crate::windows::compose_window::TABS {
+    for tab in crate::windows::compose_window::tabs(h.state()) {
         assert!(h.state().hit.rect_in(w, "ribbonTab", crate::ribbon::hit_id(tab)).is_some(), "{tab}");
     }
     // Send is beside its lines, not in its ribbon too.

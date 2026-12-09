@@ -149,20 +149,39 @@ impl From<Mode> for String {
 
 /// The tabs in order. `File` opens Backstage; `Message`, `Insert`, `Format Text` and `Review` are
 /// there while a message is being written in the reading pane (a window of its own has them in
-/// its ribbon, [`show_window`]).
+/// its ribbon, [`show_window`]). In the card look a message being written has the design's tabs
+/// alone: File, Message, Insert, Format (with Review's proofing) and Options.
 pub fn tabs(app: &MailApp) -> Vec<&'static str> {
-    let mut tabs = vec!["File", "Home", "Send / Receive", "Folder", "View", "Help"];
-    // While a search is in the box, its own tab after Home.
+    let composing = crate::windows::compose_window::pane_compose(app).is_some();
+    let designed = composing && app.card_look();
+    let mut tabs = if designed {
+        let mut tabs = vec!["File"];
+        tabs.extend(crate::windows::compose_window::CARD_TABS);
+        tabs
+    } else {
+        vec!["File", "Home", "Send / Receive", "Folder", "View", "Help"]
+    };
+    // While a search is in the box, its own tab after Home (at the end where there is no Home).
     if searching(app) {
-        tabs.insert(2, "Search");
+        if designed {
+            tabs.push("Search");
+        } else {
+            tabs.insert(2, "Search");
+        }
     }
-    if crate::windows::compose_window::pane_compose(app).is_some() {
+    if composing && !designed {
         tabs.splice(1..1, ["Message", "Insert", "Options", "Format Text", "Review"]);
     }
     if crate::attachment_preview::pane_target(app).is_some() {
         tabs.push("Attachments");
     }
     tabs
+}
+
+/// The tab the ribbon shows when the one chosen isn't there any more: Home, or where there is
+/// no Home (a message being written in the card look) the first after File.
+fn fallback_tab(tabs: &[&'static str]) -> &'static str {
+    if tabs.contains(&"Home") { "Home" } else { tabs.iter().copied().find(|t| *t != "File").unwrap_or("Home") }
 }
 
 /// What a tab is called: in the card look Format Text is Format, as the design has it.
@@ -568,7 +587,14 @@ pub(crate) fn describe_tab(app: &MailApp, name: &str) -> Tab {
         "Message" => (message(app), "Message"),
         "Insert" => (insert(), "Insert"),
         "Options" => (options(app), "Options"),
-        "Format Text" => (format_text(app), "Format Text"),
+        "Format Text" => {
+            // In the card look, whose message being written has no Review tab, its proofing is here.
+            let mut tab = format_text(app);
+            if app.card_look() {
+                tab.groups.extend(review().groups);
+            }
+            (tab, "Format Text")
+        }
         "Review" => (review(), "Review"),
         "Attachments" => {
             (crate::attachment_preview::pane_target(app).map_or_else(|| Tab::of(Vec::new()), |(id, index)| attachments(id, index)), "Attachments")
@@ -3232,7 +3258,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     crate::attachment_preview::follow_message(app, 0, crate::attachment_preview::pane_message(app));
     let tabs = tabs(app);
     if !tabs.contains(&app.ui.tab.as_str()) {
-        app.ui.tab = "Home".into();
+        app.ui.tab = fallback_tab(&tabs).into();
     }
     let current = if app.ui.backstage { String::new() } else { app.ui.tab.clone() };
     // In the card look the tabs are in the title bar (`title_tabs`), and the ribbon is right under it.
@@ -3268,11 +3294,11 @@ pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64
 /// commands, in the main ribbon's layout (classic or simplified). What it runs acts on the
 /// window's message, which is the current one while the window is laid out.
 pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut &'static str) {
-    let tabs = crate::windows::compose_window::TABS;
+    let tabs = crate::windows::compose_window::tabs(app);
     if !tabs.contains(tab) {
         *tab = "Message";
     }
-    if let Some((chosen, _)) = strip(app, ui, &tabs, tab, egui::Id::unique(("tabs", window)))
+    if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window)))
         && let Some(chosen) = tabs.iter().find(|t| **t == chosen)
     {
         *tab = chosen;
@@ -3316,7 +3342,7 @@ pub(crate) fn title_tabs(app: &mut MailApp, ui: &mut Ui, pad: f32) {
     let t = Tokens::get(ui.ctx());
     let tabs = tabs(app);
     if !tabs.contains(&app.ui.tab.as_str()) {
-        app.ui.tab = "Home".into();
+        app.ui.tab = fallback_tab(&tabs).into();
     }
     let current = if app.ui.backstage { "File".to_string() } else { app.ui.tab.clone() };
     let mut clicked = None;

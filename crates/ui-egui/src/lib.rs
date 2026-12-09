@@ -3455,6 +3455,10 @@ impl MailApp {
             "ui.dismissSoftwareNotice" => software::dismiss(self),
             "ui.tab" => {
                 let Some(tab) = s("tab") else { return Some(Err("missing `tab`".into())) };
+                // (Review names Format in the card look's message being written, which has its
+                // proofing.)
+                let shown = ribbon::tabs(self);
+                let tab = if tab == "Review" && !shown.contains(&"Review") && shown.contains(&"Format Text") { "Format Text" } else { tab };
                 if tab == "File" {
                     if !self.ui.backstage {
                         self.ui.backstage_page = "info".into();
