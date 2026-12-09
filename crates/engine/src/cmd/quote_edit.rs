@@ -3,7 +3,9 @@
 //! Edit Original and Remove Original (#1006): the original a reply or forward in HTML carries
 //! below the owner's text becomes text of the message, to be cut, copied and deleted in part as
 //! any other, or goes whole. Either is one step of the message's undo, which puts the original
-//! back as it was carried (with the files of a forward that went with it).
+//! back as it was carried (with the files of a forward that went with it). Opening a reply or
+//! forward folds the original in with `opening` when the message has not been edited yet: no
+//! undo step, and the message is not marked changed.
 //!
 //! The original is received mail made fit to quote (`mailcraft_html::quotable`): it is read as a
 //! paste is, its links held to what a reader follows, its own pictures (`cid:`) put in the text
@@ -22,7 +24,7 @@ use mailcraft_model::shown::PartIndex;
 use mailcraft_model::{Attachment, RichText};
 use serde_json::{Value, json};
 
-use super::fail;
+use super::{bad, fail, p};
 use crate::session::QuoteAway;
 use crate::{CmdResult, CommandSpec, Compose, ComposeMode, Quote, Session};
 
@@ -37,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("compose.editQuote", "Edit Original", "Message", edit_quote)
             .pure()
-            .params(r#"{} — the original a reply or forward in HTML carries below the text becomes text of the message, after it, to be edited, cut and deleted in part as any other; its pictures (cid:) become pictures of the text within the caps (at most 5 MB each, 20 MB and 30 together), and a forward's file it draws goes as that picture, no longer as a file. Pictures from the web and past the caps are left out of the text; on a forward, one the original draws that the text cannot take is put among the files, so it still goes. Fails, and changes nothing, when the original is too large to take in whole. One step of the message's undo (compose.undo), which puts the original back as it was and takes those added files off again. Answers {"picturesLeftOut": number}"#)
+            .params(r#"{"opening"?: bool} — the original a reply or forward in HTML carries below the text becomes text of the message, after it, to be edited, cut and deleted in part as any other; its pictures (cid:) become pictures of the text within the caps (at most 5 MB each, 20 MB and 30 together), and a forward's file it draws goes as that picture, no longer as a file. Pictures from the web and past the caps are left out of the text; on a forward, one the original draws that the text cannot take is put among the files, so it still goes. Fails, and changes nothing, when the original is too large to take in whole. One step of the message's undo (compose.undo), which puts the original back as it was and takes those added files off again. With `opening` true the original is folded in as part of opening an untouched message: no undo step, and the message is not marked changed; refused once the message has edits. Answers {"picturesLeftOut": number}"#)
             .when_writing(needs_quote),
         CommandSpec::new("compose.removeQuote", "Remove Original", "Message", remove_quote)
             .pure()
@@ -111,10 +113,19 @@ fn take_out(c: &mut Compose, quote: Quote, files: Vec<Attachment>, added: Vec<At
     c.dirty = true;
 }
 
-fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
+fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
+    p::only(v, &["opening"])?;
+    let opening = match v.get("opening") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(bad("`opening` is true or false")),
+    };
     let (mode, draft) = s.compose.as_ref().map(|c| (c.mode, c.draft)).unwrap_or_default();
     let forward = keeps_forward_files(s, mode, draft);
     let (c, quote) = the_quote(s)?;
+    if opening && (c.dirty || c.body.undo_len() > 0 || c.body.can_redo()) {
+        return Err(fail("the message was already edited"));
+    }
     let parts = parts_of(c, &quote);
     let own = quote.pictures.len();
     let index = PartIndex::new(&parts);
@@ -160,7 +171,11 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
     // A blank line between the owner's text and the original.
     let mut fragment = RichText::from_paragraphs(vec![Default::default()]);
     fragment.append(&rich).map_err(|e| fail(e.to_string()))?;
-    c.body.append_marked(&fragment, Mark { picture: QUOTE_STEP, width: None }).map_err(|e| fail(e.to_string()))?;
+    if opening {
+        c.body.append_initial(&fragment).map_err(|e| fail(e.to_string()))?;
+    } else {
+        c.body.append_marked(&fragment, Mark { picture: QUOTE_STEP, width: None }).map_err(|e| fail(e.to_string()))?;
+    }
     (c.pictures, c.picture_seq) = (pictures, seq);
     let files: Vec<Attachment> = taken.iter().filter(|i| **i >= own).filter_map(|i| parts.get(*i).cloned()).collect();
     // Everything on the quote is what a read-only forward sends with it (`attachments_of` sends
@@ -171,7 +186,14 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
     } else {
         Vec::new()
     };
-    take_out(c, quote, files, added);
+    if opening {
+        c.attachments.retain(|a| !files.iter().any(|f| same_part(a, f)));
+        put_files(&mut c.attachments, &added);
+        c.quote = None;
+        c.quote_away = QuoteAway::default();
+    } else {
+        take_out(c, quote, files, added);
+    }
     Ok(json!({"picturesLeftOut": left_out}))
 }
 

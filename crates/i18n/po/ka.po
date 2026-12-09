@@ -6172,6 +6172,12 @@ msgid "Edit task"
 msgstr "დავალების რედაქტირება"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "პასუხებსა და გადაგზავნებში საწყისი წერილის ჩემი ტექსტის ნაწილად რედაქტირება"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27967,6 +27973,12 @@ msgstr "წერილი უბრალო ტექსტია; ჯერ H
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "წერილი დაშიფრული არ არის"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "შეტყობინება უკვე დარედაქტირებულია"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

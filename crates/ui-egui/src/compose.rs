@@ -3,7 +3,7 @@
 //! Writing a message: recipients, subject, attachments and the body, in place of the reading pane.
 
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
-use mailcraft_engine::ComposeMode;
+use mailcraft_engine::{BodyFormat, ComposeMode};
 use serde_json::json;
 
 use crate::theme::{Tokens, paint_clipped, regular};
@@ -263,6 +263,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
 /// take the keyboard when it has just opened and nothing has it (not one that opened behind the
 /// owner's window).
 pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keyboard: bool) {
+    // Before the frame is laid out, so an original that becomes body text is drawn at full height
+    // on the first frame, with no flash of the links above a read-only quote.
+    maybe_edit_quote_on_open(app);
     let t = Tokens::get(ui.ctx());
     let Some(c) = Shown::of(app) else { return };
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -270,7 +273,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     if let Some(warning) = app.session.compose.as_ref().map(|c| c.signature_file_warning.clone()).filter(|w| !w.is_empty()) {
         ui.colored_label(t.orange, warning);
     }
-    if app.session.compose.as_ref().is_some_and(|c| c.format == mailcraft_engine::BodyFormat::Plain && c.has_pictures()) {
+    if app.session.compose.as_ref().is_some_and(|c| c.format == BodyFormat::Plain && c.has_pictures()) {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(t.orange, tl!("Pictures are not included in plain-text messages. Switch to HTML to include them."));
             if ui.button(tl!("Switch to HTML")).clicked() {
@@ -424,6 +427,47 @@ fn encryption_line(app: &mut MailApp, ui: &mut Ui) {
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
 }
 
+/// With Edit the original on, a reply or forward that has not been touched yet has its HTML
+/// original made into body text as it opens. A refusal (the original is too large to take in
+/// whole, or over the editor's size) is remembered for this compose id and left silent: the
+/// read-only original and its links stay.
+/// An open signature is not remembered, so the original converts once File › Signatures closes.
+fn maybe_edit_quote_on_open(app: &mut MailApp) {
+    if !app.session.prefs.edit_original || app.session.signature_edit.is_some() {
+        return;
+    }
+    let Some(id) = app
+        .session
+        .compose
+        .as_ref()
+        .filter(|c| c.quote.is_some() && c.format == BodyFormat::Html && !c.dirty && c.body.undo_len() == 0 && !c.body.can_redo())
+        .map(|c| c.id)
+    else {
+        return;
+    };
+    if app.quote_auto_edited.contains(&id) {
+        return;
+    }
+    app.quote_auto_edited.retain(|&kept| app.session.composing_by_id(kept).is_some());
+    app.quote_auto_edited.insert(id);
+    // `session.run`, not `MailApp::run`: a refusal must not flash in the status bar or clear `last_error`.
+    if let Ok(answer) = app.session.run("compose.editQuote", &json!({"opening": true})) {
+        note_pictures_left_out(app, &answer);
+    }
+}
+
+/// Pictures from the web (or too large to keep) that Edit original left out of the text.
+fn note_pictures_left_out(app: &mut MailApp, answer: &serde_json::Value) {
+    let n = answer["picturesLeftOut"].as_u64().unwrap_or(0);
+    if n > 0 {
+        app.status(tln!(
+            n,
+            "{n} picture of the original couldn't be put in your text (from the web, or too large).",
+            "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+        ));
+    }
+}
+
 /// Above the original a reply or forward in HTML carries: Edit original makes it text of the
 /// message, to be cut, copied and deleted in part as any other, and Remove original leaves it
 /// out (#1006). Undo puts it back either way.
@@ -444,14 +488,7 @@ fn quote_links(app: &mut MailApp, ui: &mut Ui) {
     if edit.clicked()
         && let Ok(answer) = app.run("compose.editQuote", json!({}))
     {
-        let n = answer["picturesLeftOut"].as_u64().unwrap_or(0);
-        if n > 0 {
-            app.status(tln!(
-                n,
-                "{n} picture of the original couldn't be put in your text (from the web, or too large).",
-                "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
-            ));
-        }
+        note_pictures_left_out(app, &answer);
     }
     if remove.clicked() {
         let _ = app.run("compose.removeQuote", json!({}));

@@ -8,6 +8,7 @@ use egui::{Event, Key, Modifiers};
 use egui_kittest::Harness;
 use mailcraft_engine::Session;
 use mailcraft_model::rich::{ListKind, Selection};
+use mailcraft_model::{Address, Attachment, Body, Message};
 use serde_json::json;
 
 use super::editor;
@@ -1249,4 +1250,120 @@ fn the_keyboard_puts_the_original_back_after_edit_or_remove() {
         assert!(h.state().session.compose.as_ref().unwrap().quote.is_some(), "{label}");
         assert_eq!(plain(&h), before, "{label}");
     }
+}
+
+/// With Edit the original on, a reply opens with the original already in the body:
+/// no links, not an edit, and undo does not put the read-only original back.
+#[test]
+fn a_reply_opens_with_the_original_in_the_body_when_edit_original_is_on() {
+    let mut a = app();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.as_deref().is_some_and(|h| h.contains("84.00"))).map(|m| m.id).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_none());
+    assert!(!h.state().session.compose.as_ref().unwrap().dirty);
+    assert!(plain(&h).contains("84.00"), "{:?}", plain(&h));
+    assert!(h.state().hit.rect("composeEditQuote", 0).is_none());
+    assert!(h.state().hit.rect("composeRemoveQuote", 0).is_none());
+    let before = plain(&h);
+    let _ = h.state_mut().execute("compose.undo", json!({}));
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_none());
+    assert_eq!(plain(&h), before);
+}
+
+/// Edit the original stays off for a reply whose Redo can still put typed text back, even after
+/// Save Draft cleared the changed mark. Redo restores that text and the original stays.
+#[test]
+fn edit_original_does_not_convert_a_reply_with_saved_redo_history() {
+    let mut a = app();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.as_deref().is_some_and(|h| h.contains("84.00"))).map(|m| m.id).unwrap();
+    a.execute("mail.reply", json!({"id": id})).unwrap();
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    a.execute("compose.type", json!({"text": "Thanks"})).unwrap();
+    a.execute("compose.undo", json!({})).unwrap();
+    a.execute("compose.saveDraft", json!({})).unwrap();
+    {
+        let c = a.session.compose.as_ref().unwrap();
+        assert!(!c.dirty);
+        assert_eq!(c.body.undo_len(), 0);
+        assert!(c.body.can_redo());
+        assert!(c.quote.is_some());
+    }
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_some());
+    assert!(h.state().hit.rect("composeEditQuote", 0).is_some());
+    h.state_mut().execute("compose.redo", json!({})).unwrap();
+    h.run_steps(2);
+    let c = h.state().session.compose.as_ref().unwrap();
+    assert!(c.body.plain().contains("Thanks"), "{:?}", c.body.plain());
+    assert!(c.quote.is_some());
+}
+
+/// A Plain Text forward kept as a draft is not folded in when Edit the original is on, and the
+/// picture it carried still goes as an ordinary file. An HTML forward still opens already edited.
+#[test]
+fn plain_text_forward_draft_is_not_auto_converted_and_keeps_its_picture() {
+    let mut a = app();
+    let inbox = a.session.mailbox.inbox().unwrap();
+    let account = a.session.mailbox.accounts[0].id;
+    let logo = Attachment {
+        content_id: "logo@thread.example".into(),
+        inline: true,
+        ..Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec())
+    };
+    let notes = Attachment::new("notes.pdf", "application/pdf", vec![1, 2, 3]);
+    let id = a
+        .session
+        .mailbox
+        .add_message(Message {
+            account,
+            folder: inbox,
+            message_id: "forward.1@thread.example".into(),
+            from: Address::new("Rowan Vale", "rowan@thread.example"),
+            to: vec![Address::new("Avery Quinn", "avery@lumen.example")],
+            subject: "Chart".into(),
+            date: NOW,
+            body: Body {
+                text: "The chart".into(),
+                html: Some("<html><body><p>The chart</p><img src=\"cid:logo@thread.example\" alt=\"logo\"></body></html>".into()),
+            },
+            attachments: vec![logo, notes],
+            ..Default::default()
+        })
+        .unwrap();
+    a.execute("mail.forward", json!({"id": id})).unwrap();
+    a.execute("compose.set", json!({"to": "maya@lumen.example"})).unwrap();
+    a.execute("compose.formatPlain", json!({})).unwrap();
+    let draft = a.execute("compose.saveDraft", json!({})).unwrap()["draft"].as_u64().unwrap();
+    a.execute("compose.close", json!({})).unwrap();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    a.execute("mail.editDraft", json!({"id": draft})).unwrap();
+    let mut h = window(a);
+    h.run_steps(2);
+    {
+        let c = h.state().session.compose.as_ref().unwrap();
+        assert_eq!(c.format, mailcraft_engine::BodyFormat::Plain);
+        assert!(c.quote.is_some());
+        assert!(c.pictures.is_empty());
+    }
+    let sent = h.state_mut().execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    {
+        let m = h.state().session.mailbox.message(sent).unwrap();
+        assert!(m.body.html.is_none());
+        assert!(m.attachments.iter().any(|a| a.name == "logo.png" && !a.inline));
+        assert!(m.attachments.iter().any(|a| a.name == "notes.pdf" && !a.inline));
+    }
+    // An HTML forward with the option on still folds the original in as it opens.
+    h.state_mut().execute("mail.forward", json!({"id": id})).unwrap();
+    h.run_steps(2);
+    let c = h.state().session.compose.as_ref().unwrap();
+    assert!(c.quote.is_none());
+    assert!(c.pictures.iter().any(|p| p.name == "logo.png"));
+    assert!(c.attachments.iter().any(|a| a.name == "notes.pdf"));
+    assert!(!c.attachments.iter().any(|a| a.name == "logo.png"));
 }

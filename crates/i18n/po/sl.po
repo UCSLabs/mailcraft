@@ -6186,6 +6186,12 @@ msgid "Edit task"
 msgstr "Uredi opravilo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Uredi izvirno sporočilo v odgovorih in posredovanjih kot del mojega besedila"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -28086,6 +28092,12 @@ msgstr "sporočilo je navadno besedilo; najprej ga preklopite na HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "sporočilo ni šifrirano"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "sporočilo je bilo že urejeno"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

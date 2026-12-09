@@ -6167,6 +6167,12 @@ msgid "Edit task"
 msgstr "Editar tarea"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Editar el mensaje original en las respuestas y los reenvíos como parte de mi texto"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27931,6 +27937,12 @@ msgstr "el mensaje es de texto sin formato; cámbielo primero a HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "el mensaje no está cifrado"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "el mensaje ya se editó"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

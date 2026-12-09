@@ -6164,6 +6164,12 @@ msgid "Edit task"
 msgstr "编辑任务"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "在回复和转发中将原始邮件作为我的正文的一部分编辑"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27898,6 +27904,12 @@ msgstr "此邮件为纯文本格式；请先切换为 HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "邮件未加密"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "邮件已被编辑"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
