@@ -7,7 +7,7 @@
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::auto_replies::{NOT_SUPPORTED, NOT_READ};
+use super::auto_replies::{NOT_READ, NOT_SUPPORTED};
 use super::sieve_replies::{CHANGED_ELSEWHERE, NO_CONTACTS, NO_SCHEDULE, NO_VACATION};
 use crate::Session;
 use crate::agent::{self, Access, Class};
