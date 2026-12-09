@@ -69,6 +69,12 @@ struct PublicServer {
     /// Answer pf-one with three contacts, one to a page: partial pages that are not the last
     /// are allowed, and the walk must step over them rather than stand still.
     onepager: bool,
+    /// Answer pf-one with two pages over three entries whose seam is a distribution list: the
+    /// step back re-lists the group, and only the raw page bounds tell that from a shift.
+    edge_group: bool,
+    /// Answer pf-held with two pages over two contacts, the second leading with the first
+    /// one's last at a newer version than the caller holds.
+    held_overlap: bool,
     /// Name one more own book, `pf-late`, once the picked book pf-m-0 has been listed: made
     /// between the two inventories of the own books.
     late_book: bool,
@@ -115,6 +121,8 @@ impl PublicServer {
             tight: false,
             own_big: 0,
             onepager: false,
+            edge_group: false,
+            held_overlap: false,
             late_book: false,
             busy: false,
             old_at_cap: false,
@@ -466,6 +474,48 @@ impl HttpExchange for PublicServer {
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-o-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Single {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
+        } else if find_item && self.edge_group && body.contains("Id=\"pf-one") {
+            // (Two pages over three entries with a distribution list at their seam: the step
+            // back re-lists the group, so the second page leads with it and not with a
+            // contact — only the raw page bounds match here (#1270 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-e-1\" ChangeKey=\"K1\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-e-2\" ChangeKey=\"K1\"/></t:Contact>\
+                     <t:Grouped><t:ItemId Id=\"g-e-1\" ChangeKey=\"K1\"/></t:Grouped>",
+                    3,
+                    false,
+                ))
+            } else {
+                Some(items_raw(
+                    "<t:Grouped><t:ItemId Id=\"g-e-1\" ChangeKey=\"K1\"/></t:Grouped>\
+                     <t:Contact><t:ItemId Id=\"c-e-3\" ChangeKey=\"K1\"/></t:Contact>",
+                    3,
+                    true,
+                ))
+            }
+        } else if body.contains("<m:GetItem") && self.edge_group && body.contains("Id=\"c-e-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-e-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-e-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Edge {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.held_overlap && body.contains("Id=\"pf-held") {
+            // (Two contacts over two pages, the second leading with the first page's last —
+            // the step back — and naming that overlap at a newer version (#1365 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-h-1\" ChangeKey=\"K1\"/></t:Contact><t:Contact><t:ItemId Id=\"c-h-2\" ChangeKey=\"K1\"/></t:Contact>",
+                    2,
+                    false,
+                ))
+            } else {
+                Some(items_raw("<t:Contact><t:ItemId Id=\"c-h-2\" ChangeKey=\"K2\"/></t:Contact>", 2, true))
+            }
         } else if find_item && self.tight && body.contains("Id=\"pf-t") {
             // (Three books against the run's room: the first two fill their share exactly and
             // wait, the third comes whole out of the first pass. pf-t2 answers its second
@@ -603,6 +653,32 @@ fn run(server: &PublicServer, request: &EwsDirectoryRequest) -> EwsDirectoryResu
 
 fn picked(id: &str, name: &str, kind: PublicFolderKind) -> PublicFolder {
     PublicFolder { id: id.into(), name: name.into(), kind }
+}
+
+fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server: &'a E) -> crate::run::Run<'a, E> {
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    crate::run::Run {
+        client,
+        exchange: server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+    }
 }
 
 /// Nothing that makes, changes, deletes, moves or sends anything was asked.
@@ -1118,8 +1194,58 @@ fn a_server_that_pages_one_entry_at_a_time_is_still_walked_to_its_end() {
     let result = run(&server, &request);
     let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-one")).expect("the book is told");
     assert_eq!(book.contacts.len(), 3, "{}", book.contacts.len());
-    assert!(book.complete, "a one-entry page moves the walk on instead of spinning on its offset");
+    // (The walk does step over the one-entry pages rather than spinning on its offset — but
+    // each boundary it steps whole has nothing to be checked against, and an entry deleted
+    // between two requests would step its neighbour over unseen: the book isn't whole and
+    // none of it may be taken for gone (#1270 review).)
+    assert!(!book.complete, "a one-entry page moves the walk on, and leaves its next boundary unverified");
     nothing_written(&server);
+}
+
+#[test]
+fn a_distribution_list_at_the_page_edge_is_no_shift() {
+    // (The step back re-lists the entry a page ended with, whatever it was: a distribution
+    // list sits at the seam here, and a boundary check that compared contacts only would read
+    // the group's reappearance as the listing shifting under the walk (#1270 review).)
+    let server = PublicServer { edge_group: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-one", "Groups at the edge", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-one")).expect("the book is told");
+    let ids: Vec<String> = book.contacts.iter().map(|c| c.id.clone()).collect();
+    assert_eq!(ids, ["c-e-1", "c-e-2", "c-e-3"], "{}", book.contacts.len());
+    assert!(book.complete, "the raw page bounds match across the group: the listing held, and the book is whole");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
+    // (The entry a page ended with comes back at the front of the next one. The run holds it
+    // from an earlier read at no known version, and the overlap is where it learns the newer
+    // one: a walk that dropped the repeat unheard would leave the held contact at its old
+    // version for good (#1365 review).)
+    let server = PublicServer { held_overlap: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("pf-held").unwrap(),
+        change_key: None,
+        display_name: "Held book".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), String::new())]);
+    let Some(Ok((contacts, complete, _retry, _listing, changed))) = crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert!(complete, "the listing walked to its end and nothing was left unreadable");
+    assert!(contacts.is_empty(), "both contacts are held already: this read brings nothing new");
+    assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
 }
 
 #[test]

@@ -1414,6 +1414,82 @@ fn a_reused_event_dropped_by_a_cut_gives_its_room_back() {
     assert!(room.spent(), "the cut stays a budget cut: the calendars after this one wait for room handed back");
 }
 
+/// One recurring master as a calendar view brings it: it became one between the listing and
+/// the read, and the test sizes the room by it.
+fn master_a() -> String {
+    r#"<t:CalendarItem><t:ItemId Id="a-1" ChangeKey="k-a"/><t:UID>uid-2</t:UID><t:Subject>Course</t:Subject><t:Body BodyType="Text"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#.to_string()
+}
+
+/// A stand-in for one calendar whose view holds a master `a-1` (a plain appointment when the
+/// stretch was listed, a series by the time it is read) and one more appointment; every
+/// `GetItem` answers without a body.
+struct MasterInViewer;
+
+impl crate::http::HttpExchange for MasterInViewer {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") { format!("{}{}", master_a(), appointment("b-1", 0)) } else { master(0) };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            let message = |item: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            // (One response message per asked id, as the schema has it.)
+            let asked: String = ["s-1", "a-1", "b-1"]
+                .into_iter()
+                .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                .map(|id| {
+                    message(match id {
+                        "s-1" => master(0),
+                        "a-1" => master_a(),
+                        _ => appointment(id, 0),
+                    })
+                })
+                .collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// The room can also be spent while the view's items are read — and a master among them is
+/// dropped at the end, refunding its bytes. The budget-stop signal must survive that refund
+/// too: the readers queue the calendar for its retry on the signal, not on the bytes (#1365
+/// review).
+#[test]
+fn a_view_read_cut_by_the_room_stays_a_budget_cut() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let a = item_bytes(get_ok(&master_a()), "a-1");
+    let b = item_bytes(get_ok(&appointment("b-1", 0)), "b-1");
+    let mut run = directory_run(&client, &MasterInViewer);
+    // (Room for the series and the master — but one byte short of the master and the
+    // appointment together: the view's read stops at the appointment.)
+    let mut room = EventsRoom { events: 10, bytes: m + a + b - 1, ..EventsRoom::new() };
+    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the appointment didn't fit: the read isn't whole");
+    assert!(download.events.iter().all(|event| event.id != "a-1"), "the master is not kept, and gives its room back");
+    assert_eq!(room.bytes, m + a + b - 1 - m, "the refund still comes through: {} bytes left", room.bytes);
+    assert!(room.spent(), "the stop stays a budget cut even though the refunded master left usable room behind");
+}
+
 /// What the server did to a two-page contacts listing between its pages.
 #[derive(Clone, Copy)]
 enum Book {
@@ -1431,6 +1507,9 @@ enum Book {
     /// The pages line up, but the page after leads with a group the server gave no id: its
     /// first listed entry can't be named, so the overlap can't be confirmed either.
     IdlessLead,
+    /// The first page holds a single entry and isn't the last: it steps whole, and the page
+    /// after it starts after that entry with nothing to check it against.
+    OneEntry,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1453,7 +1532,10 @@ impl crate::http::HttpExchange for PagedContacts {
             .collect::<String>()
             .parse()
             .unwrap_or_default();
-        assert!(offset == 0 || offset == 2, "the second page is asked for at the overlap offset 2, not {offset}");
+        assert!(
+            offset == 0 || offset == 1 || offset == 2,
+            "the page after is asked for at the overlap offset — or at 1 where the page before it held a single entry and stepped whole — not at {offset}"
+        );
         let item = |id: &str| match id {
             "g" => "<t:DistributionList/>".to_string(),
             id if id.starts_with("d-") => format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#),
@@ -1466,12 +1548,15 @@ impl crate::http::HttpExchange for PagedContacts {
         let xml = match (offset, self.book) {
             (0, Book::GroupAtEdge) => page(&["c-1", "c-2", "d-1"], false),
             (0, Book::IdlessTail) => page(&["c-1", "c-2", "g"], false),
+            (0, Book::OneEntry) => page(&["c-1"], false),
             (0, _) => page(&["c-1", "c-2", "c-3"], false),
             (_, Book::Steady) => page(&["c-3", "c-4"], true),
             (_, Book::Shifted) => page(&["c-4", "c-5"], true),
             (_, Book::GroupAtEdge) => page(&["d-1", "c-3"], true),
             (_, Book::IdlessTail) => page(&["g", "c-3"], true),
             (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
+            // (c-2 is gone from the server's list: whoever took its place is never seen.)
+            (_, Book::OneEntry) => page(&["c-3", "c-4"], true),
         };
         Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
     }
@@ -1570,4 +1655,28 @@ fn a_page_leading_with_an_idless_group_is_not_whole() {
     let mut run = directory_run(&client, &idless);
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert!(!whole, "the page's first listed entry stays nameless: {ids:?}");
+}
+
+/// A page of a single entry steps whole: the page after it starts after that entry with nothing
+/// to check it against. When the server deleted the entry between the two requests, its
+/// neighbour moves up and the plain step ahead goes over it — a listing walked over such a
+/// boundary must not say a live contact is gone (#1270 review).
+#[test]
+fn a_page_of_one_entry_leaves_the_next_boundary_unverified() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let one = PagedContacts { book: Book::OneEntry };
+    let mut run = directory_run(&client, &one);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-3", "c-4"], "the walk moves on rather than standing still");
+    assert!(!whole, "the page after a one-entry page can't be checked against anything: {ids:?}");
 }

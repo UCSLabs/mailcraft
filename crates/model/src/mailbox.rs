@@ -6253,10 +6253,14 @@ impl Mailbox {
                 kept.opened_public.into_iter().map(move |o| (a.id, o.id))
             })
             .collect();
-        // (Of accounts that share a number, the first keeps it; the rest are renumbered below.)
+        // (Of accounts that share a number, the first keeps it; the rest are renumbered below.
+        // 0 stays out of the map: it is nobody's account — data naming it lives on this computer,
+        // whatever a damaged account saved under that number may have been (#1270 review).)
         let mut keeps: HashMap<Id, bool> = HashMap::new();
         for a in &self.accounts {
-            keeps.entry(a.id).or_insert(a.kind == crate::AccountKind::Exchange);
+            if a.id != 0 {
+                keeps.entry(a.id).or_insert(a.kind == crate::AccountKind::Exchange);
+            }
         }
         for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
             let stale = c.group == crate::PUBLIC_GROUP
@@ -6313,6 +6317,11 @@ impl Mailbox {
             a.clamp_sender_addresses();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
+                // (Never a number two accounts shared in the file: handing it to one of them
+                // again would leave its mirrors as unplaceable as they were (#1270 review).)
+                while self.next_id < Id::MAX && account_count.get(&self.next_id).is_some_and(|n| *n > 1) {
+                    self.next_id = self.next_id.saturating_add(1);
+                }
                 a.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 // (Only a number held by exactly one account hands its mirrors over: a number two
@@ -6353,23 +6362,46 @@ impl Mailbox {
         // (The mirrors of an account that got a new id go with it: a stale public calendar whose
         // account was renumbered would otherwise keep its cached events for ever (#1270 review).)
         if !account_renamed.is_empty() {
+            // (A calendar's cached events name its account too: the merge looks them up by it,
+            // and one left under the abandoned number would come back as a second copy and
+            // never leave again (#1270 review).)
+            let mut moved_cals: HashMap<Id, (Id, Id)> = HashMap::new();
             for c in &mut self.calendars {
                 if let Some(new) = account_renamed.get(&c.origin.account) {
+                    moved_cals.insert(c.id, (c.origin.account, *new));
                     c.origin.account = *new;
                 }
             }
-            // The books go with the account, and the contacts in a book whose origin must name
-            // the account its book now names (#1365 review).
-            let mut moved_books: HashMap<Id, Id> = HashMap::new();
+            if !moved_cals.is_empty() {
+                for e in self.events.values_mut() {
+                    let e = Arc::make_mut(e);
+                    if let Some((_, new)) = moved_cals.get(&e.calendar).filter(|(old, _)| e.origin.account == *old) {
+                        e.origin.account = *new;
+                    }
+                }
+            }
+            // The books go with the account, and a moved book's contact must name the account
+            // its book now names. A book number no single book holds — one two books share,
+            // or 0, the folder of the contacts kept on this computer — hands over nothing,
+            // and a contact moves only when its own origin names the account its book came
+            // from (#1365 review).
+            let mut book_count: HashMap<Id, usize> = HashMap::new();
+            for f in &self.contact_folders {
+                *book_count.entry(f.id).or_default() += 1;
+            }
+            let mut moved_books: HashMap<(Id, Id), Id> = HashMap::new();
             for f in &mut self.contact_folders {
                 if let Some(new) = account_renamed.get(&f.account) {
+                    let old = f.account;
                     f.account = *new;
-                    moved_books.insert(f.id, *new);
+                    if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
+                        moved_books.insert((f.id, old), *new);
+                    }
                 }
             }
             if !moved_books.is_empty() {
                 for c in self.contacts.values_mut() {
-                    if let Some(new) = moved_books.get(&c.folder) {
+                    if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
                         Arc::make_mut(c).origin.account = *new;
                     }
                 }

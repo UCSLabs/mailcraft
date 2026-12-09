@@ -70,6 +70,89 @@ fn a_local_calendar_stays_local_when_an_account_leaves_zero() {
     assert_eq!(mb.calendar(41).expect("the local calendar stands").origin.account, 0, "and the local calendar still names this computer");
 }
 
+/// A book saved under 0 — the number of the folder that holds the contacts kept on this
+/// computer — hands over nothing: local contacts stay local when a damaged account leaves the
+/// number behind (#1270 review).
+#[test]
+fn a_local_contact_stays_when_an_idless_book_moves() {
+    use crate::contact_sync::ContactFolder;
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 0, account: OUT_OF_RANGE, ..Default::default() });
+    let contact = mb.add_contact(Contact::default());
+    mb.repair();
+    let c = mb.contact(contact).expect("the contact stands");
+    assert_eq!((c.folder, c.origin.account), (0, 0), "contacts on this computer stay on this computer");
+}
+
+/// Two books saved under one number: which one survives is the folder repair's to decide, and
+/// the contacts of the other account's book must not be rewritten to the account the
+/// renumbering account just got (#1365 review).
+#[test]
+fn a_shared_book_id_rewrites_no_contacts() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "books/ada".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let contact =
+        mb.add_contact(Contact { folder: 50, origin: Origin { account: 1, id: "c-ada".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let c = mb.contact(contact).expect("the contact stands");
+    assert_eq!((c.folder, c.origin.account), (50, 1), "Ada's contact stays in Ada's book, whatever number Bob's account got");
+}
+
+/// A picked public calendar follows its renumbered account, and its cached events follow the
+/// calendar: the merge looks events up by the account they name, and an event left under the
+/// abandoned number would come back as a second copy and never leave (#1270 review).
+#[test]
+fn cached_events_follow_their_moved_calendar() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.calendars.push(Calendar {
+        id: 44,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = mb
+        .add_event(Event { calendar: 44, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    assert_eq!(mb.calendar(44).expect("the picked mirror stands").origin.account, fresh, "the mirror follows its account");
+    assert_eq!(mb.event(event).expect("the cached event stands").origin.account, fresh, "and the event names the number its calendar now names");
+}
+
+/// Two accounts saved under the number just beyond the biggest one the mailbox uses: the
+/// repair's fresh numbers skip the disputed one — handing it to the first account would leave
+/// the second's mirrors as unplaceable as they were (#1270 review).
+#[test]
+fn ambiguous_numbers_are_skipped_when_the_repair_hands_out_numbers() {
+    const TOP: Id = 1 << 53;
+    const DISPUTED: Id = TOP + 1;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    for email in ["ada@example.org", "bob@example.org"] {
+        mb.accounts.push(Account { id: DISPUTED, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
+    }
+    mb.repair();
+    let ids: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
+    assert!(ids.iter().all(|id| *id != DISPUTED), "the repair hands out numbers nobody disputes: {ids:?}");
+    assert_ne!(ids[0], ids[1], "and no number twice");
+}
+
 /// The contacts of a book that moves with its renumbered account name that account in their
 /// origin too, as the book does (#1365 review).
 #[test]

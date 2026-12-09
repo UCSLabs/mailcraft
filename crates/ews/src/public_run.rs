@@ -495,7 +495,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
                     Err(_) => continue,
                 };
-                let (contacts, complete, _retry, listing, changed) = more;
+                let (contacts, complete, retry, listing, changed) = more;
                 if let Some(book) = out
                     .contacts
                     .iter_mut()
@@ -524,7 +524,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         Err(_) => false,
                     };
                     book.complete |= complete && again;
-                    if !book.complete {
+                    // (Only a read the room cut short is worth another round: one the server
+                    // left a hole in — an entry without a usable id, an unreadable contact, an
+                    // unverified boundary — would meet the same hole again (#1365 review).)
+                    if !book.complete && retry {
                         still.push(picked);
                     }
                 }
@@ -615,16 +618,26 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
             junk |= page.contacts > page.ids.len();
-            junk |= back_to.as_ref().is_some_and(|last| page.ids.first().is_none_or(|(id, _)| id != last));
+            // (Against the raw first and last of each page: a distribution list ends one now
+            // and then, and the step back re-lists it — the page after leads with it, not with
+            // a contact, and only the raw ids tell a steady listing from a shifted one
+            // (#1270 review).)
+            junk |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
             let repeated = std::mem::take(&mut back_to);
-            back_to = page.ids.last().map(|(id, _)| id.clone());
+            back_to = page.last_listed.clone();
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
                 all_ids.insert(id.0.clone());
                 if repeated.as_deref().is_some_and(|last| last == id.0.as_str()) {
-                    // (The entry the page before ended with: the step back asked for it again.)
-                    continue;
+                    // (The entry the page before ended with: the step back asked for it again.
+                    // Its newer version stands, when this listing already holds an entry of it;
+                    // one held from an earlier read falls through to the check below, which
+                    // asks for the newer version when it differs (#1365 review).)
+                    if let Some(prior) = ids.iter_mut().chain(changed.iter_mut()).find(|(known, _)| *known == id.0) {
+                        prior.1.clone_from(&id.1);
+                        continue;
+                    }
                 }
                 if let Some(held) = seen.get(id.0.as_str()) {
                     // (Held already: read again only when it isn't known to be in this version,
@@ -655,7 +668,13 @@ impl<E: HttpExchange> Run<'_, E> {
             // neighbour, so there is nothing to check there (#1270 review).)
             let step = if moved <= 1 { moved } else { moved.saturating_sub(1) };
             if moved <= 1 {
+                // (A page of a single entry steps whole: the page after it starts after that
+                // entry with nothing to check it against — if the server deleted the entry
+                // between the two requests, its neighbour moves up and the step ahead goes
+                // over it. That boundary is unverified: the book isn't whole and none of its
+                // contacts may be taken for gone (#1270 review).)
                 back_to = None;
+                junk = true;
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }

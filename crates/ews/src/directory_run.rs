@@ -887,7 +887,12 @@ impl<E: HttpExchange> Run<'_, E> {
             back_to = page.last_listed.clone();
             for contact in page.ids {
                 if repeated.as_deref().is_some_and(|last| last == contact.0.as_str()) {
-                    // (The entry the page before ended with: the step back asked for it again.)
+                    // (The entry the page before ended with: the step back asked for it again.
+                    // Its newer version stands, when the listing says one — the entry sits at
+                    // the end of what was taken (#1365 review).)
+                    if let Some(prior) = ids.last_mut().filter(|prior| prior.0 == contact.0) {
+                        prior.1.clone_from(&contact.1);
+                    }
                     continue;
                 }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
@@ -908,8 +913,12 @@ impl<E: HttpExchange> Run<'_, E> {
             // whole, and there is nothing to check on the page after it.)
             let step = if page.listed <= 1 { page.listed } else { page.listed.saturating_sub(1) };
             if page.listed <= 1 {
+                // (A page of a single entry steps whole: the page after it starts after that
+                // entry with nothing to check it against — if the server deleted the entry
+                // between the two requests, its neighbour moves up and the step ahead goes
+                // over it. That boundary is unverified and the list isn't whole (#1270 review).)
                 back_to = None;
-                blind = false;
+                blind = true;
             } else {
                 blind = page.last_listed.is_none();
             }
@@ -1303,10 +1312,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        // (The stretch was cut short by an occurrence's series not fitting: this read hit the
-        // run's budget, and stays a cut one — the calendars after it wait for room handed back,
-        // and this one is retried when it comes.)
-        let cut_by_budget = cut < events.len();
+        // (Whether the room said stop at any point of this read — a view item that didn't fit
+        // its GetItem, an occurrence whose series id didn't fit: either way the run is through
+        // with its room, and stays so across the refund: the bytes come back for the retry,
+        // the signal stays (#1365 review).)
+        let budget_stop = room.full;
         // (What was charged for an event that isn't kept goes back to the room: a discarded
         // occurrence must not cost the next calendar its read, and what a cut download keeps is
         // exactly what its room pays for — the reused events included, which are charged just
@@ -1323,7 +1333,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         if !dropped.is_empty() {
             room.give_back(&dropped);
-            if cut_by_budget {
+            if budget_stop {
                 room.full = true;
             }
         }
