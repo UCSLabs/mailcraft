@@ -113,6 +113,27 @@ const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
 const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
+/// Whether a Google sign-in's page asks for the calendars too ([`ask_google_calendar`]).
+static GOOGLE_CALENDAR: AtomicBool = AtomicBool::new(false);
+
+/// Have Google sign-ins ask for the calendars beside the mail
+/// ([`mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE`]), for Google Calendar over CalDAV: set
+/// by the host while that ships switched off (`MAILCRAFT_DAV=1`), so that nobody is asked for a
+/// permission nothing uses. Google's page may let the owner leave it out: the mail goes on
+/// without it ([`mailcraft_model::dav_google::calendar_granted`] says which was given).
+pub fn ask_google_calendar(on: bool) {
+    GOOGLE_CALENDAR.store(on, Ordering::Relaxed);
+}
+
+/// What a Google sign-in asks for.
+fn google_scope() -> String {
+    google_scope_with(GOOGLE_CALENDAR.load(Ordering::Relaxed))
+}
+
+/// What a Google sign-in asks for, with the calendars or without.
+pub(crate) fn google_scope_with(calendar: bool) -> String {
+    if calendar { format!("{GOOGLE_SCOPE} {}", mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE) } else { GOOGLE_SCOPE.to_string() }
+}
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
     None => "",
@@ -364,7 +385,7 @@ impl Endpoints {
             OAuthProvider::Google => Endpoints {
                 authorize: GOOGLE_AUTHORIZE.into(),
                 token: GOOGLE_TOKEN.into(),
-                scope: GOOGLE_SCOPE.into(),
+                scope: google_scope(),
                 consent: String::new(),
                 fewer: String::new(),
                 lesser: String::new(),

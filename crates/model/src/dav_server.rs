@@ -105,6 +105,12 @@ pub struct DavServer {
     /// Either way it is held, and sent, per origin.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub separate_password: bool,
+    /// These are Google Calendar's, read with the account's Google sign-in (a bearer token) at
+    /// Google's one CalDAV origin ([`crate::dav_google`]): the one home is made from the account's
+    /// address, never typed, and every address must be Google's ([`DavServer::accepts`]). Used
+    /// only for an account that signs in with Google ([`crate::Account::google_calendar`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub google: bool,
     /// What is known of each collection, at most [`DavServer::MAX_COLLECTIONS`]. Not a setting.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub collections: Vec<DavCollectionState>,
@@ -124,6 +130,7 @@ impl std::fmt::Debug for DavServer {
             .field("username", &!self.username.is_empty())
             .field("trusted", &!self.trusted.is_empty())
             .field("separate_password", &self.separate_password)
+            .field("google", &self.google)
             .field("collections", &self.collections.len())
             .field("other", &!self.other.is_empty())
             .finish()
@@ -174,9 +181,47 @@ impl DavServer {
         homes.iter().try_for_each(|home| Self::check_home(home))
     }
 
+    /// The settings of Google Calendar for the Google account at `email`: its one home, read with
+    /// its Google sign-in. `None` for an address that isn't one.
+    pub fn google_for(email: &str) -> Option<DavServer> {
+        let home = crate::dav_google::google_calendar_home(email)?;
+        Some(DavServer { calendar_homes: vec![home], separate_password: true, google: true, ..Default::default() })
+    }
+
+    /// Whether `address` may be read under these settings: one of Google's CalDAV service for
+    /// Google's ([`crate::dav_google::is_google_caldav`]), else as [`DavServer::check_home`] says
+    /// (never Microsoft's or Google's hosts).
+    pub fn accepts(&self, address: &str) -> Result<(), &'static str> {
+        if self.google {
+            if crate::dav_google::is_google_caldav(address) { Ok(()) } else { Err("isn't an address of Google Calendar") }
+        } else {
+            Self::check_home(address)
+        }
+    }
+
+    /// The origins these settings read from: Google's one for Google's, else the homes' own
+    /// ([`DavServer::home_origins`]).
+    pub fn reads_from(&self) -> Vec<String> {
+        if self.google {
+            return if self.calendar_homes.is_empty() { Vec::new() } else { vec![crate::dav_google::GOOGLE_CALDAV_ORIGIN.to_string()] };
+        }
+        self.home_origins()
+    }
+
     /// Why these settings can't be used, when they can't: the setting at fault (`homes`,
     /// `username`, `trusted`) and why, in words that follow its name.
     pub fn problem(&self) -> Option<(&'static str, &'static str)> {
+        if self.google {
+            return if self.calendar_homes.len() != 1 || !self.contact_homes.is_empty() {
+                Some(("homes", "are Google Calendar's: one home, made from the account's address"))
+            } else if let Some(why) = self.calendar_homes.iter().find_map(|home| self.accepts(home).err()) {
+                Some(("homes", why))
+            } else if !self.trusted.is_empty() {
+                Some(("trusted", "is never pinned for Google Calendar"))
+            } else {
+                None
+            };
+        }
         if self.calendar_homes.is_empty() && self.contact_homes.is_empty() {
             return Some(("homes", "need a calendar or contacts address"));
         }
@@ -245,15 +290,27 @@ impl DavServer {
     pub fn repair(&mut self) -> bool {
         let before = (self.calendar_homes.len(), self.contact_homes.len(), self.collections.len(), self.trusted.clone());
         let mut changed = false;
+        // (Google's: one home, no address book, nothing pinned, no user name: it signs in with a
+        // token, never a password.)
+        if self.google {
+            changed |= !self.username.is_empty() || !self.separate_password;
+            self.contact_homes.clear();
+            self.trusted.clear();
+            self.username.clear();
+            self.separate_password = true;
+            self.calendar_homes.truncate(1);
+        }
+        let google = self.google;
+        let check = |address: &str| if google { DavServer { google, ..Default::default() }.accepts(address) } else { Self::check_home(address) };
         for homes in [&mut self.calendar_homes, &mut self.contact_homes] {
             let mut seen = std::collections::HashSet::new();
-            homes.retain(|home| Self::check_home(home).is_ok() && seen.insert(home.clone()));
+            homes.retain(|home| check(home).is_ok() && seen.insert(home.clone()));
             if homes.len() > Self::MAX_HOMES {
                 homes.truncate(Self::MAX_HOMES);
             }
         }
         let mut seen = std::collections::HashSet::new();
-        self.collections.retain(|c| Self::check_home(&c.href).is_ok() && seen.insert(c.href.clone()));
+        self.collections.retain(|c| check(&c.href).is_ok() && seen.insert(c.href.clone()));
         self.collections.truncate(Self::MAX_COLLECTIONS);
         for c in &mut self.collections {
             if c.name.chars().nth(crate::MAX_NAME).is_some() {
@@ -292,6 +349,9 @@ impl DavServer {
         let email = email.trim().to_lowercase();
         let user = if self.username.trim().is_empty() { email.clone() } else { self.username.trim().to_string() };
         let mut out = format!("{email}\n{user}\n{}", self.trusted.trim().to_lowercase());
+        if self.google {
+            out.push_str("\ngoogle");
+        }
         for home in &self.calendar_homes {
             out.push('\n');
             out.push_str(home.trim());
@@ -314,6 +374,7 @@ impl DavServer {
             all
         };
         homes(self) != homes(other)
+            || self.google != other.google
             || self.username.trim() != other.username.trim()
             || self.trusted.trim().to_lowercase() != other.trusted.trim().to_lowercase()
     }

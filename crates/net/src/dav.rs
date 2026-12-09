@@ -91,6 +91,16 @@ impl Default for Limits {
 /// has challenged.
 pub type Passwords<'a> = &'a dyn Fn(&str) -> Option<String>;
 
+/// How a run signs in: with passwords by origin, in answer to each origin's own `Basic`
+/// challenge, or, for Google Calendar's ([`DavAsk::google`]) alone, with the account's Google
+/// access token, sent to Google's one CalDAV origin
+/// ([`mailcraft_model::dav_google::GOOGLE_CALDAV_ORIGIN`]) and nowhere else.
+#[derive(Clone, Copy)]
+pub enum Sign<'a> {
+    Passwords(Passwords<'a>),
+    Token(&'a str),
+}
+
 /// The real wire: `https::send` with the owner's pinned certificate. A certificate that isn't
 /// accepted is kept for the window to show ([`Wire::certificate`]).
 pub struct Wire {
@@ -161,9 +171,14 @@ fn response_of(answer: https::Response) -> HttpResponse {
 /// Read what `ask` says from the real server: the job a host runs on a thread of its own. Besides
 /// the download, the certificate that was refused, when that is what stopped it.
 pub fn look(ask: &DavAsk, passwords: Passwords<'_>) -> (DavDownload, Option<CertificateProblem>) {
+    look_signed(ask, Sign::Passwords(passwords))
+}
+
+/// [`look`], signing in as `sign` says (Google Calendar's with the account's token).
+pub fn look_signed(ask: &DavAsk, sign: Sign<'_>) -> (DavDownload, Option<CertificateProblem>) {
     let wire = Wire::new(&ask.trusted);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-    let download = run(ask, passwords, &wire, now, &Limits::default());
+    let download = run_signed(ask, sign, &wire, now, &Limits::default());
     log::info!("calendar server: {} collections read, {:?}", download.collections.len(), download.problem);
     (download, wire.certificate())
 }
@@ -233,6 +248,9 @@ struct Run<'a> {
     x: &'a dyn HttpExchange,
     user: String,
     passwords: Passwords<'a>,
+    /// Google Calendar's: addresses are held to Google's CalDAV service, and the one credential is
+    /// the token, sent from the first request on.
+    google: Option<Secret>,
     limits: Limits,
     started: Instant,
     now: i64,
@@ -253,12 +271,43 @@ struct Run<'a> {
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
 /// origin challenges ([`Passwords`]). `now` is Unix seconds (for a `Retry-After` date).
 pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
+    run_signed(ask, Sign::Passwords(passwords), x, now, limits)
+}
+
+/// No password, ever: what a run for Google Calendar's is given in place of the passwords.
+fn no_password(_: &str) -> Option<String> {
+    None
+}
+
+/// [`run`], signing in as `sign` says. A token goes only with an ask for Google Calendar's, and a
+/// password never does: anything else ends the run before a request is made.
+pub fn run_signed(ask: &DavAsk, sign: Sign<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
     let mut out =
         DavDownload { account: ask.account, email: ask.email.clone(), server: ask.server.clone(), generation: ask.generation, ..Default::default() };
+    let (passwords, google): (Passwords<'_>, Option<Secret>) = match (ask.google, sign) {
+        (false, Sign::Passwords(passwords)) => (passwords, None),
+        (true, Sign::Token(token)) => match Secret::bearer(token) {
+            Ok(bearer) => (&no_password, Some(bearer)),
+            Err(_) => {
+                out.problem = DavProblem::SignInAgain;
+                return out;
+            }
+        },
+        // (A token for a server that isn't Google's, or a password for Google's: nothing is sent.)
+        (true, Sign::Passwords(_)) => {
+            out.problem = DavProblem::SignInAgain;
+            return out;
+        }
+        (false, Sign::Token(_)) => {
+            out.problem = DavProblem::UnsupportedSignIn;
+            return out;
+        }
+    };
     let mut run = Run {
         x,
         user: ask.username.clone(),
         passwords,
+        google,
         limits: limits.clone(),
         started: Instant::now(),
         now,
@@ -276,7 +325,7 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     // Whether a home was left out: what is listed is then not all there is.
     let mut left_out = ask.homes.len() > DavServer::MAX_HOMES;
     for home in ask.homes.iter().take(DavServer::MAX_HOMES) {
-        if DavServer::check_home(home).is_err() {
+        if !run.accepts(home) {
             run.skipped = run.skipped.saturating_add(1);
             left_out = true;
             continue;
@@ -305,19 +354,34 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
 }
 
 impl Run<'_> {
+    /// Whether a request may go to `url`: for Google Calendar's, an address of Google's CalDAV
+    /// service alone; else never Microsoft's or Google's hosts ([`DavServer::check_home`]).
+    fn accepts(&self, url: &str) -> bool {
+        if self.google.is_some() { mailcraft_model::dav_google::is_google_caldav(url) } else { DavServer::check_home(url).is_ok() }
+    }
+
+    /// The origin `url` is read from, under the run's rules.
+    fn key_of(&self, url: &str) -> Option<String> {
+        mailcraft_model::dav_google::dav_origin(self.google.is_some(), url)
+    }
+
     fn add_site(&mut self, url: &str) -> bool {
-        let Some(key) = mailcraft_model::origin_of(url) else { return false };
+        let Some(key) = self.key_of(url) else { return false };
         if self.sites.iter().any(|site| site.key == key) {
             return true;
         }
         let (Ok(origin), Ok(trusted)) = (Origin::parse(url), TrustedOrigin::from_account_settings(url)) else { return false };
         let anon = Endpoint::new(trusted.clone(), None);
-        self.sites.push(Site { key, origin, trusted, anon, authed: None, challenged: false });
+        // (Google's token goes from the first request: Google never challenges for a password,
+        // and its origin is the only one a Google run has.)
+        let authed = self.google.clone().map(|bearer| Endpoint::new(trusted.clone(), Some(bearer)));
+        let challenged = authed.is_some();
+        self.sites.push(Site { key, origin, trusted, anon, authed, challenged });
         true
     }
 
     fn site_of(&self, url: &str) -> Option<usize> {
-        let key = mailcraft_model::origin_of(url)?;
+        let key = self.key_of(url)?;
         self.sites.iter().position(|site| site.key == key)
     }
 
@@ -427,8 +491,9 @@ impl Run<'_> {
                     return Err(Fail::Skip);
                 }
             };
-            // Never to Microsoft's or Google's hosts, whatever an answer said.
-            if DavServer::check_home(request.url()).is_err() {
+            // Never to Microsoft's or Google's hosts, whatever an answer said (and for Google
+            // Calendar's, never off Google's CalDAV service).
+            if !self.accepts(request.url()) {
                 self.skip(1);
                 return Err(Fail::Skip);
             }
@@ -446,6 +511,11 @@ impl Run<'_> {
             };
             match status::classify(&response, self.now) {
                 Verdict::Unauthorized => {
+                    // (Google's token was refused: it ran out, or doesn't allow the calendars.
+                    // The owner signs in again; no password is asked for.)
+                    if self.google.is_some() {
+                        return Err(Fail::Stop(DavProblem::SignInAgain));
+                    }
                     if sent_credential {
                         return Err(Fail::Stop(DavProblem::WrongPassword));
                     }
@@ -524,9 +594,11 @@ impl Run<'_> {
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);
         let mut whole = !redirected && understood && has_base(&ms) && ms.skipped == 0 && !ms.capped && !ms.truncated;
-        // Only what is inside the home is one of its calendars.
+        // Only what is inside the home is one of its calendars. (Google keeps each calendar of the
+        // home at an address of its own on its CalDAV service, outside the home.)
+        let scope = if self.google.is_some() { mailcraft_model::dav_google::GOOGLE_CALDAV_ROOT } else { home };
         let before = ms.entries.len();
-        ms.entries.retain(|e| e.is_base || self.inside(site, home, &e.href));
+        ms.entries.retain(|e| e.is_base || (self.inside(site, scope, &e.href) && self.accepts(&e.href)));
         if ms.entries.len() != before {
             self.skip(before - ms.entries.len());
             whole = false;
@@ -910,3 +982,7 @@ fn found_of(entry: &Entry) -> Found {
 #[cfg(test)]
 #[path = "dav_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dav_google_tests.rs"]
+mod google_tests;

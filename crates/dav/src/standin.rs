@@ -39,8 +39,9 @@ pub const DAV_HEADER: &str = "1, 2, 3, calendar-access, addressbook, extended-mk
 pub struct Quirks {
     /// No `sync-collection` in `supported-report-set`, and a `REPORT` of it is refused.
     pub no_sync_collection: bool,
-    /// Google's layout: `/caldav/v2/user%40example.org/…` with an escaped `@`, absolute `href`s,
-    /// no `getctag`, no address books.
+    /// Google's layout: `/caldav/v2/user%40example.org/` with an escaped `@` as the home, each
+    /// calendar at `/caldav/v2/<calendar>/events/` (outside the home, as Google keeps them),
+    /// absolute `href`s, no `getctag`, no address books.
     pub google: bool,
     /// A plain resource (`personal.ics`, not a collection) in the calendar home, as SOGo keeps.
     pub sogo_plain_in_home: bool,
@@ -92,6 +93,8 @@ struct State {
     host: String,
     user: String,
     password: String,
+    /// The access token it takes instead of the password ([`StandIn::with_bearer`]).
+    bearer: Option<String>,
     colls: Vec<Coll>,
     next_etag: u64,
     violations: Vec<String>,
@@ -137,6 +140,7 @@ impl StandIn {
             host: parsed.base(),
             user: user.into(),
             password: password.into(),
+            bearer: None,
             colls: Vec::new(),
             next_etag: 1,
             violations: Vec::new(),
@@ -159,6 +163,12 @@ impl StandIn {
     /// would have it).
     pub fn endpoint(&self) -> crate::request::Endpoint {
         crate::request::Endpoint::new(self.trusted.clone(), Some(self.credential()))
+    }
+    /// Takes `Bearer <token>` (RFC 6750) instead of the password, and challenges with `Bearer`, as
+    /// a server that signs in with a provider's tokens does (Google's).
+    pub fn with_bearer(self, token: &str) -> Self {
+        self.lock().bearer = Some(token.to_string());
+        self
     }
     /// Sets the quirks.
     pub fn set_quirks(&self, quirks: Quirks) {
@@ -247,6 +257,9 @@ impl StandIn {
     pub fn collection_url(&self, collection: &str) -> String {
         let l = self.layout();
         let book = self.lock().colls.iter().find(|c| c.name == collection).is_some_and(|c| c.address_book);
+        if l.google && !book {
+            return format!("{}{}{collection}/events/", self.origin.base(), l.root);
+        }
         format!("{}{}{collection}/", self.origin.base(), if book { l.card_home } else { l.cal_home })
     }
 
@@ -263,6 +276,7 @@ fn token(rev: u64) -> String {
 }
 
 struct Layout {
+    google: bool,
     root: &'static str,
     principal: &'static str,
     cal_home: &'static str,
@@ -273,13 +287,14 @@ impl Layout {
     fn of(google: bool) -> Self {
         if google {
             Self {
+                google,
                 root: "/caldav/v2/",
                 principal: "/caldav/v2/owner%40example.org/user",
                 cal_home: "/caldav/v2/owner%40example.org/",
                 card_home: "/carddav/unsupported/",
             }
         } else {
-            Self { root: "/dav/", principal: "/dav/principals/owner/", cal_home: "/dav/cal/owner/", card_home: "/dav/card/owner/" }
+            Self { google, root: "/dav/", principal: "/dav/principals/owner/", cal_home: "/dav/cal/owner/", card_home: "/dav/card/owner/" }
         }
     }
 }
@@ -311,7 +326,10 @@ impl StandIn {
         let on_origin = Origin::parse(&url).is_ok_and(|o| o == self.origin);
         let path = if on_origin { self.origin.path(&url).unwrap_or_default() } else { String::new() };
         let sent = request.field("authorization");
-        let expected = Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new(""));
+        let expected = match &s.bearer {
+            Some(token) => Secret::bearer(token).unwrap_or_else(|_| Secret::new("")),
+            None => Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new("")),
+        };
         let authorized = sent == Some(expected.expose());
         s.seen.push(Seen { method: request.method().as_str().into(), path: path.clone(), authorized, credential: sent.is_some() });
         if !on_origin {
@@ -321,7 +339,8 @@ impl StandIn {
             return HttpResponse::new(301, Vec::new()).with_field("Location", layout.root);
         }
         if !authorized {
-            let mut r = HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", "Basic realm=\"dav\", charset=\"UTF-8\"");
+            let challenge = if s.bearer.is_some() { "Bearer realm=\"dav\"" } else { "Basic realm=\"dav\", charset=\"UTF-8\"" };
+            let mut r = HttpResponse::new(401, Vec::new()).with_field("WWW-Authenticate", challenge);
             if !s.quirks.bare_401 {
                 r = r.with_field("DAV", DAV_HEADER);
             }
@@ -347,6 +366,20 @@ impl StandIn {
 
 /// Splits `path` below a home into (home is cards, collection, member).
 fn split<'p>(layout: &Layout, path: &'p str) -> Option<(bool, &'p str, Option<&'p str>)> {
+    // (Google's calendars: `/caldav/v2/<calendar>/events/<member>`.)
+    if layout.google {
+        let rest = path.strip_prefix(layout.root)?;
+        let mut parts = rest.split('/');
+        let c = parts.next().filter(|c| !c.is_empty())?;
+        if parts.next() != Some("events") {
+            return None;
+        }
+        let m = parts.next().filter(|m| !m.is_empty());
+        if parts.next().is_some_and(|x| !x.is_empty()) {
+            return None;
+        }
+        return Some((false, c, m));
+    }
     let (book, rest) = match path.strip_prefix(layout.cal_home) {
         Some(r) => (false, r),
         None => (true, path.strip_prefix(layout.card_home)?),
@@ -395,6 +428,8 @@ fn path_of(layout: &Layout, res: &Res) -> String {
         Res::Principal => layout.principal.into(),
         Res::Home(false) => layout.cal_home.into(),
         Res::Home(true) => layout.card_home.into(),
+        Res::Coll(c) if layout.google && !c.address_book => format!("{}{}/events/", layout.root, c.name),
+        Res::Member(c, n, _) if layout.google && !c.address_book => format!("{}{}/events/{n}", layout.root, c.name),
         Res::Coll(c) => format!("{}{}/", if c.address_book { layout.card_home } else { layout.cal_home }, c.name),
         Res::Member(c, n, _) => format!("{}{}/{n}", if c.address_book { layout.card_home } else { layout.cal_home }, c.name),
         Res::Plain => format!("{}personal.ics", layout.cal_home),

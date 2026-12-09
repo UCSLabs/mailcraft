@@ -23,6 +23,7 @@ mod contact_sync_tests;
 pub mod dav;
 pub mod dav_down;
 mod dav_find;
+pub mod dav_google;
 mod dav_server;
 pub mod device_limits;
 #[cfg(test)]
