@@ -104,7 +104,7 @@ fn a_sieve_rule_goes_in_its_place_with_its_name_and_one_require_and_the_script_c
     assert_eq!(text.matches("require ").count(), 1, "{text}");
     assert!(text.contains("require [\"fileinto\", \"copy\", \"imap4flags\"];\r\n"), "{text}");
     let block = format!(
-        "# rule {sieve}\r\n# Sieve rule: Lists * / andmore\r\nif header :contains \"list-id\" \"example.org\" {{\r\n    fileinto :copy \"INBOX/Lists\";\r\n    addflag \"\\\\Seen\"; # read\r\n}}\r\n# rule {last}\r\n"
+        "# rule {sieve}\r\n# Sieve rule: Lists * / and more\r\nif header :contains \"list-id\" \"example.org\" {{\r\n    fileinto :copy \"INBOX/Lists\";\r\n    addflag \"\\\\Seen\"; # read\r\n}}\r\n# rule {last}\r\n"
     );
     assert!(text.contains(&block), "{text}");
     assert!(text.ends_with("discard; stop; } # big\r\n"), "{text}");
