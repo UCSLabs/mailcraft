@@ -6310,8 +6310,8 @@ msgstr "מוצפן"
 #, fuzzy
 msgid "Encrypted at Send to {n} recipient and you"
 msgid_plural "Encrypted at Send to {n} recipients and you"
-msgstr[0] "מוצפן בשליחה אל {n} נמען ואל כתובת השולח"
-msgstr[1] "מוצפן בשליחה אל {n} נמענים ואל כתובת השולח"
+msgstr[0] "מוצפן בשליחה אל {n} נמען ואל כתובת החשבון"
+msgstr[1] "מוצפן בשליחה אל {n} נמענים ואל כתובת החשבון"
 
 #. command label
 #: crates/engine/src/cmd/encrypting.rs
@@ -13505,7 +13505,7 @@ msgstr "רק מארגן הפגישה יכול לשנות את מועדה."
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
-msgstr "רק השורות העליונות מגיעות מהשרת המקומי: את האחרות יכול לכתוב השולח."
+msgstr "רק השורות העליונות מגיעות משרת החשבון: את האחרות יכול לכתוב השולח."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
