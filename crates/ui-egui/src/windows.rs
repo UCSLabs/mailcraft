@@ -1450,12 +1450,16 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
     let step = (window.id % 8) as f32 * 26.0;
     let mut shown = true;
     let frame_of = egui::Frame::window(&ctx.global_style()).inner_margin(0.0).fill(t.surface);
+    // In the card look a window is one card: its title and its close button on its first line,
+    // with no band of another colour behind them (dragged by what isn't a control).
+    let cards = t.cards;
+    let mut closed_by_hand = false;
     let mut inner = egui::Window::new(egui::RichText::new(window.title.as_str()).font(semibold(13.0)))
         .id(area(window.id))
-        .open(&mut shown)
         .collapsible(false)
         .frame(frame_of)
         .default_pos(screen.min + vec2(90.0 + step, 70.0 + step));
+    inner = if cards { inner.title_bar(false).movable(true) } else { inner.open(&mut shown) };
     inner = match window.what.form() {
         None => {
             let wanted = if window.what.compose().is_some() { compose_window::SIZE } else { MESSAGE_SIZE };
@@ -1477,9 +1481,26 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
     }
     let id = window.id;
     let mut close = false;
+    let title = window.title.clone();
+    // An appointment's, a task's or a contact's window in the card look has no line of its own
+    // for its title: its × is at the end of its bar, as the design has it.
+    let in_bar = cards && window.what.form().is_some();
+    if in_bar {
+        ctx.data_mut(|d| d.insert_temp(crate::forms::kit::bar::close_here(id), true));
+    }
     let response = inner.show(ctx, |ui| {
+        if cards && !in_bar && card_window_head(ui, &t, &title) {
+            closed_by_hand = true;
+        }
         close = frame(app, ui, window, wish, false, false);
     });
+    if in_bar {
+        ctx.data_mut(|d| d.remove::<bool>(crate::forms::kit::bar::close_here(id)));
+        closed_by_hand |= ctx.data_mut(|d| d.remove_temp::<bool>(crate::forms::kit::bar::closed(id))).unwrap_or(false);
+    }
+    if closed_by_hand {
+        shown = false;
+    }
     if let Some(response) = response {
         app.hit.add("window", id, response.response.rect);
     }
@@ -1493,6 +1514,21 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
         }
     }
     close
+}
+
+/// The first line of a window inside the main one in the card look: its title, and the button
+/// that closes it. Whether that was clicked.
+fn card_window_head(ui: &mut Ui, t: &Tokens, title: &str) -> bool {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), egui::Sense::hover());
+    crate::theme::paint_clipped(ui.painter(), egui::pos2(r.min.x + 16.0, r.center().y), r.width() - 60.0, title, semibold(14.0), t.text);
+    let button = egui::Rect::from_center_size(egui::pos2(r.max.x - 22.0, r.center().y), vec2(26.0, 26.0));
+    let resp = ui.interact(button, ui.scope_id().with("window_close"), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
+    if resp.hovered() {
+        ui.painter().rect_filled(button, f32::from(t.control_radius), if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    crate::icons::paint(ui.painter(), egui::Rect::from_center_size(button.center(), vec2(16.0, 16.0)), "close", t.icon, t.icon);
+    resp.on_hover_text(tl!("Close")).clicked()
 }
 
 /// What is in a window. `own_keys`: the window has the keyboard to itself (it is a window of the
@@ -2379,6 +2415,21 @@ mod tests {
         assert_eq!(windows(&mut narrow)[0]["dirty"], true);
     }
 
+    /// In the card look an appointment's window has no line of its own for its title: its × is
+    /// at the end of its bar, as the design has it, and closes it (asking first when it has
+    /// changes). A message's window keeps its title's line.
+    #[test]
+    fn the_card_looks_item_window_closes_from_its_bar() {
+        let mut harness = window(app());
+        let w = open(&mut harness, json!({"new": "appointment", "start": "2026-10-16T10:00"}));
+        let close = harness.state().hit.rect("windowClose", w).expect("the × in the bar");
+        let more = bar_rect(&harness, w, "more").or_else(|| bar_rect(&harness, w, "save")).unwrap();
+        assert!(close.min.x > more.max.x && (close.center().y - more.center().y).abs() < 2.0, "{close:?} at the end of the bar, after {more:?}");
+        harness.get_by_label("Close window").click();
+        harness.run_steps(4);
+        assert!(windows(&mut harness).as_array().is_some_and(Vec::is_empty), "closed: nothing in it to save");
+    }
+
     /// The card look's meeting window, as the design has it: Optional and Find a time are links at
     /// the end of the line of people; the line for optional attendees waits for Optional, and
     /// Find a time is the Scheduling page; Show As and the reminder say what they are.
@@ -2407,7 +2458,7 @@ mod tests {
     #[test]
     fn inviting_people_makes_it_a_meeting_and_send_makes_the_meeting() {
         // (In Classic Light, whose bar has room for every button named below at this width: the
-        // card look's keeps some of them behind `…`.)
+        // card look's has its window's × at its end, `the_card_looks_item_window_closes_from_its_bar`.)
         let mut a = app();
         a.execute("ui.theme", json!({"value": "classicLight"})).unwrap();
         let mut harness = window(a);

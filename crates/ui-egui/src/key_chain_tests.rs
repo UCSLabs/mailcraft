@@ -43,6 +43,19 @@ fn refused(h: &mut Window) {
     h.run_steps(3);
 }
 
+#[test]
+fn enter_on_the_close_button_does_not_create_a_folder() {
+    let mut h = window("view.mail");
+    let before = h.state().session.mailbox.folders.len();
+    run(&mut h, "ui.dialog", json!({"name": "folder"}));
+    testing::text(&mut h, "Quarterly planning");
+    h.get_by_label("Close window").focus();
+    h.run_steps(1);
+    testing::key(&mut h, Key::Enter);
+    assert_eq!(dialog(&h), None);
+    assert_eq!(h.state().session.mailbox.folders.len(), before);
+}
+
 /// The open windows as `ui.inspect` has them.
 fn windows(h: &Window) -> Vec<Value> {
     crate::windows::inspect(h.state()).as_array().cloned().unwrap_or_default()
