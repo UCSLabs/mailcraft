@@ -6302,6 +6302,12 @@ impl Mailbox {
         // their account by the id it had in the file — without them, the public-cache repair
         // would look for stale mirrors under an id nobody has any more (#1270 review).)
         let mut account_renamed: HashMap<Id, Id> = HashMap::new();
+        // (How often each saved account number is saved under: a number two accounts share says
+        // whose mirrors it is for neither one (#1270 review).)
+        let mut account_count: HashMap<Id, usize> = HashMap::new();
+        for a in &self.accounts {
+            *account_count.entry(a.id).or_default() += 1;
+        }
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
@@ -6309,9 +6315,15 @@ impl Mailbox {
                 let old = a.id;
                 a.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
+                // (Only a number held by exactly one account hands its mirrors over: a number two
+                // accounts share says whose they are for neither, and 0 is nobody's — it marks
+                // data that lives on this computer, and mirrors naming it are the mailbox's own
+                // (#1270 review).)
+                if old != 0 && account_count.get(&old).is_some_and(|n| *n == 1) {
+                    account_renamed.insert(old, a.id);
+                }
                 // Its list of categories goes with it, unless the old id is another account's.
                 if !seen.contains(&old) {
-                    account_renamed.insert(old, a.id);
                     if let Some(list) = self.account_categories.remove(&old) {
                         self.account_categories.insert(a.id, list);
                     }
@@ -6346,9 +6358,20 @@ impl Mailbox {
                     c.origin.account = *new;
                 }
             }
+            // The books go with the account, and the contacts in a book whose origin must name
+            // the account its book now names (#1365 review).
+            let mut moved_books: HashMap<Id, Id> = HashMap::new();
             for f in &mut self.contact_folders {
                 if let Some(new) = account_renamed.get(&f.account) {
                     f.account = *new;
+                    moved_books.insert(f.id, *new);
+                }
+            }
+            if !moved_books.is_empty() {
+                for c in self.contacts.values_mut() {
+                    if let Some(new) = moved_books.get(&c.folder) {
+                        Arc::make_mut(c).origin.account = *new;
+                    }
                 }
             }
         }

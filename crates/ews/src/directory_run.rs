@@ -216,7 +216,9 @@ impl EventsRoom {
         EventsRoom { reserve_events, reserve_bytes, ..EventsRoom::new() }
     }
 
-    /// Give back the room of events that are about to be read again.
+    /// Give back the room of events that aren't kept any more — read again, or dropped. The
+    /// room comes back for what comes after; a run cut short by the budget says so by staying
+    /// full, which the caller restores when the cut was the reason (#1365 review).
     pub(crate) fn give_back(&mut self, events: &[RemoteEvent]) {
         self.events = self.events.saturating_add(events.len());
         self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_add);
@@ -1276,9 +1278,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
-        // (Charged by the room are the items read now: what was read already had its room given
-        // back before the stretch was listed, and is kept under that bookkeeping.)
-        let read_now = events.len();
+        // (Charged by the room is every event of this list: the items read now, and the reused
+        // ones, which kept their charge — the give back above let go of the copies not taken
+        // over, and a reused event was taken out of that set before it.)
         events.append(&mut reused);
         // (Where the series id of an occurrence stops fitting: from there on nothing is kept.)
         let mut cut = events.len();
@@ -1301,20 +1303,29 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
+        // (The stretch was cut short by an occurrence's series not fitting: this read hit the
+        // run's budget, and stays a cut one — the calendars after it wait for room handed back,
+        // and this one is retried when it comes.)
+        let cut_by_budget = cut < events.len();
         // (What was charged for an event that isn't kept goes back to the room: a discarded
         // occurrence must not cost the next calendar its read, and what a cut download keeps is
-        // exactly what its room pays for (#1365 review).)
+        // exactly what its room pays for — the reused events included, which are charged just
+        // the same (#1365 review). The budget cut itself is not refunded: the bytes come back
+        // for the retry, the signal that this run is through with its room stays.)
         let mut kept: Vec<RemoteEvent> = Vec::new();
         let mut dropped: Vec<RemoteEvent> = Vec::new();
         for (at, event) in events.into_iter().enumerate() {
             if at < cut && event.kind != RemoteEventKind::SeriesMaster {
                 kept.push(event);
-            } else if at < read_now {
+            } else {
                 dropped.push(event);
             }
         }
         if !dropped.is_empty() {
             room.give_back(&dropped);
+            if cut_by_budget {
+                room.full = true;
+            }
         }
         download.events.extend(kept);
         cap_download(&mut download);

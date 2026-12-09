@@ -1325,6 +1325,93 @@ fn a_cut_occurrence_gives_its_room_back() {
     assert_eq!(download.events.iter().filter(|event| event.kind == RemoteEventKind::Occurrence).count(), 1, "the one occurrence that fit is kept");
     assert_eq!(room.bytes, a, "the dropped occurrence pays for nothing: {} bytes left, one occurrence costs {a}", room.bytes);
     assert_eq!(room.events, 8, "and gives its event slot back too");
+    assert!(room.spent(), "the cut stays a budget cut: the calendars after this one wait for room handed back (#1365 review)");
+}
+
+/// A stand-in for one calendar whose appointment `s-2` was read whole already: the listing brings
+/// the series `s-1` and `s-2`, the view brings `s-2` again at its old version and two occurrences
+/// of the series; every `GetItem` answers without a body.
+struct SeriesReused;
+
+impl crate::http::HttpExchange for SeriesReused {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        // (The appointment as listing and view know it: id and version, nothing else.)
+        let listed = r#"<t:CalendarItem><t:ItemId Id="s-2" ChangeKey="k-s-2"/></t:CalendarItem>"#;
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") {
+                format!("{listed}{}{}", view_occurrence("o-1"), view_occurrence("o-2"))
+            } else {
+                format!("{}{listed}", master(0))
+            };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            let message = |item: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            // (One response message per asked id, as the schema has it.)
+            let asked: String = ["s-1", "s-2", "o-1", "o-2"]
+                .into_iter()
+                .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                .map(|id| {
+                    message(match id {
+                        "s-1" => master(0),
+                        "s-2" => appointment("s-2", 0),
+                        _ => view_occurrence(id),
+                    })
+                })
+                .collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// A reused event — read already, and unchanged where the view lists it again — is charged just
+/// like one read now: when the cut drops it, it gives its room back too (#1365 review).
+#[test]
+fn a_reused_event_dropped_by_a_cut_gives_its_room_back() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let s = item_bytes(get_ok(&appointment("s-2", 0)), "s-2");
+    let a = item_bytes(get_ok(&view_occurrence("o-1")), "o-1");
+    let mut run = directory_run(&client, &SeriesReused);
+    // (Room for the series, the appointment and both occurrences — and for the series id of
+    // exactly one of them.)
+    let mut room = EventsRoom { events: 10, bytes: m + s + 2 * a + 3, ..EventsRoom::new() };
+    // (A plain read: only one that lists every item has appointment `s-2` read before the view.)
+    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
+    assert_eq!(download.events.iter().filter(|event| event.kind == RemoteEventKind::Occurrence).count(), 1, "the one occurrence that fit is kept");
+    assert!(
+        download.events.iter().all(|event| event.id != "s-2"),
+        "the appointment stands after the cut, and nothing after a cut is kept: {:?}",
+        download.events.iter().map(|e| (&e.id, e.kind)).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        room.bytes,
+        a + s,
+        "the dropped occurrence and the dropped appointment pay for nothing: {} bytes left, an occurrence costs {a} and the appointment {s}",
+        room.bytes
+    );
+    assert_eq!(room.events, 8, "and both give their event slot back too");
+    assert!(room.spent(), "the cut stays a budget cut: the calendars after this one wait for room handed back");
 }
 
 /// What the server did to a two-page contacts listing between its pages.

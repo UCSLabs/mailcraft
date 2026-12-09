@@ -15,10 +15,11 @@
 //! **A folder picked** is read as one of the account's own is: its events in the stretch asked
 //! for, or its contacts whole, beside the account's own, so that it is kept and removed with them.
 //!
-//! The requests carry no routing headers (`X-AnchorMailbox`, `X-PublicFolderMailbox`): an
-//! organisation's own Exchange Server sends a request on to the public folder mailbox that has
-//! the folder, and Exchange Online, which wants them, is never reached through Exchange Web
-//! Services with a password.
+//! Where discovery gave a route for the public folders (Autodiscover's `PublicFolderInformation`,
+//! or the address of the folder itself), the requests carry it as routing headers
+//! (`X-AnchorMailbox`, `X-PublicFolderMailbox`); where none was found they carry none, and an
+//! organisation's own Exchange Server sends such a request on to the public folder mailbox that
+//! has the folder.
 
 use std::collections::VecDeque;
 
