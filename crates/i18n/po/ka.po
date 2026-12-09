@@ -7782,6 +7782,26 @@ msgid "Google"
 msgstr "Google"
 
 #. command label
+#: crates/engine/src/cmd/dav_account.rs
+msgid "Google Calendar"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+msgid "Google Calendar of {account} needs you to sign in again and allow the calendar: File › Info, Google Calendar, Sign In Again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: on"
+msgstr ""
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Google Desktop Application ID"
@@ -7834,6 +7854,11 @@ msgstr "Google MailCraft-ში არ დაბრუნდა. თუ იხ�
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google-მა პაროლი არ მიიღო. ორსაფეხურიანი დადასტურების მქონე ანგარიშს აპლიკაციის პაროლი სჭირდება: შექმენით ის Google-ის App passwords გვერდზე და ჩვეული პაროლის ნაცვლად აქ ჩასვით."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google needs you to sign in again and allow the calendar."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -14986,6 +15011,11 @@ msgid "Read the Favorites from Outlook again now"
 msgstr "რჩეულების Outlook-იდან ახლავე ხელახლა წაკითხვა"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Read this account's Google Calendar with its Google sign-in"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
@@ -18098,6 +18128,11 @@ msgstr "ხელახლა შესვლა"
 msgid "Sign In Again for Automatic Replies"
 msgstr "ხელახლა შესვლა ავტომატური პასუხებისთვის"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Sign In Again…"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18217,6 +18252,11 @@ msgstr "ჯერ შედით ანგარიშში {owner} (გაგ
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "შესვლა Google-ით"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Sign in with Google and allow the calendar"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -18787,6 +18827,11 @@ msgstr "გახსნის შეწყვეტა; გახსნილი
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "შემდგომი წესების დამუშავების შეწყვეტა"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Stop reading this account's Google Calendar. Nothing is removed from Google."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
@@ -22008,6 +22053,11 @@ msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by
 msgstr "ეს ანგარიში MailCraft-იდან ფოსტას არ აგზავნის, ამიტომ ფოსტით გამოწერას ვერ გააუქმებს."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "This account doesn't sign in with Google"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
@@ -23462,6 +23512,16 @@ msgstr "სამ"
 #, fuzzy
 msgid "Tuesday"
 msgstr "სამშაბათი"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Turn Off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Turn On"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -26914,6 +26974,11 @@ msgstr "აქ ონლაინ არქივი მხოლოდ Exchange
 msgid "only an IMAP account sends from other addresses"
 msgstr "სხვა მისამართებიდან მხოლოდ IMAP ანგარიში აგზავნის"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+msgid "only an account that signs in with Google has Google Calendar"
+msgstr ""
+
 #. why a command can't run
 #: crates/engine/src/gmail.rs
 #, fuzzy
@@ -27487,6 +27552,11 @@ msgstr "ანგარიში აღარ არსებობს"
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "ანგარიში {name}, რომლის ონლაინ არქივიც ესაა, აღარ არსებობს"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+msgid "the account's address isn't one Google Calendar can be found at"
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -28837,6 +28907,11 @@ msgstr "ამ ანგარიშს მისი შენახვის �
 #, fuzzy
 msgid "this account sends no mail, so a message can't wait for a time: send it now, or save it as a draft"
 msgstr "ეს ანგარიში ფოსტას არ აგზავნის, ამიტომ წერილი დროს ვერ დაელოდება: ახლავე გაგზავნეთ ან მონახაზად შეინახეთ"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+msgid "this account's calendars aren't Google Calendar's"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs

@@ -8,7 +8,8 @@ existing account keeps its current sign-in method until you explicitly change it
 
 This guide describes the desktop implementation in this contribution, not a promise that an
 older downloaded release includes it. It covers Gmail and Google Workspace mail over IMAP and
-SMTP. It does not add Google Calendar or Contacts, nor Gmail access in the browser build;
+SMTP, and Google Calendar over CalDAV while calendar servers are switched on (`MAILCRAFT_DAV=1`,
+[Google Calendar](#google-calendar)). It does not add Google Contacts, nor Gmail access in the browser build;
 [browser Gmail #233](https://github.com/UCSLabs/mailcraft/issues/233) is separate.
 
 ## Add a Google account
@@ -348,6 +349,35 @@ a usable pair keeps the explained app-password fallback. `--sample` and
 restarts. To reopen a chosen saved mailbox directly, use the supported
 `--mailbox <path>` argument rather than importing it as an unrelated positional file.
 
+## Google Calendar
+
+While calendar and contacts servers are switched on (`MAILCRAFT_DAV=1`, a preview), a Google
+account can keep its Google Calendar too: **File › Info**, the account's **Google Calendar** line,
+**Turn On**. Every calendar Google lists for the account comes in under it (its own, the ones
+created beside it and the ones it subscribed to); a calendar the account may only read, such
+as a holiday calendar, shows a lock.
+
+- **Sign-in.** Google Calendar is read with the account's Google sign-in, never a password. With
+  the preview on, Google's sign-in page asks for the calendar (`https://www.googleapis.com/auth/calendar`)
+  beside the mail; leaving it out there keeps the mail working. An account that signed in before
+  the calendar was asked for, or left it out, says so on its Google Calendar line: **Sign In
+  Again…** opens Google's page once more.
+- **Where the token goes.** Only to Google's CalDAV service at
+  `https://apidata.googleusercontent.com/caldav/v2/`, over TLS. The calendars' addresses are made
+  from the account's address and are never typed; an address in an answer that is anywhere else,
+  or a redirect off that service, ends the read with nothing sent there. Typed calendar server
+  settings still never reach Google's hosts, and no password is ever sent to them.
+- **Changes.** Where the preview writes to calendar servers, appointments made, changed or deleted
+  here go to Google with the conditional requests every calendar server gets. When Google's copy
+  changed meanwhile, Google's is kept and shown, and MailCraft says so.
+- **Turn Off** forgets what was kept of the calendars on this computer; nothing is removed from
+  Google.
+- Google's own limits apply: its CalDAV service has no tasks and no free/busy, and an imported
+  calendar that Google doesn't list over CalDAV does not appear.
+
+The Google Cloud project behind the Desktop client must have the **CalDAV API** enabled, and its
+consent screen must list the calendar scope; otherwise Google refuses every calendar request.
+
 ## What has been verified, and what has not
 
 Manual Windows desktop acceptance with developer-owned registrations covered Gmail OAuth and
@@ -361,8 +391,10 @@ interoperability on every operating system and organisation policy.
 Automated regression tests use synthetic accounts and local stand-ins, not live credentials.
 Denial, wrong-account selection, revoked grants and administrator-policy errors have synthetic
 coverage; this does not imply that every negative policy was forced on a real user account.
-The desktop flow and its documentation do not implement browser Gmail, Google Calendar or
-Google Contacts.
+The desktop flow and its documentation do not implement browser Gmail or Google Contacts.
+Google Calendar was checked by hand on Linux against one Google Workspace account with a
+development registration: its calendars listed and read, and an appointment made, changed, changed
+on both sides at once (Google's kept and said) and deleted in a secondary calendar.
 
 Code review can proceed with a development registration. Public rollout still needs the
 maintainer-owned registration and the applicable [Google restricted-scope verification][verification]
