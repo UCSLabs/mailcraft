@@ -207,6 +207,10 @@ pub struct Query {
 /// double quote and `\\` a backslash ([`keyword_value`]). Each token with where it stands in `s`
 /// (bytes, its quotes included).
 fn tokens(s: &str) -> Vec<(String, Range<usize>)> {
+    tokens_with_quote(s).0
+}
+
+fn tokens_with_quote(s: &str) -> (Vec<(String, Range<usize>)>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;
@@ -244,7 +248,14 @@ fn tokens(s: &str) -> Vec<(String, Range<usize>)> {
     if any || !cur.is_empty() {
         out.push((cur, start..end));
     }
-    out
+    (out, quoted)
+}
+
+/// Byte ranges of the search tokens as typed, including quotes and escapes, and whether a quote
+/// is still open at the end.
+pub fn token_ranges(s: &str) -> (impl Iterator<Item = Range<usize>>, bool) {
+    let (tokens, quoted) = tokens_with_quote(s);
+    (tokens.into_iter().map(|(_, range)| range), quoted)
 }
 
 /// A keyword and its value as they stand in the text of a query (bytes): what the search box
@@ -903,6 +914,15 @@ impl Query {
         }
     }
 
+    /// What to highlight in the displayed text of one field of a result.
+    pub fn found_spans(&self, text: &str, field: u8) -> Vec<Range<usize>> {
+        let wanted = self.terms.iter().filter(|t| !t.negate).filter_map(|t| match &t.kind {
+            Kind::Words { fields, words, .. } if fields & field != 0 => Some(words.as_slice()),
+            _ => None,
+        });
+        words::found_spans(text, wanted)
+    }
+
     /// Whether term `i` is a whole address (`from:ada@example.org`): its words only narrow the
     /// messages, and the address itself is looked at on each.
     pub fn is_address_term(&self, i: usize) -> bool {
@@ -1112,6 +1132,10 @@ impl Query {
         (!unknown).then_some(true)
     }
 }
+
+#[cfg(test)]
+#[path = "search_highlight_tests.rs"]
+mod highlight_tests;
 
 #[cfg(test)]
 mod tests {

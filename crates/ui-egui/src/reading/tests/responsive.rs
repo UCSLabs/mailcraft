@@ -224,7 +224,8 @@ fn the_look_is_for_the_width_the_body_is_laid_out_at() {
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
     let mut harness = window(app, (1100.0, 900.0));
-    for w in [1100.0, 900.0, 700.0, 1000.0] {
+    // (At 760 the card look leaves the reading pane what 700 left it before its gaps and wider module bar.)
+    for w in [1100.0, 900.0, 760.0, 1000.0] {
         harness.set_size(egui::vec2(w, 900.0));
         select(&mut harness, id);
         harness.run_steps(12);

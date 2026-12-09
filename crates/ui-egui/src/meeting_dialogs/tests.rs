@@ -338,7 +338,9 @@ fn a_proposal_is_taken_up_in_the_meetings_window_and_sent_as_any_update() {
 
 #[test]
 fn the_window_bar_sets_importance_response_options_and_teams() {
-    for theme in ["light", "dark"] {
+    // (In Classic Light, whose bar has each of them in it at this width: the card look's has the
+    // design's, the importance and the response options behind `…`.)
+    for theme in ["classicLight"] {
         let (mut harness, server) = served(vec![event("e-1", "Budget review", NOW - 3 * HOUR)]);
         harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
         let new = json!({"new": "meeting", "start": "2026-10-16T10:00", "attendees": "Maya Okafor <maya@lumen.example>"});
