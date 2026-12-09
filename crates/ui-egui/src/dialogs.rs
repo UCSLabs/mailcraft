@@ -409,7 +409,8 @@ impl Dialog {
     }
 
     /// Whether it has something of its own open over it, which gets Escape and Enter before it
-    /// does ([`crate::keys`]): the recurrence editor of an appointment, Folder Size.
+    /// does ([`crate::keys`]): the recurrence editor of an appointment, Folder Size, Delete Rule's
+    /// question.
     pub(crate) fn inner_open(&self) -> bool {
         match self {
             Dialog::Form(form) => form.modal(),
@@ -3372,7 +3373,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             }
             let escaped = escape
                 && match form {
-                    Form::Rules(f) => !f.back(),
+                    // (Delete Rule's question over the lists takes it first.)
+                    Form::Rules(f) => !f.asking() && !f.back(),
                     _ => true,
                 };
             close = !open || done || escaped;

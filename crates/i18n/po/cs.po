@@ -9062,6 +9062,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "Je komprimována pomocí bzip2, kterou MailCraft zatím neumí otevřít."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "Odstraní se i na serveru účtu {address}, jakmile MailCraft smí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "Odstraní se i na serveru účtu {address}."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21135,6 +21147,12 @@ msgstr "Služba hlášení právě nefunguje. Zkuste to později znovu, nebo ho 
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Odpověď služby hlášení nebyla taková, jakou MailCraft rozumí, takže hlášení možná dorazilo. Zkuste to později znovu, nebo ho otevřete na GitHubu."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "Pravidlo „{name}“ bude odstraněno."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

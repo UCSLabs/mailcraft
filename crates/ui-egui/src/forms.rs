@@ -230,9 +230,13 @@ impl Form {
         self.event().is_some_and(event::EventForm::waiting)
     }
 
-    /// Whether the form has a dialog of its own open over it (the recurrence editor).
+    /// Whether the form has a dialog of its own open over it (the recurrence editor, Delete
+    /// Rule's question).
     pub(crate) fn modal(&self) -> bool {
-        self.event().is_some_and(event::EventForm::modal)
+        match self {
+            Form::Rules(f) => f.asking(),
+            _ => self.event().is_some_and(event::EventForm::modal),
+        }
     }
 }
 
@@ -5762,6 +5766,9 @@ pub(crate) mod rules {
         /// The edit's params as the editor opened: Save sends only the parts that differ, so a
         /// part changed elsewhere meanwhile is kept.
         opened: Value,
+        /// The rule whose Delete Rule was pressed: the question over the lists asks first, as
+        /// Outlook does, and its Delete deletes it.
+        deleting: Option<Id>,
     }
 
     impl RulesForm {
@@ -5968,6 +5975,10 @@ pub(crate) mod rules {
             }
             let before = self.account;
             self.account = account;
+            // A question about another account's rule isn't asked over this one's.
+            if account != before {
+                self.deleting = None;
+            }
             self.folders = move_choices(mb, account);
             self.first_folder = mb.folder_of_kind(account, FolderKind::Archive).or(self.folders.first().map(|f| f.0)).unwrap_or(0);
             let (folders, first) = (&self.folders, self.first_folder);
@@ -6006,8 +6017,68 @@ pub(crate) mod rules {
             self.acts = vec![self.fresh_action()];
             self.editing = 0;
             self.opened = Value::Null;
+            self.deleting = None;
             // Back to the lists: a page is opened again by New Rule or Edit Rule.
             self.open = false;
+        }
+
+        /// Whether Delete Rule's question is open over the lists: Escape is its.
+        pub fn asking(&self) -> bool {
+            self.deleting.is_some()
+        }
+
+        /// What Delete Rule's question says of rule `id`: its name, and for one its server has,
+        /// or may have (sent with no answer yet), that the server's goes too, and when. `None`
+        /// when it is gone or can't be deleted (a server's answer meanwhile): nothing is asked.
+        pub(crate) fn delete_said(app: &MailApp, id: Id) -> Option<String> {
+            let mb = &app.session.mailbox;
+            let r = mb.rules.iter().find(|r| r.id == id).filter(|r| !r.read_only())?;
+            let said = crate::i18n::fmt(tl!("The rule \"{name}\" will be deleted."), &[("name", &shown(&r.name, 200))]);
+            if !(r.on_server() || r.unanswered) {
+                return Some(said);
+            }
+            // (An account with no address is called by its name, as the lists' Rules for does.)
+            let address = mb.account(r.account).map(|a| if a.email.trim().is_empty() { a.name.trim() } else { a.email.trim() }).unwrap_or("");
+            let too = if app.rules_held(r.account) {
+                tl!("It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again).")
+            } else {
+                tl!("It is deleted on the server of {address} too.")
+            };
+            Some(format!("{said} {}", crate::i18n::fmt(too, &[("address", &shown(address, 80))])))
+        }
+
+        /// Delete Rule's question, over the lists, about rule `id`: `Some(true)` for Delete,
+        /// `Some(false)` for Cancel or Escape, and for a rule gone meanwhile, so that what goes
+        /// is the rule it named or nothing. Delete is a deliberate click, as in the main
+        /// window's questions about a delete that isn't for good: no key presses it, a held
+        /// one that opened it included.
+        fn delete_question(app: &mut MailApp, ctx: &egui::Context, id: Id) -> Option<bool> {
+            let Some(said) = Self::delete_said(app, id) else { return Some(false) };
+            let t = Tokens::get(ctx);
+            let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
+            let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
+            let layer = crate::keys::modal_layer(egui::Id::unique("rule-delete-question"));
+            let escape = crate::keys::take_escape(ctx, layer);
+            let mut answer = None;
+            egui::Modal::new(layer.id).frame(frame).backdrop_color(t.scrim).show(ctx, |ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                ui.label(egui::RichText::new(tl!("Delete Rule")).font(semibold(14.0)));
+                ui.label(said);
+                ui.add_space(6.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
+                    let delete = ui.add(egui::Button::new(tl!("Delete")).min_size(vec2(72.0, 26.0)));
+                    app.hit.add("questionCancel", 0, cancel.rect);
+                    app.hit.add("questionAction", 0, delete.rect);
+                    if cancel.clicked() {
+                        answer = Some(false);
+                    } else if delete.clicked() {
+                        answer = Some(true);
+                    }
+                });
+            });
+            answer.or(escape.then_some(false))
         }
 
         fn fresh_action(&self) -> Act {
@@ -6164,6 +6235,19 @@ pub(crate) mod rules {
                 self.choose(&app.session.mailbox, id);
                 self.ran = None;
                 self.error.clear();
+            }
+            // Delete Rule asks first, over the lists: only the question's Delete deletes.
+            if let Some(("rules.remove", params)) = &run {
+                self.deleting = params.get("id").and_then(Value::as_u64);
+                run = None;
+            }
+            match self.deleting.filter(|_| !self.open).map(|id| (id, Self::delete_question(app, ui.ctx(), id))) {
+                Some((_, None)) => {}
+                Some((id, Some(true))) => {
+                    run = Some(("rules.remove", json!({"id": id})));
+                    self.deleting = None;
+                }
+                Some((_, Some(false))) | None => self.deleting = None,
             }
             if let Some((command, params)) = run {
                 match app.execute(command, params) {

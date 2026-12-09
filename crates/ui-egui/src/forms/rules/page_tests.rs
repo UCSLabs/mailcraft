@@ -104,7 +104,61 @@ fn a_rule_opened_says_what_it_does_and_its_menu_runs_and_deletes_it() {
     h.run_steps(3);
     h.get_by_label("Delete Rule").click();
     h.run_steps(3);
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
     assert_eq!(names(&h), ["Beta"]);
+}
+
+/// Delete Rule asks first, over the lists, as Outlook does: Cancel and Escape leave the rule and
+/// the window as they were, and Delete deletes it (#786).
+#[test]
+fn delete_rule_asks_first() {
+    let mut h = window(&["Alpha", "Beta"]);
+    let ask = |h: &mut Harness<'_, MailApp>| {
+        h.get_by_label("More for the rule Alpha").click();
+        h.run_steps(3);
+        h.get_by_label("Delete Rule").click();
+        h.run_steps(3);
+    };
+    let asked = |h: &Harness<'_, MailApp>| h.query_by_label("The rule \"Alpha\" will be deleted.").is_some();
+    let rules_open = |h: &Harness<'_, MailApp>| h.state().dialog.as_ref().map(crate::dialogs::Dialog::name) == Some("rules");
+    ask(&mut h);
+    assert!(asked(&h) && rules_open(&h));
+    assert_eq!(names(&h), ["Alpha", "Beta"]);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(!asked(&h) && rules_open(&h));
+    assert_eq!(names(&h), ["Alpha", "Beta"]);
+    // Escape answers the question alone: the window stays.
+    ask(&mut h);
+    assert!(asked(&h));
+    key(&mut h, egui::Key::Escape);
+    h.run_steps(3);
+    assert!(!asked(&h) && rules_open(&h));
+    assert_eq!(names(&h), ["Alpha", "Beta"]);
+    ask(&mut h);
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
+    assert!(!asked(&h) && rules_open(&h));
+    assert_eq!(names(&h), ["Beta"]);
+}
+
+/// A rule deleted elsewhere while its question is up (an agent, the server's answer): the
+/// question goes, and its Delete can't reach another rule (#786).
+#[test]
+fn a_rule_gone_under_its_question_closes_it() {
+    let mut h = window(&["Alpha", "Beta"]);
+    h.get_by_label("More for the rule Alpha").click();
+    h.run_steps(3);
+    h.get_by_label("Delete Rule").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("The rule \"Alpha\" will be deleted.").is_some());
+    let alpha = h.state().session.mailbox.rules.iter().find(|r| r.name == "Alpha").unwrap().id;
+    h.state_mut().execute("rules.remove", json!({"id": alpha})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_by_label("The rule \"Alpha\" will be deleted.").is_none() && h.query_by_label("Delete").is_none());
+    assert_eq!(names(&h), ["Beta"]);
+    assert_eq!(h.state().dialog.as_ref().map(crate::dialogs::Dialog::name), Some("rules"));
 }
 
 /// A rule's menu left open while the list changes under it (as a server's answer reorders it)
@@ -121,6 +175,9 @@ fn a_rules_menu_stays_with_its_rule_when_the_list_changes_under_it() {
     h.run_steps(3);
     assert_eq!(names(&h), ["Alpha", "Gamma", "Beta"]);
     h.get_by_label("Delete Rule").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("The rule \"Beta\" will be deleted.").is_some());
+    h.get_by_label("Delete").click();
     h.run_steps(3);
     assert_eq!(names(&h), ["Alpha", "Gamma"]);
 }

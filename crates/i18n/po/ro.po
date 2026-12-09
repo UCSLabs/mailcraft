@@ -9060,6 +9060,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "Este comprimat cu bzip2, pe care MailCraft nu îl poate deschide încă."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "Este ștearsă și de pe serverul lui {address} de îndată ce MailCraft are voie să modifice regulile serverului (Fișier › Informații › Întrebați din nou)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "Este ștearsă și de pe serverul lui {address}."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21133,6 +21145,12 @@ msgstr "Serviciul de rapoarte nu funcționează acum. Încercați din nou mai t�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Răspunsul serviciului de rapoarte nu este unul pe care MailCraft îl înțelege, deci raportul poate să fi ajuns. Încercați din nou mai târziu sau deschideți-l pe GitHub."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "Regula „{name}” va fi ștearsă."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

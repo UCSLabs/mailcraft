@@ -7496,6 +7496,16 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "It is deleted on the server of {address} too."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "It is held in memory for this import only, and never written down."
 msgstr ""
@@ -17488,6 +17498,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "The rule \"{name}\" will be deleted."
 msgstr ""
 
 #. what a command says

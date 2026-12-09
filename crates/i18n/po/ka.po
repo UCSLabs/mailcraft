@@ -9044,6 +9044,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "ის შეკუმშულია bzip2-ით, რომლის გახსნაც MailCraft-ს ჯერ არ შეუძლია."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "ის ასევე წაიშლება ანგარიშის {address} სერვერზე, როგორც კი MailCraft-ს სერვერის წესების შეცვლის უფლება ექნება (ფაილი › ინფორმაცია › ხელახლა მოთხოვნა)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "ის ასევე წაიშლება ანგარიშის {address} სერვერზე."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21103,6 +21115,12 @@ msgstr "მოხსენებების სერვისი ახლა 
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "მოხსენებების სერვისის პასუხი MailCraft-ისთვის გაუგებარია, ამიტომ მოხსენება შესაძლოა მივიდა. მოგვიანებით სცადეთ ან გახსენით GitHub-ზე."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "წესი „{name}“ წაიშლება."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

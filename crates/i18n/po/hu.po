@@ -9025,6 +9025,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "bzip2-vel van tömörítve, amelyet a MailCraft még nem tud megnyitni."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "A(z) {address} kiszolgálóján is törlődik, amint a MailCraft engedélyt kap a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "A(z) {address} kiszolgálóján is törlődik."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21070,6 +21082,12 @@ msgstr "A riport nem működik, próbáld meg később, vagy nyisd ki GitHub-on.
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "A jelentés nem MailCraft által értett válasz volt, tehát a jelentés talán megérkezett. Próbálja meg később, vagy nyissa ki a GitHub."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "A(z) \"{name}\" szabály törlődik."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

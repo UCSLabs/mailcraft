@@ -9021,6 +9021,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "它使用 bzip2 压缩，MailCraft 暂时还无法打开。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "待 MailCraft 获准更改服务器规则后（文件 › 信息 › 再次询问），它也会从 {address} 的服务器上删除。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "它也会从 {address} 的服务器上删除。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21058,6 +21070,12 @@ msgstr "报告服务暂时不可用。请稍后重试，或在 GitHub 上提交�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "MailCraft 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "规则“{name}”将被删除。"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

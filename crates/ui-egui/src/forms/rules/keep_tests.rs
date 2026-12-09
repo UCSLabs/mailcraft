@@ -639,3 +639,36 @@ fn saving_an_edit_the_server_cant_keep_never_takes_the_rule_off_it_unasked() {
     let rule = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
     assert!(!rule.on_server() && rule.keep == Keep::Here);
 }
+
+/// Delete Rule's question says that the server's rule goes too, and when, only for a rule its
+/// server has; it asks nothing about a rule the server doesn't let be changed (#786).
+#[test]
+fn delete_rules_question_says_the_server_too_only_for_a_rule_it_has() {
+    let mut s = session();
+    let noor = s.run("account.add", &json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let made = s
+        .run("rules.add", &json!({"name": "Club", "account": noor, "conditions": [{"type": "fromContains", "value": "news@club.example"}], "actions": [{"type": "markRead"}]}))
+        .unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let mut app = MailApp::new(s, Services::default());
+    app.autosave = false;
+    // Still to go to the server: deleted here, it never goes.
+    assert_eq!(RulesForm::delete_said(&app, id).as_deref(), Some("The rule \"Club\" will be deleted."));
+    let rule = app.session.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    rule.server = Some(mailcraft_model::ServerRule { id: "R1".into(), ..Default::default() });
+    assert_eq!(
+        RulesForm::delete_said(&app, id).as_deref(),
+        Some("The rule \"Club\" will be deleted. It is deleted on the server of noor@example.org too.")
+    );
+    // While MailCraft may not change the server's rules, the server keeps it till then.
+    app.session.driver.rules.perm.insert(noor, crate::rule_sync::Permission::Needed);
+    assert_eq!(
+        RulesForm::delete_said(&app, id).as_deref(),
+        Some(
+            "The rule \"Club\" will be deleted. It is deleted on the server of noor@example.org too, once MailCraft may change the server's rules (File › Info › Ask again)."
+        )
+    );
+    let fixed = app.session.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().server.as_mut().unwrap();
+    fixed.read_only = true;
+    assert_eq!(RulesForm::delete_said(&app, id), None);
+}

@@ -9043,6 +9043,18 @@ msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "ההודעה דחוסה ב־bzip2, ש־MailCraft עדיין לא יכול לפתוח."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "הוא יימחק גם בשרת של {address} ברגע ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "הוא יימחק גם בשרת של {address}."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "It is held in memory for this import only, and never written down."
@@ -21102,6 +21114,12 @@ msgstr "שירות הדיווחים אינו פועל כרגע. יש לנסות 
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "תשובת שירות הדיווחים לא הובנה על ידי MailCraft, כך שייתכן שהדוח הגיע. יש לנסות שוב מאוחר יותר, או לפתוח אותו ב־GitHub."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "הכלל \"{name}\" יימחק."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

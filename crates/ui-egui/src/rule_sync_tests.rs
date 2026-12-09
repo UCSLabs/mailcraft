@@ -216,8 +216,8 @@ fn a_sign_in_for_another_purpose_never_asks_for_the_rules() {
     assert_eq!(*sign_ins.lock().unwrap(), [(owner, false)]);
 }
 
-/// A held Space or Enter on Delete Rule, in a rule's menu, deletes that rule alone: its repeats
-/// don't reach what takes its place, the next rule's.
+/// A held Space or Enter on Delete Rule, in a rule's menu, asks about that rule alone: its repeats
+/// don't answer the question it opened, nor reach what takes the rule's place, the next rule's.
 #[test]
 fn a_held_key_deletes_one_rule() {
     for held in [egui::Key::Space, egui::Key::Enter] {
@@ -255,8 +255,12 @@ fn a_held_key_deletes_one_rule() {
         }
         h.event(key(false, false));
         h.run_steps(3);
-        let names: Vec<&str> = h.state().session.mailbox.rules.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(names, ["Two", "Three"], "{held:?}");
+        let names = |h: &egui_kittest::Harness<'_, MailApp>| h.state().session.mailbox.rules.iter().map(|r| r.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&h), ["One", "Two", "Three"], "{held:?}");
+        assert!(h.query_by_label("The rule \"One\" will be deleted.").is_some(), "{held:?}");
+        h.get_by_label("Delete").click();
+        h.run_steps(3);
+        assert_eq!(names(&h), ["Two", "Three"], "{held:?}");
     }
 }
 
