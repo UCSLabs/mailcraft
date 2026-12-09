@@ -312,10 +312,6 @@ fn favorites_at(base: &str, token: &str, pause: &dyn Fn(Duration)) -> Result<Fav
             log::info!("favorites: the mailbox has no list on its server (status {})", reply.status);
             return missing();
         }
-        403 => {
-            let code = code_of(&reply.body, &[token]);
-            return Err(NetError::Forbidden(format!("this account may not read its Favorites through Microsoft Graph{code}")));
-        }
         _ => return Err(graph.refusal(Doing::Favorites, &reply, "")),
     }
     // Of the whole answer only the list is kept: the rest is dropped as soon as it is read.

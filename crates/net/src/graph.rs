@@ -731,19 +731,17 @@ impl<'a> Graph<'a> {
     /// The error for an answer that isn't the one hoped for. `sent` is what went to Graph besides
     /// the token: none of it may come back in the error.
     fn refusal(&self, doing: Doing, reply: &Reply, sent: &str) -> NetError {
-        // The mail's refusals are logged by status and Graph's code alone, never its message.
-        if matches!(doing, Doing::Folders | Doing::Mail) {
-            let code = logged_code(&reply.body, &[&self.token(), sent]);
-            log::info!("graph {}: Microsoft Graph refused a request (status {}{code})", doing.word(), reply.status);
-        }
+        let token = self.token();
+        let sent = &[token.as_str(), sent];
         // A shared mailbox that won't let the owner in says so by Graph's code (#70).
         if self.shared() && matches!(doing, Doing::Folders | Doing::Mail) {
             let body = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
             if let Some(why) = shared_refusal(u64::from(reply.status), &body) {
+                log_refusal(doing, reply, sent);
                 return NetError::SharedRefused(why);
             }
         }
-        refusal(doing, reply, &[&self.token(), sent], mailcraft_time::now())
+        refusal(doing, reply, sent, mailcraft_time::now())
     }
 
     /// Read a list page by page, handing every entry to `take`, `most` of them at most. Whether
@@ -848,8 +846,14 @@ fn wait_of(retry_after: Option<&str>, now: Timestamp) -> Option<u32> {
     u32::try_from(seconds.min(MAX_WAIT)).ok()
 }
 
+/// Log the status and a checked error code without logging Graph's message or the request.
+fn log_refusal(doing: Doing, reply: &Reply, sent: &[&str]) {
+    log::info!("graph {}: Microsoft Graph refused a request (status {}{})", doing.word(), reply.status, logged_code(&reply.body, sent));
+}
+
 /// The error for an answer that isn't the one hoped for.
 fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetError {
+    log_refusal(doing, reply, sent);
     let code = || code_of(&reply.body, sent);
     match reply.status {
         401 => NetError::Proto(ProtoError::Auth(format!("Microsoft Graph didn't take the sign-in{}", code()).into())),
