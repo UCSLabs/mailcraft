@@ -25,9 +25,9 @@ use crate::{ContentRef, Message};
 
 /// The header names the program reads by name, which stay on the message ([`is_working`]).
 ///
-/// A name added here later finds its lines on a message read after that, and on one whose block
-/// is in memory once it is split again ([`Message::split_headers`]); in a block kept outside
-/// memory they stay where they are until the message is next read from its source.
+/// A name added here later finds its lines on a message read after that; on one read before,
+/// once the message is shown, when its block (brought in from outside memory if it is kept
+/// there) gives them back ([`Message::lift_working`], `Session::lift_working_headers`, #1751).
 pub const WORKING: &[&str] = &[
     // The server's verdict on the sender (`auth_results`, `sender_warnings`), and what is left
     // behind when mail goes to another account (`auth_results::forget_stamps`).
@@ -94,6 +94,17 @@ pub fn is_working(name: &str, value: &str) -> bool {
 /// which the receiving server took the mail in.
 pub fn may_stay(name: &str, value: &str) -> bool {
     is_working(name, value) || name.eq_ignore_ascii_case("Received")
+}
+
+/// Whether `headers` stand as [`split`] leaves them: each line may stay ([`may_stay`]) or ends a
+/// run of `Authentication-Results` (#2393). A message loaded whose lines do is not split again.
+pub fn stay_as_split(headers: &[(String, String)]) -> bool {
+    let mut after_results = false;
+    headers.iter().all(|(name, value)| {
+        let results = name.eq_ignore_ascii_case("Authentication-Results");
+        let ends_results = std::mem::replace(&mut after_results, results) && !results;
+        ends_results || may_stay(name, value)
+    })
 }
 
 /// Whether every header line with this name stays on the message ([`is_working`]).
@@ -276,13 +287,19 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // only one at a server of its own reads them; keep them only for such an account's mail if a
     // large mailbox's memory (mailbox_bench) says it matters.
     let mut intake = false;
+    // The line that ends a run of `Authentication-Results` stays too, whatever it is: a provider
+    // that writes one per check is read by its run of them (`auth_results`), and with the line
+    // gone a sender's header below it would join the run (#2393).
+    let mut after_results = false;
     for (at, (name, value)) in all.into_iter().enumerate() {
         let one = serde_json::to_vec(&(at, &name, &value)).map_or(usize::MAX, |b| b.len()).saturating_add(1);
         let hop = !intake && name.eq_ignore_ascii_case("Received");
         if hop {
             intake = !crate::auth_results::is_delivery_hop(&value);
         }
-        if hop || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
+        let results = name.eq_ignore_ascii_case("Authentication-Results");
+        let ends_results = std::mem::replace(&mut after_results, results) && !results;
+        if hop || ends_results || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
             working.push((name, value));
         } else {
             size = size.saturating_add(one);
@@ -371,13 +388,26 @@ impl Message {
     /// message's block ([`split`]): for a message read before the two were kept apart, or one a
     /// line was added to. A block kept outside memory stays as it is, and so does the rest.
     pub fn split_headers(&mut self) {
-        if !self.header_block.is_loaded() || self.headers.iter().all(|(name, value)| may_stay(name, value)) {
+        if !self.header_block.is_loaded() || stay_as_split(&self.headers) {
             return;
         }
         let all = self.all_headers();
         // (It leaves `hops_kept` as it was: lines split again may be short of one a block lost, so
         // they say nothing of where the server's hop was.)
         (self.headers, self.header_block) = split(all);
+    }
+
+    /// The lines of the block in memory whose names have become working since it was split (a
+    /// later version reads more by name, #1751) put back on the message, in their places: the
+    /// message then reads as one this version split. Whether any were. A block kept outside
+    /// memory is left as it is (it is brought in first: `Session::lift_working_headers`).
+    pub fn lift_working(&mut self) -> bool {
+        if self.header_block.data.is_empty() || !self.header_block.lines().iter().any(|line| is_working(&line.name, &line.value)) {
+            return false;
+        }
+        let all = self.all_headers();
+        (self.headers, self.header_block) = split(all);
+        true
     }
 
     /// [`Message::all_headers`] put back on the message, with no block: as a file written for a

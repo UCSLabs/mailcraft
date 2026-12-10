@@ -105,7 +105,7 @@ fn server(id: &str, mailbox: &str, marks: Marks, size: u64) -> ServerMessage {
     ServerMessage {
         id: id.to_string(),
         folder: mailbox.to_string(),
-        read: marks.read,
+        read: Some(marks.read),
         answered: marks.answered,
         forwarded: marks.forwarded,
         flag: if marks.flagged { FlagStatus::Flagged } else { FlagStatus::None },
@@ -139,8 +139,9 @@ pub(super) fn whole(id: &str, mailbox: &str, entry: &Value, marks: Marks) -> Gra
         sent: fields.date.or(received).unwrap_or(0),
         received: received.or(fields.date).unwrap_or(0),
         preview: line(entry.get("preview").and_then(Value::as_str).unwrap_or_default(), MAX_PREVIEW),
-        has_attachments: entry.get("hasAttachment").and_then(Value::as_bool).unwrap_or(false),
+        has_attachments: entry.get("hasAttachment").and_then(Value::as_bool),
         draft: Some(marks.draft),
+        delivery_receipt: None,
         cut: fields.cut,
         // (A JMAP server's keywords are its marks, not categories.)
         categories_cut: false,

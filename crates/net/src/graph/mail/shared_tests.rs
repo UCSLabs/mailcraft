@@ -162,6 +162,21 @@ fn a_403_is_told_apart_by_graphs_code_not_by_its_status() {
     }
 }
 
+#[test]
+fn a_microsoft_365_groups_address_is_said_to_be_a_group_whatever_the_status() {
+    let server = StandIn::start().unwrap();
+    server.state().add_other(SHARED, true);
+    // 403 is what Microsoft 365 answers (seen on a real tenant); the code decides, not the status.
+    for status in [403, 400, 404] {
+        server.state().other(SHARED).unwrap().refusing = Some((status, "ErrorGroupIsUsedInNonGroupURI"));
+        let pieces = run(&server, &request(SHARED, Vec::new()));
+        assert_eq!(pieces[0].refused, Some(SharedRefusal::IsGroup), "{status}: {:?}", pieces[0].errors);
+        assert!(pieces[0].errors.iter().any(|e| e.contains("Microsoft 365 group")), "{status}: {:?}", pieces[0].errors);
+        assert!(pieces[0].errors.iter().all(|e| !e.contains(SHARED)), "no address in what may be logged: {:?}", pieces[0].errors);
+        assert!(pieces[0].listing.is_none());
+    }
+}
+
 /// The owner's own messages as the stand-in has them, in an order that compares.
 fn owners(server: &StandIn) -> Vec<String> {
     let state = server.state();
@@ -350,7 +365,7 @@ fn a_shared_mailboxs_drafts_and_sends_are_made_in_it_and_never_in_the_owners_mai
             ..Default::default()
         },
     ];
-    asked.sends = vec![SendUp { message: 7, draft: None, mime: Some(written("Opening hours")) }];
+    asked.sends = vec![SendUp { message: 7, draft: None, mime: Some(written("Opening hours")), discard: String::new() }];
     let all = whole(run(&server, &asked));
     assert!(all.errors.is_empty() && all.refused.is_none(), "{:?}", all.errors);
     assert_eq!(all.drafts.len(), 2, "{:?}", all.drafts);
@@ -369,7 +384,7 @@ fn a_shared_mailboxs_drafts_and_sends_are_made_in_it_and_never_in_the_owners_mai
     let made = all.drafts.iter().find(|d| d.change.message == 5).map(|d| d.id.clone()).unwrap();
     let mut asked = request(SHARED, Vec::new());
     let draft = DraftUp { message: 5, id: made.clone(), marker: "mailcraft-70-5".into(), ..Default::default() };
-    asked.sends = vec![SendUp { message: 5, draft: Some(draft), mime: None }];
+    asked.sends = vec![SendUp { message: 5, draft: Some(draft), mime: None, discard: String::new() }];
     let all = whole(run(&server, &asked));
     assert!(matches!(all.sent.as_slice(), [done] if done.outcome == SendOutcome::Sent), "{:?}", all.sent);
     {
@@ -391,7 +406,7 @@ fn a_send_exchange_wont_let_go_from_a_shared_mailbox_is_held_and_nothing_goes() 
     server.state().other(SHARED).unwrap().send_as_denied = true;
     let before = owners(&server);
     let mut asked = request(SHARED, Vec::new());
-    asked.sends = vec![SendUp { message: 7, draft: None, mime: Some(written("Denied")) }];
+    asked.sends = vec![SendUp { message: 7, draft: None, mime: Some(written("Denied")), discard: String::new() }];
     let all = whole(run(&server, &asked));
     match all.sent.as_slice() {
         [done] => assert_eq!(done.outcome, SendOutcome::Held { lost: false, why: SEND_AS_DENIED.into() }),

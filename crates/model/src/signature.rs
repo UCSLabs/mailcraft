@@ -4,7 +4,9 @@
 //! may hold.
 //!
 //! A signature is kept in the mailbox on this computer only; nothing keeps it in step with
-//! Outlook, which offers no way to. Its pictures are kept with it, checked by their own bytes
+//! Outlook, which offers no way to. (The one place that is read is an Exchange server account's:
+//! the signature saved in Outlook on the web's options is taken in as one of these, named for the
+//! account, and only ever read: `mailcraft-engine`'s `ews_signature`, #484.) Its pictures are kept with it, checked by their own bytes
 //! (PNG, JPEG or GIF) and capped by size ([`MAX_PICTURE_BYTES`] each, [`MAX_PICTURES_BYTES`]
 //! together, [`MAX_PICTURES`] in all), so every message it goes into stays light. A picture
 //! stands in the text as a picture run ([`crate::rich::Run::picture`]); the bytes, the width it is
@@ -32,6 +34,8 @@ pub const MAX_PICTURE_BYTES: usize = 256 * 1024;
 pub const MAX_PICTURES_BYTES: usize = 512 * 1024;
 /// Most pictures one signature holds.
 pub const MAX_PICTURES: usize = 10;
+/// Why a picture can't be added to a signature whose pictures have used up every number.
+const NO_PICTURE_ID: &str = "this signature can't take another picture: make it again to add one";
 /// Pictures above this many bytes together make every message noticeably heavier: the editor
 /// says so, and lets the owner go on.
 pub const HEAVY_BYTES: usize = 100 * 1024;
@@ -467,11 +471,18 @@ impl Signature {
 
     /// Add a picture at text position `at` (the end when it is past it): its id.
     pub fn add_picture(&mut self, name: &str, data: Vec<u8>, alt: Option<&str>, at: Option<usize>) -> Result<u32, ModelError> {
+        self.add_picture_after(0, name, data, alt, at)
+    }
+
+    /// [`Signature::add_picture`] with an id above `after` too: the last id an editor gave out,
+    /// whose undo steps can still name pictures the signature no longer holds.
+    pub fn add_picture_after(&mut self, after: u32, name: &str, data: Vec<u8>, alt: Option<&str>, at: Option<usize>) -> Result<u32, ModelError> {
         if self.html.is_some() {
             return Err(ModelError::Invalid("an HTML signature shows pictures from their web address: switch it to rich text to add one".into()));
         }
         let mime = self.check(&data, None)?;
-        let id = self.pictures.iter().map(|p| p.id).max().map_or(1, |n| n.saturating_add(1));
+        // (Never one given out before: past the last there is, none is added.)
+        let id = self.pictures.iter().map(|p| p.id).fold(after, u32::max).checked_add(1).ok_or_else(|| ModelError::Invalid(NO_PICTURE_ID.into()))?;
         let name: String = name.chars().filter(|c| !c.is_control()).take(255).collect();
         // By default the file's name without its extension describes it.
         let alt = alt.map_or_else(|| name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem).replace(['_', '-'], " "), str::to_string);

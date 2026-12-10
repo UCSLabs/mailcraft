@@ -393,6 +393,10 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
     let window = app.windows.add(What::Message { message: id, seen: m });
+    // A window the owner opened is the owner's choice; one the control channel opened is not.
+    if !app.driven && !app.control_recent() {
+        app.owner_picks(id);
+    }
     // Opened in a window it is read, with the reading pane off too (#1734): the message the list
     // has selected, whose selection a window doesn't change.
     if app.session.sel.messages == [id] {
@@ -1298,7 +1302,7 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     }
     let mut close = false;
     window.asked = true;
-    ctx.show_viewport_immediate(viewport, builder, |ui, class| {
+    show_own_window(ctx, viewport, builder, |ui, class| {
         let ctx = ui.ctx().clone();
         // eframe gives `raw_input_hook` no say over a window shown like this: where the window
         // layer's clipboard keys are off, they become cut, copy and paste here (#1217).
@@ -1355,6 +1359,46 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     close
 }
 
+/// A window of its own, drawn now (`show_viewport_immediate`), with the links followed in it
+/// handed on to the main window. Such a window has an output of its own, which the host never
+/// reads, so a link left there would go to egui's own opener, which is off: nothing would open
+/// (`apps/mailcraft/src/browser.rs` takes every link out of the main window's output).
+pub(crate) fn show_own_window<R>(
+    ctx: &egui::Context,
+    id: egui::ViewportId,
+    builder: egui::ViewportBuilder,
+    mut draw: impl FnMut(&mut egui::Ui, egui::ViewportClass) -> R,
+) -> R {
+    let mut links = Vec::new();
+    let out = ctx.show_viewport_immediate(id, builder, |ui, class| {
+        let out = draw(ui, class);
+        // (Inside the main window, its output is the main window's already.)
+        if class != egui::ViewportClass::EmbeddedWindow {
+            links.extend(take_links(ui.ctx()));
+        }
+        out
+    });
+    for open in links {
+        ctx.open_url(open);
+    }
+    out
+}
+
+/// The links followed in the viewport being drawn, taken out of its output.
+fn take_links(ctx: &egui::Context) -> Vec<egui::OpenUrl> {
+    ctx.output_mut(|o| {
+        let mut links = Vec::new();
+        o.commands.retain(|c| match c {
+            egui::OutputCommand::OpenUrl(open) => {
+                links.push(open.clone());
+                false
+            }
+            _ => true,
+        });
+        links
+    })
+}
+
 /// The message being written whose own window the open dialog comes up over, when it isn't the
 /// main window's: the one it is about (Check Names' choice), else the one whose window opened it.
 pub(crate) fn dialog_compose(app: &MailApp) -> Option<u64> {
@@ -1366,7 +1410,8 @@ pub(crate) fn dialog_compose(app: &MailApp) -> Option<u64> {
 /// written in it (`writing`), if it shows one; else opened or brought in by their kind.
 #[cfg(not(target_arch = "wasm32"))]
 fn let_go_here(app: &mut MailApp, ctx: &egui::Context, writing: Option<u64>) {
-    let files = ctx.input(|i| i.raw.dropped_files.clone());
+    // A message dragged out and let go back here: its file is gone, nothing to do.
+    let files: Vec<_> = ctx.input(|i| i.raw.dropped_files.clone()).into_iter().filter(|f| !crate::drag_out::is_ours(f.path())).collect();
     if files.is_empty() {
         return;
     }
@@ -1522,6 +1567,8 @@ enum Action {
     Run(&'static str),
     Flag,
     Read,
+    /// The message's details: where it came from, and every header line.
+    Details,
 }
 
 /// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
@@ -1534,6 +1581,7 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
     let (icon, label, command) =
         if m.read { ("markUnread", "Mark as unread", "mail.markUnread") } else { ("markRead", "Mark as read", "mail.markRead") };
     row.push((icon, label, command, Action::Read, "windowUnread"));
+    row.push(("info", "Details", "mail.details", Action::Details, "windowDetails"));
     let mut asked = None;
     // The keys the main window has for these, when this window has the keyboard to itself.
     if own_keys && !ui.ctx().egui_wants_keyboard_input() {
@@ -1555,7 +1603,7 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
             for (n, (icon, label, command, action, kind)) in row.iter().enumerate() {
-                if n == 3 || n == 4 {
+                if n == 3 || n == 4 || n == 6 {
                     ui.add_space(8.0);
                 }
                 let key = crate::widgets::shortcut_text(app, command);
@@ -1585,6 +1633,12 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
         }
         Action::Read => {
             let _ = app.run(if m.read { "mail.markUnread" } else { "mail.markRead" }, json!({"ids": [m.id]}));
+            false
+        }
+        // Its window opens in the main window, where the dialogs are: looked at there.
+        Action::Details => {
+            let _ = app.run("mail.details", json!({"id": m.id}));
+            to_main(&ctx);
             false
         }
         Action::Run("mail.delete") => match app.run("mail.delete", json!({"ids": [m.id]})) {
@@ -3106,6 +3160,10 @@ mod window_dialog_tests;
 #[cfg(test)]
 #[path = "window_drop_tests.rs"]
 mod window_drop_tests;
+
+#[cfg(test)]
+#[path = "window_links_tests.rs"]
+mod window_links_tests;
 
 #[path = "compose_window.rs"]
 pub(crate) mod compose_window;

@@ -115,8 +115,12 @@ fn read_headers(headers: &Headers, m: &mut Message) {
     let mut kept_auth_as = 0usize;
     let mut kept_direction = 0usize;
     let mut complete = false;
+    // Whether the field before was an `Authentication-Results` kept in `headers`.
+    let mut after_results = false;
     for field in &headers.0 {
         let name = field.name.to_ascii_lowercase();
+        let results = name == "authentication-results";
+        let kept_before = m.headers.len();
         let value = field.value.as_str();
         // What is read into the message, or kept only decoded, is kept as it came too
         // ([`Message::read_header`]): with the fields kept, the header as it came.
@@ -224,6 +228,9 @@ fn read_headers(headers: &Headers, m: &mut Message) {
                 }
             }
         }
+        let kept = m.headers.len() > kept_before;
+        m.results_end_dropped |= after_results && !kept;
+        after_results = results && kept;
     }
     if complete {
         m.flag = FlagStatus::Complete;
@@ -484,6 +491,12 @@ fn decode(body: &[u8], encoding: &str) -> Vec<u8> {
 /// that belongs to the delimiter. The text before the first delimiter and after the closing
 /// `--boundary--` is ignored. A body that is cut short still gives its last part.
 pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) -> Vec<&'a [u8]> {
+    split_multipart_closed(body, boundary, max).0
+}
+
+/// [`split_multipart`], and whether the parts ended at the closing delimiter (`--boundary--`):
+/// `false` for a body cut short, which reading takes all the same, and sending doesn't (#30).
+pub(crate) fn split_multipart_closed<'a>(body: &'a [u8], boundary: &str, max: usize) -> (Vec<&'a [u8]>, bool) {
     let delimiter = [b"--", boundary.as_bytes()].concat();
     let mut parts = Vec::new();
     let mut start: Option<usize> = None;
@@ -503,7 +516,7 @@ pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) ->
                     parts.push(piece.strip_suffix(b"\r\n").or_else(|| piece.strip_suffix(b"\n")).unwrap_or(piece));
                 }
                 if closing || parts.len() >= max {
-                    return parts;
+                    return (parts, closing);
                 }
                 start = Some(next);
             }
@@ -515,7 +528,7 @@ pub(crate) fn split_multipart<'a>(body: &'a [u8], boundary: &str, max: usize) ->
     {
         parts.push(body.get(from..).unwrap_or_default());
     }
-    parts
+    (parts, false)
 }
 
 #[cfg(test)]

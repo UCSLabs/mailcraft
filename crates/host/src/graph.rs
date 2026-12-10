@@ -12,7 +12,7 @@ mod run;
 /// The seams the flow tests run the whole way through with a renewal of their own (a test's
 /// build only: `test-support`).
 #[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
-pub use run::{Renew, RenewContacts, RenewSend, graph_in, graph_in_contacts, graph_in_with, graph_sending_with, graph_with};
+pub use run::{Renew, RenewContacts, RenewGroups, RenewSend, graph_in, graph_in_contacts, graph_in_with, graph_sending_with, graph_with};
 #[cfg(not(target_arch = "wasm32"))]
 pub use run::{graph, local_zone, open_by_address};
 
@@ -113,6 +113,12 @@ pub struct GraphResult {
     /// connection, an answer that doesn't say): they may have gone, and are held for the owner
     /// (AU3-26). The rest of `held` didn't go, and goes with the next run.
     pub unsure: Vec<Id>,
+    /// For a message that wasn't sent whole (an Encrypted one to Bcc recipients): those of them who
+    /// had their message, so that a send again gives them no more (#30 part 7).
+    pub blind_sent: Vec<(Id, Vec<String>)>,
+    /// Outbox messages that were to be Digitally signed and couldn't be (#30): none went; they
+    /// are held, with why.
+    pub unsigned: Vec<mailcraft_model::signing::Unsigned>,
     pub events: Option<mailcraft_model::remote::EventsDownload>,
     /// The account's own main contacts folder.
     pub contacts: Option<mailcraft_model::remote::ContactsDownload>,

@@ -48,6 +48,67 @@ fn rules_round_trip_as_json() {
     assert_eq!(serde_json::from_str::<Rule>(&json).unwrap(), rule);
 }
 
+/// Tests that a rule loaded from an older version (with empty synced_* fields)
+/// is not treated as changed until the next full read from server populates synced_*.
+#[test]
+fn old_server_rule_with_empty_synced_values_is_not_treated_as_changed() {
+    let account = 1;
+    // Create a server rule as it would be in an older mailbox (empty synced_* values)
+    let rule = Rule {
+        id: 1,
+        name: "Old Rule".into(),
+        enabled: true,
+        conditions: vec![Condition::FromContains(vec!["test@example.com".into()])],
+        actions: vec![Action::MarkRead],
+        stop: false,
+        account,
+        keep: crate::Keep::Server,
+        server: Some(ServerRule {
+            id: "rule-id".into(),
+            sequence: 1,
+            // Empty synced_* values (as in older saved mailboxes)
+            synced_name: String::new(),
+            synced_conditions: Vec::new(),
+            synced_actions: Vec::new(),
+            synced_stop: false,
+            synced_enabled: false,
+            synced_sequence: 0,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // synced_empty should return true for this rule
+    assert!(rule.synced_empty(), "synced values should be empty");
+
+    // changed_here should return false because synced values are empty
+    assert!(!rule.changed_here(), "rule should not be treated as changed when synced values are empty");
+
+    // Now update the rule locally and also update synced_* to simulate what was sent
+    let mut rule = rule;
+    rule.enabled = false; // Changed locally
+    rule.name = "Updated Rule".into(); // Changed locally
+    // Update synced_* to reflect what was sent (to simulate the state after send but before answer)
+    if let Some(ref mut server) = rule.server {
+        server.synced_name = "Old Rule".into();
+        server.synced_enabled = true;
+        server.synced_sequence = 1;
+    }
+
+    // Now changed_here should return true (we have synced values to compare against)
+    assert!(rule.changed_here(), "rule should be treated as changed after local edits");
+}
+
+/// Test that a rule with no synced values can still be identified as a server rule
+#[test]
+fn server_rule_with_empty_synced_values_is_still_on_server() {
+    let rule = Rule { id: 1, name: "Rule".into(), server: Some(ServerRule { id: "id".into(), ..Default::default() }), ..Default::default() };
+
+    assert!(rule.on_server(), "rule should be on server even with empty synced values");
+    assert!(rule.synced_empty(), "synced values are empty");
+    assert!(!rule.changed_here(), "not changed when synced values are empty");
+}
+
 fn words(w: &[&str]) -> Vec<String> {
     w.iter().map(|w| w.to_string()).collect()
 }
@@ -202,6 +263,37 @@ fn a_header_rule_reads_the_headers_mail_came_with_and_not_mailcrafts_own() {
     // dash, is read as it came.
     let odd = Message { headers: vec![("X-MailCraft".into(), "plain".into()), ("X-MailCraft\u{e9}x".into(), "accent".into())], ..Default::default() };
     assert!(Condition::HeaderContains(words(&["plain"])).matches(&odd) && Condition::HeaderContains(words(&["accent"])).matches(&odd));
+}
+
+/// The lines read into a message are looked through together, but a word is in one of them or in
+/// none: not across two, nor with the carriage return a line read with one ended in.
+#[test]
+fn a_header_word_is_looked_for_in_one_line_at_a_time() {
+    let m = Message {
+        read_header: "Received: from relay.example\r\nX-Spam-Flag: YES\nList-Id: <Team.Example>".into(),
+        headers: vec![("X-Beside".into(), "kept here".into()), ("List-Id".into(), "<other.example>".into())],
+        ..Default::default()
+    };
+    let holds = |word: &str| Condition::HeaderContains(words(&[word])).matches(&m);
+    assert!(holds("x-spam-flag: yes") && holds("LIST-ID: <team"), "a line read, whatever the case");
+    assert!(holds("x-beside: kept"), "a field kept beside it, of a name not read");
+    assert!(!holds("other.example"), "one of a name read: the line read is the one looked in");
+    for across in ["relay.example\r\nx-spam", "yes\nlist-id", "relay.example\r", "flag: yes\n"] {
+        assert!(!holds(across), "{across:?}");
+    }
+}
+
+/// Letters of every script are found whatever their case, a Greek sigma ending a line too, and the
+/// last line read, with no line break after it, is looked in as the others are.
+#[test]
+fn a_header_word_in_other_letters_is_found_whatever_the_case() {
+    let m = Message {
+        read_header: "Subject: ΟΔΟΣ\r\nKeywords: ΛΟΓΟΣ\nX-Note: ПРИВЕТ\nList-Id: <Ünal.Example>".into(), ..Default::default()
+    };
+    let holds = |word: &str| Condition::HeaderContains(words(&[word])).matches(&m);
+    assert!(holds("SUBJECT: ΟΔΟΣ") && holds("keywords: ΛΟΓΟΣ"), "a sigma at a line's end, before CR LF or LF");
+    assert!(holds("x-note: привет") && holds("<ünal.example>"), "Cyrillic, and the last line");
+    assert!(!holds("привет\nlist-id"), "not across two lines");
 }
 
 #[test]
@@ -539,4 +631,14 @@ fn sent_only_to_me_doesnt_hold_of_recipients_cut_short() {
     let copied = mb.messages.values().filter(|m| m.folder == theirs).count();
     let placed = mb.queued.iter().filter(|q| matches!(q, Queued::PlaceMessage { account, .. } if *account == other)).count();
     assert!(!rule.matches_in(&msg, &how) && (copied, placed) == (0, 0), "acted on a guess: copies {copied}, placed on the IMAP server {placed}");
+}
+
+#[test]
+fn repeated_words_or_conditions_compare_by_how_many_of_each() {
+    let subject = |w: &[&str]| Condition::SubjectContains(words(w));
+    // (#2430) Every word of one is in the other, but not as often: a change, which is sent.
+    assert!(!same_conditions(&[subject(&["a", "a", "b"])], &[subject(&["a", "b", "b"])]));
+    assert!(!same_conditions(&[subject(&["a"]), subject(&["a"]), subject(&["b"])], &[subject(&["a"]), subject(&["b"]), subject(&["b"])]));
+    assert!(same_conditions(&[subject(&["A", "b", "a"])], &[subject(&["b", "a", "a"])]));
+    assert!(same_conditions(&[Condition::HasAttachment, subject(&["x"])], &[subject(&["X"]), Condition::HasAttachment]));
 }

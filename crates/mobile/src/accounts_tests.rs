@@ -81,7 +81,10 @@ impl TokenServer {
 
 /// What the token endpoint gives for a good code: access and refresh tokens, and who it is.
 fn tokens_for(email: &str, name: &str, refresh: &str) -> String {
-    let claims = format!(r#"{{"email":"{email}","name":"{name}","tid":"{ORGANISATION}"}}"#);
+    let claims = format!(
+        r#"{{"iss":"https://login.microsoftonline.com/{ORGANISATION}/v2.0","aud":"{client}","iat":1000,"exp":4102444800,"email":"{email}","name":"{name}","tid":"{ORGANISATION}"}}"#,
+        client = crate::sync::MS_CLIENT_ID
+    );
     let id_token = format!("e30.{}.sig", URL_SAFE_NO_PAD.encode(claims.as_bytes()));
     format!(r#"{{"token_type":"Bearer","expires_in":3599,"access_token":"the-access-token","refresh_token":"{refresh}","id_token":"{id_token}"}}"#)
 }

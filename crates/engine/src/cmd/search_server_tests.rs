@@ -148,7 +148,7 @@ fn what_graph_doesnt_understand_is_checked_here_and_deleted_mail_stays_out_of_ev
     let request = asked(&mut s).remove(0);
     assert!(s.server_search.checked_here);
     let mut read = found("AAkA-read", "in", "Budget read", NOW);
-    read.server.read = true;
+    read.server.read = Some(true);
     let messages = vec![
         found("AAkA-1", "in", "Budget unread", NOW - 60),
         read,
@@ -231,7 +231,7 @@ fn opening_a_result_puts_it_in_its_folder_to_be_fetched_and_selects_it() {
     let requests = asked(&mut s);
     let theirs = requests.iter().find(|r| r.account == shared).unwrap().clone();
     let mut message = found("AAkA-1", "ar", "Budget archived", NOW);
-    message.has_attachments = true;
+    message.has_attachments = Some(true);
     answer(&mut s, &theirs, vec![message], "");
     let archive = s.mailbox.folder_by_server(shared, "ar").unwrap();
     let before = s.mailbox.count(archive);

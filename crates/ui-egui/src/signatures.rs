@@ -22,7 +22,7 @@ pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.label(egui::RichText::new(tl!("Signatures")).font(semibold(22.0)).color(t.text));
     ui.label(
         egui::RichText::new(tl!(
-            "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures)."
+            "Signatures are kept on this computer. They can't be kept in step with Outlook: on another device set them up there, or paste one from Outlook on the web (Settings › Signatures). An Exchange server account takes in the one saved there, under a name for the account, and only reads it."
         ))
         .font(regular(11.5))
         .color(t.text_dim),
@@ -404,14 +404,17 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // field, not a way out of the menu, as on the ribbon (#1493, #1464).
         let colour = ui.button(tl!("Colour"));
         egui::Popup::menu(&colour).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::ribbon::color_menu(ui, app));
-        for (label, on, command) in [("B", look.bold, "format.bold"), ("I", look.italic, "format.italic"), ("U", look.underline, "format.underline")]
-        {
-            if ui.add(egui::Button::selectable(on, egui::RichText::new(label).strong())).on_hover_text(tl!(command_label(command))).clicked() {
-                let _ = app.run(command, json!({}));
-            }
-        }
+        ui.menu_button(tl!("Highlight"), |ui| crate::ribbon::highlight_menu(ui, app));
         if ui.add(egui::Button::selectable(look.link, tl!("Link"))).clicked() {
             let _ = app.run("compose.link", json!({}));
+        }
+        // The same switch as Format Text › Show/Hide ¶: marks while this signature is edited.
+        if ui
+            .add(egui::Button::selectable(app.ui.show_formatting_marks, tl!("Show/Hide ¶")))
+            .on_hover_text(tl!("Show/Hide formatting marks"))
+            .clicked()
+        {
+            let _ = app.run("ui.showFormattingMarks", json!({}));
         }
         if ui.button(tl!("Insert Picture")).clicked() {
             app.signature_note = None;
@@ -440,6 +443,7 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    basic_text(app, ui, &look);
     egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
         ui.set_min_height(150.0);
         editor::show_doc(app, ui, Which::Signature, 130.0, false);
@@ -511,17 +515,31 @@ fn details_form(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     let mut changed = false;
     egui::CollapsingHeader::new(tl!("Create from details")).default_open(true).show(ui, |ui| {
-        egui::Grid::new("signature_details").num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
-            for (i, (_, label)) in FIELDS.iter().enumerate() {
-                ui.label(tl!(label));
-                if let Some(text) = form.fields.get_mut(i) {
-                    let field = if i == 7 { egui::TextEdit::multiline(text).desired_rows(2) } else { egui::TextEdit::singleline(text) };
-                    let field = crate::text_menu::field(ui.add(field.desired_width(320.0).char_limit(mailcraft_model::signature::MAX_DETAIL)));
-                    changed |= field.changed();
-                }
-                ui.end_row();
+        let mut field_row = |ui: &mut Ui, i: usize, label: &str| {
+            if crate::rtl::is_rtl() {
+                label_cell(ui, label);
+            } else {
+                ui.label(label);
             }
-        });
+            if let Some(text) = form.fields.get_mut(i) {
+                let field = if i == 7 { egui::TextEdit::multiline(text).desired_rows(2) } else { egui::TextEdit::singleline(text) };
+                let field = crate::text_menu::field(ui.add(field.desired_width(320.0).char_limit(mailcraft_model::signature::MAX_DETAIL)));
+                changed |= field.changed();
+            }
+        };
+        if crate::rtl::is_rtl() {
+            // (egui's Grid can't be laid out right to left: its rows are lines of their own.)
+            for (i, (_, label)) in FIELDS.iter().enumerate() {
+                crate::rtl::row(ui, |ui| field_row(ui, i, tl!(label)));
+            }
+        } else {
+            egui::Grid::new("signature_details").num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
+                for (i, (_, label)) in FIELDS.iter().enumerate() {
+                    field_row(ui, i, tl!(label));
+                    ui.end_row();
+                }
+            });
+        }
         ui.label(
             egui::RichText::new(tl!("The logo is the signature's first picture: add one with Insert Picture.")).font(regular(11.5)).color(t.text_dim),
         );
@@ -624,12 +642,26 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
 }
 
-fn command_label(command: &str) -> &'static str {
-    match command {
-        "format.bold" => "Bold",
-        "format.italic" => "Italic",
-        _ => "Underline",
-    }
+/// The buttons of the Message tab's Basic Text group, as the ribbon draws them, each showing what
+/// the open signature's selection is; its menus are the first row's Font, Size, Colour and Highlight. A click
+/// runs the command on the signature and leaves the keyboard in it.
+fn basic_text(app: &mut MailApp, ui: &mut Ui, look: &crate::ribbon::Look) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        for item in crate::ribbon::basic_text(look) {
+            let Some((command, params)) = &item.command else { continue };
+            let on = app.enabled(command);
+            let resp = crate::widgets::small_frame(ui, item.icon, None, on, item.checked, false);
+            // Named for a screen reader as the ribbon's own buttons are.
+            let name = item.name();
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &name));
+            app.hit.add("signatureBar", crate::ribbon::hit_id(item.key), resp.rect);
+            let resp = crate::widgets::command_tooltip(app, resp, &item.tip_text(), item.key, command);
+            if resp.clicked() && on {
+                let _ = app.run(command, params.clone());
+            }
+        }
+    });
 }
 
 /// The picture that is the selection, alone: its width and description, and taking it out.
@@ -690,27 +722,46 @@ fn defaults(app: &mut MailApp, ui: &mut Ui, names: &[String]) {
     if accounts.is_empty() {
         ui.label(tl!("Add an account first"));
     }
-    egui::Grid::new("signature_defaults").num_columns(3).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
-        for (id, email, new, reply) in accounts {
+    let mut row = |ui: &mut Ui, id: u64, email: String, new: String, reply: String| {
+        if crate::rtl::is_rtl() {
+            label_cell(ui, &email);
+        } else {
             ui.label(email);
-            for (key, now, label) in [("new", new, tl!("New messages")), ("reply", reply, tl!("Replies and forwards"))] {
-                ui.horizontal(|ui| {
-                    let label = ui.label(label);
-                    let shown = if now.is_empty() { tl!("(none)").to_string() } else { now.clone() };
-                    let combo = egui::ComboBox::from_id_salt(("signature_default", id, key)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                        for name in std::iter::once("").chain(names.iter().map(String::as_str)) {
-                            let text = if name.is_empty() { tl!("(none)") } else { name };
-                            if ui.selectable_label(name.eq_ignore_ascii_case(&now), text).clicked() {
-                                let _ = app.run("signature.defaults", json!({"account": id, key: name}));
-                            }
-                        }
-                    });
-                    combo.response.labelled_by(label.id);
-                });
-            }
-            ui.end_row();
         }
-    });
+        for (key, now, label) in [("new", new, tl!("New messages")), ("reply", reply, tl!("Replies and forwards"))] {
+            crate::rtl::line(ui, |ui| {
+                let label = ui.label(label);
+                let shown = if now.is_empty() { tl!("(none)").to_string() } else { now.clone() };
+                let combo = egui::ComboBox::from_id_salt(("signature_default", id, key)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+                    for name in std::iter::once("").chain(names.iter().map(String::as_str)) {
+                        let text = if name.is_empty() { tl!("(none)") } else { name };
+                        if ui.selectable_label(name.eq_ignore_ascii_case(&now), text).clicked() {
+                            let _ = app.run("signature.defaults", json!({"account": id, key: name}));
+                        }
+                    }
+                });
+                combo.response.labelled_by(label.id);
+            });
+        }
+    };
+    if crate::rtl::is_rtl() {
+        // (egui's Grid can't be laid out right to left: its rows are lines of their own.)
+        for (id, email, new, reply) in accounts {
+            crate::rtl::row(ui, |ui| row(ui, id, email, new, reply));
+        }
+    } else {
+        egui::Grid::new("signature_defaults").num_columns(3).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+            for (id, email, new, reply) in accounts {
+                row(ui, id, email, new, reply);
+                ui.end_row();
+            }
+        });
+    }
+}
+
+/// A caption in a cell of fixed width, at the right edge of it, so the fields after it line up (Hebrew).
+fn label_cell(ui: &mut Ui, text: &str) {
+    ui.allocate_ui_with_layout(vec2(150.0, 22.0), egui::Layout::top_down(egui::Align::Max), |ui| ui.label(text));
 }
 
 #[cfg(test)]
