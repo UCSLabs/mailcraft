@@ -146,6 +146,18 @@ fn landscape_turns_the_pages_on_their_side() {
 }
 
 #[test]
+fn narrow_margins_are_offered_and_print() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printMarginsNarrow");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    assert!(jobs.lock().unwrap()[0].pdf.starts_with(b"%PDF-"));
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();

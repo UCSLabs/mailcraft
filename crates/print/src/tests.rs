@@ -675,3 +675,25 @@ fn pictures_are_capped_by_the_bytes_they_take_too() {
     // 64 MB a document, about 0.5 MB each.
     assert!(kept > 0 && kept < 200, "{kept}");
 }
+
+/// #32: the room round the page is chosen; narrower margins hold more of a line.
+#[test]
+fn narrower_margins_hold_longer_lines() {
+    assert_eq!((Margins::named("Narrow"), Margins::named("minimum"), Margins::named("wide")), (Some(Margins::Narrow), Some(Margins::Minimum), None));
+    assert_eq!((Margins::Normal.points(), Margins::Narrow.points(), Margins::Minimum.points()), (54.0, 36.0, 18.0));
+    let long = format!("<p>{}</p>", "word ".repeat(400));
+    let lines = |margins: Margins| {
+        let pages = page_text(&[doc(&long)], &fonts(), &Options { margins, ..Options::default() }).unwrap();
+        pages.iter().map(|p| p.lines().count()).sum::<usize>()
+    };
+    let (normal, narrow, minimum) = (lines(Margins::Normal), lines(Margins::Narrow), lines(Margins::Minimum));
+    assert!(normal > narrow && narrow > minimum, "{normal} {narrow} {minimum}");
+    // Every paper holds every margin, upright or turned.
+    for (paper, _) in Paper::ALL {
+        for (margins, _) in Margins::ALL {
+            for sheet in [paper, paper.turned()] {
+                assert!(page_text(&[doc("<p>x</p>")], &fonts(), &Options { paper: sheet, margins, ..Options::default() }).is_ok());
+            }
+        }
+    }
+}

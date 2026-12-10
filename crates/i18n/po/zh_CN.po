@@ -10791,6 +10791,11 @@ msgstr "3月"
 msgid "March"
 msgstr "3月"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11349,6 +11354,11 @@ msgid "Minimize"
 msgstr "最小化"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11832,6 +11842,11 @@ msgstr "用于整理邮件、日程、联系人和任务的名称及颜色"
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "姓名或地址，用 ; 分隔"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -32039,6 +32054,21 @@ msgstr "{why}。此处对它所做的 {n} 项更改保留在此计算机上，�
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}：请从其他账户发送此邮件，或将其保存为草稿"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

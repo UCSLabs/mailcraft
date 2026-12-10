@@ -10816,6 +10816,11 @@ msgstr "מרץ"
 msgid "March"
 msgstr "מרץ"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11375,6 +11380,11 @@ msgid "Minimize"
 msgstr "מזער"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11859,6 +11869,11 @@ msgstr "שמות וצבעים למיון דואר, אירועים, אנשי קש
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "שמות או כתובות, מופרדים בנקודה־פסיק (;)"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -32253,6 +32268,21 @@ msgstr "{why}. {n} שינויים שבוצעו בתיבה זו ממתינים ב
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: יש לשלוח הודעה זו מחשבון אחר, או לשמור אותה כטיוטה"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

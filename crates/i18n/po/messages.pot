@@ -8976,6 +8976,11 @@ msgstr ""
 msgid "March"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 msgid "Mark"
@@ -9437,6 +9442,11 @@ msgid "Minimize"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 msgid "Mobile"
 msgstr ""
@@ -9838,6 +9848,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
 msgid "Names or addresses, separated by ;"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
 msgstr ""
 
 #. ribbon location
@@ -26823,6 +26838,21 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "{why}: send this message from another account, or save it as a draft"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
 msgstr ""
 
 #. interface

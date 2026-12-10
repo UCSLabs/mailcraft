@@ -13,7 +13,7 @@ use egui::{RichText, Ui, vec2};
 use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
-use mailcraft_print::{Doc, Fonts, Options, Paper};
+use mailcraft_print::{Doc, Fonts, Margins, Options, Paper};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -233,6 +233,8 @@ enum Layout {
 
 /// How many papers there are to choose from ([`Paper::ALL`]).
 const PAPERS: usize = Paper::ALL.len();
+/// How many margins there are to choose from ([`Margins::ALL`]).
+const MARGIN_CHOICES: usize = Margins::ALL.len();
 
 /// The Print dialog. What it prints is taken when it opens (the messages, laid out by the engine
 /// as documents), so that a change of the selection meanwhile, by a sync or an agent, prints
@@ -262,11 +264,13 @@ pub struct PrintDialog {
     paper: usize,
     /// On its side (landscape) rather than upright.
     landscape: bool,
+    /// The margins chosen, as an index into [`Margins::ALL`].
+    margins: usize,
     two_sided: bool,
     color: bool,
     /// The print on each paper of [`Paper::ALL`], in each calendar style, as far as it has been
     /// laid out.
-    laid: [Option<Layout>; 4 * PAPERS],
+    laid: [Option<Layout>; 4 * PAPERS * MARGIN_CHOICES],
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
     error: String,
@@ -339,6 +343,7 @@ impl PrintDialog {
         });
         // The paper asked for, else the region's.
         let asked = request.paper.unwrap_or_else(|| app.session.print_paper());
+        let request_margins = request.margins;
         let (paper, landscape) = (Paper::ALL.iter().position(|(known, _)| *known == asked.upright()).unwrap_or(0), asked.is_turned());
         Some(PrintDialog {
             request,
@@ -355,6 +360,7 @@ impl PrintDialog {
             range: String::new(),
             paper,
             landscape,
+            margins: Margins::ALL.iter().position(|(m, _)| *m == request_margins).unwrap_or(0),
             two_sided: false,
             color: true,
             laid: std::array::from_fn(|_| None),
@@ -392,6 +398,11 @@ impl PrintDialog {
             || matches!(self.laid.get(self.slot()), Some(Some(Layout::Busy(_))))
     }
 
+    /// The margins chosen.
+    fn chosen_margins(&self) -> Margins {
+        Margins::ALL.get(self.margins).map_or(Margins::Normal, |(m, _)| *m)
+    }
+
     /// The paper chosen, on its side when landscape is.
     fn chosen_paper(&self) -> Paper {
         let paper = Paper::ALL.get(self.paper).map_or(Paper::A4, |(paper, _)| *paper);
@@ -400,7 +411,10 @@ impl PrintDialog {
 
     /// The slot of the paper and calendar style chosen.
     fn slot(&self) -> usize {
-        self.paper.min(PAPERS - 1) + PAPERS * usize::from(self.month.unwrap_or(false)) + 2 * PAPERS * usize::from(self.landscape)
+        self.paper.min(PAPERS - 1)
+            + PAPERS * usize::from(self.month.unwrap_or(false))
+            + 2 * PAPERS * usize::from(self.landscape)
+            + 4 * PAPERS * self.margins.min(MARGIN_CHOICES - 1)
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -426,7 +440,7 @@ impl PrintDialog {
             Some(Read::Done(Err(e))) => Err(e.clone()),
             _ => return None,
         };
-        let (slot, paper) = (self.slot(), self.chosen_paper());
+        let (slot, paper, margins) = (self.slot(), self.chosen_paper(), self.chosen_margins());
         let slot = self.laid.get_mut(slot)?;
         if slot.is_none() {
             let (docs, fonts) = match ready {
@@ -439,7 +453,7 @@ impl PrintDialog {
                     };
                 }
             };
-            let options = Options { paper, ..self.options.clone() };
+            let options = Options { paper, margins, ..self.options.clone() };
             let rx = background("print-layout", move || {
                 mailcraft_engine::print::render(&docs, &fonts, &options).map(|(bytes, pages, cut)| (Arc::new(bytes), pages, cut))
             });
@@ -561,6 +575,17 @@ impl PrintDialog {
                 app.hit.add("printPortrait", 0, portrait.rect);
                 let landscape = ui.radio_value(&mut self.landscape, true, tl!("Landscape"));
                 app.hit.add("printLandscape", 0, landscape.rect);
+            });
+            ui.end_row();
+            ui.label(tl!("Margins"));
+            ui.horizontal(|ui| {
+                let labels = [tl!("Normal"), tl!("Narrow"), tl!("Minimum")];
+                let tips = [tl!("¾ inch"), tl!("½ inch"), tl!("¼ inch")];
+                let hits = ["printMarginsNormal", "printMarginsNarrow", "printMarginsMinimum"];
+                for (i, ((label, tip), hit)) in labels.into_iter().zip(tips).zip(hits).enumerate() {
+                    let r = ui.radio_value(&mut self.margins, i, label).on_hover_text(tip);
+                    app.hit.add(hit, 0, r.rect);
+                }
             });
             ui.end_row();
             if can_print {
