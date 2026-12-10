@@ -711,6 +711,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
     }
 }
 
