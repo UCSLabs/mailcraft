@@ -3896,6 +3896,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "Preverjanje naslova pri Microsoftu…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -13933,6 +13938,11 @@ msgstr "Odprto z vašim ključem. Kar piše v njem, se hrani samo v pomnilniku i
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "Odprto s prijavo osebe {owner}. Potreben je poln dostop do nabiralnika, ki ga podeli skrbnik vaše organizacije. Microsoft vas enkrat vpraša, ali naj MailCraft bere in spreminja nabiralnike v skupni rabi. Kar v njem spremenite, se prenese vanj. Pošta, ki jo v njem napišete, je z njegovega naslova, pošiljanje kot ta nabiralnik pa potrebuje dovoljenje Pošlji kot ali Pošlji v imenu: Microsoft vas ob prvi pošiljki vpraša še enkrat."
@@ -21601,6 +21611,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "Skupnega poštnega predala ni bilo mogoče dodati"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -25638,6 +25653,11 @@ msgstr "skupni poštni predal nima mape Odloženo"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "skupni poštni predal hrani brez povezave toliko pošte kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
@@ -25725,6 +25745,16 @@ msgstr "dodajte vsaj enega prejemnika"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "v oknu je odprto šifrirano sporočilo: njegovo besedilo se agentom ne prikaže, zato posnetka zaslona ni, dokler se ne zapre"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -27367,15 +27397,13 @@ msgstr "nabiralnik v skupni rabi"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "skupni poštni predali se odprejo pod računom, sinhroniziranim prek Microsoft Graph"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "skupni poštni predali se odprejo pod računom, ki je sinhroniziran prek Microsoft Graph"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -29984,10 +30012,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name} je račun JMAP, ta različica pa z njim še ne pošilja in ne prejema"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} je poštni predal v skupni rabi, katerega računa ni več: odstranite ga in ga znova dodajte"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -31988,6 +32021,13 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "skupni poštni predali se odprejo pod računom, sinhroniziranim prek Microsoft Graph"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "skupni poštni predali se odprejo pod računom, ki je sinhroniziran prek Microsoft Graph"
+
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Samodejni odgovori so shranjeni na poštnem strežniku in MailCraft jih za zdaj lahko nastavi samo za račune, ki se vpišejo z Microsoftom: IMAP nima standardnega načina za njihovo nastavitev (odgovori o dopustu Sieve morda pridejo pozneje)"
 

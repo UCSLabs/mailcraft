@@ -3884,6 +3884,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "Verificando o endereço com a Microsoft…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -13879,6 +13884,11 @@ msgstr "Aberta com a sua chave. O que diz fica apenas na memória e nunca é gua
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "Aberto com a entrada de {owner}. Precisa de Acesso Total à caixa, que o administrador da sua organização dá. A Microsoft pede uma vez para o MailCraft ler e alterar caixas partilhadas. O que altera nela vai para ela. E-mail que escreve nela é do endereço dela, e enviar como ela precisa de permissão Enviar Como ou Enviar em Nome: a Microsoft pede mais uma vez no primeiro envio."
@@ -21515,6 +21525,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "A caixa partilhada não pôde ser adicionada"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -25520,6 +25535,11 @@ msgstr "uma caixa partilhada não tem pasta Adiados"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "uma caixa partilhada guarda tanto e-mail offline quanto a conta pela qual é aberta: altere o dessa conta"
@@ -25607,6 +25627,16 @@ msgstr "adicione pelo menos um destinatário"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "está aberta na janela uma mensagem encriptada: o seu texto não é mostrado aos agentes, por isso não há captura de ecrã até ser fechada"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -27243,15 +27273,13 @@ msgstr "caixa de correio partilhada"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "caixas partilhadas abrem sob uma conta mantida em sincronia pelo Microsoft Graph"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "caixas partilhadas abrem sob uma conta mantida em sincronia pelo Microsoft Graph"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -29852,10 +29880,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name} é uma conta JMAP, e esta versão ainda não envia e recebe com uma"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name} é uma caixa partilhada cuja conta sumiu: remova e adicione de novo"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -31574,6 +31607,13 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "caixas partilhadas abrem sob uma conta mantida em sincronia pelo Microsoft Graph"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "caixas partilhadas abrem sob uma conta mantida em sincronia pelo Microsoft Graph"
+
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Respostas automáticas ficam no servidor de e-mail, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 

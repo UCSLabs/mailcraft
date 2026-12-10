@@ -394,7 +394,7 @@ fn refuse_send_queue(s: &Session, folder: Id) -> Result<(), CmdError> {
 /// online archive's, which has no rules of its own (#566, #1818).
 fn own_account(mb: &Mailbox, account: Id) -> Id {
     match mb.account(account) {
-        Some(a) if a.is_shared() => mb.owner_of(account).map_or(account, |o| o.id),
+        Some(a) if a.is_shared() => mb.opened_through(account).map_or(account, |o| o.id),
         Some(a) if a.is_archive() => mb.archive_owner(account).map_or(account, |o| o.id),
         _ => account,
     }

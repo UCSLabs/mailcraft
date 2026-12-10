@@ -146,14 +146,19 @@ impl Mailbox {
     }
 
     /// [`Mailbox::put_back_moves_into_archives`] for the archive `only` alone, when one is named
-    /// (the one being taken away: the others' moves go on, #1834 review).
+    /// (the one being taken away: the others' moves go on, #1834 review), or for the shared mailbox
+    /// `only` opened through an Exchange server account (#482) being taken away: mail moved into
+    /// it from its owner's mailbox keeps the owner's server id until the server moves it, and goes
+    /// back where the owner's server still has it, as for an archive (#2153 review). Its own mail,
+    /// whose server folders are the shared mailbox's, stays to go with it.
     pub(crate) fn put_back_moves_into(&mut self, only: Option<Id>) -> bool {
         let back: Vec<(Id, Id, Id)> = self
             .messages
             .values()
             .filter(|m| only.is_none_or(|archive| m.account == archive))
             .filter_map(|m| {
-                let owner = self.archive_owner(m.account)?.id;
+                let shared = || only.and_then(|_| self.ews_owner_of(m.account));
+                let owner = self.archive_owner(m.account).or_else(shared)?.id;
                 // (Not mail the server no longer has: it would come back here, #1834 review.)
                 let server = m.server.as_ref().filter(|s| !s.gone)?;
                 self.folder_by_server(owner, &server.folder).map(|folder| (m.id, owner, folder))

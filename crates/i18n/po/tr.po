@@ -3886,6 +3886,11 @@ msgid "Checking the address with Microsoft…"
 msgstr "Adres Microsoft ile denetleniyor…"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "Checking the address with the server…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "Checking the calendar connection…"
@@ -13883,6 +13888,11 @@ msgstr "Anahtarınızla açıldı. İletinin söyledikleri yalnızca bellekte tu
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+msgid "Opened with {owner}'s server and password. It needs Full Access to the mailbox, which your organisation's administrator gives. What you change in it goes to it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Opened with {owner}'s sign-in. It needs Full Access to the mailbox, which your organisation's administrator gives. Microsoft asks you once to let MailCraft read and change shared mailboxes. What you change in it goes to it. Mail you write in it is from its address, and sending as it needs Send As or Send on Behalf permission: Microsoft asks you once more at your first send."
 msgstr "{owner} oturumuyla açılır. Kuruluş yöneticinizin verdiği Tam Erişim iznini gerektirir. Microsoft, MailCraft'ın paylaşılan posta kutularını okumasına ve değiştirmesine izin vermenizi bir kez sorar. Burada yaptığınız değişiklikler o posta kutusuna yansır. İçinde yazdığınız postalar onun adresinden gönderilir ve bu adresten gönderim için Farklı Gönder veya Adına Gönder izni gerekir; Microsoft ilk gönderiminizde bunu bir kez daha sorar."
@@ -21519,6 +21529,11 @@ msgid "The shared mailbox couldn't be added"
 msgstr "Paylaşılan posta kutusu eklenemedi"
 
 #. interface
+#: crates/ui-egui/src/ews_mail.rs
+msgid "The shared mailbox couldn't be read."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The shared mailbox opened through it is removed from this device too."
@@ -25524,6 +25539,11 @@ msgstr "paylaşılan bir posta kutusunda Ertelenenler klasörü yoktur"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is reached through the server settings of the account it is opened through: change that account's"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "paylaşılan bir posta kutusu, kendisini açan hesap kadar postayı çevrimdışı tutar: o hesabınkini değiştirin"
@@ -25611,6 +25631,16 @@ msgstr "en az bir alıcı ekleyin"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "pencerede Şifreli bir ileti açık: metni aracılara gösterilmez, bu yüzden o kapatılana kadar ekran görüntüsü yok"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+msgid "an Exchange server account needs a server address that can be used to open a shared mailbox"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "an Exchange server account's server and user name can't be changed while a shared mailbox opened through it has mail here: remove the shared mailbox first"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -27247,15 +27277,13 @@ msgstr "paylaşılan posta kutusu"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/shared.rs
-#, fuzzy
-msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
-msgstr "paylaşılan posta kutuları Microsoft Graph aracılığıyla eşitlenen bir hesap altında açılır"
+msgid "shared mailboxes open under an account kept in step through Microsoft Graph, or an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-#, fuzzy
-msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
-msgstr "paylaşılan posta kutuları Microsoft Graph aracılığıyla eşitlenen bir hesap altında açılır"
+msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -29856,10 +29884,15 @@ msgid "{name} is a JMAP account, and this version doesn't send and receive with 
 msgstr "{name} bir JMAP hesabıdır ve bu sürüm henüz JMAP hesaplarıyla gönderip alma işlemini desteklemiyor"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs
 #, fuzzy
 msgid "{name} is a shared mailbox whose account is gone: remove it and add it again"
 msgstr "{name}, hesabı artık bulunmayan bir paylaşılan posta kutusudur: kaldırıp yeniden ekleyin"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+msgid "{name} is a shared mailbox with no address: remove it and add it again"
+msgstr ""
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt crates/ui-egui/src/move_contacts.rs
@@ -31575,6 +31608,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account kept in step through Microsoft Graph"
+#~ msgstr "paylaşılan posta kutuları Microsoft Graph aracılığıyla eşitlenen bir hesap altında açılır"
+
+#, fuzzy
+#~ msgid "shared mailboxes open under an account that is kept in step through Microsoft Graph"
+#~ msgstr "paylaşılan posta kutuları Microsoft Graph aracılığıyla eşitlenen bir hesap altında açılır"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

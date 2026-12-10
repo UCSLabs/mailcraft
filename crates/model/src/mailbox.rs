@@ -798,13 +798,25 @@ struct Identity {
 /// it doesn't know, or can't be read) is read for what says which account it is, and no more: not
 /// its servers or its sign-in, which nothing here could use for it, and every other field is kept
 /// as it was ([`AsWritten`]). Every other account is read as it always was.
+/// The kind a shared mailbox opened through an Exchange server account (#482) is written with, as
+/// an online archive is written with one of its own ([`crate::archive`]): a MailCraft without them
+/// keeps it whole as an account of a kind it doesn't know ([`AccountKind::Unknown`]), never kept in
+/// step, rather than reading it as an Exchange server account of its own, whose copy of its owner's
+/// settings would sign in as the owner and read the owner's mailbox into it. Read back here, it is
+/// the Exchange server account's shared mailbox it was.
+pub(crate) const SHARED_EXCHANGE_KIND: &str = "exchangeShared";
+
 fn read_accounts<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<Account>, D::Error> {
     let written = crate::load_limit::capped_vec::<_, serde_json::Value>(deserializer)?;
     let mut accounts = Vec::with_capacity(written.len());
     for mut value in written {
         // (An online archive is written with a kind of its own, which versions without archives
         // don't know and so keep whole: it is an Exchange server account's, #1818.)
-        if value.get("kind").and_then(serde_json::Value::as_str) == Some(crate::archive::ARCHIVE_KIND)
+        // (So is a shared mailbox opened through an Exchange server account, which a version
+        // without them would read as an Exchange server account of its own and sign in to with
+        // its owner's settings, reading the owner's mailbox into it, #482, #2153 review.)
+        let kind = value.get("kind").and_then(serde_json::Value::as_str);
+        if (kind == Some(crate::archive::ARCHIVE_KIND) || kind == Some(SHARED_EXCHANGE_KIND))
             && let Some(fields) = value.as_object_mut()
         {
             fields.insert("kind".into(), serde_json::Value::String("exchange".into()));
@@ -847,10 +859,11 @@ fn write_accounts<S: serde::Serializer>(accounts: &[Account], serializer: S) -> 
                 fields.insert("id".into(), account.id.into());
                 list.serialize_element(&fields)?;
             }
-            None if account.is_archive() => {
+            None if account.is_archive() || account.is_ews_shared() => {
+                let kind = if account.is_archive() { crate::archive::ARCHIVE_KIND } else { SHARED_EXCHANGE_KIND };
                 let mut value = serde_json::to_value(account).map_err(serde::ser::Error::custom)?;
                 if let Some(fields) = value.as_object_mut() {
-                    fields.insert("kind".into(), serde_json::Value::String(crate::archive::ARCHIVE_KIND.into()));
+                    fields.insert("kind".into(), serde_json::Value::String(kind.into()));
                 }
                 list.serialize_element(&value)?;
             }
@@ -988,6 +1001,12 @@ impl Account {
         self.shared_of.is_some()
     }
 
+    /// Whether it is a shared mailbox opened through an Exchange server account (#482): one of
+    /// Exchange's kind that is a shared mailbox, whatever its owner is now.
+    pub fn is_ews_shared(&self) -> bool {
+        self.kind == AccountKind::Exchange && self.is_shared()
+    }
+
     /// Whether it is the online archive of another account ([`Account::archive_of`]).
     pub fn is_archive(&self) -> bool {
         self.archive_of.is_some()
@@ -1024,6 +1043,15 @@ impl Account {
     /// site so that callers hold a "mailbox" and not an address.
     pub fn shared_mailbox(&self) -> Option<String> {
         self.shared_of.as_ref().map(|_| self.email.clone())
+    }
+
+    /// The name an Exchange server account signs in with: the server settings' user name, or else the
+    /// account's address. A shared mailbox opened through it signs in with this name, not with its own address.
+    pub fn sign_in_name(&self) -> String {
+        match self.ews.as_ref().map(|server| server.username.trim()).filter(|name| !name.is_empty()) {
+            Some(name) => name.to_owned(),
+            None => self.email.trim().to_owned(),
+        }
     }
 
     /// The name the servers know the owner by: the login name, or else the address.
@@ -1973,7 +2001,10 @@ impl Mailbox {
         }
         // (An online archive taken away by itself: moves into it the server hasn't made go back
         // first, as [`Mailbox::remove_archive`] does, #1834 review.)
-        if self.account(id).is_some_and(Account::is_archive) {
+        // So does a shared mailbox opened through an Exchange server account taken away by itself
+        // (by its owner, or when its server won't open it): a move into it from its owner's mailbox
+        // keeps the owner's server id until the server makes it, #2153 review.
+        if self.account(id).is_some_and(|a| a.is_archive() || a.is_ews_shared()) {
             self.put_back_moves_into(Some(id));
         }
         let going: HashSet<Id> =
@@ -2082,13 +2113,10 @@ impl Mailbox {
         self.accounts.iter().filter(|a| a.shared_of == Some(account) && a.id != account).collect()
     }
 
-    /// The account whose sign-in reads the shared mailbox `account`: a Microsoft account that is
-    /// no shared mailbox itself. `None` for an account that isn't a shared mailbox, and for one
-    /// whose owner is gone or can't be one (a file may say anything).
     /// The **mail to keep offline** of `account`: its own, and for a shared mailbox its owner's
-    /// (#143: it has none of its own). All for an account that isn't here.
+    /// (#143: it has none of its own; [`Mailbox::opened_through`]). All for an account that isn't here.
     pub fn keep_offline_of(&self, account: Id) -> KeepOffline {
-        self.owner_of(account).or(self.account(account)).map(|a| a.keep_offline).unwrap_or_default()
+        self.opened_through(account).or(self.account(account)).map(|a| a.keep_offline).unwrap_or_default()
     }
 
     /// The earliest received time of `account`'s mail that is listed from its server at `now`:
@@ -2107,11 +2135,32 @@ impl Mailbox {
     }
 
     /// Whether Delete on a whole conversation of `account`'s asks first (#503): its own switch,
-    /// and for a shared mailbox its owner's.
+    /// and for a shared mailbox its owner's ([`Mailbox::opened_through`]).
     pub fn asks_before_deleting_conversation(&self, account: Id) -> bool {
-        self.owner_of(account).or(self.account(account)).is_none_or(|a| !a.skip_conversation_question)
+        self.opened_through(account).or(self.account(account)).is_none_or(|a| !a.skip_conversation_question)
     }
 
+    /// The Exchange server account whose server, user name and password read the shared mailbox
+    /// `account` (#482): its owner, when that is an Exchange server account that is no shared
+    /// mailbox itself. `None` for any other account.
+    pub fn ews_owner_of(&self, account: Id) -> Option<&Account> {
+        let owner = self.account(account)?.shared_of.filter(|owner| *owner != account)?;
+        self.account(owner).filter(|o| o.kind == AccountKind::Exchange && !o.is_shared())
+    }
+
+    /// The account the shared mailbox `account` is opened through, and whose settings it follows
+    /// (the mail to keep offline, Download messages in full, asking before deleting a conversation):
+    /// its owner, a Microsoft account ([`Mailbox::owner_of`]) or an Exchange server account
+    /// ([`Mailbox::ews_owner_of`]). `None` for an account that isn't a shared mailbox, and for one
+    /// whose owner is gone or can't be one (a file may say anything).
+    pub fn opened_through(&self, account: Id) -> Option<&Account> {
+        self.owner_of(account).or_else(|| self.ews_owner_of(account))
+    }
+
+    /// The account whose sign-in reads the shared mailbox `account` through Microsoft Graph: a
+    /// Microsoft account that is no shared mailbox itself. `None` for an account that isn't a
+    /// shared mailbox, and for one whose owner is gone or can't be one (a file may say anything).
+    /// Of either kind: [`Mailbox::opened_through`].
     pub fn owner_of(&self, account: Id) -> Option<&Account> {
         let owner = self.account(account)?.shared_of.filter(|owner| *owner != account)?;
         self.account(owner).filter(|o| o.kind == AccountKind::Microsoft && !o.is_shared())
@@ -2151,7 +2200,7 @@ impl Mailbox {
             out.push(a);
             // (Its online archive right after it, as Outlook lists it, #1818.)
             out.extend(self.archive_of(a.id).filter(|archive| self.archive_owner(archive.id).is_some()));
-            out.extend(shared.get(&a.id).into_iter().flatten().filter(|s| self.owner_of(s.id).is_some()));
+            out.extend(shared.get(&a.id).into_iter().flatten().filter(|s| self.opened_through(s.id).is_some()));
         }
         // (A shared mailbox whose owner is missing.)
         let placed: HashSet<Id> = out.iter().map(|a| a.id).collect();
@@ -2190,10 +2239,15 @@ impl Mailbox {
         Ok(moved)
     }
 
-    /// Open the shared mailbox at `address` under the Microsoft account `owner`: an account of
-    /// its own kind ([`AccountKind::Microsoft`]) with its standard folders, read with the owner's
-    /// sign-in ([`Account::shared_of`]). Nothing is asked of any server here: whether the owner
-    /// may open it is found at its first Send/Receive. Its id.
+    /// Open the shared mailbox at `address` under the account `owner`: a Microsoft account kept in
+    /// step through Graph, or an Exchange server account (#482). An account of its own, of its
+    /// owner's kind, with its standard folders, read with the owner's sign-in
+    /// ([`Account::shared_of`]). Over Exchange Web Services it is reached with the owner's server,
+    /// user name, trusted certificate and password, and with no others (its own copy of the
+    /// settings is for showing, and is kept in step when the owner's are edited: `account.edit`),
+    /// with this mailbox's address named in each request.
+    /// Nothing is asked of any server here: whether the owner may open it is found at its first
+    /// Send/Receive. Its id.
     pub fn add_shared_mailbox(&mut self, owner: Id, address: &str) -> Result<Id, ModelError> {
         let address = crate::mailbox_address(address).ok_or_else(|| invalid("that isn't an e-mail address"))?;
         let o = self.account(owner).ok_or(not_found("account", owner))?;
@@ -2203,8 +2257,13 @@ impl Mailbox {
         if o.goa.is_some() {
             return Err(invalid("shared mailboxes require a separate Microsoft sign-in in MailCraft"));
         }
-        if o.kind != AccountKind::Microsoft {
-            return Err(invalid("shared mailboxes open under an account that is kept in step through Microsoft Graph"));
+        if !matches!(o.kind, AccountKind::Microsoft | AccountKind::Exchange) {
+            return Err(invalid(
+                "shared mailboxes open under an account that is kept in step through Microsoft Graph or is an Exchange server account",
+            ));
+        }
+        if o.kind == AccountKind::Exchange && o.ews.as_ref().is_none_or(|server| server.problem().is_some()) {
+            return Err(invalid("an Exchange server account needs a server address that can be used to open a shared mailbox"));
         }
         if o.oauth.as_ref().is_some_and(|oauth| oauth.is_personal(&o.email)) {
             return Err(invalid("a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"));
@@ -2219,12 +2278,20 @@ impl Mailbox {
             return Err(invalid(format!("an account opens {MAX_SHARED} shared mailboxes at most")));
         }
         let download_in_full = o.download_in_full;
+        // (Over Exchange Web Services: a copy of the owner's server settings and of the name the owner
+        // signs in with, for what is shown; the requests go with the owner's own, as they are then.
+        // What is not a setting, the folder list's sync state and the like, is this mailbox's own
+        // and starts empty.)
+        let ews = (o.kind == AccountKind::Exchange)
+            .then(|| o.ews.as_ref().map(|server| crate::EwsServer::copy_for_shared(server, o.sign_in_name())))
+            .flatten();
         let shared = Account {
             name: address.clone(),
             email: address,
-            kind: AccountKind::Microsoft,
+            kind: o.kind,
             download_in_full,
             shared_of: Some(owner),
+            ews,
             // A colour of its own, as `account.add` gives a new account (#893).
             color: Some(self.unused_account_color()),
             ..Default::default()
