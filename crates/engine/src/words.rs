@@ -1055,10 +1055,8 @@ fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &d
             // In memory: borrowed, and `attext` turns away what is over its cap unread.
             None => crate::attext::text(&a.name, &a.mime, &a.data),
         };
-        if let Ok(t) = text {
-            if !t.trim().is_empty() {
-                texts.push(t);
-            }
+        if let Some(t) = text.ok().filter(|t| !t.trim().is_empty()) {
+            texts.push(t);
         }
     }
     Some((texts, complete))
