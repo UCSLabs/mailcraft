@@ -225,6 +225,30 @@ fn a_draft_keeps_the_original_as_it_was_edited() {
     assert_eq!(c.body.text().pictures().len(), 1);
 }
 
+/// The original's picture shown more times than a message may show pictures: the text takes it
+/// as often as it may and leaves the rest out, saying so, and a draft keeps every one it took
+/// (#580: each time the text shows a picture counts, as in a paste).
+#[test]
+fn an_original_showing_a_picture_more_often_than_a_message_may_leaves_the_rest_out() {
+    use mailcraft_model::pictures::MAX_PICTURES;
+
+    let mut s = session();
+    let shown = "<p><img src=\"cid:logo@thread.example\" alt=\"logo\"></p>".repeat(MAX_PICTURES + 1);
+    let id = thread(&mut s, &format!("<html><body><p>Latest news first</p>{shown}<p>Oldest part</p></body></html>"), Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    let own = |s: &Session| {
+        let c = compose(s);
+        c.body.text().pictures().into_iter().filter(|id| c.pictures.iter().any(|p| p.id == *id)).count()
+    };
+    let left = run(&mut s, "compose.editQuote", json!({}))["picturesLeftOut"].as_u64().unwrap();
+    assert_eq!((own(&s), left), (MAX_PICTURES, 1));
+    assert!(compose(&s).body.plain().contains("Oldest part"));
+    let d = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": d}));
+    assert_eq!(own(&s), MAX_PICTURES, "a draft keeps every one the text took");
+}
+
 #[test]
 fn nothing_to_edit_without_an_original_in_html() {
     let mut s = session();

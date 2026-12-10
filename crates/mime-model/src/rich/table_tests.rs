@@ -303,30 +303,32 @@ fn a_look_the_pane_doesnt_give_a_word_is_not_sent() {
     assert!(saved.contains("<ul style=\"margin-top:0;margin-bottom:0\"><li>word"), "{saved}");
 }
 
-/// A grid table of 2,048 cells read while a million different pictures are still to take: each
-/// cell is read without a copy of them (#2414).
+/// A grid table of 2,048 cells read with ten thousand different pictures: each cell is read
+/// without a copy of them (#2414). (The pictures are taken as the HTML is read, so the reader of
+/// the blocks holds none for a cell to copy.)
 #[test]
 fn cells_are_read_without_a_copy_of_the_pictures_to_take() {
+    const PICTURES: u32 = 10_000;
     let row = format!("<tr>{}</tr>", "<td>x</td>".repeat(8));
-    let html = format!(r#"<table data-mailcraft-grid="1">{}</table>"#, row.repeat(MAX_PASTED_CELLS / 8));
-    let blocks = mailcraft_html::parse_text_with_tables(&html, Some(super::safe_link));
-    let claimed: super::Claimed = (0..1_000_000).map(|id| (id, 1)).collect();
-    let mut reader = super::Reader { out: Vec::new(), claimed, copies: usize::MAX, tables: true, short: false, keep_breaks: true, lines: 0 };
+    let pictures: String = (0..PICTURES).map(|id| format!(r#"<img src="cid:{id}">"#)).collect();
+    let html = format!(r#"<table data-mailcraft-grid="1">{}</table><div>{pictures}</div>"#, row.repeat(MAX_PASTED_CELLS / 8));
     let started = std::time::Instant::now();
-    reader.blocks(&blocks);
+    let draft = from_html_with_pictures(&html, &mut |img| img.cid.parse().ok());
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
-    assert_eq!(reader.claimed.len(), 1_000_000);
-    let table = reader.out.iter().flat_map(|p| &p.runs).find_map(|run| run.table.as_deref());
+    let runs = || draft.paragraphs().iter().flat_map(|p| &p.runs);
+    let table = runs().find_map(|run| run.table.as_deref());
     assert_eq!(table.map(|t| t.rows().len()), Some(MAX_PASTED_CELLS / 8));
+    assert_eq!(runs().filter(|run| run.picture.is_some()).count(), PICTURES as usize);
 }
 
-/// Grid tables of 16,384 cells before hundreds of thousands of one picture, as much as is read
-/// with its tables: the tables and every picture come back.
+/// Grid tables of 16,384 cells before thousands of one picture, as much as is read with its
+/// tables (each picture is a block of the read until it is put in its line, and a cell's text is
+/// one too): the tables and every picture come back.
 #[test]
 fn many_cells_before_many_pictures_come_back() {
     let row = format!("<tr>{}</tr>", "<td>x</td>".repeat(8));
     let table = format!(r#"<table data-mailcraft-grid="1">{}</table>"#, row.repeat(MAX_PASTED_CELLS / 8));
-    const PICTURES: usize = 200_000;
+    const PICTURES: usize = 3_000;
     let html = format!("{}<div>{}</div>", table.repeat(8), r#"<img src="cid:a">"#.repeat(PICTURES));
     let draft = from_html_with_pictures(&html, &mut |img| (img.cid == "a").then_some(7));
     let runs = || draft.paragraphs().iter().flat_map(|p| &p.runs);
@@ -334,17 +336,19 @@ fn many_cells_before_many_pictures_come_back() {
     assert_eq!(runs().filter(|run| run.picture == Some(7)).count(), PICTURES);
 }
 
-/// No more pictures are taken than a text holds, however many the HTML writes.
+/// No more pictures are taken than a text holds, however many the HTML writes: the read stops at
+/// its block cap, far below the most characters a text holds, and each one taken is asked about once.
 #[test]
 fn no_more_pictures_are_taken_than_a_text_holds() {
     use mailcraft_model::rich::MAX_CHARS;
 
     let mut asked = 0usize;
-    let (_, claimed) = super::mark_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &mut |_| {
+    let draft = from_html_with_pictures(&r#"<img src="cid:a">"#.repeat(MAX_CHARS + 10), &mut |_| {
         asked += 1;
         Some(7)
     });
-    assert_eq!((asked, claimed.get(&7).copied()), (MAX_CHARS, Some(MAX_CHARS)));
+    let taken = draft.paragraphs().iter().flat_map(|p| &p.runs).filter(|run| run.picture == Some(7)).count();
+    assert_eq!((asked, taken), (mailcraft_html::MAX_BLOCKS, mailcraft_html::MAX_BLOCKS));
 }
 
 /// A picture in a cell leaves its table out and is read in the text, once for each time it was

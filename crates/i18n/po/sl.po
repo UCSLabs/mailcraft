@@ -25517,6 +25517,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "ni mogoče odložiti sporočila, ki se piše ali čaka na pošiljanje"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "sporočilo ima največ {n} slik"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25665,6 +25671,12 @@ msgstr "naslova skupnega poštnega predala ni mogoče spremeniti: odstranite ga 
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "pravila skupnega poštnega predala so njegova: ta različica jih ne ustvarja"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis ima največ {n} slik"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -27582,6 +27594,12 @@ msgid "that was only looked at, not read in full"
 msgstr "bilo je samo pogledano, ne prebrano v celoti"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "s tem bi slika prišla v podpis, ki hrani samo lastne slike: najprej premaknite sliko"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28684,6 +28702,12 @@ msgstr "odgovor strežnika je predolg"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis ima spremembe: shranite ga ali ga zaprite in zavrzite spremembe"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis v sporočilu se pošlje samo z lastnimi slikami: sliko postavite zunaj njega"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -31986,6 +32010,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ta podpis je že imel toliko slik, kolikor jih lahko ima"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

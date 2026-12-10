@@ -19,8 +19,9 @@ use crate::sheet;
 use crate::style::{self, Css, MsoList, Size, TableDisplay, Weight};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{
-    Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
-    MAX_ROW_SPAN, MAX_TABLE_COLUMNS, MAX_TABLE_DEPTH, MAX_TABLE_ROWS, Marker, Rgb, Row, Sides, Span, Table, VAlign, is_blank, is_safe_url, truncate,
+    Align, Aside, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES,
+    MAX_INPUT, MAX_ROW_SPAN, MAX_TABLE_COLUMNS, MAX_TABLE_DEPTH, MAX_TABLE_ROWS, Marker, Rgb, Row, Sides, Span, Table, VAlign, is_blank, is_safe_url,
+    truncate,
 };
 
 /// Deepest nesting of elements that is tracked; what is nested deeper keeps its text and loses its
@@ -115,7 +116,7 @@ pub fn parse_text(html: &str) -> Vec<Block> {
 /// [`parse_in`] without decoding the pictures written into the message (a `data:` picture's
 /// block has no data), with the pane's own caps and counts: for when only what it shows is asked.
 pub(crate) fn counted(html: &str, env: &Env) -> Vec<Block> {
-    build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen).blocks
+    build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen, false).blocks
 }
 
 /// What [`build`] made.
@@ -126,10 +127,13 @@ pub(crate) struct Built {
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
     pub seen: Option<Seen>,
+    /// The read stopped at [`MAX_BLOCKS`]: what follows is not in `blocks`. (Exactly the cap with
+    /// nothing after it counts too.)
+    pub capped: bool,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
-    build_with(html, decode, env, keep_hidden, None, ComposeTables::Off, Record::No)
+    build_with(html, decode, env, keep_hidden, None, ComposeTables::Off, Record::No, false)
 }
 
 /// What the reading pane shows of the tokens of `html` (cut to [`crate::MAX_INPUT_WITH_PICTURES`]),
@@ -181,7 +185,7 @@ pub(crate) struct Drew {
 /// pictures written into it decoded when `decode` (else only counted, as the pane counts them).
 pub(crate) fn seen(html: &str, env: &Env, decode: bool) -> Seen {
     // lean: decoding, what the pane decodes (at most MAX_DATA_PICTURES_BYTES), in one look only.
-    build_with(html, decode, env, false, None, ComposeTables::Off, Record::Seen).seen.unwrap_or_default()
+    build_with(html, decode, env, false, None, ComposeTables::Off, Record::Seen, false).seen.unwrap_or_default()
 }
 
 /// [`Seen`] of `html` as each of the panes `envs` shows it: what is shown in every one of them,
@@ -260,7 +264,7 @@ pub(crate) fn both(a: Vec<(usize, String)>, b: &[(usize, String)]) -> Vec<(usize
 /// judged by `accept` (which gives the address to keep, or `None` for no link) instead of the
 /// reading rule ([`is_safe_url`]). Never for received mail.
 pub fn parse_text_own(html: &str, accept: fn(&str) -> Option<String>) -> Vec<Block> {
-    build_with(html, false, &Env::default(), false, Some(accept), ComposeTables::Off, Record::No).blocks
+    build_with(html, false, &Env::default(), false, Some(accept), ComposeTables::Off, Record::No, false).blocks
 }
 
 /// Read spreadsheet geometry from the clipboard, or only from marked tables when reopening a draft.
@@ -271,7 +275,7 @@ pub fn parse_text_own(html: &str, accept: fn(&str) -> Option<String>) -> Vec<Blo
 /// ([`shows_no_more`]); else the pane's read ([`parse_text`], or [`parse_text_own`] for a draft).
 pub fn parse_text_with_tables(html: &str, own_link: Option<fn(&str) -> Option<String>>) -> Vec<Block> {
     let tables = if own_link.is_some() { ComposeTables::Marked } else { ComposeTables::All };
-    let read = |tables| build_with(html, false, &Env::default(), false, own_link, tables, Record::Looks);
+    let read = |tables| build_with(html, false, &Env::default(), false, own_link, tables, Record::Looks, false);
     let pane = read(ComposeTables::Off);
     // (Without a table the two reads are one; longer than is read, the pane's is given.)
     if !has_table(html) || html.len() > crate::MAX_INPUT {
@@ -282,6 +286,92 @@ pub fn parse_text_with_tables(html: &str, own_link: Option<fn(&str) -> Option<St
         (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) => grid.blocks,
         _ => pane.blocks,
     }
+}
+
+/// A picture the reading pane shows that a text may hold, as [`parse_text_with`] asks about it:
+/// an attached one (`cid:`), by its address without `cid:`, or one written into the HTML
+/// (`data:`), by the bytes the pane decoded from it (`cid` then empty); and its description and
+/// width as the pane has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attached<'a> {
+    pub cid: &'a str,
+    /// A picture written into the HTML: what the pane decoded (a PNG, JPEG, GIF or WebP by its
+    /// own bytes, within the caps). Never one the pane left a placeholder for.
+    pub data: Option<&'a data::Picture>,
+    pub alt: &'a str,
+    pub width: Option<u16>,
+}
+
+/// The text and the look of `html` for the composer, as [`parse_text`] gives them, read once as
+/// the reading pane reads it ([`parse`], the pictures written into it decoded from the same
+/// budget), so that whatever it shows or hides is shown or hidden here alike. Then each attached
+/// picture it shows is put to `attached`, in the order the pane shows them: the number it
+/// answers stands in the picture's line as a span of its own ([`Span::picture`]), the line
+/// unbroken; for `None`, nothing does. Every other block is the pane's.
+pub fn parse_text_with(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    with_attached(html, None, ComposeTables::Off, attached).0
+}
+
+/// [`parse_text_with`] for a paste into a message's body: a table's cells are kept as
+/// [`parse_text_with_tables`] keeps them from the clipboard.
+pub fn parse_text_with_tables_asking(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    with_attached(html, None, ComposeTables::All, attached).0
+}
+
+/// [`parse_text_with_tables_asking`], and whether the read stopped at [`MAX_BLOCKS`], so that
+/// what follows is not in the blocks: counted before the pictures are put in their lines, which
+/// takes blocks away (a quoted original taken whole or not, #1006).
+pub fn parse_text_with_tables_asking_capped(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> (Vec<Block>, bool) {
+    with_attached(html, None, ComposeTables::All, attached)
+}
+
+/// [`parse_text_with`] for HTML the owner wrote (a draft), its links judged by `accept` as
+/// [`parse_text_own`] judges them, and its own tables kept as [`parse_text_with_tables`] keeps
+/// a draft's. Never for received mail.
+pub fn parse_text_own_with(html: &str, accept: fn(&str) -> Option<String>, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    with_attached(html, Some(accept), ComposeTables::Marked, attached).0
+}
+
+fn with_attached(
+    html: &str,
+    own_link: Option<fn(&str) -> Option<String>>,
+    tables: ComposeTables,
+    attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>,
+) -> (Vec<Block>, bool) {
+    let (blocks, capped) = composer_read(html, own_link, tables);
+    (crate::attached::place(blocks, attached), capped)
+}
+
+/// The read [`with_attached`] puts its pictures into: the pane's own, with what it leaves out
+/// beside a picture kept aside for the line. A table's cells are kept as a grid only as
+/// [`parse_text_with_tables`] keeps them: when a read of them so shows nothing the pane's read
+/// doesn't (#1197); else the pane's read is given. Also whether that read stopped at
+/// [`MAX_BLOCKS`].
+fn composer_read(html: &str, own_link: Option<fn(&str) -> Option<String>>, tables: ComposeTables) -> (Vec<Block>, bool) {
+    let read = |tables, record| build_with(html, true, &Env::default(), false, own_link, tables, record, true);
+    let built = if matches!(tables, ComposeTables::Off) || !has_table(html) || html.len() > crate::MAX_INPUT {
+        read(ComposeTables::Off, Record::No)
+    } else {
+        let pane = read(ComposeTables::Off, Record::Looks);
+        let grid = read(tables, Record::Looks);
+        match (&grid.seen, &pane.seen) {
+            (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) && draws_alike(g, p) => grid,
+            _ => pane,
+        }
+    };
+    (built.blocks, built.capped)
+}
+
+/// Whether two reads of the same HTML drew the same pictures alike: each the same token, taken
+/// or not in the budget of pictures written into it, and decoded to the same bytes or not at all.
+/// A grid that spends that budget in another order could decode a picture the pane leaves as a
+/// placeholder, and the composer keeps what it decoded.
+fn draws_alike(g: &Seen, p: &Seen) -> bool {
+    fn bytes(d: &Drew) -> Option<&[u8]> {
+        d.picture.as_ref().map(|picture| picture.0.as_slice())
+    }
+    g.drawn.len() == p.drawn.len()
+        && g.drawn.iter().zip(&p.drawn).all(|((ga, gd), (pa, pd))| ga == pa && gd.taken == pd.taken && bytes(gd) == bytes(pd))
 }
 
 /// Whether `html` writes a `<table>` anywhere (the only element the grid reads its own way).
@@ -447,6 +537,7 @@ enum ComposeTables {
     Marked,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_with(
     html: &str,
     decode: bool,
@@ -455,8 +546,10 @@ fn build_with(
     own_link: Option<fn(&str) -> Option<String>>,
     compose_tables: ComposeTables,
     record: Record,
+    parting: bool,
 ) -> Built {
     let mut builder = Builder::new(decode);
+    builder.parting = parting;
     builder.seen = (!matches!(record, Record::No)).then(Seen::default);
     builder.count_only = matches!(record, Record::Seen) && !decode;
     builder.looks = matches!(record, Record::Looks);
@@ -516,8 +609,9 @@ fn build_with(
     }
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
+    let capped = builder.count >= MAX_BLOCKS;
     let (blocks, seen) = builder.finish();
-    Built { blocks, dark_design, hidden, seen }
+    Built { blocks, dark_design, hidden, seen, capped }
 }
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
@@ -620,6 +714,7 @@ impl Style {
             background: self.background,
             size: self.size,
             font: self.font.as_deref().map(str::to_string),
+            picture: None,
         }
     }
 
@@ -1018,6 +1113,7 @@ struct Context {
     pre: usize,
     heading: Option<u8>,
     item: Option<BlockKind>,
+    item_at: usize,
     mso_item: bool,
     inset: [u16; 2],
 }
@@ -1144,6 +1240,21 @@ struct Builder {
     /// for each, how many nodes were open when it was (so that it ends with what holds it), and
     /// whether it is a `<math>`.
     foreign: Vec<(usize, bool)>,
+    /// The white space the reading pane leaves out beside a picture in a line is kept on the
+    /// block it would have been in ([`Block::aside`]), for the composer ([`parse_text_with`]), and the
+    /// list item a picture's line leaves to come.
+    /// Only kept: it decides nothing.
+    parting: bool,
+    /// White space after a picture in its line that no text has taken in yet ([`Builder::parting`]).
+    parted: String,
+    /// The start tag, by number, of the list item whose marker is still to come (`item`); and,
+    /// for the block being built, of the one whose marker it took ([`Aside::marker_of`]). Kept
+    /// only, as `parting` is.
+    item_at: usize,
+    took_item: Option<usize>,
+    /// A list item's marker taken by a block of white space alone, which the pane leaves out with
+    /// it, and the item's start tag. Kept only, as `parting` is.
+    dropped_item: Option<(BlockKind, usize)>,
 }
 
 impl Builder {
@@ -1203,6 +1314,11 @@ impl Builder {
             marker_at: None,
             marker_due: None,
             foreign: Vec::new(),
+            parting: false,
+            parted: String::new(),
+            item_at: 0,
+            took_item: None,
+            dropped_item: None,
         }
     }
 
@@ -1452,6 +1568,9 @@ impl Builder {
     fn space(&mut self) {
         if self.spans.last().is_some_and(|last| !last.text.ends_with([' ', '\n'])) {
             self.append(' ');
+        } else if self.parting && self.spans.is_empty() && self.after_picture && self.parted.is_empty() {
+            // (Right after a picture in its line: the gap the pane draws, kept aside.)
+            self.parted.push(' ');
         }
     }
 
@@ -1462,6 +1581,9 @@ impl Builder {
             self.kind = if self.pre > 0 {
                 BlockKind::Preformatted
             } else if let Some(item) = self.item.take() {
+                if self.parting {
+                    self.took_item = Some(self.item_at);
+                }
                 // (Its written-out marker is shown with it, as the pane makes it.)
                 if let (Some(seen), Some((at, marker))) = (self.seen.as_mut(), self.marker_due.take()) {
                     if let Some(shown) = seen.shown.get_mut(at) {
@@ -1574,6 +1696,25 @@ impl Builder {
         }
     }
 
+    /// The white space [`Builder::trim_tail`] would drop at the end of the block being built (all
+    /// of it, when the block is nothing but white space, as [`Builder::flush`] then drops it).
+    /// Looked at only: it changes nothing.
+    fn blank_tail(&self) -> String {
+        if self.spans.iter().all(|s| s.text.chars().all(is_blank)) {
+            return self.spans.iter().map(|s| s.text.as_str()).collect();
+        }
+        let pre = self.kind == BlockKind::Preformatted;
+        let mut tail: Vec<&str> = Vec::new();
+        for span in self.spans.iter().rev() {
+            let kept = if pre { span.text.trim_end_matches('\n') } else { span.text.trim_end_matches([' ', '\n']) };
+            tail.push(span.text.get(kept.len()..).unwrap_or_default());
+            if !kept.is_empty() {
+                break;
+            }
+        }
+        tail.iter().rev().copied().collect()
+    }
+
     /// Drop white space at the end of the block being built; the number of line breaks dropped.
     fn trim_tail(&mut self, pre: bool) -> usize {
         let mut breaks = 0;
@@ -1629,6 +1770,7 @@ impl Builder {
         let breaks = self.trim_tail(pre);
         let spans = std::mem::take(&mut self.spans);
         let kind = std::mem::replace(&mut self.kind, BlockKind::Paragraph);
+        let marker_of = self.took_item.take();
         if spans.iter().all(|s| s.text.chars().all(is_blank)) {
             self.forget_looks();
             // A paragraph that holds only a no-break space is how mail programs write an empty
@@ -1636,19 +1778,36 @@ impl Builder {
             if !self.after_picture {
                 self.add_space();
             }
+            // (A list item's marker it took goes with it: kept aside for a picture after it in
+            // the item, [`Aside::item`].)
+            if let Some(at) = marker_of {
+                self.dropped_item = Some((kind, at));
+            }
             return;
         }
         let beside = std::mem::take(&mut self.after_picture);
         let mut spans = spans;
+        // (What is left out of it in front, beside the picture, kept aside: [`Builder::parting`].)
+        let mut parting = std::mem::take(&mut self.parted);
+        if !beside {
+            parting.clear();
+        }
         if beside {
             // The spaces between the picture and the text are the gap between them, drawn as such.
             // One pass: drop the blank spans in front in a single drain, then trim the first
             // span that has text (at a char boundary: `trim_start_matches` ends on one).
             let lead = spans.iter().position(|s| !s.text.chars().all(is_blank)).unwrap_or(spans.len());
-            spans.drain(..lead);
+            for dropped in spans.drain(..lead) {
+                if self.parting {
+                    parting.push_str(&dropped.text);
+                }
+            }
             if let Some(first) = spans.first_mut() {
                 let trimmed = first.text.trim_start_matches(is_blank);
                 if trimmed.len() != first.text.len() {
+                    if self.parting {
+                        parting.push_str(first.text.get(..first.text.len().saturating_sub(trimmed.len())).unwrap_or_default());
+                    }
                     first.text = trimmed.to_string();
                 }
             }
@@ -1658,8 +1817,16 @@ impl Builder {
         let dir = if beside && self.dir == Dir::Auto { Dir::Ltr } else { self.dir };
         let rtl = bidi::rtl(dir, spans.iter().flat_map(|s| s.text.chars()));
         let align = bidi::placed(self.align, self.align_from, rtl);
-        let block =
-            Block { quote: self.quote_depth(), align, rtl, beside, in_item: self.in_item, line_height: self.line_height, ..Block::new(kind, spans) };
+        let block = Block {
+            quote: self.quote_depth(),
+            align,
+            rtl,
+            beside,
+            in_item: self.in_item,
+            line_height: self.line_height,
+            aside: Aside { gap: parting, item: None, marker_of },
+            ..Block::new(kind, spans)
+        };
         self.emit(block, false);
         // `text<br><br>` ends with an empty line.
         if !pre && breaks >= 2 {
@@ -1866,6 +2033,13 @@ impl Builder {
                 // picture stands in that line.
                 let blank = self.spans.iter().all(|s| s.text.chars().all(is_blank));
                 let beside = !blank || self.after_picture;
+                // (What the line leaves out between it and what is before it, kept aside.)
+                // (The white space after a picture before it goes to the text in between, if any.)
+                let parting = match self.parting {
+                    true if blank => std::mem::take(&mut self.parted) + &self.blank_tail(),
+                    true => self.blank_tail(),
+                    false => String::new(),
+                };
                 self.flush();
                 self.settle();
                 let style = self.style().clone();
@@ -1895,6 +2069,18 @@ impl Builder {
                     beside,
                     in_item: self.inside_item(),
                     image_padding: css.padding_insets().filter(|padding| padding.any()),
+                    aside: Aside {
+                        gap: parting,
+                        item: match self.parting {
+                            true => self
+                                .item
+                                .clone()
+                                .map(|item| (item, self.item_at))
+                                .or_else(|| self.dropped_item.clone().filter(|(_, at)| *at == self.item_at)),
+                            false => None,
+                        },
+                        marker_of: None,
+                    },
                     ..Block::new(kind, spans)
                 };
                 self.emit(block, false);
@@ -2135,6 +2321,7 @@ impl Builder {
             pre: std::mem::take(&mut self.pre),
             heading: self.heading.take(),
             item: self.item.take(),
+            item_at: self.item_at,
             mso_item: std::mem::take(&mut self.mso_item),
             inset: std::mem::take(&mut self.inset),
         };
@@ -2150,6 +2337,7 @@ impl Builder {
         self.pre = frame.outer.pre;
         self.heading = frame.outer.heading;
         self.item = frame.outer.item;
+        self.item_at = frame.outer.item_at;
         self.mso_item = frame.outer.mso_item;
         self.inset = frame.outer.inset;
         frame.blocks
@@ -2184,6 +2372,7 @@ impl Builder {
                 self.flush();
                 if block.mso {
                     self.item = None;
+                    self.dropped_item = None;
                     self.marker_due = None;
                     self.mso_item = false;
                 }
@@ -2217,6 +2406,7 @@ impl Builder {
             Kind::Item(_) => {
                 self.flush();
                 self.item = None;
+                self.dropped_item = None;
                 self.marker_due = None;
             }
             Kind::Quote { margin } => {
@@ -3327,6 +3517,8 @@ impl Builder {
         }
         if mso && let Some(MsoList::Level(level)) = css.mso_list {
             self.item = Some(BlockKind::ListItem { marker: Marker::Bullet, depth: level.saturating_sub(1) });
+            self.item_at = self.at.1;
+            self.dropped_item = None;
             self.marker_due = None;
             self.mso_item = true;
         }
@@ -3405,6 +3597,8 @@ impl Builder {
         }
         if self.open_structure("li", Kind::Item(depth), tag) {
             self.item = Some(BlockKind::ListItem { marker, depth });
+            self.item_at = self.at.1;
+            self.dropped_item = None;
             self.marker_due = None;
         }
     }

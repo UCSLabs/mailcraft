@@ -25362,6 +25362,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "Egy üzenet, amit megírnak vagy várnak, hogy elküldjék, nem lehet elaltatni."
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "egy üzenet legfeljebb {n} képet tartalmazhat"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25510,6 +25516,12 @@ msgstr "a megosztott postafiók címe nem módosítható: távolítsa el és adj
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "a megosztott postafiók szabályai a sajátjai: ez a verzió nem teszi őket"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "egy aláírás legfeljebb {n} képet tartalmazhat"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -27421,6 +27433,12 @@ msgid "that was only looked at, not read in full"
 msgstr "amit csak megnéztek, nem teljesen elolvastak."
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "ezzel a kép az aláírásba kerülne, amely csak a saját képeit tartja meg: először helyezze át a képet"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28523,6 +28541,12 @@ msgstr "a szerver válasza túl hosszú"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "az aláírásnak vannak módosításai: mentse el, vagy zárja be a hulladékokkal"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "az üzenetben lévő aláírás csak a saját képeivel megy el: tegye a képet az aláíráson kívülre"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -31535,6 +31559,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ennek az aláírásnak már annyi képe volt, amennyi lehet"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

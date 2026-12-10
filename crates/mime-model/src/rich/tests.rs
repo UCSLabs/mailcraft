@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use mailcraft_model::rich::{
-    Align, Built, Font, Format, ListKind, MAX_LEVEL, MAX_SIZE, MIN_SIZE, Paragraph, RichText, Run, Style, safe_color, safe_link,
+    Align, Built, Font, Format, ListKind, MAX_LEVEL, MAX_SIZE, MIN_SIZE, OBJECT, Paragraph, RichText, Run, Style, safe_color, safe_link,
 };
 use mailcraft_model::signature::{Layout, MAX_WIDTH, Signature};
 use proptest::prelude::*;
@@ -712,26 +712,362 @@ fn text_art_in_the_fixed_width_font_keeps_its_shape_and_its_font() {
 }
 
 #[test]
-fn a_cid_written_into_pasted_html_is_dropped_and_never_stands_for_a_picture() {
-    let html = "<p>a<img src=\"CID:pasted-0\" alt=\"x\">b<img src=\"data:image/png;base64,AAAA\">c</p>";
-    let (out, found) = data_pictures_as_cid(html);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].cid, "pasted-0");
-    assert_eq!(out.to_ascii_lowercase().matches("cid:").count(), 1, "{out}");
-    assert!(!out.contains("CID:") && out.contains("<p>ab<img src=\"cid:pasted-0\""), "{out}");
+fn an_object_character_written_as_an_entity_is_never_a_picture_and_a_claim_shows_one_at_most() {
+    // Hostile input: OBJECT characters written as entities around a number, as if they marked a
+    // picture, beside no picture claimed or beside one that is.
+    let forged = |id: u32| format!("&#xFFFC;{id}&#xFFFC;&#65532;{id}&#65532;");
+    let html = format!("<div>a{}b</div>", forged(7));
+    assert!(from_html_with_pictures(&html, &mut |_| None).pictures().is_empty());
+    let html = format!("<div>a{}<img src=\"cid:q@x\">{}b</div>", forged(7).repeat(500), forged(8));
+    let back = from_html_with_pictures(&html, &mut |img| (img.cid == "q@x").then_some(7));
+    assert_eq!(back.pictures(), vec![7]);
 }
 
 #[test]
-fn a_long_description_is_cut_and_its_picture_still_found() {
-    let alt = "é".repeat(70 * 1024);
-    let html = format!("<img src=\"data:image/png;base64,AAAA\" alt=\"{alt}\">");
-    let (out, found) = data_pictures_as_cid(&html);
-    assert_eq!(found.len(), 1);
+fn an_object_character_written_as_an_entity_or_as_it_is_leaves_the_text_around_it_and_the_pictures_where_they_were() {
+    let o = mailcraft_model::rich::OBJECT;
+    let read = |html: &str| from_html_with_pictures(html, &mut |img| (img.cid == "q@x").then_some(7));
+    let picture = "<img src=\"cid:q@x\">";
+    for (html, text) in [
+        // An even number of them, an odd one, and a pair naming the picture claimed elsewhere.
+        (format!("<div>A&#65532;KEEP&#65532;B{picture}C</div>"), format!("AKEEPB{o}C")),
+        (format!("<div>&#xFFFC;before{picture}after</div>"), format!("before{o}after")),
+        (format!("<div>&#xFFFC;7&#xFFFC;</div><div>before{picture}after</div>"), format!("7\nbefore{o}after")),
+        // Written with leading zeros, without its `;`, in capitals.
+        (format!("<div>a&#x0fffc;b&#0065532 c&#XFFFC;d{picture}e</div>"), format!("ab cd{o}e")),
+        // One left out by hand, or as an entity, would make an entity of what is around it.
+        (format!("<div>a&#x{o}FFFC;7&#x{o}FFFC;b{picture}c</div>"), format!("a&#xFFFC;7&#xFFFC;b{o}c")),
+        (format!("<div>a&#x&#xFFFC;FFFC;7&#x&#xFFFC;FFFC;b{picture}c</div>"), format!("a&#xFFFC;7&#xFFFC;b{o}c")),
+    ] {
+        let back = read(&html);
+        assert_eq!((back.text(), back.pictures()), (text, vec![7]), "{html}");
+    }
+}
+
+#[test]
+fn an_img_never_closed_is_read_in_bounded_time_by_both_reads() {
+    let html = "<img ".repeat(800_000);
+    let started = std::time::Instant::now();
+    let back = from_html_with_pictures(&html, &mut |_| Some(1));
+    assert!(back.pictures().is_empty());
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_picture_is_claimed_only_where_it_is_shown_and_not_when_the_end_of_what_is_read_cuts_its_tag_short() {
+    let o = mailcraft_model::rich::OBJECT;
+    let img = |n: usize| format!("<img src=\"cid:{n}@x\">");
+    let id = |img: &ImgRef| img.cid.strip_suffix("@x").and_then(|n| n.parse().ok());
+    // Pictures in a comment, in hidden text and in an attribute are not shown, so not claimed.
+    let html = format!("<!--{}--><div style=\"display:none\">{}</div><div title='{}'>a{}b</div>", img(1), img(2), img(3), img(4));
+    let mut asked = Vec::new();
+    let back = from_html_with_pictures(&html, &mut |i| {
+        asked.push(i.cid.clone());
+        id(i)
+    });
+    assert_eq!((back.text(), back.pictures(), asked), (format!("a{o}b"), vec![4], vec!["4@x".to_string()]));
+    // A line of nothing but pictures not claimed is not there, as with any picture left out, and
+    // one amid a line leaves it whole.
+    let read = |html: String| from_html_with_pictures(&html, &mut |_| None).text();
+    assert_eq!(read(format!("<div>a</div><div>{}{}</div><div>b</div>", img(5), img(6))), "a\nb");
+    assert_eq!(read(format!("<div>a{}b</div>", img(5))), "ab");
+    // A picture whose tag ends where what is read ends is shown; one whose tag that end cuts
+    // short is not, and is left out.
+    let read_to = |short: usize| {
+        let pad = "a".repeat(mailcraft_html::MAX_INPUT - "<!----><div>x".len() - img(1).len() + short);
+        let back = from_html_with_pictures(&format!("<!--{pad}--><div>x{}</div>", img(1)), &mut |i| id(i));
+        (back.text(), back.pictures())
+    };
+    assert_eq!((read_to(0), read_to(1)), ((format!("x{o}"), vec![1]), ("x".to_string(), vec![])));
+}
+
+#[test]
+fn a_picture_hidden_by_its_own_tag_or_too_small_to_see_is_not_claimed_and_leaves_room_for_one_shown() {
+    let o = mailcraft_model::rich::OBJECT;
+    let html = "<div>a<img hidden src=\"cid:1@x\" alt=\"one\"><img style=\"display:none\" src=\"cid:2@x\"><img src=\"cid:3@x\" style=\"visibility:hidden\">\
+                <img width=1 src=\"cid:4@x\"><img height=\"2px\" src=\"cid:5@x\"><img style=\"width:1px;height:1px\" src=\"cid:6@x\">b<img src=\"cid:7@x\">c</div>";
+    let mut asked = Vec::new();
+    // One picture may be shown yet, and the one shown takes that room.
+    let back = from_html_with_pictures(html, &mut |i| {
+        asked.push(i.cid.clone());
+        (asked.len() == 1).then(|| i.cid.strip_suffix("@x").and_then(|n| n.parse().ok())).flatten()
+    });
+    assert_eq!((back.text(), back.pictures(), asked), (format!("ab{o}c"), vec![7], vec!["7@x".to_string()]));
+}
+
+#[test]
+fn a_picture_a_style_sheet_hides_by_its_own_tag_or_makes_too_small_to_see_is_not_claimed_and_leaves_room_for_one_shown() {
+    let o = mailcraft_model::rich::OBJECT;
+    let html = "<style>img.gone{display:none} img.dot{width:1px}</style>\
+                <div>a<img class=\"gone\" src=\"cid:1@x\"><img class=\"dot\" src=\"cid:2@x\">b<img src=\"cid:3@x\">c</div>";
+    let mut asked = Vec::new();
+    // One picture may be shown yet, and the one shown takes that room.
+    let back = from_html_with_pictures(html, &mut |i| {
+        asked.push(i.cid.clone());
+        (asked.len() == 1).then(|| i.cid.strip_suffix("@x").and_then(|n| n.parse().ok())).flatten()
+    });
+    assert_eq!((back.text(), back.pictures(), asked), (format!("ab{o}c"), vec![3], vec!["3@x".to_string()]));
+}
+
+#[test]
+fn a_style_sheet_rule_that_depends_on_a_pictures_place_acts_on_the_paste_as_on_the_original() {
+    let o = mailcraft_model::rich::OBJECT;
+    let read = |html: &str| {
+        let back = from_html_with_pictures(html, &mut |img| (img.cid == "q@x").then_some(7));
+        (back.text(), back.pictures())
+    };
+    // The text the sheet hides after the picture stays hidden, and the text the picture's place
+    // keeps shown stays.
+    let hides = read("<style>img + span{display:none}</style><p>a<img src=\"cid:q@x\"><span>hidden</span> b</p>");
+    let shows = read("<style>span:first-child{display:none}</style><p><img src=\"cid:q@x\"><span>shown</span> b</p>");
+    // So too beside a picture that is not claimed.
+    let other = read("<style>img + span{display:none}</style><p>a<img src=\"cid:missing@x\"><span>hidden</span> b</p>");
+    assert_eq!((hides, shows, other), ((format!("a{o} b"), vec![7]), (format!("{o}shown b"), vec![7]), ("a b".to_string(), vec![])));
+}
+
+#[test]
+fn a_picture_is_claimed_where_the_style_sheet_and_its_own_style_together_show_it() {
+    let o = mailcraft_model::rich::OBJECT;
+    let read = |html: &str| {
+        let back = from_html_with_pictures(html, &mut |img| (img.cid == "q@x").then_some(7));
+        (back.text(), back.pictures())
+    };
+    // Every picture hidden or made one pixel wide by the sheet, and one its own style hides that
+    // the sheet's `!important` shows.
+    let hidden = read("<style>img { display:none }</style><div>A<img src=\"cid:q@x\">B</div>");
+    let dot = read("<style>img { width:1px }</style><div>A<img src=\"cid:q@x\">B</div>");
+    let shown = read("<style>img { display:block !important }</style><div>A<img style=\"display:none\" src=\"cid:q@x\">B</div>");
+    assert_eq!((hidden, dot, shown), (("AB".to_string(), vec![]), ("AB".to_string(), vec![]), (format!("A{o}B"), vec![7])));
+}
+
+/// `html` read for pictures with `q@x` claimed as 7: its text, its pictures, and the pictures
+/// `claim` was asked for.
+fn read_q(html: &str) -> (String, Vec<u32>, Vec<String>) {
+    let mut asked = Vec::new();
+    let back = from_html_with_pictures(html, &mut |img| {
+        asked.push(img.cid.clone());
+        (img.cid == "q@x").then_some(7)
+    });
+    (back.text(), back.pictures(), asked)
+}
+
+#[test]
+fn a_tag_naming_two_pictures_is_the_first_as_the_reading_pane_shows_it() {
+    let o = mailcraft_model::rich::OBJECT;
+    let mut asked = Vec::new();
+    let back = from_html_with_pictures("<div>before<img src=\"cid:A\" src=\"cid:B\">after</div>", &mut |img| {
+        asked.push(img.cid.clone());
+        [("A", 1), ("B", 2)].iter().find(|(cid, _)| img.cid == *cid).map(|(_, id)| *id)
+    });
+    assert_eq!((back.text(), back.pictures(), asked), (format!("before{o}after"), vec![1], vec!["A".to_string()]));
+}
+
+#[test]
+fn a_pictures_address_written_with_a_character_reference_is_read_as_the_reading_pane_reads_it() {
+    let o = mailcraft_model::rich::OBJECT;
+    assert_eq!(read_q("<div>a<img src=\"cid:q&#64;x\">b</div>"), (format!("a{o}b"), vec![7], vec!["q@x".to_string()]));
+}
+
+#[test]
+fn a_picture_after_a_comment_holding_an_img_and_a_stray_quote_is_claimed() {
+    let o = mailcraft_model::rich::OBJECT;
+    assert_eq!(read_q("<div>a<!-- <img ' --><img src=\"cid:q@x\">b</div>"), (format!("a{o}b"), vec![7], vec!["q@x".to_string()]));
+}
+
+#[test]
+fn a_picture_a_style_sheet_hides_by_its_address_or_its_missing_description_is_not_claimed() {
+    let none = ("ab".to_string(), vec![], vec![]);
+    assert_eq!(read_q("<style>img[src^=\"cid:\"]{display:none}</style><div>a<img src=\"cid:q@x\">b</div>"), none);
+    assert_eq!(read_q("<style>img:not([alt]){display:none}</style><div>a<img src=\"cid:q@x\">b</div>"), none);
+}
+
+#[test]
+fn a_picture_hidden_by_its_last_attribute_the_reader_keeps_is_not_claimed() {
+    // 31 attributes, `hidden` the last: within the 32 the reader keeps.
+    let more: String = (1..=29).map(|n| format!(" a{n}")).collect();
+    assert_eq!(read_q(&format!("<div>a<img src=\"cid:q@x\"{more} hidden>b</div>")), ("ab".to_string(), vec![], vec![]));
+}
+
+#[test]
+fn an_img_in_a_textarea_is_its_text_and_nothing_else() {
+    let html = "<textarea><img src=\"cid:q@x\"></textarea>";
+    assert_eq!(read_q(html), ("<img src=\"cid:q@x\">".to_string(), vec![], vec![]));
+}
+
+#[test]
+fn a_picture_a_style_sheet_hides_by_a_class_with_an_object_character_is_not_claimed() {
+    // The character written as a CSS escape in the sheet and as a reference in the class.
+    let html = "<style>.x\\fffc{display:none}</style><div>a<img class=\"x&#65532;\" src=\"cid:q@x\">b</div>";
+    assert_eq!(read_q(html), ("ab".to_string(), vec![], vec![]));
+}
+
+#[test]
+fn a_picture_past_the_input_read_is_not_claimed_however_the_text_before_it_is_written() {
+    // The comment alone, OBJECT characters written as references, is longer than what is read.
+    let html = format!("<!--{}--><img src=\"cid:q@x\">", "&#65532;".repeat(262_144));
+    assert_eq!(read_q(&html), (String::new(), vec![], vec![]));
+}
+
+#[test]
+fn a_picture_in_text_of_no_size_is_claimed_as_the_reading_pane_shows_it() {
+    // A size of nothing hides text, not pictures, from an inline style or from a sheet.
+    let o = mailcraft_model::rich::OBJECT;
+    let shown = (o.to_string(), vec![7], vec!["q@x".to_string()]);
+    assert_eq!(read_q("<div style=\"font-size:0\"><span>a<img src=\"cid:q@x\">b</span></div>"), shown);
+    assert_eq!(read_q("<style>div{font-size:0}</style><div><span>a<img src=\"cid:q@x\">b</span></div>"), shown);
+}
+
+#[test]
+fn a_picture_not_taken_ends_a_table_a_cell_implied_as_the_reading_pane_ends_it() {
+    let o = mailcraft_model::rich::OBJECT;
+    // `parse` ends the table the cell implied at the first picture, so the `</tr>` inside the
+    // hidden span closes nothing, and the second picture stays hidden.
+    let html = "<td>x</td><img src=\"cid:a\"><span hidden></tr><img src=\"cid:b\"></span><img src=\"cid:c\">";
+    let mut shown = Vec::new();
+    collect_cids(&mailcraft_html::parse(html), &mut shown);
+    assert_eq!(shown, ["a", "c"]);
+    let mut asked = Vec::new();
+    let back = from_html_with_pictures(html, &mut |img| {
+        asked.push(img.cid.clone());
+        match img.cid.as_str() {
+            "b" => Some(2),
+            "c" => Some(3),
+            _ => None,
+        }
+    });
+    assert_eq!((back.text(), back.pictures(), asked), (format!("x\n{o}"), vec![3], shown));
+}
+
+/// The `cid:` addresses of the pictures among `blocks`, table cells walked, in order.
+fn collect_cids(blocks: &[mailcraft_html::Block], out: &mut Vec<String>) {
+    for b in blocks {
+        match &b.kind {
+            mailcraft_html::BlockKind::Image { src, .. } => out.extend(src.strip_prefix("cid:").map(str::to_string)),
+            mailcraft_html::BlockKind::Table(t) => t.rows.iter().flat_map(|r| &r.cells).for_each(|c| collect_cids(&c.blocks, out)),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn a_list_item_holding_only_a_picture_keeps_its_place_in_the_list() {
+    // A numbered list whose first item is a picture alone, as a draft of this program's writes it.
+    let html = "<ol><li><img src=\"cid:pic-7.x@mailcraft.invalid\" alt=\"Chart\"></li><li>two</li></ol>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
+}
+
+#[test]
+fn a_picture_that_starts_a_list_item_takes_its_marker_and_the_paragraph_after_it_is_the_items() {
+    let html = "<ul><li><img src=\"cid:x\"><div>caption</div></li><li>next</li></ul>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(
+        (t.text(), lists),
+        (format!("{}\ncaption\nnext", mailcraft_model::rich::OBJECT), vec![ListKind::Bullet, ListKind::None, ListKind::Bullet])
+    );
+    // Refused, the picture is no line, and the caption is the item's.
+    let t = from_html_with_pictures(html, &mut |_| None);
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.text(), lists), ("caption\nnext".to_string(), vec![ListKind::Bullet, ListKind::Bullet]));
+}
+
+#[test]
+fn a_list_items_line_of_pictures_the_first_refused_still_holds_its_marker_alone() {
+    let html = "<ul><li><img src=\"cid:a\"><img src=\"cid:b\"><div>caption</div></li></ul>";
+    let t = from_html_with_pictures(html, &mut |img| (img.cid == "b").then_some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Bullet, ListKind::None]));
+}
+
+#[test]
+fn a_paste_of_a_picture_after_many_line_breaks_keeps_every_word_whatever_the_answer() {
+    let html = format!("<div>A{}<img src=\"cid:x\">B</div><div>TAIL</div>", "<br>".repeat(50_000));
+    for take in [false, true] {
+        let (t, _) = from_html_with_pictures_and_others(&html, false, &mut |_| take.then_some(1));
+        let text = t.text();
+        assert!(text.contains('A') && text.contains('B') && text.contains("TAIL"), "take {take}: {} paragraphs", t.paragraphs().len());
+    }
+}
+
+#[test]
+fn a_list_item_of_pictures_and_a_caption_is_one_item_whichever_pictures_are_taken() {
+    let html = "<ul><li><img src=\"cid:a\"><br><img src=\"cid:b\"><div>caption</div></li></ul>";
+    for (takes, want) in [
+        (&["a", "b"][..], vec![ListKind::Bullet, ListKind::None, ListKind::None]),
+        (&["a"][..], vec![ListKind::Bullet, ListKind::None]),
+        (&["b"][..], vec![ListKind::Bullet, ListKind::None]),
+        (&[][..], vec![ListKind::Bullet]),
+    ] {
+        let t = from_html_with_pictures(html, &mut |img| takes.contains(&img.cid.as_str()).then_some(7));
+        let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+        assert_eq!(lists, want, "taking {takes:?}");
+    }
+}
+
+#[test]
+fn white_space_left_out_beside_a_picture_is_put_back_as_one_space_at_most() {
+    let html = format!("<pre><img src=\"cid:missing\">{}<img src=\"cid:mine\">B</pre><div>TAIL</div>", " ".repeat(1 << 20));
+    let (t, _) = from_html_with_pictures_and_others(&html, false, &mut |img| (img.cid == "mine").then_some(7));
+    let text = t.text();
+    assert_eq!(t.pictures(), vec![7]);
+    assert!(text.contains('B') && text.contains("TAIL") && text.len() < 64, "{} characters", text.len());
+}
+
+#[test]
+fn a_picture_after_a_space_alone_in_a_numbered_item_keeps_the_items_place() {
+    let html = "<ol><li>&nbsp;<img src=\"cid:mine\"></li><li>two</li></ol>";
+    let t = from_html_with_pictures(html, &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!((t.pictures(), lists), (vec![7], vec![ListKind::Numbered, ListKind::Numbered]));
+}
+
+#[test]
+fn a_picture_and_its_caption_after_a_space_alone_in_a_numbered_item_are_the_first_item() {
+    let t = from_html_with_pictures("<ol><li>&nbsp;<img src=\"cid:x\">caption</li><li>two</li></ol>", &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(lists, vec![ListKind::Numbered, ListKind::Numbered]);
+    let t = from_html_with_pictures("<ol><li>&nbsp;</li></ol><img src=\"cid:x\">", &mut |_| Some(7));
+    let lists: Vec<ListKind> = t.paragraphs().iter().map(|p| p.list).collect();
+    assert_eq!(lists, vec![ListKind::None]);
+}
+
+/// A PNG as the reading pane takes one by its bytes, written into HTML as a `data:` address.
+fn written_png() -> (Vec<u8>, String) {
+    let mut png = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    png.resize(png.len() + 40, 7);
+    // (Its base64, written out.)
+    let uri = "data:image/png;base64,iVBORw0KGgpJSERSLi4uLgcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=".to_string();
+    (png, uri)
+}
+
+/// A picture written into pasted HTML is asked about by the bytes the reading pane decoded, with
+/// no address; a `cid:` the HTML writes, whatever it names, never comes with bytes, so it can only
+/// be a picture the caller holds by that name (#2275).
+#[test]
+fn a_picture_written_into_pasted_html_is_asked_about_by_its_bytes_and_a_cid_never_brings_any() {
+    let (png, uri) = written_png();
+    for cid in ["CID:pasted-0", "cid&#58;pasted-0", "cid:x"] {
+        let html = format!("<p>a<img src=\"{cid}\" alt=\"x\">b<img src=\"{uri}\" alt=\"logo\">c</p><div hidden><img src=\"{uri}\"></div>");
+        let mut asked = Vec::new();
+        let _ = from_html_with_pictures_and_others(&html, false, &mut |img| {
+            asked.push((img.cid.clone(), img.data.as_ref().map(|d| d.to_vec()), img.alt.clone()));
+            None
+        });
+        assert_eq!(asked.len(), 2, "{cid}: the hidden one is never asked about: {asked:?}");
+        assert_eq!(asked[0].1, None, "{cid}");
+        assert_eq!((asked[1].0.as_str(), asked[1].1.as_ref(), asked[1].2.as_str()), ("", Some(&png), "logo"), "{cid}");
+    }
+}
+
+#[test]
+fn a_long_description_still_lets_its_written_picture_be_found() {
+    let (_, uri) = written_png();
+    let html = format!("<img src=\"{uri}\" alt=\"{}\">", "é".repeat(70 * 1024));
     let mut claimed = 0;
-    let _ = from_html_with_pasted_pictures(&out, false, &mut |img| {
-        claimed += 1;
-        assert_eq!(img.cid, "pasted-0");
-        assert_eq!(img.alt.chars().count(), mailcraft_model::signature::MAX_ALT);
+    let _ = from_html_with_pictures_and_others(&html, false, &mut |img| {
+        claimed += usize::from(img.data.is_some());
         Some(1)
     });
     assert_eq!(claimed, 1, "the tag was read for its picture");
@@ -746,6 +1082,12 @@ fn a_quote_is_taken_whole_or_not_at_all() {
     let mut blocks = "<p>x</p>".repeat(mailcraft_html::MAX_BLOCKS);
     blocks.push_str("<p>NOT-WHOLE</p>");
     assert!(from_quote_with_pictures(&blocks, &mut |_| None).is_none(), "past the block cap");
+
+    // So is one stopped by pictures: the cap is counted on the read, before they are put in their
+    // lines (which takes blocks away), whether the text takes them or not.
+    let pictures = format!("{}<p>NOT-WHOLE</p>", r#"<img src="cid:x">"#.repeat(mailcraft_html::MAX_BLOCKS));
+    assert!(from_quote_with_pictures(&pictures, &mut |_| None).is_none(), "pictures left out, past the block cap");
+    assert!(from_quote_with_pictures(&pictures, &mut |_| Some(1)).is_none(), "pictures taken, past the block cap");
 
     // Longer than what the read looks at. Checked before the read, so it stays cheap.
     let long = "a".repeat(mailcraft_html::MAX_INPUT + 1);

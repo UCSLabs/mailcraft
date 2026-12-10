@@ -25,6 +25,7 @@
 //! [`MAX_TABLE_DEPTH`], [`MAX_CELLS`]), and the work is linear in the input.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+mod attached;
 mod bg;
 mod bidi;
 mod blocks;
@@ -48,7 +49,10 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
-pub use blocks::{MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_with_tables};
+pub use blocks::{
+    Attached, MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_own_with, parse_text_with, parse_text_with_tables,
+    parse_text_with_tables_asking, parse_text_with_tables_asking_capped,
+};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
 pub use grid::{Grid, Place, grid};
@@ -288,6 +292,10 @@ pub struct Span {
     /// into the composer keeps the first, when it is one of the few the composer knows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// An attached picture in the line, as the hook of [`parse_text_with`] numbered it; its text
+    /// is then one U+FFFC, and nothing else is added to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<u32>,
 }
 
 impl Span {
@@ -408,6 +416,25 @@ pub struct Block {
     /// How a rule looks, where the source draws it with a border (a `Rule` block only).
     #[serde(default, skip_serializing_if = "is_default_line")]
     pub line: Line,
+    /// What a read for the composer keeps aside ([`parse_text_with`]); nothing in any other read.
+    #[serde(skip)]
+    pub aside: Aside,
+}
+
+/// What a read for the composer ([`parse_text_with`]) keeps aside of a block, which the reading
+/// pane leaves out: kept only, it decides nothing of what is shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Aside {
+    /// The white space left out of the line between this block and the one it stands `beside`,
+    /// so that the line the composer makes of them is written as it was.
+    pub gap: String,
+    /// For a picture: the list item whose marker was still to come there (the pane draws none for
+    /// an item that holds nothing else), and its start tag by number, so that the composer keeps
+    /// the item.
+    pub item: Option<(BlockKind, usize)>,
+    /// For a block that took a list item's marker: that item's start tag, by number. The
+    /// composer gives each item's marker to the first of its lines that it keeps.
+    pub marker_of: Option<usize>,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {
@@ -439,6 +466,7 @@ impl Block {
             inset: [0, 0],
             image_padding: None,
             line: Line::default(),
+            aside: Aside::default(),
         }
     }
 

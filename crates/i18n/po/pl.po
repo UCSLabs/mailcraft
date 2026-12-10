@@ -25460,6 +25460,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "wiadomości, która jest pisana lub czeka na wysłanie, nie można uśpić"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "wiadomość zawiera najwyżej {n} obrazów"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25608,6 +25614,12 @@ msgstr "adresu udostępnionej skrzynki pocztowej nie można zmienić: usuń ją 
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "reguły udostępnionej skrzynki pocztowej są jej własne: ta wersja ich nie tworzy"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis zawiera najwyżej {n} obrazów"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -27522,6 +27534,12 @@ msgid "that was only looked at, not read in full"
 msgstr "została tylko przejrzana, a nie wczytana w całości"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "obraz trafiłby wtedy do podpisu, który zachowuje tylko własne obrazy: najpierw przenieś obraz"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28624,6 +28642,12 @@ msgstr "odpowiedź serwera jest zbyt długa"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis ma zmiany: zapisz go lub zamknij z odrzuceniem"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis w wiadomości jest wysyłany tylko z własnymi obrazami: umieść obraz poza nim"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -31781,6 +31805,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ten podpis miał już tyle obrazów, ile może mieć"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

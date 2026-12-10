@@ -1221,6 +1221,16 @@ fn a_font_read_from_a_file_that_isnt_one_costs_a_run_its_font_and_nothing_else()
     assert!(serde_json::from_str::<Style>(&format!(r#"{{"font":"{}"}}"#, "z".repeat(5000))).unwrap().clean().font.is_none());
 }
 
+#[test]
+fn a_picture_past_the_most_characters_leaves_the_text_of_its_paragraph_before_it() {
+    let text = RichText::from_paragraphs(vec![
+        Paragraph::new(vec![Run::plain("Heading")], ListKind::None),
+        Paragraph::new(vec![Run::plain("x".repeat(MAX_CHARS)), Run::picture(1, Style::default())], ListKind::None),
+    ]);
+    // "Heading", the break after it, and as much of the line as fits: the picture is past them.
+    assert_eq!((text.text(), text.pictures()), (format!("Heading\n{}", "x".repeat(MAX_CHARS - 8)), vec![]));
+}
+
 /// A manual line break (Shift+Enter) ends a sentence's word and a typing step as Enter does (#2429).
 #[test]
 fn a_manual_line_break_capitalises_and_ends_the_typing_step_as_enter_does() {

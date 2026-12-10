@@ -24746,6 +24746,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "een bericht dat wordt geschreven of wacht om te worden verzonden, kan niet worden uitgesteld"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "een bericht bevat hoogstens {n} afbeeldingen"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -24894,6 +24900,12 @@ msgstr "het adres van een gedeeld postvak kan niet worden gewijzigd: verwijder h
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "de regels van een gedeeld postvak zijn van dat postvak: deze versie maakt ze niet"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "een handtekening bevat hoogstens {n} afbeeldingen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -26802,6 +26814,12 @@ msgid "that was only looked at, not read in full"
 msgstr "dat is alleen bekeken, niet volledig gelezen"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "daarmee komt de afbeelding in de handtekening, die alleen eigen afbeeldingen houdt: verplaats eerst de afbeelding"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -27897,6 +27915,12 @@ msgstr "het antwoord van de server is te lang"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "de handtekening heeft wijzigingen: sla die op, of sluit die met verwerpen"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "de handtekening in het bericht gaat alleen met eigen afbeeldingen mee: zet de afbeelding erbuiten"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -30905,6 +30929,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "deze handtekening heeft al zoveel afbeeldingen gehad als mogelijk is"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

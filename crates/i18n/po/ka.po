@@ -25402,6 +25402,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "წერილის გადადება, რომელიც იწერება ან გაგზავნას ელოდება, შეუძლებელია"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "წერილი მაქსიმუმ {n} სურათს შეიცავს"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25550,6 +25556,12 @@ msgstr "საერთო საფოსტო ყუთის მისამ
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "საერთო საფოსტო ყუთის წესები მისი საკუთარია: ეს ვერსია მათ არ ქმნის"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "ხელმოწერა მაქსიმუმ {n} სურათს შეიცავს"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -27461,6 +27473,12 @@ msgid "that was only looked at, not read in full"
 msgstr "ის მხოლოდ გადაიხედა და არა სრულად წაიკითხა"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "ამით სურათი ხელმოწერაში მოხვდებოდა, რომელიც მხოლოდ საკუთარ სურათებს ინახავს: ჯერ სურათი გადაიტანეთ"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28563,6 +28581,12 @@ msgstr "სერვერის პასუხი ზედმეტად გ
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "ხელმოწერაში ცვლილებებია: შეინახეთ ან დახურეთ ცვლილებების უარყოფით"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "წერილში ხელმოწერა მხოლოდ საკუთარი სურათებით იგზავნება: სურათი მის გარეთ განათავსეთ"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -31575,6 +31599,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ამ ხელმოწერას უკვე ჰქონდა იმდენი სურათი, რამდენიც შეიძლება"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

@@ -25458,6 +25458,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "rozepsanou nebo k odeslání čekající zprávu nelze odložit"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "zpráva obsahuje nejvýše {n} obrázků"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -25606,6 +25612,12 @@ msgstr "adresu sdílené poštovní schránky nelze změnit: odeberte ji a přid
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "sdílená poštovní schránka má vlastní pravidla: tato verze je nevytváří"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis obsahuje nejvýše {n} obrázků"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -27520,6 +27532,12 @@ msgid "that was only looked at, not read in full"
 msgstr "to bylo jen nahlédnuto, ne přečteno celé"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "tím by se obrázek dostal do podpisu, který má jen vlastní obrázky: nejprve obrázek přesuňte"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the .pst file couldn't be opened: {e}"
@@ -28622,6 +28640,12 @@ msgstr "odpověď serveru je příliš dlouhá"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis obsahuje změny: uložte ho, nebo ho zavřete se zahozením"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis ve zprávě se odesílá jen se svými obrázky: vložte obrázek mimo něj"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -31779,6 +31803,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "tento podpis už měl tolik obrázků, kolik může mít"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

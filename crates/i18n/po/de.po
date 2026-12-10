@@ -24080,6 +24080,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "eine gerade verfasste oder auf den Versand wartende Nachricht kann nicht zurückgestellt werden"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "Eine Nachricht enthält höchstens {n} Bilder"
+
+#. what a command says
 #: crates/engine/src/session.rs
 msgid "a message is saved in the background by the window's own timer alone"
 msgstr "Eine Nachricht wird ausschließlich durch den eigenen Timer des Fensters im Hintergrund gespeichert"
@@ -24223,6 +24229,12 @@ msgstr "die Adresse eines freigegebenen Postfachs kann nicht geändert werden: E
 #, fuzzy
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "die Regeln eines freigegebenen Postfachs sind seine eigenen: Diese Version erstellt sie nicht"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "Eine Signatur enthält höchstens {n} Bilder"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -26055,6 +26067,12 @@ msgid "that was only looked at, not read in full"
 msgstr "das wurde nur angesehen, nicht vollständig gelesen"
 
 #. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "Dadurch käme das Bild in die Signatur, die nur ihre eigenen Bilder enthält: Verschieben Sie das Bild zuerst"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 msgid "the .pst file couldn't be opened: {e}"
 msgstr "die .pst-Datei konnte nicht geöffnet werden: {e}"
@@ -27111,6 +27129,12 @@ msgstr "Die Antwort des Servers ist zu lang"
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "die Signatur enthält Änderungen: Speichern Sie sie, oder schließen Sie sie mit discard"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "Die Signatur in der Nachricht wird nur mit ihren eigenen Bildern gesendet: Fügen Sie das Bild außerhalb davon ein"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -29985,6 +30009,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "Diese Signatur hatte bereits so viele Bilder, wie sie haben kann"
 
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Automatische Antworten werden auf dem Mailserver gespeichert. MailCraft kann sie derzeit nur für Konten einrichten, bei denen die Anmeldung über Microsoft erfolgt: Für IMAP gibt es keine standardisierte Möglichkeit, sie einzurichten (Sieve-Abwesenheitsantworten könnten später hinzukommen)"

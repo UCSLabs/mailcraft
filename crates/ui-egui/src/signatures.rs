@@ -90,6 +90,35 @@ pub(crate) fn add_picture(app: &mut MailApp, params: serde_json::Value) {
     }
 }
 
+/// Paste into the open signature (`edit.paste`'s params): what it left out, or why it was
+/// refused, is said on the page, as for [`add_picture`].
+pub(crate) fn paste(app: &mut MailApp, params: serde_json::Value) {
+    app.signature_note = None;
+    match app.run("edit.paste", params) {
+        Ok(out) => {
+            if let Some(note) = out.get("note").and_then(|n| n.as_str()) {
+                app.signature_note = Some(Note { text: note.to_string(), error: false });
+            }
+        }
+        Err(why) => refuse(app, why),
+    }
+}
+
+/// Paste Picture: the picture on the clipboard, made smaller when it is too big as it is; else,
+/// when what is on it is pictures and nothing else (a copy of a picture in a message or another
+/// signature here, which carries HTML naming it and no picture), those, as Ctrl+V pastes them,
+/// without the words beside them.
+pub(crate) fn paste_picture(app: &mut MailApp) {
+    let board = app.services.clipboard.as_ref();
+    if let Some(png) = board.and_then(|b| b.image()) {
+        return add_picture(app, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"}));
+    }
+    match board.and_then(|b| b.html()).filter(|html| crate::compose::editor::pictures_alone(html) > 0) {
+        Some(html) => paste(app, json!({"html": html})),
+        None => app.signature_note = Some(Note { text: tl!("There is no picture on the clipboard.").to_string(), error: true }),
+    }
+}
+
 pub(crate) fn refuse(app: &mut MailApp, why: String) {
     app.signature_note = Some(Note { text: why, error: true });
 }
@@ -422,12 +451,7 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         // (Ctrl+V, or Paste in the body's menu, takes a picture alone on the clipboard too.)
         if app.services.clipboard.is_some() && ui.button(tl!("Paste Picture")).clicked() {
-            match app.services.clipboard.as_ref().and_then(|b| b.image()) {
-                Some(png) => {
-                    add_picture(app, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"}));
-                }
-                None => app.signature_note = Some(Note { text: tl!("There is no picture on the clipboard.").to_string(), error: true }),
-            }
+            paste_picture(app);
         }
         let layout = app.session.signature_edit.as_ref().map_or(Layout::Inline, |e| e.signature.layout);
         let label = |l: Layout| match l {

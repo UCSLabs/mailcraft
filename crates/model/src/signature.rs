@@ -26,6 +26,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::ModelError;
+use crate::pictures::MIN_SHOWN_WIDTH;
 use crate::rich::{Align, Paragraph, RichText, Run, Style, safe_link};
 
 /// Most bytes one picture may have.
@@ -35,7 +36,7 @@ pub const MAX_PICTURES_BYTES: usize = 512 * 1024;
 /// Most pictures one signature holds.
 pub const MAX_PICTURES: usize = 10;
 /// Why a picture can't be added to a signature whose pictures have used up every number.
-const NO_PICTURE_ID: &str = "this signature can't take another picture: make it again to add one";
+pub const NO_PICTURE_ID: &str = "this signature can't take another picture: make it again to add one";
 /// Pictures above this many bytes together make every message noticeably heavier: the editor
 /// says so, and lets the owner go on.
 pub const HEAVY_BYTES: usize = 100 * 1024;
@@ -84,7 +85,7 @@ pub struct Picture {
     pub mime: String,
     #[serde(with = "crate::b64")]
     pub data: Arc<Vec<u8>>,
-    /// The width it is shown at, in pixels, at most [`MAX_WIDTH`]; `None` for its own (capped).
+    /// The width it is shown at, in pixels, from [`MIN_SHOWN_WIDTH`] to [`MAX_WIDTH`]; `None` for its own (capped).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u16>,
     /// What it shows, in words: for screen readers, for recipients who don't load pictures, and
@@ -321,7 +322,7 @@ impl<'de> Deserialize<'de> for Signature {
         for p in raw.pictures {
             if seen.insert(p.id) && sig.check(&p.data, None).is_ok() {
                 let mime = picture_mime(&p.data).unwrap_or_default().to_string();
-                sig.pictures.push(Picture { mime, width: p.width.map(|w| w.clamp(1, MAX_WIDTH)), alt: clean_alt(&p.alt), ..p });
+                sig.pictures.push(Picture { mime, width: p.width.map(|w| w.clamp(MIN_SHOWN_WIDTH, MAX_WIDTH)), alt: clean_alt(&p.alt), ..p });
             }
         }
         sig.tidy();
@@ -477,6 +478,29 @@ impl Signature {
     /// [`Signature::add_picture`] with an id above `after` too: the last id an editor gave out,
     /// whose undo steps can still name pictures the signature no longer holds.
     pub fn add_picture_after(&mut self, after: u32, name: &str, data: Vec<u8>, alt: Option<&str>, at: Option<usize>) -> Result<u32, ModelError> {
+        let kept = self.pictures.len();
+        let id = self.hold_picture(after, name, data, alt)?;
+        let at = at.unwrap_or(usize::MAX).min(self.body.len());
+        let mut text = self.body.clone();
+        let fragment = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
+        // Each time the text shows a picture counts (one pasted twice, twice), so that all of them
+        // cut can always be pasted back.
+        let shown = match self.body.pictures().len() {
+            n if n >= MAX_PICTURES => Err(ModelError::Invalid(format!("a signature holds at most {MAX_PICTURES} pictures"))),
+            _ => text.insert_rich(at, &fragment),
+        };
+        if let Err(e) = shown {
+            self.pictures.truncate(kept);
+            return Err(e);
+        }
+        self.body = text;
+        Ok(id)
+    }
+
+    /// Hold a picture its text does not show yet: its id, above those of the pictures it holds and
+    /// above `after` too (the last id an editor gave out). (The open signature's text is edited
+    /// apart from it, and shows the picture where the owner put it; it counts the times it does.)
+    pub fn hold_picture(&mut self, after: u32, name: &str, data: Vec<u8>, alt: Option<&str>) -> Result<u32, ModelError> {
         if self.html.is_some() {
             return Err(ModelError::Invalid("an HTML signature shows pictures from their web address: switch it to rich text to add one".into()));
         }
@@ -486,12 +510,7 @@ impl Signature {
         let name: String = name.chars().filter(|c| !c.is_control()).take(255).collect();
         // By default the file's name without its extension describes it.
         let alt = alt.map_or_else(|| name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem).replace(['_', '-'], " "), str::to_string);
-        let at = at.unwrap_or(usize::MAX).min(self.body.len());
-        let mut text = self.body.clone();
-        let fragment = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
-        text.insert_rich(at, &fragment)?;
         self.pictures.push(Picture { id, name, mime: mime.to_string(), data: Arc::new(data), width: None, alt: clean_alt(&alt) });
-        self.body = text;
         Ok(id)
     }
 
@@ -499,7 +518,7 @@ impl Signature {
     pub fn set_picture(&mut self, id: u32, width: Option<Option<u16>>, alt: Option<&str>) -> Result<(), ModelError> {
         let p = self.pictures.iter_mut().find(|p| p.id == id).ok_or_else(|| ModelError::Invalid(format!("no picture {id} in this signature")))?;
         if let Some(width) = width {
-            p.width = width.map(|w| w.clamp(1, MAX_WIDTH));
+            p.width = width.map(|w| w.clamp(MIN_SHOWN_WIDTH, MAX_WIDTH));
         }
         if let Some(alt) = alt {
             p.alt = clean_alt(alt);

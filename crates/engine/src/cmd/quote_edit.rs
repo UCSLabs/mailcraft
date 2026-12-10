@@ -125,6 +125,12 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
     let mut looked: HashMap<String, Option<u32>> = HashMap::new();
     let mut taken: HashSet<usize> = HashSet::new();
     let mut kept_tags = 0usize;
+    // Each time the text shows one of the message's pictures counts towards what it may show, as
+    // a paste counts them (#580; its signature's are its own): one past that is left out, as one
+    // that doesn't fit is, or a draft reopened would drop it.
+    let shown =
+        |p: &mailcraft_model::rich::Paragraph| p.runs.iter().filter(|r| r.picture.is_some_and(|id| pictures.iter().any(|x| x.id == id))).count();
+    let mut shows = c.body.text().paragraphs().iter().filter(|p| !p.signature).map(shown).fold(0usize, usize::saturating_add);
     let rich = match mailcraft_mime_model::rich::from_quote_with_pictures(&quote.html, &mut |img| {
         let id = match looked.get(&img.cid) {
             Some(id) => *id,
@@ -135,6 +141,7 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
                     model::picture_mime(a.data.as_slice()).is_some()
                         && a.data.len() <= MAX_PICTURE_BYTES
                         && held.len() < MAX_PICTURES
+                        && shows < MAX_PICTURES
                         && bytes.saturating_add(a.data.len()) <= MAX_PICTURES_BYTES
                 };
                 let id = index.find(&format!("cid:{}", img.cid)).filter(|(_, a)| fits(a)).and_then(|(i, a)| {
@@ -149,6 +156,8 @@ fn edit_quote(s: &mut Session, _: &Value) -> CmdResult {
                 id
             }
         };
+        let id = id.filter(|_| shows < MAX_PICTURES);
+        shows = shows.saturating_add(usize::from(id.is_some()));
         kept_tags = kept_tags.saturating_add(usize::from(id.is_some()));
         id
     }) {
