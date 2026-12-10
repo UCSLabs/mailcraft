@@ -1088,7 +1088,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // a later pass within the run wouldn't close that (#1270 review).)
         let mut hole = false;
         let (mut taken, mut taken_bytes) = (0usize, 0usize);
-        let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes < cap_bytes;
+        // (Room for a share's next contact means room for the smallest one it could be, as the
+        // run's room counts it: a share with a byte or two left can't hold any contact, and
+        // asking for one spends a request - and a fallback unit - nothing of this run could
+        // keep (#1270 review).)
+        let smallest = kept_bytes(&RemoteContact::default());
+        let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes.saturating_add(smallest) <= cap_bytes;
         // (A contact bigger than the book's remaining share doesn't fit either — the run-wide
         // room alone would let one cross its book's share by its whole size (#1270 review).)
         let fits_one = |taken: usize, taken_bytes: usize, contact: &RemoteContact| {

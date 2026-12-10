@@ -1849,6 +1849,21 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
         .filter(|(_, body, _, _)| body.contains("Id=\"c-x-1\"") && !body.contains("Id=\"c-x-2\""))
         .count();
     assert_eq!(extra, 0, "no single request for an id the share can't hold");
+    // (A byte left in the share is no room for a contact either: the smallest one wouldn't
+    // fit, so the next id isn't asked for.)
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let (kept, whole, out_of_room, _hole) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
+    assert_eq!(kept.len(), 1, "the byte left over holds no contact");
+    assert!(!whole && out_of_room, "a share with less than the smallest contact left is out of room: {whole} {out_of_room}");
+    let extra = server
+        .sent
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .filter(|(_, body, _, _)| body.contains("Id=\"c-x-1\"") && !body.contains("Id=\"c-x-2\""))
+        .count();
+    assert_eq!(extra, 0, "the one-byte remainder sends no request either");
     nothing_written(&server);
 }
 
