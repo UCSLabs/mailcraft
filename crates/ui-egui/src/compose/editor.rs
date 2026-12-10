@@ -1343,6 +1343,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         for event in ui.input(|i| i.events.clone()) {
             resync(&mut layout, app);
             let Some((sel, plain)) = now(app, which) else { break };
+            // The clipboard's HTML, when a still frame pasted now may be a GIF to come (`web_gif`).
+            let mut gif_html: Option<String> = None;
             let asked = match event {
                 // (A space may start a list, #973: the engine looks at the paragraph.)
                 Event::Text(text) if text == " " => ask("compose.type", json!({"text": text, "autoList": true, "autoCapitalize": true})),
@@ -1393,15 +1395,21 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             // as a link and a caption (#1217).
                             let alone = html.as_deref().is_some_and(pictures_only) && board.is_some_and(|b| b.has_image());
                             let image = (alone || (text.is_empty() && (which == Which::Signature || html.is_none())))
-                                .then(|| board.and_then(|b| b.image()))
+                                .then(|| board.and_then(|b| b.image().map(|png| ("picture.png".to_string(), png))))
                                 .flatten();
+                            // A GIF the HTML names by its web address, beside its still frame (Windows'
+                            // emoji panel): the still frame goes in now, and the GIF in its place when it
+                            // has come (`crate::web_gif`); only in a message, and only with the bitmap.
+                            if alone && image.is_some() && which == Which::Message {
+                                gif_html = html.clone();
+                            }
                             (html, image)
                         }
                     };
                     match (image, html) {
-                        (Some(png), _) => {
+                        (Some((file, bytes)), _) => {
                             let command = if which == Which::Signature { "signature.picture.add" } else { "insert.picture" };
-                            ask(command, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"}))
+                            ask(command, json!({"data": crate::files::base64_lite::encode(&bytes), "file": file}))
                         }
                         (None, Some(html)) => ask("edit.paste", json!({"html": html, "text": text})),
                         (None, None) if !text.is_empty() => ask("edit.paste", json!({"text": text})),
@@ -1412,13 +1420,17 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 // in the signature or the message (#547), as the menu's Paste brings it
                 // (`crate::clipboard_picture_png`).
                 Event::PasteImage(picture) => {
+                    let command = if which == Which::Signature { "signature.picture.add" } else { "insert.picture" };
+                    // The still frame of a GIF the clipboard names by its web address is replaced by
+                    // the GIF itself when that has come (`crate::web_gif`), in a message.
+                    if which == Which::Message {
+                        gif_html = app.services.clipboard.as_ref().and_then(|b| b.html());
+                    }
                     let [width, height] = picture.size;
                     let fits = width <= crate::MAX_PICTURE_SIDE && height <= crate::MAX_PICTURE_SIDE;
                     let rgba: Vec<u8> = if fits { picture.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect() } else { Vec::new() };
-                    crate::clipboard_picture_png(width, height, &rgba).and_then(|png| {
-                        let command = if which == Which::Signature { "signature.picture.add" } else { "insert.picture" };
-                        ask(command, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"}))
-                    })
+                    crate::clipboard_picture_png(width, height, &rgba)
+                        .and_then(|png| ask(command, json!({"data": crate::files::base64_lite::encode(&png), "file": "picture.png"})))
                 }
                 // The Tab that brought the keyboard here (from the Subject line) is not a tab in the text.
                 Event::Key { key: Key::Tab, pressed: true, .. } if resp.gained_focus() => None,
@@ -1447,7 +1459,13 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 } else if enabled
                     || !matches!(command, "compose.undo" | "compose.redo" | "format.bold" | "format.italic" | "format.underline" | "compose.link")
                 {
-                    let _ = app.run(command, params);
+                    let inserted =
+                        app.run(command, params).ok().and_then(|done| done.get("id").and_then(Value::as_u64)).and_then(|id| u32::try_from(id).ok());
+                    if let (Some(html), Some(picture), Some(compose), "insert.picture") =
+                        (gif_html.take(), inserted, app.session.compose_id(), command)
+                    {
+                        crate::web_gif::start(app, &ctx, compose, picture, &html);
+                    }
                 }
                 st.spelling_typed_until = if command == "compose.type" { spelling_time + spelling::TYPING_PAUSE } else { 0.0 };
                 own(app, which, &mut st, Some(command));

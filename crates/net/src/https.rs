@@ -220,6 +220,46 @@ impl Connection {
         self.open = reusable;
         Ok(response(reply))
     }
+
+    /// [`Connection::send`] for an answer that goes on for a long time (Exchange's
+    /// `GetStreamingEvents`, which says what happens as it happens): when it is a `200` in
+    /// chunks, each chunk goes to `on_data` as it arrives (at most 64 KB each) until `on_data` says
+    /// `false`, the server ends the answer, or `total` has gone by since the request. The wait for
+    /// the server to speak is `poll` at a time; after each, and after each read that brings bytes,
+    /// `stop` is looked at (`true` ends the
+    /// wait: the call ends with an error that the caller, who set the flag, knows). Any other
+    /// answer is whole, as `send` gives it. The connection can't be used again.
+    pub fn send_streaming(
+        &mut self,
+        request: &Request<'_>,
+        poll: Duration,
+        total: Duration,
+        stop: &dyn Fn() -> bool,
+        on_data: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<Response, NetError> {
+        if !self.open {
+            return Err(http::closed());
+        }
+        let url = Url::parse(request.url)?;
+        if !url.same_server(&self.url) {
+            return Err(NetError::Config("a held connection carries requests to its own server alone".into()));
+        }
+        let http_request = HttpRequest {
+            method: request.method,
+            headers: request.fields,
+            body: Some(request.body),
+            patience: PATIENCE,
+            max_body: request.max_response,
+        };
+        self.open = false;
+        // Reads give up after `poll` of silence, so that `stop` and the clock are looked at; the
+        // connection is good for `total` after the request.
+        self.stream.wait_for_news(poll, total).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+        let started = std::time::Instant::now();
+        let mut tick = || !stop() && started.elapsed() < total;
+        let reply = http::exchange_streaming(&mut self.stream, &url, &http_request, total, &mut tick, on_data)?;
+        Ok(response(reply))
+    }
 }
 
 /// Whether `error` says that the server closed the connection (or never took the request): a

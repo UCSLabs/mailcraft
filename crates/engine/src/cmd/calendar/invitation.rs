@@ -101,10 +101,10 @@ fn one_line(text: &str, max: usize) -> String {
     flat.trim().to_string()
 }
 
-/// A person named by a message, cut to size.
+/// A person named by a message: the name kept as names are (#454), and both cut to size.
 fn person(who: &Address) -> Address {
     let email: String = who.email.trim().chars().filter(|c| !c.is_control() && !c.is_whitespace()).take(320).collect();
-    Address { name: one_line(&who.name, 200), email }
+    Address { name: mailcraft_names::incoming(&who.name, 200).unwrap_or_default(), email }
 }
 
 /// The day an occurrence of a series is named by (`RECURRENCE-ID`: `20261026`, `20261026T140000`,

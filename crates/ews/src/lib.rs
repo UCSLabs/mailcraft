@@ -34,6 +34,8 @@
 //!   over an [`HttpExchange`] and hand the run back in pieces. A [`Store`] says whether the
 //!   folders are the mailbox's or its personal archive's (#1818); [`probe_archive`] asks whether
 //!   there is an archive.
+//! - [`oof`]: automatic replies (#2110), `GetUserOofSettings` and `SetUserOofSettings` of
+//!   [MS-OXWOOF], and [`oof::automatic_replies`], which reads, changes and reads them again.
 //! - [`directory`], [`directory_run`]: calendars: `FindFolder`, `FindItem` (with a
 //!   `CalendarView` for the days on screen), `CreateItem`, `UpdateItem` and `DeleteItem` for
 //!   appointments and meetings ([`sync_directory`]).
@@ -74,6 +76,9 @@ pub mod directory_run;
 pub mod error;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod events;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod folder;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -90,6 +95,9 @@ pub mod ntlm;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod oab;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod oof;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod reply;
@@ -124,6 +132,8 @@ pub mod standin_ntlm;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_oab;
 #[cfg(any(test, feature = "stand-in"))]
+pub mod standin_oof;
+#[cfg(any(test, feature = "stand-in"))]
 pub mod standin_userconfig;
 #[cfg(any(test, feature = "stand-in"))]
 pub mod standin_write;
@@ -143,6 +153,10 @@ mod items_tests;
 #[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
+mod on_screen_tests;
+#[cfg(test)]
+mod oof_tests;
+#[cfg(test)]
 mod own_folders_tests;
 #[cfg(test)]
 mod push_only_tests;
@@ -156,6 +170,8 @@ mod tests;
 mod threads_tests;
 #[cfg(test)]
 mod up_tests;
+#[cfg(test)]
+mod zimbra_tests;
 
 pub use auth::{AuthError, Scheme};
 pub use autodiscover::{ArchiveMailbox, Autodiscover, Consent, ConsentReason, Discovered, Failure, Outcome, SrvName, Step};
@@ -169,10 +185,11 @@ pub use error::{Error, PolicyReason, ResponseClass, ResponseCode};
 pub use folder::{DistinguishedFolder, FolderId, FolderInfo, GetFolder, Store};
 pub use hierarchy::{HierarchyPage, SyncFolderHierarchy};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
-pub use items::{GetItemMime, GetItemRecipients, ItemsPage, Recipients, Shape, SyncFolderItems};
+pub use items::{GetItemListed, GetItemMime, GetItemRecipients, ItemsPage, Listed, Recipients, Shape, SyncFolderItems};
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
+pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
-pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
+pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};
 pub use userconfig::GetUserOptions;

@@ -179,6 +179,7 @@ pub async fn sync_directory<E: HttpExchange>(
         wait,
         shape: crate::items::Shape::Full,
         flag_lacking: false,
+        preview_lacking: false,
         read_unsaid: false,
         own: Default::default(),
         reread_folders: false,
@@ -188,6 +189,7 @@ pub async fn sync_directory<E: HttpExchange>(
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult {
         account: request.account,

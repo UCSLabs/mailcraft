@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-11-14 · **Change:** minor
+> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-07 · **Change:** minor
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -190,11 +190,6 @@ mail with `mail.setGmailCategory` (`{"ids": [...], "category": "social"}`), nami
 as for a move to a folder: those messages move, with any other copy here of the same Gmail message
 (Gmail keeps one category for a message), and never other messages of their conversations.
 
-**This is switched off in this version**, and comes once Google has reviewed MailCraft's use of
-Gmail's API for it: until then the item isn't in the menu or in command search, the folders and
-tabs take no messages, and nothing is sent to Gmail's API. A move left waiting by a build that had
-it switched on gives way to Gmail's category at the next Send/Receive.
-
 Gmail's IMAP extensions can read the categories but not change them, so a move goes through
 Gmail's API (`gmail.googleapis.com`, one request for each category moved to): the messages' Gmail
 ids (`X-GM-MSGID`) and the category's label (Primary is `CATEGORY_PERSONAL`; the other four are
@@ -208,10 +203,9 @@ message stays where Gmail has it, and MailCraft says so ("Gmail wouldn't move 1 
 move of yours starts the count again. A message Gmail no longer has is set right at the next reading of the
 Inbox.
 
-Once moving is switched on, an account that signs in with an **app password** will still only show
-the categories: Gmail's API takes no app password, so its Move to Category will be greyed, with a
-note that it needs Google sign-in, and switching the account to Google sign-in will let it move.
-The browser build won't move them either.
+An account that signs in with an **app password** only shows the categories: Gmail's API takes no
+app password, so its Move to Category is greyed, with a note that it needs Google sign-in, and
+switching the account to Google sign-in lets it move. The browser build doesn't move them either.
 
 ## Gmail's labels
 
@@ -379,6 +373,9 @@ sign-in is not public-app approval. See [release readiness](releasing.md#google-
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | patch | #2427: removing a Google account signs MailCraft out of that Google account on every computer; a sign-in switching or reconnecting a removed account is revoked too |
+| 2026-12-01 | minor | #2196: removing an account revokes its Google sign-in at Google; what happens offline or when Google refuses |
+| 2026-11-17 | minor | #911: moving mail between Gmail's categories is switched on |
 | 2026-11-14 | minor | #1153: Gmail's labels: what shows on a message and what doesn't, how they are read and searched, and that they change only by moving or copying |
 | 2026-11-13 | patch | Testers-only note no longer asks people to email for access |
 | 2026-11-11 | minor | #1061: the steps for making an app password, as the password page shows them |

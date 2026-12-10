@@ -133,15 +133,19 @@ fn wayland_paste_never_requests_the_unbounded_window_reader() {
         app.services.clipboard = Some(Box::new(Board { text, picture }));
         let ctx = egui::Context::default();
         let raw = egui::RawInput { events: vec![press(Key::V, Modifiers::COMMAND)], ..Default::default() };
-        let mut out = ctx.run_ui(raw, |ui| crate::windows::clipboard_keys(&app, ui.ctx()));
+        let mut out = ctx.run_ui(raw, |ui| crate::windows::clipboard_keys(&mut app, ui.ctx()));
         out.textures_delta.clear();
         let requested = out.viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::RequestPaste)));
         assert!(!requested, "text={text:?}, picture={picture}: never bypass the bounded reader");
+        assert!(app.status_msg.is_none(), "text={text:?}, picture={picture}");
     }
 }
 
 #[test]
-fn failed_and_oversized_transfers_are_not_retried_through_another_reader() {
+fn failed_and_oversized_transfers_report_a_status_without_retrying() {
+    use crate::{MailApp, Services};
+    use mailcraft_engine::Session;
+
     struct Failed(std::io::ErrorKind);
     impl RichClipboard for Failed {
         fn put(&self, _: &str, _: &str) -> Result<(), String> {
@@ -159,9 +163,18 @@ fn failed_and_oversized_transfers_are_not_retried_through_another_reader() {
     }
     for error in [std::io::ErrorKind::TimedOut, std::io::ErrorKind::InvalidData, std::io::ErrorKind::BrokenPipe] {
         for key in [Key::V, Key::Paste] {
-            let mut events = vec![press(key, Modifiers::COMMAND)];
-            translate(&mut events, Some(&Failed(error)));
+            let services = Services { clipboard_keys: true, clipboard: Some(Box::new(Failed(error))), ..Services::default() };
+            let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(0, 0), 0, 0), services);
+            let ctx = egui::Context::default();
+            let raw = egui::RawInput { events: vec![press(key, Modifiers::COMMAND)], ..Default::default() };
+            let mut events = Vec::new();
+            let mut output = ctx.run_ui(raw, |ui| {
+                crate::windows::clipboard_keys(&mut app, ui.ctx());
+                events = ui.ctx().input(|i| i.events.clone());
+            });
+            output.textures_delta.clear();
             assert!(events.is_empty(), "{error:?}, {key:?}");
+            assert_eq!(app.status_msg.as_ref().map(|(message, _)| message.as_str()), Some("Could not read the clipboard."));
         }
     }
 }
@@ -205,7 +218,7 @@ fn a_window_of_its_own_turns_the_keys_into_a_paste_when_the_window_layer_does_no
         let mut seen = Vec::new();
         let mut out = ctx.run_ui(raw, |ui| {
             let ctx = ui.ctx();
-            crate::windows::clipboard_keys(&app, ctx);
+            crate::windows::clipboard_keys(&mut app, ctx);
             seen = ctx.input(|i| i.events.clone());
         });
         out.textures_delta.clear();

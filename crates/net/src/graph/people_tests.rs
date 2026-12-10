@@ -31,7 +31,14 @@ fn on_me(server: &StandIn) -> Vec<String> {
 }
 
 fn query(address: &str) -> EventsQuery {
-    EventsQuery { calendar: opened_id(address), from: NOW - 86_400, to: NOW + 7 * 86_400, series: Vec::new(), shared: String::new() }
+    EventsQuery {
+        calendar: opened_id(address),
+        from: NOW - 86_400,
+        to: NOW + 7 * 86_400,
+        series: Vec::new(),
+        shared: String::new(),
+        group: String::new(),
+    }
 }
 
 #[test]
@@ -124,7 +131,14 @@ fn an_address_that_isnt_one_asks_nothing() {
         let events = events_in_at(
             &server.url(),
             TOKEN,
-            &EventsQuery { calendar: format!("user:{hostile}"), from: NOW, to: NOW + 3_600, series: Vec::new(), shared: String::new() },
+            &EventsQuery {
+                calendar: format!("user:{hostile}"),
+                from: NOW,
+                to: NOW + 3_600,
+                series: Vec::new(),
+                shared: String::new(),
+                group: String::new(),
+            },
         );
         assert!(events.is_err(), "{hostile}");
         let create = EventOp {
@@ -246,6 +260,7 @@ fn the_blocks_of_a_wide_stretch_are_asked_for_in_stretches() {
         to: now + 366 * 86_400,
         series: Vec::new(),
         shared: String::new(),
+        group: String::new(),
     };
     let download = events_in_at(&server.url(), TOKEN, &wide).unwrap();
     assert_eq!(download.events.len(), 1);

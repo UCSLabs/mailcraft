@@ -18,7 +18,7 @@
 
 use egui::{Event, Key, OutputCommand};
 
-use crate::RichClipboard;
+use crate::{MailApp, RichClipboard};
 
 /// Whether this session is Wayland, as winit decides it (`WAYLAND_SOCKET` or `WAYLAND_DISPLAY`
 /// set and not empty).
@@ -44,13 +44,21 @@ fn shortcut(key: Key, modifiers: egui::Modifiers) -> Option<Shortcut> {
     }
 }
 
-/// Replace the key presses that are clipboard shortcuts by their events. Read only through
-/// the host's bounded, timed reader; never request egui-winit's unbounded native paste.
-pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
+/// Handle clipboard shortcuts when the window backend has left them to MailCraft.
+pub fn handle_input(app: &mut MailApp, events: &mut Vec<Event>) {
+    if app.services.clipboard_keys && translate(events, app.services.clipboard.as_deref()) {
+        app.status(app.language().t(tl_later!("Could not read the clipboard.")));
+    }
+}
+
+/// Replace clipboard shortcuts with their events. Read through the bounded host reader and
+/// return whether a transfer failed so the caller can say what happened.
+pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) -> bool {
     if !events.iter().any(|e| matches!(e, Event::Key { pressed: true, key, modifiers, .. } if shortcut(*key, *modifiers).is_some())) {
-        return;
+        return false;
     }
     let mut out = Vec::with_capacity(events.len());
+    let mut paste_failed = false;
     for event in events.drain(..) {
         let Event::Key { pressed: true, key, modifiers, .. } = &event else {
             out.push(event);
@@ -60,7 +68,10 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
             Some(Shortcut::Cut) => out.push(Event::Cut),
             Some(Shortcut::Copy) => out.push(Event::Copy),
             Some(Shortcut::Paste) => {
-                let Ok(text) = board.map_or(Ok(None), |b| b.paste_text()) else { continue };
+                let Ok(text) = board.map_or(Ok(None), |b| b.paste_text()) else {
+                    paste_failed = true;
+                    continue;
+                };
                 let text = text.unwrap_or_default().replace("\r\n", "\n");
                 if !text.is_empty() {
                     out.push(Event::Paste(text));
@@ -72,6 +83,7 @@ pub fn translate(events: &mut Vec<Event>, board: Option<&dyn RichClipboard>) {
         }
     }
     *events = out;
+    paste_failed
 }
 
 /// Route the frame's latest text copy through the Wayland host clipboard. Leave a failed

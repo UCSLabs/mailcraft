@@ -125,6 +125,9 @@ pub struct Folder {
     /// How far down the folder was last read ([`crate::sync::FolderState::uid_from`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_from: u32,
+    /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub uid_gaps: Vec<(u32, u32)>,
     /// What an IMAP server's STATUS said of the folder when it was last read whole (#276): the
     /// same again later, and the folder may be passed over by a Send/Receive. `None` until then,
     /// and when what was read wasn't the whole of it.
@@ -151,9 +154,16 @@ pub struct Folder {
     /// to Microsoft Graph (R3.7): it is the server's folder of its kind, or of its name in the
     /// same place, in Graph's first complete listing, and takes that folder's server id there
     /// (so what is kept of it here, its favourite mark and the rules that file into it, stays).
-    /// It is never made on the server: one that complete listing doesn't have goes.
+    /// It is never made on the server: one that complete listing doesn't have goes, as does one
+    /// whose name is more than one folder's in its place, there or here (#454).
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub awaiting_listing: bool,
+    /// An IMAP account's folder whose mailbox (`remote`) the server's last complete listing
+    /// didn't name: deleted or renamed there by another program (#653). Its mail is not taken
+    /// for the server's, and keeps its text here, which may be all there is of it. `false` again
+    /// once a listing names it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unlisted: bool,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
     /// one beside it, and in a file from before there was an order; such a folder comes after
@@ -243,9 +253,9 @@ fn refused_line(line: &str, back: bool, why: &str) -> String {
 }
 
 /// A category's name as [`same_category`] compares it: two names are the same category's when
-/// their keys are equal.
+/// their keys are equal (one with a control character in it as the list keeps it, #454).
 pub fn category_key(name: &str) -> String {
-    name.chars().flat_map(char::to_lowercase).collect()
+    crate::sync::compared_spelling(name).chars().flat_map(char::to_lowercase).collect()
 }
 
 /// Note in `found` each name of `wanted` (as [`category_key`]s) that an item carries `there`, on
@@ -488,6 +498,14 @@ impl AccountKind {
         matches!(self, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
+    /// Whether the account keeps a window of its mail in full ([`AccountKind::has_offline_window`]),
+    /// or is an IMAP account (#653), whose server gives a message whole again when it is opened
+    /// by its UID: the setting and the thinning are for these. (Fetching whole in the background,
+    /// "Download messages in full", is for the first only.)
+    pub fn keeps_offline_window(self) -> bool {
+        self.has_offline_window() || self == AccountKind::Imap
+    }
+
     /// Whether a Send/Receive sends the mail that waits in the account's Outbox (through SMTP,
     /// through Microsoft Graph, through Exchange Web Services, or over JMAP). Not yet for a Zimbra
     /// account: its sending comes after its reading, and until then no mail is put in its Outbox,
@@ -541,6 +559,20 @@ pub struct Account {
     /// one, and for an account that signs in on the provider's page, whose token always goes.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_without_sign_in: bool,
+    /// The user name the outgoing server knows the owner by, when that server has sign-in
+    /// details of its own ([`Account::outgoing_own_sign_in`], #1089). Empty: the name the
+    /// incoming server uses ([`Account::login`]).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub outgoing_username: String,
+    /// The outgoing server signs in with its own user name and password (#1089). The password is
+    /// kept in the system's credential store, never in the mailbox. Off in a file from before
+    /// there was one, and for an account that signs in on the provider's page or has no outgoing
+    /// server.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub outgoing_own_sign_in: bool,
+    /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sent_append: bool,
     /// The signature new messages start with (a [`Signature`] name; empty for none).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,
@@ -690,12 +722,14 @@ impl Account {
     }
 
     /// Keep the calendars opened by address to what can be kept: an address that could be one
-    /// (once, whatever its case), a one-line name, at most [`crate::MAX_OPENED_CALENDARS`].
+    /// (once, whatever its case), a one-line name, a group's id that is one (or none), at most
+    /// [`crate::MAX_OPENED_CALENDARS`].
     pub fn clamp_opened_calendars(&mut self) {
         let mut kept: Vec<crate::OpenedCalendar> = Vec::new();
         for mut opened in std::mem::take(&mut self.opened_calendars) {
             opened.address = crate::calendar::flat_line(&opened.address, crate::calendar::MAX_OWNER_ADDRESS).replace(' ', "");
             opened.name = crate::calendar::flat_line(&opened.name, crate::MAX_NAME);
+            opened.group = crate::remote::group_id(&opened.group).unwrap_or_default();
             let known = kept.iter().any(|have| have.address.eq_ignore_ascii_case(&opened.address));
             if opened.address.is_empty() || known || kept.len() >= crate::MAX_OPENED_CALENDARS {
                 continue;
@@ -996,6 +1030,18 @@ impl Account {
     pub fn login(&self) -> &str {
         let user = self.username.trim();
         if user.is_empty() { self.email.trim() } else { user }
+    }
+
+    /// The name the outgoing server knows the owner by: its own when the account says it has one
+    /// ([`Account::outgoing_own_sign_in`]) and a name is given, else [`Account::login`].
+    pub fn outgoing_login(&self) -> &str {
+        if self.outgoing_own_sign_in {
+            let user = self.outgoing_username.trim();
+            if !user.is_empty() {
+                return user;
+            }
+        }
+        self.login()
     }
 
     /// A Microsoft account (it signs in with Microsoft) that is still kept in step by IMAP and
@@ -1523,6 +1569,22 @@ pub struct Mailbox {
     /// sorts it ([`Mailbox::take_moved_across`]). Not in the file.
     #[serde(skip)]
     pub moved_across: BTreeMap<(Id, String), Id>,
+    /// The mail of folders a Microsoft account's server no longer lists, by account and server
+    /// id, set aside when the folders went ([`Mailbox::set_aside_gone_with_folders`]): mail moved
+    /// out of a folder that was then deleted, as when an owner sorts a mailbox anew, is seen in
+    /// its new folder only later in the run. Seen there, it is the same message, with its id here
+    /// and what was fetched of it ([`Mailbox::take_gone_with_folder`]); what is still here once
+    /// every folder was read is gone. Held as it was, so that the content it keeps on disk is
+    /// kept. Not in the file.
+    #[serde(skip)]
+    pub gone_with_folders: BTreeMap<(Id, String), Arc<Message>>,
+    /// The copies an Exchange server kept in Drafts of sends it refused, beyond the one a held
+    /// message knows (#2231 review), by account and server id: listed in Drafts afresh after that
+    /// message has gone, they are not drafts of the owner's. Each is the account, the server id and
+    /// the change key last seen of it: one changed since (in another program) is a draft of the
+    /// owner's again. Bounded ([`Mailbox::set_aside_refused_copy`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub refused_copies: Vec<(Id, String, String)>,
     /// The renames of each Microsoft account's list of categories that its server hasn't the new
     /// name of yet (#661): the old name, as the server has it, by [`category_key`] of the new one.
     /// When the server won't make the new name, its old one is kept there; any other deletion
@@ -1561,6 +1623,12 @@ pub struct Mailbox {
     /// is empty isn't fetched at every start.
     #[serde(skip_serializing_if = "is_false")]
     pub unhollowed: bool,
+    /// The IMAP accounts were looked at once when their mail first kept to a window (#653): those
+    /// from before keep all of it ([`Mailbox::keep_imap_mail_as_it_was`]), done the first time a
+    /// mailbox is opened by a version that holds them to it. A new mailbox
+    /// ([`Mailbox::with_local_account`]) has it from the start; a file from before has none.
+    #[serde(skip_serializing_if = "is_false")]
+    pub imap_windowed: bool,
     /// The Public keys of the people mail came from, by address (#30 R9): certificates
     /// collected from Digitally signed mail, contact or not.
     #[serde(skip_serializing_if = "crate::public_keys::PublicKeys::is_empty")]
@@ -1575,7 +1643,24 @@ pub struct Mailbox {
     /// Reminders of mail sent whose copy the server files in Sent Items ([`PendingFollowUp`], #948).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub follow_ups_pending: Vec<PendingFollowUp>,
+    /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good before
+    /// their server's copy was listed (#2211), by account, Message-ID and when a listing first
+    /// looked for it (0 until then), the oldest first: that copy, when it is listed, is deleted
+    /// there too rather than brought back. At most [`MAX_SENT_COPIES_UNWANTED`], each for
+    /// [`SENT_COPY_UNWANTED_KEPT`] after that.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub sent_copies_unwanted: Vec<(Id, String, crate::time::Timestamp)>,
 }
+
+/// Most sent messages whose server's copy is to be deleted when it is listed
+/// ([`Mailbox::sent_copies_unwanted`]): past it the oldest is let go of, and its copy comes down.
+pub const MAX_SENT_COPIES_UNWANTED: usize = 200;
+
+/// How long (seconds after a listing first looked for it) the server's copy of a sent message deleted here is
+/// waited for to be deleted ([`Mailbox::sent_copies_unwanted`]). A server lists it within minutes;
+/// a copy it never files (Save to Sent Items off) would otherwise leave an entry that deletes a
+/// later item of the same Message-ID filed there (a list's echo, another device's rule).
+pub const SENT_COPY_UNWANTED_KEPT: i64 = 14 * 86_400;
 
 impl Default for Mailbox {
     fn default() -> Self {
@@ -1625,14 +1710,18 @@ impl Default for Mailbox {
             rule_work: None,
             tasks_awaiting_message: BTreeMap::new(),
             moved_across: BTreeMap::new(),
+            gone_with_folders: BTreeMap::new(),
+            refused_copies: Vec::new(),
             own_lists_began: 0,
             zone: String::new(),
             redecoded: false,
             unhollowed: false,
+            imap_windowed: false,
             public_keys: Default::default(),
             device_limits: None,
             next_id: 1,
             follow_ups_pending: Vec::new(),
+            sent_copies_unwanted: Vec::new(),
         }
     }
 }
@@ -1654,6 +1743,9 @@ pub const COPY_INTO_ARCHIVE: &str = "Mail isn't copied into an online archive fr
 
 /// Most messages whose to-dos wait for their copy at once ([`Mailbox::tasks_awaiting_message`]).
 const MAX_TASKS_AWAITING: usize = 10_000;
+
+/// Most copies of refused sends kept set aside at once ([`Mailbox::refused_copies`]).
+const MAX_REFUSED_COPIES: usize = 1_000;
 
 /// Why mail in an online archive isn't copied out of it (#1834 review): the server makes the copy
 /// in another mailbox without saying where, and it would come twice.
@@ -1761,7 +1853,8 @@ impl Mailbox {
 
     /// An empty mailbox with one local account, its standard folders and a calendar.
     pub fn with_local_account(display_name: &str, email: &str) -> Mailbox {
-        let mut mb = Mailbox::default();
+        // A new mailbox: its IMAP accounts keep the window they are given from the start (#653).
+        let mut mb = Mailbox { imap_windowed: true, ..Mailbox::default() };
         mb.add_account(Account { name: email.to_string(), email: email.to_string(), display_name: display_name.to_string(), ..Default::default() });
         mb
     }
@@ -1888,6 +1981,10 @@ impl Mailbox {
         // Moves into these accounts whose copies a read was still to bring: none will come now, and
         // a later message of the same Message-ID is no moved one (#1834 review).
         self.moved_across.retain(|(account, _), _| !going.contains(account));
+        self.gone_with_folders.retain(|(account, _), _| !going.contains(account));
+        // Nor will any sent copy of theirs be listed to be deleted (#2211 review).
+        self.sent_copies_unwanted.retain(|(account, _, _)| !going.contains(account));
+        self.refused_copies.retain(|(account, ..)| !going.contains(account));
         // Its to-dos stay, and use the shared list from now on: what they carry comes across.
         let carried: Vec<Category> = self
             .tasks
@@ -2940,6 +3037,11 @@ impl Mailbox {
         {
             return Err(invalid(INTO_OUTBOX));
         }
+        // Of an IMAP account's Outbox what is sent is the message there: a preview put in it
+        // would go out as the message (#653). Fetched first, by opening it.
+        if self.is_imap_outbox(folder) && m.only_a_part_here() {
+            return Err(invalid(not_downloaded_yet(&subject_said(m))));
+        }
         if m.snooze.is_some_and(|z| z.returning) {
             // Moved by someone: the return the server was to make isn't in flight any more (#949).
             if let Some(z) = self.message_mut(id)?.snooze.as_mut() {
@@ -2984,7 +3086,7 @@ impl Mailbox {
         let m = self.message(id).ok_or(not_found("message", id))?;
         let (from_account, was_in, uid, synced) = (m.account, m.folder, m.uid, m.synced);
         // Of one that isn't whole here, the server's is all there is.
-        let whole = !m.unfetched && !m.incomplete && m.not_downloaded == 0;
+        let whole = !m.only_a_part_here();
         let awaiting = awaits_its_copy(m, synced);
         let waiting = self.waiting(id, waits);
         let owner = waiting.and_then(|at| self.pending.get(at)).map(Pending::account);
@@ -3224,7 +3326,13 @@ impl Mailbox {
             return;
         }
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return };
-        let copy = crate::sync::MovingOut { account: m.account, id: server.id.clone(), folder: server.folder.clone(), ..Default::default() };
+        let copy = crate::sync::MovingOut {
+            account: m.account,
+            id: server.id.clone(),
+            folder: server.folder.clone(),
+            read: server.read,
+            ..Default::default()
+        };
         let original = m.moving_out.clone();
         if original.as_ref().is_some_and(|out| out.account == to && !out.left) {
             self.queued.push(Queued::DeleteMessage { account: copy.account, id: copy.id, kept: None });
@@ -3277,6 +3385,13 @@ impl Mailbox {
         if self.sends_from(folder) {
             return Err(invalid(INTO_OUTBOX));
         }
+        // Of an IMAP account's message that is only its headers and preview here (#653), what
+        // would go is not the message: it is downloaded when it is opened.
+        // (Not of a Microsoft account's message that waits there to be fetched by the IMAP run, which
+        // moved into this one: `moving_out` says so, and it goes back where it came from.)
+        if m.unfetched && m.server.is_none() && m.moving_out.is_none() && self.account(from_account).is_some_and(|a| a.kind == AccountKind::Imap) {
+            return Err(invalid(not_downloaded_yet(&subject_said(m))));
+        }
         // Back into the IMAP account whose server still has the original: the move out of it
         // that waits goes on there, or is called off.
         let owner = self.waiting(id, waits).and_then(|at| self.pending.get(at)).map(Pending::account);
@@ -3296,7 +3411,7 @@ impl Mailbox {
             let server = crate::sync::ServerMessage {
                 id: out.id,
                 folder: out.folder,
-                read: m.read,
+                read: out.read,
                 flag: m.flag,
                 flag_due: m.flag_due,
                 categories: m.categories.clone(),
@@ -3341,7 +3456,13 @@ impl Mailbox {
             let m = self.message_mut(id)?;
             // Being moved out of where it lay first, it goes on being moved out of there.
             if let (Some(server), false) = (source, first) {
-                m.moving_out = Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, ..Default::default() });
+                m.moving_out = Some(crate::sync::MovingOut {
+                    account: from_account,
+                    id: server.id,
+                    folder: server.folder,
+                    read: server.read,
+                    ..Default::default()
+                });
             }
             m.server = None;
             crate::auth_results::forget_stamps(m);
@@ -3363,7 +3484,8 @@ impl Mailbox {
         let (uid, synced) = self.imap_side(id, folder, to_account, remote, waits)?;
         let m = self.message_mut(id)?;
         if !server.gone && !first {
-            m.moving_out = Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, ..Default::default() });
+            m.moving_out =
+                Some(crate::sync::MovingOut { account: from_account, id: server.id, folder: server.folder, read: server.read, ..Default::default() });
         }
         m.server = None;
         m.lies_in(folder, to_account, uid, synced);
@@ -3432,6 +3554,11 @@ impl Mailbox {
         if self.sends_from(folder) && (jmap || self.keeps_changes_for_server(to_account)) {
             return Err(invalid(COPY_INTO_OUTBOX));
         }
+        // Nor a preview into an IMAP account's Outbox, where Send Again would send it as the
+        // message (#653).
+        if self.is_imap_outbox(folder) && m.only_a_part_here() {
+            return Err(invalid(not_downloaded_yet(&subject_said(m))));
+        }
         if self.placed_into(from_account, to_account) {
             // Made on the destination's server by its own run, from the whole message (#70, #451).
             if let Some(why) = Mailbox::not_whole(m, "copied", false) {
@@ -3449,6 +3576,8 @@ impl Mailbox {
             copy.vanished = false;
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
+            // (A copy is not the message sent, whose server's copy is to come.)
+            copy.sent_clear = false;
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
@@ -3458,10 +3587,12 @@ impl Mailbox {
         if from_account != to_account && self.puts_on_server(to_account) {
             return Err(invalid(BETWEEN_MAILBOXES));
         }
+        // Nor of an IMAP account's message that is only its headers and preview here, anywhere
+        // (#653): the copy, which its server isn't told of, would be that for good.
         if m.unfetched
-            && self
-                .account(from_account)
-                .is_some_and(|a| a.kind.has_offline_window() && (from_account != to_account || a.kind == AccountKind::Zimbra))
+            && self.account(from_account).is_some_and(|a| {
+                a.kind == AccountKind::Imap || (a.kind.has_offline_window() && (from_account != to_account || a.kind == AccountKind::Zimbra))
+            })
         {
             return Err(invalid(not_downloaded_yet(&subject_said(m))));
         }
@@ -3488,6 +3619,8 @@ impl Mailbox {
         copy.placed.clear();
         copy.vanished = false;
         copy.left_gmail_inbox();
+        // (A copy is not the message sent, whose server's copy is to come.)
+        copy.sent_clear = false;
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
         if let Some(server) = server {
@@ -3530,6 +3663,74 @@ impl Mailbox {
         Ok(m)
     }
 
+    /// Before the folders `gone` of `account` are removed with their mail
+    /// ([`Mailbox::remove_folders`]): the messages in them the server knows by an id are set aside
+    /// in [`Mailbox::gone_with_folders`] rather than dropped, as the server may have moved them
+    /// into another folder before deleting these. Returns how many.
+    pub fn set_aside_gone_with_folders(&mut self, account: Id, gone: &[Id]) -> usize {
+        if gone.is_empty() {
+            return 0;
+        }
+        let gone: HashSet<Id> = gone.iter().copied().collect();
+        let set_aside: Vec<Id> = self
+            .messages
+            .values()
+            .filter(|m| m.account == account && gone.contains(&m.folder) && m.server.as_ref().is_some_and(|s| !s.id.is_empty()))
+            .map(|m| m.id)
+            .collect();
+        for id in &set_aside {
+            if let Some(m) = self.messages.remove(id)
+                && let Some(server) = m.server.as_ref()
+            {
+                self.gone_with_folders.insert((account, server.id.clone()), m);
+            }
+        }
+        if !self.pending.is_empty() {
+            let set_aside: HashSet<Id> = set_aside.iter().copied().collect();
+            self.pending.retain(|p| !matches!(p, Pending::Move { message, .. } if set_aside.contains(message)));
+        }
+        set_aside.len()
+    }
+
+    /// The message of `account` set aside with a folder its server no longer lists
+    /// ([`Mailbox::set_aside_gone_with_folders`]) that the server now lists by `id` in another
+    /// folder: once, and only while no message has its id here.
+    pub fn take_gone_with_folder(&mut self, account: Id, id: &str) -> Option<Arc<Message>> {
+        if id.is_empty() || self.gone_with_folders.is_empty() {
+            return None;
+        }
+        let m = self.gone_with_folders.remove(&(account, id.to_owned()))?;
+        (!self.messages.contains_key(&m.id)).then_some(m)
+    }
+
+    /// Every folder of `account` was read: what was set aside with a folder and not seen since is
+    /// gone from the server. How many.
+    pub fn forget_gone_with_folders(&mut self, account: Id) -> usize {
+        let before = self.gone_with_folders.len();
+        self.gone_with_folders.retain(|(a, _), _| *a != account);
+        before - self.gone_with_folders.len()
+    }
+
+    /// Whether the server's copy of `account`'s message `message_id`, listed in Sent Items, is of
+    /// one deleted here for good before it was ([`Mailbox::sent_copies_unwanted`]): once. At `now`
+    /// (when known), those waited for long enough are let go of first: their copies come down. One
+    /// not yet looked for, or stamped later than `now` (a file's), is waited for from `now`.
+    // lean: stamped at the first listing after the delete, not at the delete (which has no clock);
+    // a listing of Sent Items follows within minutes, and until one does nothing is deleted.
+    pub fn take_sent_copy_unwanted(&mut self, account: Id, message_id: &str, now: Option<crate::time::Timestamp>) -> bool {
+        if let Some(now) = now {
+            for (_, _, since) in &mut self.sent_copies_unwanted {
+                if *since == 0 || *since > now {
+                    *since = now;
+                }
+            }
+            self.sent_copies_unwanted.retain(|(_, _, since)| since.saturating_add(SENT_COPY_UNWANTED_KEPT) > now);
+        }
+        let Some(at) = self.sent_copies_unwanted.iter().position(|(a, id, _)| *a == account && id == message_id) else { return false };
+        self.sent_copies_unwanted.remove(at);
+        true
+    }
+
     /// Whether a message of `account` with the Internet Message-ID `message_id` that a read brings
     /// as new is one moved into that account from another mailbox of the owner's
     /// ([`Mailbox::moved_across`]): the id it had here, once (and only while no message has it).
@@ -3539,6 +3740,24 @@ impl Mailbox {
         }
         let id = self.moved_across.remove(&(account, message_id.to_owned()))?;
         (!self.messages.contains_key(&id)).then_some(id)
+    }
+
+    /// Remember that the server's copy `server_id` in `account`, of change key `change_key`, is one
+    /// a refused send left ([`Mailbox::refused_copies`]), though no message knows it. Bounded.
+    pub fn set_aside_refused_copy(&mut self, account: Id, server_id: &str, change_key: &str) {
+        if !server_id.is_empty() && self.refused_copy(account, server_id).is_none() && self.refused_copies.len() < MAX_REFUSED_COPIES {
+            self.refused_copies.push((account, server_id.to_owned(), change_key.to_owned()));
+        }
+    }
+
+    /// The change key last seen of the set-aside copy `server_id` of `account`, if it is one.
+    pub fn refused_copy(&self, account: Id, server_id: &str) -> Option<&str> {
+        self.refused_copies.iter().find(|(a, id, _)| *a == account && id == server_id).map(|(.., key)| key.as_str())
+    }
+
+    /// Stop setting the copy `server_id` of `account` aside (it is gone, or a draft of the owner's).
+    pub fn release_refused_copy(&mut self, account: Id, server_id: &str) {
+        self.refused_copies.retain(|(a, id, _)| !(*a == account && id == server_id));
     }
 
     pub fn forget_message(&mut self, id: Id) -> Result<Message, ModelError> {
@@ -3789,34 +4008,48 @@ impl Mailbox {
     /// Run the enabled rules on a message (new mail), by `clock`. Returns the names of the rules
     /// that ran. One that shows a desktop alert marks the message for it ([`Message::rule_alert`]).
     pub fn apply_rules(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
-        self.rules_on(id, Ruling::Arriving, clock)
+        self.rules_on(id, Ruling::Arriving, clock).0
     }
 
     /// [`Mailbox::apply_rules`] for mail its server had before it was read here: an account's
     /// first download, a mailbox the server numbered anew, older mail a raised limit brings down.
     /// It is filed as new mail is, but none of it is copied and no alert is shown for it (#566).
     pub fn apply_rules_found(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
-        self.rules_on(id, Ruling::Found, clock)
+        self.rules_on(id, Ruling::Found, clock).0
     }
 
     /// [`Mailbox::apply_rules_found`] for the mail of a mailbox its server numbered anew, which
     /// was here as other mail before: the rules copied it as it first arrived, and a copy now would
     /// be a second one (#566).
     pub fn apply_rules_renumbered(&mut self, id: Id, clock: &crate::RuleClock) -> Vec<String> {
-        self.rules_on(id, Ruling::Renumbered, clock)
+        self.rules_on(id, Ruling::Renumbered, clock).0
     }
 
     /// [`Mailbox::apply_rules`], or with `now` every rule acts (Run Rules Now, which runs the rules
     /// the server has here too, as Outlook does), and none shows an alert: the mail isn't
     /// arriving.
     pub fn run_rules(&mut self, id: Id, now: bool, clock: &crate::RuleClock) -> Vec<String> {
-        self.rules_on(id, if now { Ruling::Now } else { Ruling::Arriving }, clock)
+        self.rules_on(id, if now { Ruling::Now } else { Ruling::Arriving }, clock).0
     }
 
-    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> Vec<String> {
+    /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
+    /// A first download, older mail, or a move from another device is already there; a mailbox
+    /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
+    pub fn apply_imap_rules_told(&mut self, id: Id, fresh: bool, reset: bool, clock: &crate::RuleClock) -> Vec<(String, String)> {
+        let ruling = if fresh {
+            Ruling::Arriving
+        } else if reset {
+            Ruling::Renumbered
+        } else {
+            Ruling::Found
+        };
+        self.rules_on(id, ruling, clock).1
+    }
+
+    fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(String, String)>) {
         let now = ruling == Ruling::Now;
-        let mut ran = Vec::new();
-        let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return ran };
+        let (mut ran, mut problems) = (Vec::new(), Vec::new());
+        let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
         // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
         // is no new mail of the owner's, and theirs leave it alone (#2276).
         let ruled = if now { self.rules_owner(account) } else { account };
@@ -3837,7 +4070,7 @@ impl Mailbox {
                         let marked = Some(crate::Marks::of(m));
                         m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules, marked, binned, deferred: true, found }));
                     }
-                    return ran;
+                    return (ran, problems);
                 }
             }
         } else {
@@ -3850,8 +4083,9 @@ impl Mailbox {
         // reach (#566).
         let mut unsure = false;
         // New mail its server listed before it is fetched: what couldn't be told waits for it
-        // to be here whole (#566).
-        let waits = ruling == Ruling::Arriving && listed;
+        // to be here whole (#566). An IMAP preview is older than the offline window (#653):
+        // file what can be told now and report a move it can't make.
+        let waits = ruling == Ruling::Arriving && listed && !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };
@@ -3899,8 +4133,12 @@ impl Mailbox {
                     } else {
                         std::borrow::Cow::Borrowed(&rule.actions)
                     };
-                    if self.act(id, &actions, clock) {
+                    let (did, problem) = self.act(id, &actions, clock);
+                    if did {
                         ran.push(rule.name.clone());
+                    }
+                    if let Some(why) = problem {
+                        problems.push((rule.name.clone(), why));
                     }
                 }
             }
@@ -3922,7 +4160,7 @@ impl Mailbox {
                 m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules: waiting, marked, binned, ..Default::default() }));
             }
         }
-        ran
+        (ran, problems)
     }
 
     /// Once a message is here whole, the rules that couldn't tell of it as it arrived have their
@@ -3999,7 +4237,7 @@ impl Mailbox {
                 } else {
                     std::borrow::Cow::Borrowed(&rule.actions)
                 };
-                if self.act(id, &actions, clock) {
+                if self.act(id, &actions, clock).0 {
                     ran.push(rule.name.clone());
                 }
             }
@@ -4076,7 +4314,7 @@ impl Mailbox {
         if m.folder != folder || (deleted && !binned) {
             return Vec::new();
         }
-        let ran = self.rules_on(id, if found { Ruling::Found } else { Ruling::Arriving }, clock);
+        let ran = self.rules_on(id, if found { Ruling::Found } else { Ruling::Arriving }, clock).0;
         // (Read once more when there was no time: the list it had stays, as it was.)
         if let Ok(m) = self.message_mut(id)
             && m.rules_waiting.as_ref().is_some_and(|w| w.deferred)
@@ -4100,7 +4338,7 @@ impl Mailbox {
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
-        self.act(id, &rule.actions, clock)
+        self.act(id, &rule.actions, clock).0
     }
 
     /// Whether message `id` lies in its account's Deleted Items, or a folder under it: looked for
@@ -4128,10 +4366,11 @@ impl Mailbox {
     /// ([`Action::stage`]). Whether the rule did anything: not when what it does was refused (a
     /// folder gone) or changes nothing (a mark the message has already, a move into the folder it
     /// is in, a delete of mail in Deleted Items), so that Run Rules Now doesn't count it.
-    fn act(&mut self, id: Id, actions: &[Action], clock: &crate::RuleClock) -> bool {
+    /// Also returns why a move into a folder that exists failed, for the IMAP run to report.
+    fn act(&mut self, id: Id, actions: &[Action], clock: &crate::RuleClock) -> (bool, Option<String>) {
         let mut ordered: Vec<&Action> = actions.iter().collect();
         ordered.sort_by_key(|a| a.stage());
-        let mut did = false;
+        let (mut did, mut problem) = (false, None);
         // The categories it was given, for the list of the account it ends up in: a move into
         // another account's folder comes after them ([`Action::stage`]), and so does a copy, for
         // the list of the account the copy is in.
@@ -4146,7 +4385,13 @@ impl Mailbox {
                 // send queue (the next Send/Receive would send it).
                 Action::MoveTo(folder) => {
                     let moves = self.message(id).is_some_and(|m| m.folder != *folder);
-                    did |= moves && !self.is_send_queue(*folder) && self.move_message(id, *folder).is_ok();
+                    if moves && !self.is_send_queue(*folder) {
+                        match self.move_message(id, *folder) {
+                            Ok(()) => did = true,
+                            Err(e) if self.folder(*folder).is_some() => problem = Some(e.to_string()),
+                            Err(_) => {}
+                        }
+                    }
                 }
                 Action::CopyTo(folder) => {
                     let at = u64::try_from(clock.now).unwrap_or_default();
@@ -4207,7 +4452,7 @@ impl Mailbox {
                 self.adopt_category(account, c);
             }
         }
-        did
+        (did, problem)
     }
 
     // ---- contacts, events, tasks ----
@@ -4588,7 +4833,7 @@ impl Mailbox {
     /// ([`crate::outlook_colors::nearest_outlook_color`]), and a list that is read-only here
     /// refuses any change.
     pub fn set_category(&mut self, account: Id, name: &str, color: Rgb) -> Result<(), ModelError> {
-        let name = clean_name(name).ok_or_else(|| invalid("a category needs a name"))?;
+        let name = crate::remote::category_name(name).ok_or_else(|| invalid("a category needs a name"))?;
         let color = if self.synced_list_owner(account).is_some() { crate::outlook_colors::nearest_outlook_color(color) } else { color };
         // (Nothing to change is no change, read-only or not.)
         if self.category_of(account, &name).is_some_and(|c| c.color == color) {
@@ -4612,7 +4857,7 @@ impl Mailbox {
     /// while another list has a category of its own by the new name, and while a rule naming it
     /// waits for its server's answer.
     pub fn rename_category(&mut self, account: Id, from: &str, to: &str) -> Result<(), ModelError> {
-        let to = clean_name(to).ok_or_else(|| invalid("a category needs a name"))?;
+        let to = crate::remote::category_name(to).ok_or_else(|| invalid("a category needs a name"))?;
         let from = from.trim();
         // Taken by another category in any script's case, as the rules tell names apart: else a rule
         // that follows the rename would take that category's mail too (#566).
@@ -4823,6 +5068,10 @@ impl Mailbox {
             None => uses(0),
         };
         for m in self.messages.values_mut().filter(|m| !m.categories.is_empty() && uses(m.account)) {
+            f(&mut Arc::make_mut(m).categories);
+        }
+        // Mail set aside with a folder its server no longer lists comes back as it is now (#2400).
+        for m in self.gone_with_folders.values_mut().filter(|m| !m.categories.is_empty() && uses(m.account)) {
             f(&mut Arc::make_mut(m).categories);
         }
         for c in self.contacts.values_mut().filter(|c| !c.categories.is_empty() && uses(c.origin.account)) {
@@ -5331,6 +5580,11 @@ impl Mailbox {
             let by_key: HashMap<String, &String> = respelled.iter().map(|n| (category_key(n), n)).collect();
             self.each_category_list(owner, |list| {
                 for c in list.iter_mut() {
+                    // (One an item has with a control character in it is the server's spelling of
+                    // it, which the server knows it by; it stays, #454.)
+                    if c.chars().any(char::is_control) {
+                        continue;
+                    }
                     if let Some(name) = by_key.get(&category_key(c)) {
                         c.clone_from(name);
                     }
@@ -5417,7 +5671,7 @@ impl Mailbox {
             .chain(events)
             .chain(tasks)
             .flatten()
-            .filter_map(|name| clean_name(name))
+            .filter_map(|name| crate::remote::category_name(name))
             .filter(|name| seen.insert(category_key(name)))
             .take(crate::remote::MAX_REMOTE_CATEGORIES)
             .collect()
@@ -5504,6 +5758,58 @@ impl Mailbox {
             told = told.saturating_add(usize::from(std::mem::take(&mut account.retired_favorites_choice)));
         }
         told
+    }
+
+    /// Of the folders at `cleaned` (their places in [`Mailbox::folders`]: not on their server
+    /// yet, named by an earlier version that kept two spaces in a row or a character that shows
+    /// nothing), each that now has the name of a folder beside it (`Team  Projects` beside
+    /// `Team Projects`) is `Team Projects (2)`, as an import names one: made on the server by
+    /// that name, it would meet the other there and be taken for it, and what was moved into it
+    /// would go there (#454). How many were renamed.
+    fn name_apart(&mut self, cleaned: &[usize]) -> usize {
+        if cleaned.is_empty() {
+            return 0;
+        }
+        // The names in each place, as `name_taken` compares them, with how many folders there
+        // have each: read once, for a file may hold thousands of one name side by side.
+        let mut places: HashMap<(Id, Option<Id>), HashMap<String, usize>> = HashMap::new();
+        for f in &self.folders {
+            let count = places.entry((f.account, f.parent)).or_default().entry(f.name.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+        }
+        // The number to try next for a name taken in a place, so that each is tried once.
+        let mut next: HashMap<(Id, Option<Id>, String), usize> = HashMap::new();
+        let mut renamed = 0usize;
+        for &at in cleaned {
+            let Some((place, name)) = self.folders.get(at).map(|f| ((f.account, f.parent), f.name.clone())) else { continue };
+            let lowered = name.to_lowercase();
+            let Some(names) = places.get_mut(&place) else { continue };
+            if names.get(&lowered).copied().unwrap_or(0) < 2 {
+                continue;
+            }
+            let n = next.entry((place.0, place.1, lowered.clone())).or_insert(1);
+            // (A place has fewer names than numbers: one is free before the end.)
+            let named = loop {
+                *n = n.saturating_add(1);
+                // Cut to leave room for the number: kept whole, it would be cut off again.
+                let number = format!(" ({n})");
+                let cut: String = name.chars().take(crate::MAX_NAME.saturating_sub(number.chars().count())).collect();
+                let named = format!("{}{number}", cut.trim_end());
+                if !names.contains_key(&named.to_lowercase()) || *n == usize::MAX {
+                    break named;
+                }
+            };
+            if let Some(count) = names.get_mut(&lowered) {
+                *count = count.saturating_sub(1);
+            }
+            let count = names.entry(named.to_lowercase()).or_default();
+            *count = count.saturating_add(1);
+            if let Some(f) = self.folders.get_mut(at) {
+                f.name = named;
+                renamed += 1;
+            }
+        }
+        renamed
     }
 
     /// Drop saved searches a file shouldn't hold: too many, no name, a repeated or impossible
@@ -5666,6 +5972,13 @@ impl Mailbox {
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
         }
+        let unwanted = self.sent_copies_unwanted.len();
+        self.sent_copies_unwanted.retain(|(_, id, _)| !id.is_empty() && id.len() <= 998);
+        let over = self.sent_copies_unwanted.len().saturating_sub(MAX_SENT_COPIES_UNWANTED);
+        self.sent_copies_unwanted.drain(..over);
+        if self.sent_copies_unwanted.len() != unwanted {
+            fixed.push("sent copies waiting to be deleted cut".to_string());
+        }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());
         }
@@ -5820,7 +6133,7 @@ impl Mailbox {
         }
         for c in self.categories.iter_mut().chain(self.account_categories.values_mut().flatten()).chain(self.synced_categories.values_mut().flatten())
         {
-            if let Some(clean) = clean_name(&c.name)
+            if let Some(clean) = crate::remote::category_name(&c.name)
                 && clean != c.name
             {
                 c.name = clean;
@@ -5828,7 +6141,7 @@ impl Mailbox {
         }
         // (The names kept on this computer only are the lists' names, cleaned the same way, #661.)
         for name in self.local_categories.values_mut().flatten() {
-            if let Some(clean) = clean_name(name)
+            if let Some(clean) = crate::remote::category_name(name)
                 && clean != *name
             {
                 *name = clean;
@@ -5944,17 +6257,33 @@ impl Mailbox {
         if self.repair_clear_markers(&known_accounts) {
             fixed.push("markers of clear copies still looked for tidied".to_string());
         }
-        for f in &mut self.folders {
+        // Folders not on their server yet whose names the cleaning changed, by their places in
+        // the list (none is taken away before they are named apart).
+        let mut cleaned: Vec<usize> = Vec::new();
+        for (at, f) in self.folders.iter_mut().enumerate() {
             if f.id == 0 || !sane(&f.id) || !seen.insert(f.id) {
                 f.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
                 seen.insert(f.id);
                 fixed.push("a folder id corrected".into());
             }
-            match clean_name(&f.name) {
-                Some(clean) => f.name = clean,
-                None => f.name = f.kind.default_name().into(),
+            // (The name the server last said is cleaned with it when the folder has it still, so
+            // that the cleaning never goes up as a rename, #454.)
+            let servers = f.server.as_ref().is_some_and(|server| server.name == f.name);
+            let name = clean_name(&f.name).unwrap_or_else(|| f.kind.default_name().into());
+            // (One waiting for its first listing since the account was switched to Microsoft is on
+            // the server already, and is found there by its name, when that is one folder's; a
+            // special folder by what it is, #454.)
+            if name != f.name && f.server.is_none() && f.remote.is_empty() && !f.awaiting_listing && f.kind == FolderKind::Custom {
+                cleaned.push(at);
             }
+            f.name = name;
+            if servers && let Some(server) = f.server.as_mut() {
+                server.name.clone_from(&f.name);
+            }
+        }
+        if self.name_apart(&cleaned) > 0 {
+            fixed.push("a folder not on its server yet named apart from the one beside it".into());
         }
         // Again, now that folders of unknown accounts are gone and folder ids are corrected:
         // a favorite that named one of those is the current folder (`0`), as `delete_folder` does.

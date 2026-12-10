@@ -869,6 +869,8 @@ fn accounts_that_sign_in_on_the_providers_page() {
         ("avery%tag@lumen.example", "%EMAILLOCALPART%", "avery%tag"),
         ("%EMAILDOMAIN%@lumen.example", "%EMAILLOCALPART%", "%EMAILDOMAIN%"),
         ("avery@lumen.example", "%EMAILLOCALPART%+mail@%EMAILDOMAIN%", "avery+mail@lumen.example"),
+        // Characters that show nothing, or turn the text round, are not part of a user name.
+        ("avery@lumen.example", "\u{202e}%EMAILLOCALPART%\u{200b}\u{2066}", "avery"),
     ] {
         let filled = run(
             &mut s,
@@ -999,6 +1001,36 @@ fn accounts_that_sign_in_on_the_providers_page() {
     // Without `auth`, the sign-in settings alone don't turn a password account into another kind.
     run(&mut s, "account.edit", json!({"id": id, "tenant": "consumers", "provider": "microsoft"}));
     assert_eq!(s.mailbox.account(id).unwrap().oauth, None);
+}
+
+#[test]
+fn an_imap_accounts_sent_append_preference_is_kept() {
+    let mut s = session();
+    let id = run(
+        &mut s,
+        "account.add",
+        json!({
+            "email": "avery@mail.example",
+            "incoming": {"host": "imap.mail.example"},
+            "outgoing": {"host": "smtp.mail.example"}
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let original = s.mailbox.account(id).unwrap();
+    assert!(!original.skip_sent_append);
+    assert!(serde_json::to_value(original).unwrap().get("skipSentAppend").is_none());
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": true}));
+    assert!(s.run("account.edit", &json!({"id": id, "skipSentAppend": "false"})).is_err());
+    let listed = run(&mut s, "account.list", json!({}));
+    let row = listed["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap();
+    assert_eq!(row["skipSentAppend"], true);
+    let saved = serde_json::to_value(&s.mailbox).unwrap();
+    s.mailbox = serde_json::from_value(saved).unwrap();
+    assert!(cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": false}));
+    assert!(!cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
 }
 
 #[test]

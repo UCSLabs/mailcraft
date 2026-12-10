@@ -3578,6 +3578,14 @@ pub fn apply_events(s: &mut Session, download: &EventsDownload) -> CmdResult {
 /// [`apply_events`], with what the merge came to as it is ([`Merged`]): for a host that tells
 /// the owner what was put back, and logs it.
 pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merged, CmdError> {
+    // A calendar opened by address takes events only once its list made it here, with its rights:
+    // they never make one (writable by default), nor bring back one removed while they came down.
+    // (The calendar as `merge_events` takes it: trimmed.)
+    let calendar = download.calendar.trim();
+    let here = |id: &str| s.mailbox.calendars.iter().any(|c| c.origin.account == download.account && c.origin.id.eq_ignore_ascii_case(id));
+    if calendar.starts_with(mailcraft_model::remote::OPENED_PREFIX) && !here(calendar) {
+        return Ok(Merged::default());
+    }
     let (offset_at, now) = (offset_of(s), s.now());
     // A change that no download has been able to say anything about for a day is not waited
     // for any longer (its event is outside everything that is asked for).
@@ -3834,6 +3842,17 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     settle_calendars(mailbox);
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
+    // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
+    // its calendar is read at the group from now on, without asking at the address again.
+    if let Ok(owner) = s.mailbox.account_mut(account) {
+        for remote in download.calendars.iter().filter(|remote| !remote.group_id.is_empty()) {
+            let address = mailcraft_model::remote::opened_address(&remote.id);
+            let opened = owner.opened_calendars.iter_mut().find(|o| address.as_ref().is_some_and(|a| o.address.eq_ignore_ascii_case(a)));
+            if let Some(opened) = opened {
+                opened.group = remote.group_id.clone();
+            }
+        }
+    }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
     if added + updated + gone.len() > 0 || changed_list {

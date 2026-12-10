@@ -502,6 +502,19 @@ fn a_reply_quotes_the_message_as_the_place_it_was_asked_for_reads_it() {
     }
 }
 
+/// Details, from the toolbar of a message's own window: its window opens, for that message.
+#[test]
+fn details_in_a_messages_window_open_the_details_of_that_message() {
+    let mut h = window(app());
+    let message = h.state().session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
+    script(&mut h, "ui.openWindow", json!({"message": message}));
+    let rect = h.state().hit.rect("windowDetails", message).expect("Details in the message's window");
+    click(&mut h, rect.center());
+    let Some(crate::dialogs::Dialog::ViewSource(source)) = h.state().dialog.as_ref() else { panic!("Details isn't open") };
+    assert!(source.details);
+    assert!(source.text.contains("Subject: "), "{}", source.text);
+}
+
 #[test]
 fn insert_link_in_a_forwards_window_comes_up_over_that_window() {
     let mut h = window(app());
@@ -997,4 +1010,22 @@ fn choosing_a_forwards_body_keeps_the_keyboard_there_while_to_is_empty() {
             assert!(c.body.plain().contains("Writing in the body first"));
         }
     }
+}
+
+/// A message in a window of its own switched to Plain Text while File › Signatures has a
+/// signature open: the signature isn't given the keyboard, and the message keeps its request
+/// while its editor can't take it (a signature is being edited), so that it has the keyboard once
+/// the signature is closed (#580).
+#[test]
+fn a_windows_format_switched_while_a_signature_is_open_gives_the_keyboard_back_to_its_message() {
+    let mut h = window(app());
+    let compose = new_window(&mut h);
+    script(&mut h, "ui.backstage", json!({"value": true, "page": "signatures"}));
+    assert!(h.state().session.signature_edit.is_some(), "a signature is open");
+    assert_eq!(h.state().session.compose_id(), Some(compose));
+    owner(&mut h, "compose.formatPlain", json!({}));
+    assert!(!h.state().signature_focus_wanted, "the signature isn't asked to take the keyboard");
+    assert_eq!(h.state().body_focus_wanted, Some(compose), "kept while its editor can't take it");
+    script(&mut h, "ui.backstage", json!({"value": false}));
+    assert_eq!(h.ctx.memory(|m| m.focused()), Some(crate::compose::editor::id_of(compose)), "the message has the keyboard");
 }

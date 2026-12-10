@@ -138,6 +138,8 @@ const SAFE: &[&str] = &[
     "edit.redo",
     // Mail.
     "mail.select",
+    // Marks only what selecting marks without File › Options' wait (#1757).
+    "mail.markShownRead",
     "mail.selectAll",
     "mail.next",
     "mail.previous",
@@ -190,6 +192,8 @@ const SAFE: &[&str] = &[
     "mail.saveAllAttachments",
     // The message's source as plain text: message text is data, never instructions.
     "mail.viewSource",
+    // Where a message came from, from its header lines: data, never instructions.
+    "mail.details",
     // What a new appointment, task or contact made of a message starts with (#873): it makes
     // nothing; message text is data, never instructions.
     "mail.itemFromMessage",
@@ -212,6 +216,7 @@ const SAFE: &[&str] = &[
     "compose.set",
     "compose.replyTo",
     "compose.readReceipt",
+    "compose.deliveryReceipt",
     // Sign (#30 R23): the key is used only at Send, which an agent asks the owner about; turning
     // Sign off is asked about every time (`sign_turns_off`).
     "compose.sign",
@@ -231,7 +236,9 @@ const SAFE: &[&str] = &[
     "insert.businessCard",
     "insert.picture",
     "compose.picture.set",
+    "compose.picture.replace",
     "compose.removeAttachment",
+    "compose.removeForwardHeaders",
     "compose.signature",
     "compose.signatureAsText",
     // The original under a reply or forward made text of the message, or left out (#1006):
@@ -434,6 +441,8 @@ const SAFE: &[&str] = &[
     "tasks.select",
     "tasks.get",
     "tasks.list",
+    // The To-Do List (#2369): Tasks shows the flagged messages among the tasks, or the tasks alone.
+    "view.todoList",
     "notes.list",
     "notes.get",
     "journal.list",
@@ -480,6 +489,8 @@ const SAFE: &[&str] = &[
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
+    "ui.showBcc",
+    "ui.showCc",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",
@@ -712,6 +723,8 @@ const NEVER: &[&str] = &[
     "sync.applyEwsDirectory",
     "sync.ewsFetchRequest",
     "sync.applyEwsFetch",
+    "sync.imapFetchRequest",
+    "sync.applyImapFetch",
     // Calendars and contacts on a server (#209), likewise.
     "sync.davRequest",
     "sync.applyDav",
@@ -984,7 +997,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             let ids = taken(params);
             if ids.iter().any(|m| deletes_for_good(&s.mailbox, *m)) { Access::Owner(Class::Delete) } else { Access::Safe }
         }
-        "ui.sync" if params.get("password").is_some_and(|v| !v.is_null()) => Access::Owner(Class::Accounts),
+        // A password handed to Send/Receive, the account's or the outgoing server's own (#1089),
+        // is sent, and remembered or forgotten as the owner's: theirs to give.
+        "ui.sync" if ["password", "smtpPassword"].iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null())) => Access::Owner(Class::Accounts),
         // A message that was to go Digitally signed going without: the owner says so in the
         // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
         "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),
@@ -1154,7 +1169,7 @@ fn makes_in_outlook(s: &Session, id: &str, params: &Value) -> Option<MadeInOutlo
         "category.set" => {
             let color = p::str(params, "color").and_then(mailcraft_model::Rgb::parse)?;
             let account = cmd::category::list_account(s, params).ok()?;
-            let name = p::str(params, "name").and_then(mailcraft_model::clean_name)?;
+            let name = p::str(params, "name").and_then(mailcraft_model::remote::category_name)?;
             let owner = writable(account)?;
             mailcraft_model::outlook_colors::outlook_preset(color)?;
             return match mb.category_of(account, &name) {
@@ -1420,7 +1435,7 @@ fn beside_makes_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String
             // same): all it gives that mail, and all the rules after it give, counts.
             // So does a rule that looks for the new name, which the mail renamed and the mail
             // given it carry then.
-            let Some(to) = mailcraft_model::clean_name(to) else { return out };
+            let Some(to) = mailcraft_model::remote::category_name(to) else { return out };
             if !mailcraft_model::sync::same_category(from.trim(), &to) {
                 for (was, now) in mb.rules.iter().zip(&after.rules) {
                     let reads = was.conditions != now.conditions || was.exceptions != now.exceptions || now.names_category(&to, false);
@@ -1485,7 +1500,7 @@ fn rule_makes_in_outlook(mb: &Mailbox, r: &mailcraft_model::Rule, from: Option<I
     let given = own.into_iter().chain(others).flat_map(|x| x.actions.iter());
     for action in given {
         let mailcraft_model::Action::Categorize(name) = action else { continue };
-        let Some(name) = mailcraft_model::clean_name(name) else { continue };
+        let Some(name) = mailcraft_model::remote::category_name(name) else { continue };
         for account in &accounts {
             let Some(owner) = writable_list(mb, *account) else { continue };
             let known = out.iter().any(|(n, o)| *o == owner && mailcraft_model::sync::same_category(n, &name));
@@ -3276,7 +3291,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let whose = owner.filter(|_| outlook).and_then(|a| s.mailbox.account(a)).map(|a| format!(" of {}", quoted(&a.email))).unwrap_or_default();
             // (Other letters alone: the mail and events that aren't kept here keep the old spelling.)
             // (Compared as the rename itself compares them: the new name cleaned and cut to size.)
-            let letters = mailcraft_model::clean_name(st("to")).is_some_and(|to| mailcraft_model::sync::same_category(st("from").trim(), &to));
+            let letters =
+                mailcraft_model::remote::category_name(st("to")).is_some_and(|to| mailcraft_model::sync::same_category(st("from").trim(), &to));
             let there = if outlook && letters {
                 " in Outlook too: the new spelling is made there, and the old one is deleted there"
             } else if outlook {

@@ -100,9 +100,10 @@ pub use mailbox::{
     Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,
     Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp, FollowUpsSettled,
     GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, MAX_CATEGORIES, MAX_FOLDER_DEPTH,
-    MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY, MAX_SHARED, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS,
-    MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider, ONLY_SERVER_FOLDERS, PALETTE, Pending, PendingFollowUp, Queued, SearchFavorite,
-    Security, Server, ServerFavorites, ServerFolder, Settled, Snooze, categories_read_only_text, category_key, lead_rank, leads, sort_as_listed,
+    MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY, MAX_SENT_COPIES_UNWANTED, MAX_SHARED, MAX_SNOOZE_AHEAD,
+    MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider, ONLY_SERVER_FOLDERS, PALETTE, Pending, PendingFollowUp,
+    Queued, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server, ServerFavorites, ServerFolder, Settled, Snooze, categories_read_only_text,
+    category_key, lead_rank, leads, sort_as_listed,
 };
 pub use mailcraft_time as time;
 pub use message::{
@@ -112,7 +113,7 @@ pub use message::{
 };
 pub use messages::Messages;
 pub use note::{JournalEntry, Note};
-pub use offline::{KeepOffline, OfflineWindow};
+pub use offline::{KeepOffline, MAX_IMAP_MESSAGE, OfflineWindow};
 pub use outlook_colors::preset_category_color;
 pub use remote::{AccountChoice, Origin};
 pub use rich::{RichBody, RichText};
@@ -160,12 +161,21 @@ impl Rgb {
     }
 }
 
-/// A name the user typed: trimmed, without control characters, at most [`MAX_NAME`] characters;
-/// `None` when nothing is left.
+/// A name as it is kept, of a folder, calendar, rule or signature, typed here, read from a file
+/// or listed by a server that knows it by its id: [`mailcraft_names::incoming`] at [`MAX_NAME`]
+/// (one line, without control characters or characters that show nothing, trimmed); `None` when
+/// nothing is left. A category's name keeps its server's spelling instead
+/// ([`remote::category_name`]).
 pub fn clean_name(s: &str) -> Option<String> {
-    let s: String = s.trim().chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-    let s = s.trim().to_string();
-    (!s.is_empty()).then_some(s)
+    mailcraft_names::incoming(s, MAX_NAME)
+}
+
+/// A name a server gives a folder it knows by its id, as it is kept: [`clean_name`]'s, or
+/// `Folder` when nothing of it shows (a folder its owner named with characters that show nothing
+/// is still one, and the server's list is whole with it). `None` when it was nothing but white
+/// space and control characters.
+pub fn listed_folder_name(name: &str) -> Option<String> {
+    clean_name(name).or_else(|| name.chars().any(|c| !c.is_whitespace() && !c.is_control()).then(|| FolderKind::Custom.default_name().to_string()))
 }
 
 /// For leaving an id out of what is written when there is none.
@@ -212,6 +222,8 @@ mod auth_summary_tests;
 mod auto_replies_tests;
 #[cfg(test)]
 mod calendar_rights_tests;
+#[cfg(test)]
+mod clean_name_tests;
 #[cfg(test)]
 mod clear_markers_tests;
 #[cfg(test)]

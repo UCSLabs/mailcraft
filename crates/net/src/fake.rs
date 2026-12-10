@@ -293,7 +293,8 @@ type StartTls = Arc<dyn Fn(Box<dyn MailIo>) -> Box<dyn MailIo> + Send + Sync>;
 pub(crate) struct ImapWorld {
     pub(crate) user: String,
     pub(crate) password: String,
-    /// Scripted password-authentication verdicts; DROP closes the connection.
+    /// Scripted password-authentication verdicts; DROP closes the connection. `EARLY <verdict>`
+    /// answers AUTHENTICATE PLAIN before any `+`, as a server without the command does.
     pub(crate) password_replies: Vec<String>,
     /// How many LOGINs `password` is taken for; after that it is refused, as if changed on the server.
     pub(crate) password_good_for: Option<usize>,
@@ -441,6 +442,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) token: String,
     /// Say STARTTLS is on offer (without `starttls_upgrade` it isn't: what follows the go-ahead is no handshake).
     pub(crate) offer_starttls: bool,
+    /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
+    pub(crate) offer_dsn: bool,
     /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
     /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
@@ -452,6 +455,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) deny_relay: bool,
     /// What to answer once a message is in, instead of taking it: a refusal of it (`550 …`, `451 …`).
     pub(crate) after_data: String,
+    /// Answer every sign-in with a temporary failure ("454 4.7.0"), whatever it carries.
+    pub(crate) busy_sign_in: bool,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -738,6 +743,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     let scripted = (!world.password_replies.is_empty()).then(|| world.password_replies.remove(0));
                     let caps = world.capabilities(secured);
                     drop(world);
+                    if let Some(early) = scripted.as_deref().and_then(|answer| answer.strip_prefix("EARLY ")) {
+                        let _ = reader.get_mut().write_all(format!("{tag} {early}\r\n").as_bytes());
+                        continue;
+                    }
                     let payload = if with_command.is_empty() {
                         let _ = reader.get_mut().write_all(b"+ \r\n");
                         let Some(line) = read_line(&mut reader) else { return };
@@ -1091,7 +1100,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             "UID" => {
                 let mut parts = args.splitn(3, ' ');
                 let (fetch, set, items) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-                let (whole, header) = (items.contains("BODY.PEEK[]"), items.contains("BODY.PEEK[HEADER]"));
+                // The first bytes only (`BODY.PEEK[]<0.n>`), as a server answers it: `BODY[]<0>`.
+                let start: Option<usize> =
+                    items.split_once("BODY.PEEK[]<0.").and_then(|(_, rest)| rest.split_once('>')).and_then(|(n, _)| n.parse().ok());
+                let (whole, header) = (items.contains("BODY.PEEK[]") && start.is_none(), items.contains("BODY.PEEK[HEADER]"));
                 let mut refused = !fetch.eq_ignore_ascii_case("FETCH");
                 let messages = open.and_then(|i| world.mailboxes.get(i)).map_or(&[][..], |m| &m.messages[..]);
                 let open_raw = open.and_then(|i| world.mailboxes.get(i)).map_or("", |m| m.raw.as_str());
@@ -1115,6 +1127,14 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         );
                         reply.extend(&message.body);
                         reply.extend(b")\r\n");
+                    } else if let Some(n) = start {
+                        let part = &message.body[..n.min(message.body.len())];
+                        let date = &message.internal_date;
+                        reply.extend(
+                            format!("* {seq} FETCH (UID {uid} FLAGS ({flags}) INTERNALDATE \"{date}\" BODY[]<0> {{{}}}\r\n", part.len()).bytes(),
+                        );
+                        reply.extend(part);
+                        reply.extend(b")\r\n");
                     } else if header {
                         // Up to and with the empty line that ends it.
                         let end = message.body.windows(4).position(|w| w == b"\r\n\r\n").map_or(message.body.len(), |at| at + 4);
@@ -1124,7 +1144,12 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         reply.extend(b")\r\n");
                     } else if items.contains("RFC822.SIZE") {
                         let size = message.claimed_size.unwrap_or(message.body.len() as u64);
-                        reply.extend(format!("* {seq} FETCH (UID {uid} RFC822.SIZE {size})\r\n").bytes());
+                        if items.contains("INTERNALDATE") {
+                            let date = &message.internal_date;
+                            reply.extend(format!("* {seq} FETCH (UID {uid} RFC822.SIZE {size} INTERNALDATE \"{date}\")\r\n").bytes());
+                        } else {
+                            reply.extend(format!("* {seq} FETCH (UID {uid} RFC822.SIZE {size})\r\n").bytes());
+                        }
                     } else if world.gmail && (items.contains("X-GM-MSGID") || items.contains("X-GM-LABELS")) {
                         let id = if items.contains("X-GM-MSGID") { format!(" X-GM-MSGID {}", GMAIL_IDS + u64::from(uid)) } else { String::new() };
                         let labels = if items.contains("X-GM-LABELS") {
@@ -1203,7 +1228,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                 (false, false) => "",
             };
             let starttls = if world.offer_starttls && !secured { "250-STARTTLS\r\n" } else { "" };
-            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}250 HELP")
+            let dsn = if world.offer_dsn { "250-DSN\r\n" } else { "" };
+            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}{dsn}250 HELP")
         } else if upper == "STARTTLS" && world.offer_starttls && !secured {
             let upgrade = world.starttls_upgrade.clone();
             drop(world);
@@ -1220,6 +1246,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             (signed_in, from) = (false, String::new());
             recipients.clear();
             continue;
+        } else if world.busy_sign_in && upper.starts_with("AUTH ") {
+            "454 4.7.0 Temporary authentication failure".to_string()
         } else if let Some(payload) = line.strip_prefix("AUTH PLAIN ") {
             let decoded = mailcraft_charset::base64::STANDARD.decode(payload).unwrap_or_default();
             let decoded = String::from_utf8_lossy(&decoded).into_owned();

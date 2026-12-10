@@ -721,7 +721,7 @@ pub struct Marks {
 impl Marks {
     pub fn of(m: &Message) -> Marks {
         // (Each letter in small, as "has the category" reads them, [`crate::sync::same_category`].)
-        let mut categories: Vec<String> = m.categories.iter().map(|c| c.chars().flat_map(char::to_lowercase).collect()).collect();
+        let mut categories: Vec<String> = m.categories.iter().map(|c| crate::category_key(c)).collect();
         categories.sort_unstable();
         Marks { categories, flag: m.flag, importance: m.importance }
     }

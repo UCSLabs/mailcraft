@@ -17,6 +17,8 @@ mod agent_owners_message_tests;
 mod answered_tests;
 pub mod auto_replies;
 #[cfg(test)]
+mod auto_replies_ews_tests;
+#[cfg(test)]
 mod auto_replies_tests;
 pub mod calendar;
 pub mod calendar_extra;
@@ -27,6 +29,8 @@ pub mod categories_remote;
 #[cfg(test)]
 mod categories_remote_tests;
 pub mod category;
+#[cfg(test)]
+mod category_spelling_tests;
 #[cfg(test)]
 mod category_sweep_tests;
 #[cfg(test)]
@@ -54,6 +58,8 @@ pub mod dav_sync;
 mod dav_sync_tests;
 #[cfg(test)]
 mod default_account_tests;
+#[cfg(test)]
+mod delivery_receipt_tests;
 pub mod device_limits;
 #[cfg(test)]
 mod device_limits_relist_tests;
@@ -68,6 +74,8 @@ mod ews_down;
 pub mod ews_mail;
 mod ews_signature;
 mod ews_up;
+#[cfg(test)]
+mod export_preview_tests;
 #[cfg(test)]
 mod failing_messages_tests;
 #[cfg(test)]
@@ -118,6 +126,9 @@ mod hidden_quote_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
 pub mod imap_again;
+pub mod imap_fetch;
+#[cfg(test)]
+mod imap_fetch_tests;
 #[cfg(test)]
 mod imap_outbox_tests;
 pub mod imported_dupes;
@@ -158,6 +169,8 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+#[cfg(test)]
+mod outgoing_own_sign_in_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -189,6 +202,8 @@ pub mod remote;
 mod reply_to_first_tests;
 #[cfg(test)]
 mod resend_reply_to_tests;
+#[cfg(test)]
+mod respond_preview_tests;
 pub mod rules;
 #[cfg(test)]
 mod rules_archive_tests;
@@ -241,6 +256,9 @@ mod tasks_remote_tests;
 #[cfg(test)]
 mod tasks_tests;
 mod thread_ids;
+pub mod todo;
+#[cfg(test)]
+mod todo_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
@@ -294,6 +312,7 @@ pub fn registry() -> Registry {
     v.extend(people_merge::specs());
     v.extend(imported_dupes::specs());
     v.extend(tasks::specs());
+    v.extend(todo::specs());
     v.extend(item_from_message::specs());
     v.extend(notes::specs());
     v.extend(rules::specs());
@@ -315,6 +334,7 @@ pub fn registry() -> Registry {
     v.extend(encrypting::specs());
     v.extend(senders::specs());
     v.extend(graph_mail::specs());
+    v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());
     v.extend(ews_mail::specs());
     v.extend(dav_account::specs());
