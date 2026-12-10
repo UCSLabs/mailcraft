@@ -1271,7 +1271,8 @@ fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
     // Room for exactly the two appointments the two calendars hold.
     let mut room = EventsRoom { events: 2, ..EventsRoom::new() };
     let mut cut = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut)) else {
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
     let list = out.calendars.unwrap();
@@ -1306,7 +1307,8 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut cut = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut)) else {
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "{:?}", out.errors);

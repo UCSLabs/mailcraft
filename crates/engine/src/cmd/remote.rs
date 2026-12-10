@@ -3137,6 +3137,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     if remote_calendar.len() > MAX_KEY || remote_calendar.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(bad("`calendar` isn't what a server calls a calendar"));
     }
+    // (A download of the public folders for an id that stands for one of the account's own
+    // calendars here: a server handing one folder id twice, or a run that couldn't check the
+    // inventory. Taking it would make the owner's own calendar read-only — it is refused
+    // (#1270 review).)
+    if download.group == mailcraft_model::PUBLIC_GROUP
+        && mailbox
+            .calendars
+            .iter()
+            .any(|own| own.origin.account == account && own.origin.id == remote_calendar && own.group != mailcraft_model::PUBLIC_GROUP)
+    {
+        return Err(bad("the download names a public folder, but the server's id stands for one of the account's own calendars"));
+    }
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
@@ -3795,6 +3807,17 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         download.complete = false;
     }
     let mailbox = &mut s.mailbox;
+    // (A server that hands out one folder id twice: a public descriptor whose id stands for one
+    // of the account's own calendars here would turn that calendar read-only, and closing the
+    // pick would remove it with its events. Whatever the run checked, the own calendar stands
+    // here too; non-conflicting picks are untouched (#1270 review).)
+    let own_ids: HashSet<&str> = mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account && calendar.group != mailcraft_model::PUBLIC_GROUP)
+        .map(|calendar| calendar.origin.id.as_str())
+        .collect();
+    download.calendars.retain(|remote| !(remote.group == mailcraft_model::PUBLIC_GROUP && own_ids.contains(remote.id.as_str())));
     let (mut added, mut updated) = (0usize, 0usize);
     // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
     let mut skipped = 0usize;

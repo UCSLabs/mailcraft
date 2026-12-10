@@ -462,11 +462,14 @@ impl<E: HttpExchange> Run<'_, E> {
         let public_calendars = picked_calendars(request);
         let mut events_room = EventsRoom::keeping_back(public_calendars);
         let mut cut_calendars: Vec<CutCalendar> = Vec::new();
+        // (The account's own calendars the capped list couldn't hold, by their ids: a picked
+        // public folder may not stand for one of them either, listed here or not (#1270 review).)
+        let mut own_unlisted: Vec<String> = Vec::new();
         // (Whether nothing but the room left the calendar list short of whole.)
         let mut only_room = false;
         // The account's calendars: a refused or changed item is then read as the server has it.
         if request.calendars {
-            match self.read_calendars(request, mailbox, out, &mut events_room, &mut cut_calendars).await {
+            match self.read_calendars(request, mailbox, out, &mut events_room, &mut cut_calendars, &mut own_unlisted).await {
                 Ok(room_alone) => only_room = room_alone,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
@@ -494,7 +497,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (Only the calendars the public phase left short keep the list short of whole for
             // the retry: the books' troubles are said, but say nothing about the calendar
             // inventory (#1365 review).)
-            let cal_short = self.public_folders(request, out, &mut room, &mut events_room).await?;
+            let cal_short = self.public_folders(request, out, &mut room, &mut events_room, &own_unlisted).await?;
             only_room &= !cal_short;
         }
         // (The share of events kept for the public calendars is no longer needed: what they left
@@ -658,12 +661,16 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut EventsRoom,
         // The calendars the room cut short or left unread.
         cut: &mut Vec<CutCalendar>,
+        // The calendars the capped list leaves out, by their ids: a public pick may not stand
+        // for one of them either (#1270 review).
+        unlisted: &mut Vec<String>,
         // Answers whether nothing but the room left the list short of whole.
     ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
         // (The picked public calendars go into the same list after these: their places are kept,
         // or an account with as many calendars of its own would never show them.)
         let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS.saturating_sub(picked_calendars(request));
+        unlisted.extend(folders.iter().skip(places).map(|folder| folder.id.as_str().to_owned()));
         let mut list = CalendarsDownload {
             account: request.account,
             email: request.email.clone(),

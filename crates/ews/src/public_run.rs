@@ -113,6 +113,7 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
+        unlisted_own: &[String],
     ) -> Result<bool, Asked> {
         // (Where requests about the public folders go, when the server says.)
         let hierarchy = if request.browse_public || !request.public.is_empty() { self.hierarchy_route(request).await? } else { None };
@@ -134,7 +135,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         self.content_routes(request, hierarchy).await?;
         // (The picked books share the run's contact room with the account's own books.)
-        let read = self.read_public(request, out, room, events).await;
+        let read = self.read_public(request, out, room, events, unlisted_own).await;
         self.route = None;
         self.routes.clear();
         read
@@ -262,6 +263,8 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
+        // The account's own calendars the capped list left out, by their ids (#1270 review).
+        unlisted_own: &[String],
     ) -> Result<bool, Asked> {
         // (Whether the calendars of the picked folders were left short here: said apart from the
         // books' troubles, which say nothing about the calendar inventory (#1365 review).)
@@ -323,13 +326,15 @@ impl<E: HttpExchange> Run<'_, E> {
                         continue;
                     }
                     // (A server that hands out one folder id twice - this pick's id standing for
-                    // one of the account's own calendars too: taking the pick would put a second
-                    // descriptor under the own one's id, and the engine, which keeps the own
-                    // descriptor, would take the public download for that calendar's - turning
-                    // the owner's own calendar read-only and dropping the appointments a public
-                    // download of that id doesn't hold. The pick is refused, the list says it
-                    // isn't whole, and the calendar inventory stays held (#1365 review).)
-                    if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) {
+                    // one of the account's own calendars too, including one the capped list left
+                    // out: taking the pick would put a second descriptor under the own one's id,
+                    // and the engine, which keeps the own descriptor, would take the public
+                    // download for that calendar's - turning the owner's own calendar read-only
+                    // and dropping the appointments a public download of that id doesn't hold.
+                    // The pick is refused, the list says it isn't whole, and the calendar
+                    // inventory stays held (#1365 review, #1270 review).)
+                    if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) || unlisted_own.iter().any(|own| own == &picked.id)
+                    {
                         list.complete = false;
                         out.errors
                             .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());

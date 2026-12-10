@@ -879,6 +879,95 @@ fn an_own_calendar_of_the_same_id_as_a_listed_public_folder_survives_the_undo() 
 }
 
 #[test]
+fn a_public_descriptor_of_an_own_calendars_id_is_refused_when_it_is_applied() {
+    let (mut s, account) = session();
+    // (The server hands one folder id twice: the pick of a public folder carries the id of one
+    // of the account's own calendars. Taking it would turn the owner's own calendar read-only
+    // and drop its events when the pick closes — the own calendar stands, and the non-conflicting
+    // part of the run still comes through (#1270 review).)
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Look-alike".into(),
+        group: "My Calendars".into(),
+        visible: true,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The run lists the own calendar under that id, as the server does, and a public
+    // descriptor of the same id beside it, with an events download for it.)
+    let mut res = result(account, None, false);
+    {
+        let list = res.calendars.as_mut().unwrap();
+        list.calendars.push(RemoteCalendar {
+            id: "pf-holidays".into(),
+            name: "Look-alike".into(),
+            group: "My Calendars".into(),
+            ..Default::default()
+        });
+        list.calendars.push(RemoteCalendar {
+            id: "pf-holidays".into(),
+            name: "Team / Holidays".into(),
+            group: "Public Folders".into(),
+            rights: Rights::Read,
+            ..Default::default()
+        });
+    }
+    res.events.push(EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-holidays".into(),
+        group: "Public Folders".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-1".into(), title: "Summer break".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &res).unwrap();
+    let calendar = s.mailbox.calendars.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(calendar.group, "My Calendars");
+    assert_eq!(calendar.name, "Look-alike");
+    assert_ne!(calendar.rights, Rights::Read);
+    // (No second calendar was made under the same id, and the public download's event sits
+    // nowhere: the refused descriptor never became a calendar of its own.)
+    assert_eq!(s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == "pf-holidays").count(), 1);
+    assert!(s.mailbox.events.is_empty(), "{:?}", s.mailbox.events);
+}
+
+#[test]
+fn a_public_events_download_of_an_own_calendars_id_is_refused() {
+    let (mut s, account) = session();
+    // (The same collision as a bare events download, as a run that couldn't check the inventory
+    // might bring it: merge_events refuses it and changes nothing (#1270 review).)
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Look-alike".into(),
+        group: "My Calendars".into(),
+        visible: true,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-holidays".into(),
+        group: "Public Folders".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-1".into(), title: "Summer break".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    assert!(crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).is_err());
+    assert!(s.mailbox.events.is_empty());
+    let calendar = s.mailbox.calendars.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(calendar.group, "My Calendars");
+    assert_ne!(calendar.rights, Rights::Read);
+}
+
+#[test]
 fn a_user_name_of_only_blanks_signs_in_with_the_address() {
     let (mut s, account) = session();
     // (A mailbox that carries a user name of blanks — the server names nobody, so the address

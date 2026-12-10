@@ -1343,6 +1343,23 @@ fn a_picked_public_calendar_has_its_place_among_many_own_ones() {
 }
 
 #[test]
+fn a_pick_whose_id_stands_for_an_own_calendar_the_list_left_out_is_refused() {
+    let server = PublicServer { full: true, ..PublicServer::new() };
+    // (The account's hundredth own calendar has no place left in the list: a pick carrying its
+    // id collides with it all the same — the run learned the id from the folder listing that
+    // read the inventory, even though the list itself doesn't carry it (#1270 review).)
+    let public = vec![picked("own-99", "Look-alike", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let list = result.calendars.unwrap();
+    assert!(!list.calendars.iter().any(|c| c.id == "own-99" && c.group == mailcraft_model::PUBLIC_GROUP), "{:?}", list.calendars);
+    assert!(!list.complete, "the list says the pick didn't come through");
+    assert!(result.errors.iter().any(|e| e.contains("its id stands for one of the account's own calendars")), "{:?}", result.errors);
+    // (Nothing is asked for the refused pick: no download takes its id as a public calendar.)
+    assert!(!result.events.iter().any(|d| d.calendar == "own-99" && d.group == mailcraft_model::PUBLIC_GROUP), "{:?}", result.events);
+    nothing_written(&server);
+}
+
+#[test]
 fn the_picked_public_books_share_the_run_s_contact_room() {
     let server = PublicServer { shares: true, ..PublicServer::new() };
     let mut request = request();
@@ -1797,7 +1814,7 @@ fn the_copy_of_a_turned_appointment_may_take_the_masters_room() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let mut events = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
     let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| panic!("the turned appointment is here: {:?}", download.events));
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::Single, "the copy took the master's room");
@@ -1822,7 +1839,7 @@ fn a_copy_that_fails_the_byte_budget_gives_the_masters_place_back() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let mut events = crate::directory_run::EventsRoom::for_tests(2, 4096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
     let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| {
         panic!("the master stands again where the copy didn't fit: {:?}", download.events.iter().map(|e| (&e.id, e.kind)).collect::<Vec<_>>())
@@ -2007,7 +2024,7 @@ fn a_public_calendar_under_an_own_calendars_id_is_refused() {
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let mut events = crate::directory_run::EventsRoom::new();
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
     let list = out.calendars.unwrap();
     assert_eq!(
         list.calendars.len(),
@@ -2036,7 +2053,7 @@ fn a_failed_public_book_says_nothing_about_the_calendar_inventory() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut room = crate::directory_run::ContactsRoom::new(1);
     let mut events = crate::directory_run::EventsRoom::keeping_back(0);
-    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
     assert!(!cal_short, "a book the server turns away is no short in the calendar inventory");
     assert!(!out.errors.is_empty(), "and its trouble is still said");
 }
@@ -2053,7 +2070,7 @@ fn a_failed_public_calendar_keeps_the_calendar_inventory_short() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let mut events = crate::directory_run::EventsRoom::keeping_back(1);
-    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
     assert!(cal_short, "a calendar that couldn't be read keeps the inventory short");
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "and is said: {:?}", out.errors);
 }
