@@ -9254,6 +9254,11 @@ msgstr "Trousseau"
 msgid "Label"
 msgstr "Libellé"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 msgid "Language"
@@ -13729,6 +13734,11 @@ msgstr "Organisateur : votre propre calendrier"
 msgid "Organizer: {name}"
 msgstr "Organisateur : {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -14318,6 +14328,11 @@ msgstr "Fenêtre"
 #, fuzzy
 msgid "Pop Out"
 msgstr "Détacher"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

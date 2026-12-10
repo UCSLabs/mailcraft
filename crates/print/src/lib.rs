@@ -65,9 +65,25 @@ impl Paper {
         Paper::ALL.iter().find(|(_, known)| known.eq_ignore_ascii_case(name.trim())).map(|(paper, _)| *paper)
     }
 
-    /// This paper's name, as [`Paper::ALL`] has it; `A4` for a size of no name.
+    /// This paper's name, as [`Paper::ALL`] has it, upright or turned; `A4` for a size of no name.
     pub fn name(self) -> &'static str {
-        Paper::ALL.iter().find(|(paper, _)| *paper == self).map_or("A4", |(_, name)| name)
+        let upright = self.upright();
+        Paper::ALL.iter().find(|(paper, _)| *paper == upright).map_or("A4", |(_, name)| name)
+    }
+
+    /// The same sheet turned on its side (landscape): width and height swapped.
+    pub fn turned(self) -> Paper {
+        Paper { width: self.height, height: self.width }
+    }
+
+    /// The same sheet upright (portrait): the shorter side across.
+    pub fn upright(self) -> Paper {
+        if self.width > self.height { self.turned() } else { self }
+    }
+
+    /// Whether the sheet is on its side (landscape).
+    pub fn is_turned(self) -> bool {
+        self.width > self.height
     }
 
     /// The paper of a region (an ISO 3166 code, any case): Letter in the United States, Canada,

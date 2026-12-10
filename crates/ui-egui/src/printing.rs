@@ -260,11 +260,13 @@ pub struct PrintDialog {
     range: String,
     /// The paper chosen, as an index into [`Paper::ALL`].
     paper: usize,
+    /// On its side (landscape) rather than upright.
+    landscape: bool,
     two_sided: bool,
     color: bool,
     /// The print on each paper of [`Paper::ALL`], in each calendar style, as far as it has been
     /// laid out.
-    laid: [Option<Layout>; 2 * PAPERS],
+    laid: [Option<Layout>; 4 * PAPERS],
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
     error: String,
@@ -337,7 +339,7 @@ impl PrintDialog {
         });
         // The paper asked for, else the region's.
         let asked = request.paper.unwrap_or_else(|| app.session.print_paper());
-        let paper = Paper::ALL.iter().position(|(known, _)| *known == asked).unwrap_or(0);
+        let (paper, landscape) = (Paper::ALL.iter().position(|(known, _)| *known == asked.upright()).unwrap_or(0), asked.is_turned());
         Some(PrintDialog {
             request,
             month,
@@ -352,6 +354,7 @@ impl PrintDialog {
             all_pages: true,
             range: String::new(),
             paper,
+            landscape,
             two_sided: false,
             color: true,
             laid: std::array::from_fn(|_| None),
@@ -389,14 +392,15 @@ impl PrintDialog {
             || matches!(self.laid.get(self.slot()), Some(Some(Layout::Busy(_))))
     }
 
-    /// The paper chosen.
+    /// The paper chosen, on its side when landscape is.
     fn chosen_paper(&self) -> Paper {
-        Paper::ALL.get(self.paper).map_or(Paper::A4, |(paper, _)| *paper)
+        let paper = Paper::ALL.get(self.paper).map_or(Paper::A4, |(paper, _)| *paper);
+        if self.landscape { paper.turned() } else { paper }
     }
 
     /// The slot of the paper and calendar style chosen.
     fn slot(&self) -> usize {
-        self.paper.min(PAPERS - 1) + PAPERS * usize::from(self.month.unwrap_or(false))
+        self.paper.min(PAPERS - 1) + PAPERS * usize::from(self.month.unwrap_or(false)) + 2 * PAPERS * usize::from(self.landscape)
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -549,6 +553,14 @@ impl PrintDialog {
                     let r = ui.radio_value(&mut self.paper, i, label);
                     app.hit.add(hit, 0, r.rect);
                 }
+            });
+            ui.end_row();
+            ui.label(tl!("Orientation"));
+            ui.horizontal(|ui| {
+                let portrait = ui.radio_value(&mut self.landscape, false, tl!("Portrait"));
+                app.hit.add("printPortrait", 0, portrait.rect);
+                let landscape = ui.radio_value(&mut self.landscape, true, tl!("Landscape"));
+                app.hit.add("printLandscape", 0, landscape.rect);
             });
             ui.end_row();
             if can_print {

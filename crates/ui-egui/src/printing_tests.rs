@@ -130,6 +130,22 @@ fn legal_paper_goes_to_the_printer_as_legal() {
 }
 
 #[test]
+fn landscape_turns_the_pages_on_their_side() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printLetter");
+    press(&mut h, "printLandscape");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    // The printer is told the paper by its name; the pages are on their side.
+    assert_eq!(jobs[0].paper, "Letter");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 792 612]"));
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();

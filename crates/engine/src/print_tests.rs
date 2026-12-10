@@ -57,6 +57,10 @@ fn the_window_s_labels_and_paper_are_used() {
         let r = s.run("file.saveAsPdf", &json!({"id": id, "paper": paper})).unwrap();
         assert!(String::from_utf8_lossy(&pdf_of(&r)).contains(media_box), "{paper}");
     }
+    // On its side (landscape), the paper asked for or the region's.
+    let r = s.run("file.saveAsPdf", &json!({"id": id, "paper": "letter", "orientation": "landscape"})).unwrap();
+    assert!(String::from_utf8_lossy(&pdf_of(&r)).contains("/MediaBox [0 0 792 612]"));
+    assert!(s.run("file.saveAsPdf", &json!({"id": id, "orientation": "sideways"})).is_err());
     assert!(s.run("file.saveAsPdf", &json!({"id": id, "paper": "a3"})).is_err());
 }
 
