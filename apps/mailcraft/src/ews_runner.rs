@@ -590,7 +590,7 @@ pub(crate) fn run_mail(job: EwsJob, wake: &egui::Context) -> Receiver<EwsMailRes
     let (tx, rx) = sync_channel(8);
     let wake = wake.clone();
     let spawned = std::thread::Builder::new().name("exchange send/receive".into()).spawn(move || {
-        let EwsJob { mut request, secret, cancel } = job;
+        let EwsJob { mut request, secret, cancel, on_screen } = job;
         // What is to go Digitally signed is signed first; what can't be is held (#30). Stopped
         // meanwhile, no more is signed: what is left waits in the Outbox for the next run.
         let held = crate::signing::sign_sends(&mut request.sends, &|| cancel.load(Ordering::Relaxed));
@@ -599,7 +599,8 @@ pub(crate) fn run_mail(job: EwsJob, wake: &egui::Context) -> Receiver<EwsMailRes
         {
             return;
         }
-        run_mail_with(&request, &secret, &cancel, &mut |piece| {
+        let follow = || mailcraft_ui_egui::ews_mail::on_screen_now(&on_screen);
+        run_mail_following(&request, &secret, &cancel, &follow, &mut |piece| {
             // Nobody is listening any more (the window closed): stop.
             if tx.send(piece).is_err() {
                 cancel.store(true, Ordering::Relaxed);
@@ -659,7 +660,20 @@ impl Lap {
 }
 
 /// [`run_mail`] on this thread: every piece through `emit`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn run_mail_with(request: &EwsMailRequest, password: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(EwsMailResult)) {
+    run_mail_following(request, password, cancel, &|| None, emit);
+}
+
+/// [`run_mail_with`], with `on_screen` saying which folder is on screen now (its server id), read
+/// next in a run of every folder ([`mailcraft_ews::sync_mail_following`]).
+pub(crate) fn run_mail_following(
+    request: &EwsMailRequest,
+    password: &str,
+    cancel: &AtomicBool,
+    on_screen: &dyn Fn() -> Option<String>,
+    emit: &mut dyn FnMut(EwsMailResult),
+) {
     let client = match client(&request.url, &request.username, &request.email, password) {
         Ok(client) => client,
         Err(why) => return emit(mailcraft_ews::failed_run(request, why)),
@@ -667,7 +681,7 @@ pub(crate) fn run_mail_with(request: &EwsMailRequest, password: &str, cancel: &A
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let mut lap = Lap::start(transport.requests_asked());
-    crate::block_on::block_on(mailcraft_ews::sync_mail(&client, &transport, request, cancel, &mut pause, &mut |piece| {
+    crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
         let mut piece = settled(piece, transport.problem().as_ref(), transport.auth_problem());
         piece.timings = lap.take(phase_of(request.inbox_pass, &piece, lap.phase), transport.requests_asked());
         // How it signed in: File › Info says so.
