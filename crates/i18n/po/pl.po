@@ -22237,8 +22237,8 @@ msgstr "Dane logowania tego konta nigdy nie trafiają do tych serwerów: potrzeb
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
-msgstr "Dokument tego spotkania z serwera kalendarza nie jest przechowywany na tym komputerze (jest za duży lub został zwolniony, aby zrobić miejsce), więc nie można go tu zmienić: zmień je na serwerze."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
+msgstr "Dokument tego spotkania z serwera kalendarza nie jest przechowywany na tym komputerze, więc nie można go tu zmienić: zmień je na serwerze."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -31806,6 +31806,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+#~ msgstr "Dokument tego spotkania z serwera kalendarza nie jest przechowywany na tym komputerze (jest za duży lub został zwolniony, aby zrobić miejsce), więc nie można go tu zmienić: zmień je na serwerze."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

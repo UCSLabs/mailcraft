@@ -22149,8 +22149,8 @@ msgstr "このアカウントのサインイン情報がこれらのサーバー
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
-msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません (大きすぎるか、空き容量のために解放されました)。そのため、ここからは変更できません。サーバーで変更してください。"
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
+msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません。そのため、ここからは変更できません。サーバーで変更してください。"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -31388,6 +31388,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+#~ msgstr "この予定のカレンダー サーバーのドキュメントはこのコンピューターに保持されていません (大きすぎるか、空き容量のために解放されました)。そのため、ここからは変更できません。サーバーで変更してください。"
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

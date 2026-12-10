@@ -22235,8 +22235,8 @@ msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílaj
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
-msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen (je příliš velký nebo byl kvůli místu uvolněn), proto ji odsud nelze změnit: změňte ji na serveru."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
+msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen, proto ji odsud nelze změnit: změňte ji na serveru."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -31804,6 +31804,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+#~ msgstr "Dokument této schůzky ze serveru kalendáře není v tomto počítači uložen (je příliš velký nebo byl kvůli místu uvolněn), proto ji odsud nelze změnit: změňte ji na serveru."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."

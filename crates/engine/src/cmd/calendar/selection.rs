@@ -896,7 +896,8 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
                     remote::note_responded(&mut s.mailbox, before, Response::Declined, send, &note)?;
                     said.push(json!({"id": before.id, "response": Response::Declined}));
                 } else {
-                    remote::note_deleted(&mut s.mailbox, before)?;
+                    let sent = crate::cmd::dav_sync::as_sent(s, before.id);
+                    remote::note_deleted(&mut s.mailbox, before, sent)?;
                     if send && cancels.contains(&r.item) {
                         approvals.push(before);
                     }

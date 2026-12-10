@@ -132,7 +132,7 @@ fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
         return Ok(());
     }
     Err(fail(
-        "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server.",
+        "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server.",
     ))
 }
 
@@ -985,7 +985,8 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         remote::note_responded(&mut s.mailbox, &before, Response::Declined, send, &note)?;
     } else {
         // Its server is to delete it too.
-        remote::note_deleted(&mut s.mailbox, &before)?;
+        let sent = super::dav_sync::as_sent(s, before.id);
+        remote::note_deleted(&mut s.mailbox, &before, sent)?;
         if send {
             remote::approve_mail(&mut s.mailbox, before.origin.account, id, &before.origin.id, &note);
         }

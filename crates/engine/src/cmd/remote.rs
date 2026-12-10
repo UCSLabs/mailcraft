@@ -1045,8 +1045,10 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
 }
 
 /// An event was deleted here; `before` is what it was. When a server keeps it, the server is to
-/// delete it too; one the server never had needs no telling.
-pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), CmdError> {
+/// delete it too; one the server never had needs no telling. `sent`: what went up to a calendar
+/// server as a new appointment whose answer was lost, when it is known
+/// ([`super::dav_sync::as_sent`]): the deletion goes against that, not against a later change.
+pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event, sent: Option<Event>) -> Result<(), CmdError> {
     let Some(account) = keeper(mailbox, &before.origin).map(|account| account.id) else { return Ok(()) };
     if before.origin.id.is_empty() {
         // One that was on its way into another calendar ([`note_moved`]): the original, which
@@ -1066,7 +1068,7 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         if let Some((href, collection)) = sent_to
             && room_for_change(mailbox).is_ok()
         {
-            let mut base = before.clone();
+            let mut base = sent.unwrap_or_else(|| before.clone());
             base.origin = Origin { account, id: href.clone(), ..Default::default() };
             mailbox.event_changes.push(EventChange {
                 account,

@@ -188,6 +188,14 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
     changed
 }
 
+/// What went up as the new appointment `id` and may be on the server already, its answer lost: the
+/// first try when it was sent again since ([`Session::dav_first_sent`]), else the last
+/// ([`Session::dav_sent`]). `None` when nothing of it is known to have gone.
+pub(crate) fn as_sent(s: &Session, id: Id) -> Option<Event> {
+    let new = |e: &&Event| e.origin.id.is_empty();
+    s.dav_first_sent.get(&id).filter(new).or_else(|| s.dav_sent.get(&id).filter(new)).cloned()
+}
+
 /// The server made an event that was taken back here (undone, or deleted again) while it was on its
 /// way: it is to be deleted there, once a read shows it as it was sent ([`settle_delete`]).
 fn delete_made(s: &mut Session, account: Id, answer: &DavCreated, took: &mut Took) -> bool {

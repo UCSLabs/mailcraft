@@ -18402,7 +18402,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
-msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr ""
 
 #. interface

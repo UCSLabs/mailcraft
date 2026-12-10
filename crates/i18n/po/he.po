@@ -22192,8 +22192,8 @@ msgstr "פרטי הכניסה של חשבון זה לעולם אינם נשלח�
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
-msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה (הוא גדול מדי, או שוחרר כדי לפנות מקום), ולכן אי אפשר לשנות אותה מכאן: שנה אותה בשרת."
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
+msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה, ולכן אי אפשר לשנות אותה מכאן: שנה אותה בשרת."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -31599,6 +31599,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+#~ msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה (הוא גדול מדי, או שוחרר כדי לפנות מקום), ולכן אי אפשר לשנות אותה מכאן: שנה אותה בשרת."
 
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
