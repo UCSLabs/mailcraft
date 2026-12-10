@@ -752,7 +752,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        let (contacts, whole, out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        let (contacts, whole, out_of_room, hole) = self.read_contacts_whole(&ids, room, false, false, cap_contacts, cap_bytes).await?;
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the

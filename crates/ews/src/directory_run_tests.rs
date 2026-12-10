@@ -1950,3 +1950,55 @@ fn a_run_without_public_books_keeps_no_listings_for_a_continuation_it_cannot_mak
     let without = listings(false);
     assert!(without.is_empty(), "with no public books the listing would only be held to nothing: {without:?}");
 }
+
+/// Answers every `GetItem` batch naming `c-r-1` with the grown contact and the shrunk one.
+struct GrowAndShrink;
+
+impl crate::http::HttpExchange for GrowAndShrink {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") && body.contains("Id=\"c-r-1\"") {
+            let grown = "x".repeat(10_000);
+            return Ok(crate::http::HttpResponse::new(
+                200,
+                crate::standin::response(
+                    "GetItem",
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-r-1\" ChangeKey=\"K2\"/><t:DisplayName>Grower</t:DisplayName>\
+                         <t:TextBody>{grown}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>\
+                         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"K2\"/><t:DisplayName>Shrunk</t:DisplayName>\
+                         <t:TextBody>note</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                )
+                .into_bytes(),
+            ));
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindItem", "").into_bytes()))
+    }
+}
+
+/// A replacement read where one held contact outgrew its place and another shrank: the
+/// shrunk one is replaced even though its neighbour grew — the grown one keeps its old copy
+/// and its room, and the read says the room is why (#1365 review).
+#[test]
+fn a_shrunk_replacement_fits_behind_a_grown_one() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &GrowAndShrink);
+    let contact =
+        |id: &str, key: &str, size: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "x".repeat(size), ..Default::default() };
+    let changed = [("c-r-1".to_owned(), "K2".to_owned()), ("c-s-1".to_owned(), "K2".to_owned())];
+    let mut kept = vec![contact("c-r-1", "K1", 1_000), contact("c-s-1", "K1", 2_000)];
+    // (Room for the two held copies and one smallest contact: the 10k copy can't fit, the
+    // shrunk one can.)
+    let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&RemoteContact::default()), ..ContactsRoom::new(0) };
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert_eq!(kept.len(), 2, "nothing is dropped: the grown contact wasn't gone, only too big");
+    assert_eq!(kept[0].change_key, "K1", "the grown contact keeps its old copy");
+    assert_eq!((kept[1].change_key.as_str(), kept[1].display_name.as_str()), ("K2", "Shrunk"), "the shrunk contact is replaced behind it");
+    assert!(!whole, "the grown contact isn't in the run yet");
+    assert!(cut, "the room, not the server, is why: the book is worth another round");
+}

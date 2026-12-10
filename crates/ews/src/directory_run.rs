@@ -927,7 +927,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
         let mut places = room.places_of(&old);
-        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
+        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, true, usize::MAX, usize::MAX).await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
         Ok((whole && fitted, (out_of_room || !fitted) && !hole))
     }
@@ -953,7 +953,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false, ids));
         }
-        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, false, usize::MAX, usize::MAX).await?;
         Ok((contacts, listed && whole, ids))
     }
 
@@ -1137,7 +1137,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Some(None) => false,
                 None => have.keys().all(|id| listed_ids.contains(id)),
             };
-            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
+            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, false, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => continue,
@@ -1168,6 +1168,12 @@ impl<E: HttpExchange> Run<'_, E> {
         ids: &[(String, String)],
         room: &mut ContactsRoom,
         own: bool,
+        // (A replacement read: every named contact is worth its answer even when one of them
+        // outgrew its old copy's place - a contact that shrank behind it can still fit, and
+        // must not stay stale because a neighbour grew (#1365 review). A first read of a book
+        // keeps the old stop: its order is the list's, and a contact that doesn't fit says the
+        // run is through with the room.)
+        keep_scanning: bool,
         cap_contacts: usize,
         cap_bytes: usize,
     ) -> Result<(Vec<RemoteContact>, bool, bool, bool), Asked> {
@@ -1194,11 +1200,12 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+            let stop_now = room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes);
+            if stop_now || (out_of_room && !keep_scanning) {
                 // (Capacity is why this batch isn't asked for - the same reason a refusal
                 // inside a batch says so. A read whose last requested batch filled the room
                 // exactly never reaches here, and stays whole (#1365 review).)
-                out_of_room |= room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes);
+                out_of_room |= stop_now || out_of_room;
                 whole = false;
                 break;
             }
@@ -1216,13 +1223,24 @@ impl<E: HttpExchange> Run<'_, E> {
                     for item in items {
                         match item {
                             directory::GotContact::Item(contact) => {
+                                // (A contact that outgrew its old copy's place: in a replacement
+                                // read the rest of the answer is still worth scanning - a contact
+                                // that shrank behind it can fit. The room is asked first, not
+                                // spent: a refusal bricks the room for every later one, which is
+                                // right for a first read and wrong here (#1365 review).)
+                                if keep_scanning && kept_bytes(&contact) > room.bytes {
+                                    out_of_room = true;
+                                    continue;
+                                }
                                 if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                     taken = taken.saturating_add(1);
                                     taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
-                                    break;
+                                    if !keep_scanning {
+                                        break;
+                                    }
                                 }
                             }
                             // (Listed a moment ago and gone now: the server hasn't it, and a
@@ -1266,13 +1284,19 @@ impl<E: HttpExchange> Run<'_, E> {
                                 for item in items {
                                     match item {
                                         directory::GotContact::Item(contact) => {
+                                            if keep_scanning && kept_bytes(&contact) > room.bytes {
+                                                out_of_room = true;
+                                                continue;
+                                            }
                                             if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
                                                 taken = taken.saturating_add(1);
                                                 taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
                                             } else {
                                                 out_of_room = true;
-                                                break;
+                                                if !keep_scanning {
+                                                    break;
+                                                }
                                             }
                                         }
                                         directory::GotContact::Gone => {}
@@ -1290,7 +1314,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                 whole = false;
                             }
                         }
-                        if out_of_room {
+                        if out_of_room && !keep_scanning {
                             break;
                         }
                     }
@@ -1305,8 +1329,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             if out_of_room {
+                // (What the room left out isn't gone from the server; a replacement read keeps
+                // asking for the rest (#1365 review).)
                 whole = false;
-                break 'batches;
+                if !keep_scanning {
+                    break 'batches;
+                }
             }
         }
         // (More than are read in one run: the rest wait for the next.)

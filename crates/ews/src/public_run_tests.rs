@@ -2134,7 +2134,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let ids: Vec<(String, String)> = (0..26).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the room's places are filled");
     assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
     let asked_26th = server
@@ -2147,7 +2147,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the last batch filled the room exactly");
     assert!(whole && !out_of_room && !hole, "a read that ends with its last batch is whole: {whole} {out_of_room} {hole}");
     nothing_written(&server);
@@ -2173,7 +2173,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     let share = crate::directory_run::kept_bytes(&first);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the first contact fills the book's share");
     assert!(!whole && out_of_room && !hole, "a capacity stop, not a fetch hole: {whole} {out_of_room} {hole}");
     let extra = server
@@ -2188,7 +2188,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     // fit, so the next id isn't asked for.)
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, _hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the byte left over holds no contact");
     assert!(!whole && out_of_room, "a share with less than the smallest contact left is out of room: {whole} {out_of_room}");
     let extra = server
