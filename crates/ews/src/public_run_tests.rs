@@ -87,6 +87,9 @@ struct PublicServer {
     /// Refuse the listing of the mailbox's folders the run makes for its own books after the
     /// picked public ones had their turn: the continuation's second inventory.
     deny_contact_root: bool,
+    /// Answer the second lookup of the Contacts folder, and the listing after the picked books,
+    /// with a different physical folder `pf-main2` standing under the Contacts name.
+    moved_default: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -133,6 +136,7 @@ impl PublicServer {
             late_book: false,
             busy: false,
             deny_contact_root: false,
+            moved_default: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -276,6 +280,33 @@ impl HttpExchange for PublicServer {
             // (The second inventory, made once the picked books have had their turn: the server
             // turns the mailbox listing away.)
             Some(refused("FindFolder", "ErrorAccessDenied"))
+        } else if body.contains("<m:GetFolder")
+            && self.moved_default
+            && body.contains("Id=\"contacts\"")
+            && self.asked().iter().filter(|earlier| earlier.contains("<m:GetFolder") && earlier.contains("Id=\"contacts\"")).count() > 1
+        {
+            // (The name now stands for another folder: `pf-main2` answers where the stand-in's
+            // own contacts folder did.)
+            Some(response(
+                "GetFolder",
+                "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>\
+                 <t:Folder><t:FolderId Id=\"pf-main2\" ChangeKey=\"AQAAAA==\"/><t:DisplayName>Contacts</t:DisplayName><t:TotalCount>0</t:TotalCount>\
+                 <t:ChildFolderCount>0</t:ChildFolderCount><t:UnreadCount>0</t:UnreadCount><t:FolderClass>IPF.Contact</t:FolderClass>\
+                 <t:EffectiveRights><t:Read>true</t:Read><t:Modify>true</t:Modify></t:EffectiveRights></t:Folder></m:Folders>\
+                 </m:GetFolderResponseMessage>",
+            ))
+        } else if find_folder
+            && self.moved_default
+            && body.contains("Id=\"msgfolderroot\"")
+            && self.asked().iter().any(|earlier| earlier.contains("<m:FindItem") && earlier.contains("Id=\"pf-m-0\""))
+        {
+            Some(folders_raw(&folder("pf-main2", "Contacts", "IPF.Contact", 0), 1, true))
+        } else if find_item && self.moved_default && body.contains("Id=\"pf-main2\"") {
+            Some(items_raw("<t:Contact><t:ItemId Id=\"c-z-1\" ChangeKey=\"AQ==\"/></t:Contact>", 1, true))
+        } else if body.contains("<m:GetItem") && self.moved_default && body.contains("Id=\"c-z-") {
+            Some(contacts_whole(&[
+                "<t:Contact><t:ItemId Id=\"c-z-1\" ChangeKey=\"AQ==\"/><t:DisplayName>Stranger</t:DisplayName></t:Contact>".to_owned()
+            ]))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
             // (With `late_book` one named book makes way for `pf-late` once the own contacts have
@@ -1364,6 +1395,28 @@ fn an_own_book_listed_in_another_order_the_second_time_still_brings_every_contac
     let ids: std::collections::HashSet<String> = own.contacts.iter().map(|c| c.id.clone()).collect();
     assert_eq!((own.contacts.len(), ids.len()), (6000, 6000));
     assert!((0..6000).all(|i| ids.contains(&format!("c-w-{i}"))));
+    assert!(own.complete, "the listing only changed its order: the seam held everywhere and the book is whole (#1365 review)");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_second_default_folder_under_the_contacts_name_adds_nothing_to_the_first_book() {
+    // (The continuation comes back to the short own book under the name it had in the first
+    // pass — the main book, which is named by nothing of its own. When the second lookup
+    // resolves that name to a different physical folder, the continuation reads another
+    // folder: its contacts must not be mixed into the first book's download (#1365 review).)
+    let server = PublicServer { shares: true, own_big: 6000, moved_default: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    let ids: std::collections::HashSet<String> = own.contacts.iter().map(|c| c.id.clone()).collect();
+    assert!(!ids.contains("c-z-1"), "the moved default's contact is no part of the first book: {}", own.contacts.len());
+    assert!(!own.contacts.is_empty() && !own.complete, "the first pass's contacts stand, still cut short");
     nothing_written(&server);
 }
 

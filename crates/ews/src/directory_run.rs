@@ -460,9 +460,10 @@ impl<E: HttpExchange> Run<'_, E> {
             0
         };
         let mut room = ContactsRoom::new(public_books);
+        let mut main_remote: Option<String> = None;
         if request.contacts {
             match self.read_contacts(request, mailbox, out, &mut room).await {
-                Ok(()) => {}
+                Ok(main) => main_remote = main,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
@@ -502,7 +503,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 .collect();
             if !short.is_empty() {
                 room.release();
-                if let Err(Asked::Stop(stop)) = self.read_own_continuation(request, mailbox, out, &mut room, &short).await {
+                if let Err(Asked::Stop(stop)) = self.read_own_continuation(request, mailbox, out, &mut room, &short, main_remote.as_deref()).await {
                     return Err(Asked::Stop(stop));
                 }
             }
@@ -716,8 +717,11 @@ impl<E: HttpExchange> Run<'_, E> {
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
-    ) -> Result<(), Asked> {
+    ) -> Result<Option<String>, Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
+        // (Which folder physically stood under the Contacts name in this lookup: the one the
+        // main book, named by nothing of its own, stands for.)
+        let main_remote = default.as_ref().map(|f| f.id.as_str().to_owned());
         // (More folders than one read keeps: which are missing is not known, so no folder's list
         // may remove contacts here.)
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
@@ -770,7 +774,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
-        Ok(())
+        Ok(main_remote)
     }
 
     /// Read again the calendars a share of the room cut short, with what is left of it: one that
@@ -944,6 +948,7 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
         short: &[String],
+        first_main: Option<&str>,
     ) -> Result<(), Asked> {
         let listed_folders = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await;
         let (default, folders, listed) = match listed_folders {
@@ -983,6 +988,14 @@ impl<E: HttpExchange> Run<'_, E> {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             let book_id = if main { String::new() } else { folder.id.as_str().to_owned() };
             if !short.contains(&book_id) {
+                continue;
+            }
+            // (The main book stands for whichever folder the account's first lookup found under
+            // the Contacts name. A second lookup resolving that name to a different folder reads
+            // a different folder: its contacts must not be appended to the first book's
+            // download, which would mix two physical folders into one local book (#1365
+            // review).)
+            if main && first_main != Some(folder.id.as_str()) {
                 continue;
             }
             if room.spent() {
