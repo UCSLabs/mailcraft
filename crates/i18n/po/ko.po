@@ -10021,7 +10021,7 @@ msgstr ""
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
-msgstr "MailCraft는 이제 IMAP 대신 웹의 Outlook처럼 Microsoft에서 Microsoft Graph까지 {account}를 {account}와 보조를 맞출 수 있습니다. 그러면 폴더, 플래그, 카테고리 및 초안이 Outlook에 표시되는 것과 일치하며 조직이 IMAP을 해제한 경우에도 메일이 계속 전달됩니다."
+msgstr "MailCraft는 이제 IMAP 대신, 웹의 Outlook처럼 Microsoft Graph를 통해 {account}를 Microsoft와 동기화할 수 있습니다. 그러면 폴더, 플래그, 카테고리, 초안이 Outlook에 표시되는 것과 일치하며, 조직에서 IMAP을 꺼 두었어도 메일이 계속 들어옵니다."
 
 #. name
 #: crates/engine/src/cmd/rules.rs
