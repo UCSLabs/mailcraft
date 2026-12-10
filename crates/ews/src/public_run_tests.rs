@@ -136,8 +136,9 @@ struct PublicServer {
     /// Say where public folder requests go: the hierarchy through Autodiscover's settings, each
     /// folder's items through its replica list and a second Autodiscover request.
     routing: bool,
-    /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
-    sent: Mutex<Vec<(String, String, String, String)>>,
+    /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox` - each
+    /// header kept as an `Option`, so an empty header sent is not mistaken for one left out.
+    sent: Mutex<Vec<(String, String, Option<String>, Option<String>)>>,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -285,7 +286,7 @@ impl HttpExchange for PublicServer {
     fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(body.clone());
-        let field = |name: &str| request.field(name).unwrap_or_default().to_owned();
+        let field = |name: &str| request.field(name).map(str::to_owned);
         self.sent.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((
             request.url().to_owned(),
             body.clone(),
@@ -2495,12 +2496,13 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     run(&server, &request);
     let sent = server.sent.lock().unwrap().clone();
     let with = |pick: &dyn Fn(&str) -> bool| {
-        let found: Vec<(String, String)> = sent.iter().filter(|(_, body, ..)| pick(body)).map(|(_, _, a, m)| (a.clone(), m.clone())).collect();
+        let found: Vec<(Option<String>, Option<String>)> =
+            sent.iter().filter(|(_, body, ..)| pick(body)).map(|(_, _, a, m)| (a.clone(), m.clone())).collect();
         assert!(!found.is_empty());
         found
     };
-    let tree = ("tree@example.org".to_owned(), "hierarchy@example.org".to_owned());
-    let items = ("items@example.org".to_owned(), "items@example.org".to_owned());
+    let tree = (Some("tree@example.org".to_owned()), Some("hierarchy@example.org".to_owned()));
+    let items = (Some("items@example.org".to_owned()), Some("items@example.org".to_owned()));
     assert!(with(&|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot")).iter().all(|f| *f == tree));
     // (The level below the root is asked for too, and carries the same headers: a route that
     // reached only the first request would drop the walk into un routed requests (#1365
@@ -2510,7 +2512,7 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     assert!(with(&|b| b.contains("<m:FindItem") && b.contains("pf-holidays")).iter().all(|f| *f == items));
     // (The whole read travels with the listing it came from (#1365 review).)
     assert!(with(&|b| b.contains("<m:GetItem") && b.contains("ev-1")).iter().all(|f| *f == items), "the whole read is routed too");
-    let none = (String::new(), String::new());
+    let none = (None, None);
     assert!(with(&|b| b.contains("msgfolderroot")).iter().all(|f| *f == none), "the account's own requests");
     // Autodiscover is asked at the account's own server and nowhere else: both request types
     // are named by body, so one sent to another URL — and answered there by the fixture's
@@ -2527,6 +2529,30 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     nothing_written(&server);
 }
 
+/// The own books' continuation runs after the picked public folders: a route left standing
+/// by the public phase would travel with those account requests (#1365 review).
+#[test]
+fn account_requests_after_a_routed_public_read_carry_no_routing_fields() {
+    let server = PublicServer { routing: true, shares: true, own_big: 6000, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar), picked("pf-big", "Big book", PublicFolderKind::Contacts)];
+    run(&server, &request);
+    let sent = server.sent.lock().unwrap().clone();
+    let last_public = sent.iter().rposition(|(_, body, ..)| body.contains("Id=\"pf-")).expect("the picked folders were read");
+    let continuation: Vec<&(String, String, Option<String>, Option<String>)> = sent
+        .iter()
+        .skip(last_public + 1)
+        .filter(|(_, body, ..)| body.contains("c-w-") || (body.contains("<m:FindItem") && !body.contains("Id=\"pf-")))
+        .collect();
+    assert!(!continuation.is_empty(), "the own contacts continuation runs after the public reads");
+    assert!(
+        continuation.iter().all(|(_, _, anchor, mailbox)| anchor.is_none() && mailbox.is_none()),
+        "the account's continuation carries neither routing header: {:?}",
+        continuation.iter().map(|(_, _, a, m)| (a, m)).collect::<Vec<_>>()
+    );
+    nothing_written(&server);
+}
+
 #[test]
 fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
     let server = PublicServer::new();
@@ -2535,5 +2561,5 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
     request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
     let result = run(&server, &request);
     assert!(result.public_listing.is_some() && result.events.iter().any(|d| d.calendar == "pf-holidays"));
-    assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()));
+    assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_none() && mailbox.is_none()));
 }
