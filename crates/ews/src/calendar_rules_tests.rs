@@ -1126,6 +1126,39 @@ fn a_confirmed_deletion_survives_a_retry_that_couldnt_determine_the_item() {
     assert!(!out.events[0].complete);
 }
 
+/// A listing that names one item twice - a page that shifted between reads - must not spend
+/// the probe's places on the same appointment and leave the series behind it unasked
+/// (#1365 review).
+#[test]
+fn a_duplicated_listing_id_leaves_its_place_to_the_series_behind_it() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (The plain listing names a twice and b once; room for two whole reads.)
+    let server = Script::new(&[view(&format!("{}{}{}", named("a"), named("a"), named("b"))), whole(&[Some(single("a")), Some(single("b"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let get = server.asked().into_iter().find(|sent| sent.contains("<m:GetItem")).expect("the probe asked");
+    assert_eq!(get.matches(r#"Id="a""#).count(), 1, "the duplicated listing id asks once: {get}");
+    assert!(get.contains(r#"Id="b""#), "the series behind it gets its place: {get}");
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]

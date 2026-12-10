@@ -1332,6 +1332,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // and their occurrences are the `CalendarView` below. A list says only which they are;
         // each is then read whole ([`Run::read_whole`]).
         let mut series_ids: Vec<String> = Vec::new();
+        // (An id a shifted listing names twice: one slot, one read. The second copy would
+        // spend probe room and a GetItem place on what is queued already, and leave a series
+        // the run could have read unasked (#1365 review).)
+        let mut queued: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut offset = 0u32;
         let mut masters_complete = false;
         let mut capped = false;
@@ -1344,7 +1348,7 @@ impl<E: HttpExchange> Run<'_, E> {
             for item in page.items {
                 // (A list that said nothing of the kind: read whole to know.)
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
-                if !maybe {
+                if !maybe || !queued.insert(item.id.clone()) {
                     continue;
                 }
                 if series_ids.len() < MAX_SERIES {
