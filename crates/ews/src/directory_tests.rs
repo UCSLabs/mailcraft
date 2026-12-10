@@ -50,6 +50,17 @@ fn folder_and_message_pages_require_an_explicit_last_page_flag() {
 }
 
 #[test]
+fn an_empty_message_page_can_reuse_its_cursor_only_at_the_end() {
+    let items = crate::SyncFolderItems::new("folder", "cursor", 100, crate::Shape::Full);
+    for changes in ["", "<m:Changes/>"] {
+        let body = format!("<m:SyncState>cursor</m:SyncState>{changes}");
+        assert_eq!(items.answer(&answer("SyncFolderItems", &body)).unwrap_err(), crate::Error::Unexpected);
+        let done = format!("{body}<m:IncludesLastItemInRange>true</m:IncludesLastItemInRange>");
+        assert!(items.answer(&answer("SyncFolderItems", &done)).unwrap().last);
+    }
+}
+
+#[test]
 fn a_calendar_item_is_read_as_an_event() {
     let page = find_items(
         "<t:CalendarItem><t:ItemId Id=\"event-1\" ChangeKey=\"key-1\"/><t:Subject>Budget review</t:Subject>\
