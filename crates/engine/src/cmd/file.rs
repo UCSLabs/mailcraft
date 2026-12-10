@@ -343,6 +343,16 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
 }
 
+/// `v[k]` as a name: `None` when it is left out (or null), refused when it is anything but text
+/// (`"orientation": true` is no orientation).
+fn text<'a>(v: &'a Value, k: &str) -> Result<Option<&'a str>, crate::CmdError> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) => Ok(Some(name)),
+        Some(_) => Err(bad(format!("`{k}` is a name, in quotes"))),
+    }
+}
+
 fn import(s: &mut Session, v: &Value) -> CmdResult {
     let (name, bytes) = source(v)?;
     if p::bool(v, "opened") == Some(true) {
@@ -426,7 +436,7 @@ pub fn print_request(s: &Session, v: &Value) -> Result<crate::print::Request, cr
         What::Calendar { .. } if named => return Err(bad("the calendar is printed by its days (`from`, `to`), not by `id` or `ids`")),
         What::Calendar { .. } => Vec::new(),
     };
-    let paper = match p::str(v, "paper") {
+    let paper = match text(v, "paper")? {
         None => None,
         Some(name) => match mailcraft_print::Paper::named(name) {
             Some(paper) => Some(paper),
@@ -434,7 +444,7 @@ pub fn print_request(s: &Session, v: &Value) -> Result<crate::print::Request, cr
         },
     };
     // On its side when asked (the paper asked for, else the region's).
-    let paper = match p::str(v, "orientation") {
+    let paper = match text(v, "orientation")? {
         None | Some("portrait") => paper,
         Some("landscape") => Some(paper.unwrap_or_else(|| s.print_paper()).turned()),
         Some(other) => return Err(bad(format!("unknown orientation {other:?}; expected portrait or landscape"))),
