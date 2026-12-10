@@ -65,7 +65,7 @@ fn request(imap: &FakeImap) -> SyncRequest {
         id: 7,
         email: "ada@example.org".into(),
         kind: AccountKind::Imap,
-        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None }),
+        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None, trusted: String::new() }),
         username: "ada".into(),
         ..Default::default()
     };

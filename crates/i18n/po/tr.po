@@ -13515,6 +13515,12 @@ msgstr "Yalnızca en üstteki satırlar kendi sunucunuzdan gelir: diğerlerini g
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
 msgstr "Yalnızca bu sertifikaya güvenilir ve yalnızca bu hesap için geçerlidir. Sunucu daha sonra başka bir sertifika gösterirse size yeniden sorulur."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Yalnızca bu sertifikaya ve yalnızca bu hesabın bu sunucusu için güvenilir. Sunucu daha sonra bu bilgisayarın da güvenmediği başka bir sertifika gösterirse MailCraft ona bağlanmaz ve Gönder/Al bunu bildirir."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -21361,6 +21367,12 @@ msgid "The server's certificate"
 msgstr "Sunucunun sertifikası"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The server's certificate couldn't be read"
+msgstr "Sunucunun sertifikası okunamadı"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The server's certificate has changed"
@@ -25538,6 +25550,12 @@ msgstr "bir imzanın resimleri PNG, JPEG veya GIF olmalıdır (birçok posta pro
 msgid "a task needs a title"
 msgstr "bir görev için başlık gereklidir"
 
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Tanınmış bir sağlayıcının kendi posta sunucuları veya sağlayıcısının sayfasında oturum açan bir hesap için güvenilen sertifika kullanılmaz: yalnızca sistemin güvendiği bir sertifika kullanılır"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -28580,6 +28598,12 @@ msgstr "“{subject}” iletisinin metni bu bilgisayarda okunamadığı için il
 #, fuzzy
 msgid "the top level"
 msgstr "en üst düzey"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "güvenilen sertifikanın parmak izi bir SHA-256 parmak izi değil"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

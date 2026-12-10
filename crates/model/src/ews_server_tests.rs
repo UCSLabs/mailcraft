@@ -150,3 +150,25 @@ fn google_hosts_are_google_s_and_nothing_that_looks_like_them() {
         assert!(!is_google_host(host), "{host}");
     }
 }
+
+#[test]
+fn major_provider_hosts_are_google_s_and_microsoft_s_brackets_and_all() {
+    use crate::is_major_provider_host;
+    // Google's and Microsoft's own mail servers, plain and in the IPv6-literal brackets that are
+    // stripped before connecting (#1413).
+    for host in [
+        "imap.gmail.com",
+        "smtp.gmail.com",
+        "outlook.office365.com",
+        "[imap.gmail.com]",
+        "[outlook.office365.com]",
+        "IMAP.GMAIL.COM",
+        "imap.gmail.com.",
+    ] {
+        assert!(is_major_provider_host(host), "{host} should be a major provider host");
+    }
+    // A self-hosted or bridge server, and a look-alike, are not.
+    for host in ["127.0.0.1", "imap.example.org", "imap.gmail.com.evil.example", "notgmail.com"] {
+        assert!(!is_major_provider_host(host), "{host} should not be a major provider host");
+    }
+}

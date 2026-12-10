@@ -69,7 +69,7 @@ fn request(imap: &FakeImap, keep_since: Option<i64>) -> SyncRequest {
         email: "ada@example.org".into(),
         kind: AccountKind::Imap,
         username: "ada".into(),
-        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None }),
+        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None, ..Default::default() }),
         ..Default::default()
     };
     let folders = FolderKind::STANDARD.iter().zip(100..).map(|(kind, id)| FolderState { id, kind: *kind, ..Default::default() }).collect();

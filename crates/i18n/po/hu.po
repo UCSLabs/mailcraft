@@ -13490,6 +13490,12 @@ msgstr "Csak a legfelső sorok származnak a saját szerveréről, a többit a f
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
 msgstr "A jóváhagyás csak erre a tanúsítványra és erre a fiókra vonatkozik. Ha a kiszolgáló később másik tanúsítványt küld, a MailCraft újra rákérdez."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Csak ez a tanúsítvány megbízható, és csak ennek a fióknak ehhez a kiszolgálójához. Ha a kiszolgáló később egy másikat mutat, amelyben ez a számítógép sem bízik meg, a MailCraft nem csatlakozik hozzá, és a Küldés/fogadás jelzi."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -21326,6 +21332,12 @@ msgid "The server's certificate"
 msgstr "A szerver tanúsítványa"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The server's certificate couldn't be read"
+msgstr "A kiszolgáló tanúsítványa nem olvasható"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The server's certificate has changed"
@@ -25497,6 +25509,12 @@ msgstr "az aláírás képei PNG, JPEG vagy GIF (sok levelezőprogram nem mutath
 msgid "a task needs a title"
 msgstr "a feladatnak címre van szüksége"
 
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Ismert szolgáltatók saját levelezőkiszolgálóihoz, illetve olyan fiókhoz, amely a szolgáltatója oldalán jelentkezik be, nem használható megbízható tanúsítvány: csak olyan, amelyben a rendszer megbízik"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -28539,6 +28557,12 @@ msgstr "„{subject}” szövege nem olvasható ezen a számítógépen, ezért 
 #, fuzzy
 msgid "the top level"
 msgstr "felső szint"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "a megbízható tanúsítvány ujjlenyomata nem SHA-256 ujjlenyomat"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

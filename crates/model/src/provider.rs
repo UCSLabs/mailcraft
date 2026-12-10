@@ -28,7 +28,7 @@ const APP_PASSWORD: &str = "This provider wants an app password (made in the acc
 const MICROSOFT: &str = "Microsoft accounts sign in on Microsoft's own page; no password is typed here.";
 
 fn server(host: &str, port: u16, security: Security) -> Server {
-    Server { host: host.to_string(), port, security }
+    Server { host: host.to_string(), port, security, ..Default::default() }
 }
 
 fn with_password(service: &'static str, imap: &str, smtp: (&str, u16, Security), note: &'static str) -> Preset {
@@ -45,6 +45,35 @@ const INFOMANIAK_MAIL: &str = "mail.infomaniak.com";
 /// and contacts ([`dav_by_imap_host`]).
 fn infomaniak() -> Preset {
     with_password("Infomaniak", INFOMANIAK_MAIL, (INFOMANIAK_MAIL, 587, Security::StartTls), "")
+}
+
+/// The domains the servers of every other built-in preset are under ([`by_domain`], [`by_mx`],
+/// [`by_name`]; Google's and Microsoft's are [`crate::is_google_host`] and
+/// [`crate::is_exchange_online`]). Their certificates the system always trusts (#1413).
+const PRESET_DOMAINS: [&str; 17] = [
+    "me.com",
+    "fastmail.com",
+    "aol.com",
+    "zoho.com",
+    "gmx.com",
+    "gmx.net",
+    "mail.com",
+    "yahoo.com",
+    "infomaniak.com",
+    "ionos.co.uk",
+    "ionos.de",
+    "ionos.es",
+    "ionos.fr",
+    "ionos.it",
+    "ionos.mx",
+    "ionos.com",
+    "icloud.com",
+];
+
+/// Whether `host` is, or is under, the domain of a built-in preset's servers ([`PRESET_DOMAINS`]).
+pub fn is_preset_host(host: &str) -> bool {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    PRESET_DOMAINS.iter().any(|domain| crate::is_within(&host, domain))
 }
 
 /// Outlook.com (`consumer`) or Microsoft 365 work and school mail.

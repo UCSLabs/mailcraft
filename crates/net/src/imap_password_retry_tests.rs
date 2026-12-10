@@ -29,7 +29,7 @@ fn request(port: u16) -> SyncRequest {
         account: Account {
             id: 7,
             email: "user@example.org".into(),
-            incoming: Some(Server { host: "127.0.0.1".into(), port, security: Security::None }),
+            incoming: Some(Server { host: "127.0.0.1".into(), port, security: Security::None, trusted: String::new() }),
             ..Default::default()
         },
         password: PASSWORD.into(),
@@ -67,7 +67,7 @@ fn a_first_password_refusal_reconnects_once_after_a_delay_without_replaying_smtp
         }
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
-        request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+        request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
         request.outbox = vec![Message {
             id: 41,
             to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -151,7 +151,7 @@ fn cancelling_the_delay_prevents_the_second_connection_even_when_a_sent_copy_is_
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
         if sent_copy {
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -191,7 +191,7 @@ fn cancelling_the_replacement_greeting_never_submits_the_password_even_when_a_se
         let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
         let mut request = request(imap.port);
         if sent_copy {
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],
@@ -250,7 +250,7 @@ fn replacement_tls_failure_preserves_the_first_refusal_unless_cancelled() {
             let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
             let mut request = request(imap.port);
             request.account.incoming.as_mut().unwrap().security = Security::StartTls;
-            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+            request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, trusted: String::new() });
             request.outbox.push(Message {
                 id: 41,
                 to: vec![Address::new("Recipient", "recipient@example.org")],

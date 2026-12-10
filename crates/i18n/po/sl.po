@@ -13563,6 +13563,12 @@ msgstr "Samo zgornje vrstice prihajajo z vašega strežnika: ostale lahko napiš
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
 msgstr "Zaupanja vredno je samo to potrdilo in samo za ta račun. Če strežnik pozneje pokaže drugo, sledi novo vprašanje."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Zaupa se samo temu potrdilu in samo za ta strežnik tega računa. Če strežnik pozneje pokaže drugo, ki mu tudi ta računalnik ne zaupa, se MailCraft z njim ne poveže, Pošlji/prejmi pa to sporoči."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -21435,6 +21441,12 @@ msgid "The server's certificate"
 msgstr "Potrdilo strežnika"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The server's certificate couldn't be read"
+msgstr "Potrdila strežnika ni bilo mogoče prebrati"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The server's certificate has changed"
@@ -25650,6 +25662,12 @@ msgstr "slike podpisa so PNG, JPEG ali GIF (veliko poštnih programov ne more pr
 msgid "a task needs a title"
 msgstr "opravilo potrebuje naslov"
 
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Za lastne poštne strežnike znanih ponudnikov ali za račun, ki se prijavlja na strani svojega ponudnika, se zaupanja vredno potrdilo ne uporablja: samo potrdilo, ki mu zaupa sistem"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -28698,6 +28716,12 @@ msgstr "besedila „{subject}“ na tem računalniku ni mogoče prebrati, zato g
 #, fuzzy
 msgid "the top level"
 msgstr "najvišja raven"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "prstni odtis zaupanja vrednega potrdila ni prstni odtis SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

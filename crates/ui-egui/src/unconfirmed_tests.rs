@@ -350,7 +350,9 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         as_written: _,
         snoozed_folder: _,
     } = &base;
-    let Server { host: _, port: _, security: _ } = Server::default();
+    // (Every field: where the secret goes, and the certificate trusted there besides the
+    // system's, #1413: each has its rows below.)
+    let Server { host: _, port: _, security: _, trusted: _ } = Server::default();
     let JmapServer { session: _, bearer: _ } = JmapServer::default();
     // (All but `url`, `username` and `trusted`: what the server said, not where it is.)
     let EwsServer {
@@ -388,6 +390,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         ("imap host", AccountKind::Imap, |a| a.incoming = server("imap.attacker.example")),
         ("imap port", AccountKind::Imap, |a| a.incoming = Some(Server { host: "imap.example.org".into(), port: 1993, ..Default::default() })),
         ("smtp host", AccountKind::Imap, |a| a.outgoing = server("smtp.attacker.example")),
+        ("imap pin", AccountKind::Imap, |a| a.incoming.as_mut().unwrap().trusted = PIN.into()),
+        ("smtp pin", AccountKind::Imap, |a| a.outgoing.as_mut().unwrap().trusted = PIN.into()),
         ("jmap session", AccountKind::Jmap, |a| a.jmap = Some(JmapServer { session: "https://jmap.attacker.example/session".into(), bearer: false })),
         ("ews url", AccountKind::Exchange, |a| {
             a.ews = Some(EwsServer { url: "https://ews.attacker.example/EWS/Exchange.asmx".into(), ..Default::default() })
@@ -466,7 +470,10 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         assert_ne!(servers_text(&was), servers_text(&now), "{what} of a {kind:?} account isn't shown");
         assert_ne!(print(&was), print(&now), "{what} of a {kind:?} account isn't in the fingerprint");
     }
-    // A pin changed for another is a change too.
+    // A pin changed for another is a change too, on a mail server as on a DAV one.
+    let imap_pinned = |pin: &str| Account { incoming: Some(Server { trusted: pin.into(), ..base.incoming.clone().unwrap() }), ..base.clone() };
+    assert_ne!(servers_text(&imap_pinned(PIN)), servers_text(&imap_pinned(OTHER_PIN)));
+    assert_ne!(print(&imap_pinned(PIN)), print(&imap_pinned(OTHER_PIN)));
     let pinned = |pin: &str| Account { dav: Some(DavServer { trusted: pin.into(), ..base.dav.clone().unwrap() }), ..base.clone() };
     assert_ne!(servers_text(&pinned(PIN)), servers_text(&pinned(OTHER_PIN)));
     assert_ne!(print(&pinned(PIN)), print(&pinned(OTHER_PIN)));

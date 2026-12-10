@@ -137,9 +137,110 @@ fn an_infomaniak_password_goes_to_sync_infomaniak_com_only() {
 fn infomaniak_by_name_is_its_one_mail_server() {
     let infomaniak = by_name(" Infomaniak ").unwrap();
     assert_eq!((infomaniak.service, infomaniak.oauth, infomaniak.note), ("Infomaniak", None, ""));
-    assert_eq!(infomaniak.incoming, Server { host: "mail.infomaniak.com".into(), port: 993, security: Security::Tls });
-    assert_eq!(infomaniak.outgoing, Server { host: "mail.infomaniak.com".into(), port: 587, security: Security::StartTls });
+    assert_eq!(infomaniak.incoming, Server { host: "mail.infomaniak.com".into(), port: 993, security: Security::Tls, trusted: String::new() });
+    assert_eq!(infomaniak.outgoing, Server { host: "mail.infomaniak.com".into(), port: 587, security: Security::StartTls, trusted: String::new() });
     // Its own name is no address domain anybody has mail at.
     assert_eq!(by_domain("infomaniak.com"), None);
     assert_eq!(by_mx("mta-gw.infomaniak.ch"), None);
+}
+
+/// Every server a built-in preset names is one whose certificate the system always trusts: the
+/// owner is never offered to trust another for it, and no pin reaches it (#1413). An app-password
+/// account at Yahoo or iCloud hands its password over just as a Google one would.
+#[test]
+fn every_preset_server_is_a_major_providers() {
+    let mut presets: Vec<Preset> = Vec::new();
+    for domain in [
+        "gmail.com",
+        "googlemail.com",
+        "icloud.com",
+        "me.com",
+        "mac.com",
+        "fastmail.com",
+        "fastmail.fm",
+        "aol.com",
+        "zoho.com",
+        "zohomail.com",
+        "gmx.com",
+        "gmx.us",
+        "gmx.net",
+        "gmx.de",
+        "gmx.at",
+        "gmx.ch",
+        "mail.com",
+        "ymail.com",
+        "rocketmail.com",
+        "yahoo.com",
+        "yahoo.co.uk",
+        "yahoo.fr",
+        "outlook.com",
+        "hotmail.co.uk",
+        "live.com.au",
+        "msn.com",
+    ] {
+        presets.push(by_domain(domain).unwrap_or_else(|| panic!("{domain} has a preset")));
+    }
+    for name in ["microsoft", "outlook", "google", "yahoo", "icloud", "fastmail", "aol", "zoho", "infomaniak"] {
+        presets.push(by_name(name).unwrap_or_else(|| panic!("{name} has a preset")));
+    }
+    for mx in [
+        "example-org.mail.protection.outlook.com",
+        "example.olc.protection.outlook.com",
+        "mx1.pamx1.hotmail.com",
+        "example.mx.microsoft",
+        "aspmx.l.google.com",
+        "mta5.am0.yahoodns.net",
+        "mx01.mail.icloud.com",
+        "in1-smtp.messagingengine.com",
+        "mx.zoho.com",
+        "mx00.ionos.co.uk",
+        "mx00.1and1.co.uk",
+        "mx00.ionos.de",
+        "mx00.kundenserver.de",
+        "mx00.ionos.es",
+        "mx00.1and1.es",
+        "mx00.ionos.fr",
+        "mx00.1and1.fr",
+        "mx00.ionos.it",
+        "mx00.servercliente.it",
+        "mx00.ionos.mx",
+        "mx00.ionos.com",
+        "mx00.1and1.com",
+        "mx00.perfora.net",
+    ] {
+        presets.push(by_mx(mx).unwrap_or_else(|| panic!("{mx} has a preset")));
+    }
+    // And every name written in the lookups themselves, read from their source, so a new arm in
+    // `by_domain`, `by_name` or `by_mx` is walked without being listed above.
+    let source = include_str!("provider.rs");
+    let body = |start: &str| -> Vec<&str> {
+        let from = source.find(start).unwrap_or_else(|| panic!("{start} is in provider.rs"));
+        let rest = &source[from..];
+        let body = &rest[..rest.find("\n}\n").unwrap_or(rest.len())];
+        body.split('"').skip(1).step_by(2).collect()
+    };
+    let mut walked = 0;
+    for literal in body("pub fn by_domain") {
+        presets.extend(by_domain(literal));
+        walked += usize::from(by_domain(literal).is_some());
+    }
+    for literal in body("pub fn by_name") {
+        presets.extend(by_name(literal));
+        walked += usize::from(by_name(literal).is_some());
+    }
+    for literal in body("pub fn by_mx") {
+        let host = format!("mx.{literal}");
+        presets.extend(by_mx(&host));
+        walked += usize::from(by_mx(&host).is_some());
+    }
+    assert!(walked > 40, "the lookups' names were found in the source ({walked})");
+    for preset in presets {
+        for host in [&preset.incoming.host, &preset.outgoing.host] {
+            assert!(crate::is_major_provider_host(host), "{} {host}: a certificate could be trusted for it", preset.service);
+        }
+    }
+    // A server of the owner's own, a bridge, and a look-alike stay theirs to trust.
+    for host in ["127.0.0.1", "mail.example.org", "imap.mail.yahoo.com.evil.example", "notyahoo.com", "gmail.com.example", "webmail.com"] {
+        assert!(!crate::is_major_provider_host(host), "{host}");
+    }
 }

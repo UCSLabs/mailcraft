@@ -329,7 +329,7 @@ fn sender(email: &str) -> SenderAddress {
 
 /// An outgoing server, which an IMAP account sends its mail through.
 fn smtp() -> Option<Server> {
-    Some(Server { host: "smtp.example.org".into(), port: 587, security: Security::StartTls })
+    Some(Server { host: "smtp.example.org".into(), port: 587, security: Security::StartTls, trusted: String::new() })
 }
 
 /// The row of `account`, alone in a mailbox, shown to `see`.

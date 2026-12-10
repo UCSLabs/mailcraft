@@ -13536,6 +13536,12 @@ msgstr "Jen horní řádky pocházejí z vašeho vlastního serveru, ostatní m�
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
 msgstr "Důvěryhodný je jen tento certifikát a jen pro tento účet. Pokud server později ukáže jiný, budete dotázáni znovu."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Důvěřuje se jen tomuto certifikátu a jen pro tento server tohoto účtu. Pokud server později ukáže jiný, kterému tento počítač také nedůvěřuje, MailCraft se k němu nepřipojí a Odeslat/Přijmout to oznámí."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -21395,6 +21401,12 @@ msgid "The server's certificate"
 msgstr "Certifikát serveru"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The server's certificate couldn't be read"
+msgstr "Certifikát serveru se nepodařilo přečíst"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The server's certificate has changed"
@@ -25592,6 +25604,12 @@ msgstr "obrázky podpisu jsou PNG, JPEG nebo GIF (mnoho poštovních programů j
 msgid "a task needs a title"
 msgstr "úkol potřebuje název"
 
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Pro vlastní poštovní servery známých poskytovatelů ani pro účet, který se přihlašuje na stránce svého poskytovatele, se nepoužívá důvěryhodný certifikát: pouze certifikát, kterému důvěřuje systém"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -28637,6 +28655,12 @@ msgstr "text zprávy „{subject}“ nelze na tomto počítači přečíst, prot
 #, fuzzy
 msgid "the top level"
 msgstr "nejvyšší úroveň"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "otisk důvěryhodného certifikátu není otisk SHA-256"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

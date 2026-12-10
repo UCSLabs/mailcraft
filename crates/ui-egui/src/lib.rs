@@ -422,6 +422,18 @@ pub use settings_notice::SettingsUnread;
 pub use subscribed::{SubscriptionDone, SubscriptionJob};
 pub use unconfirmed::ConfirmedMailbox;
 
+/// Why the host's check of an account's mail servers ([`Services::test_account`]) came to nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccountCheckRefusal {
+    /// A sentence the owner can act on.
+    Said(mailcraft_i18n::Text),
+    /// A server showed a certificate the system doesn't trust, and the owner may trust that one
+    /// certificate for the server (#1413): in date, for the server's name. `outgoing` says it was
+    /// the outgoing server's; `certificate.url` holds the server's host. Nothing was sent over
+    /// that connection.
+    Certificate { outgoing: bool, certificate: Box<ews_setup::EwsCertificate> },
+}
+
 /// Platform services injected by the host (file dialogs, downloads, servers, storage).
 #[derive(Default)]
 pub struct Services {
@@ -592,8 +604,9 @@ pub struct Services {
     /// Desktop: try signing in to an account's servers with a secret (a password, or an access
     /// token for an account that signs in on its provider's page) on a background thread, before
     /// the account is added. The third is the outgoing server's own password when it has one of
-    /// its own (#1089); `None` means the account's.
-    pub test_account: Option<Box<dyn Fn(mailcraft_model::Account, String, Option<String>) -> Receiver<Result<(), mailcraft_i18n::Text>>>>,
+    /// its own (#1089); `None` means the account's. A server's certificate the system doesn't
+    /// trust, and the owner may, comes back as the question to ask (#1413).
+    pub test_account: Option<Box<dyn Fn(mailcraft_model::Account, String, Option<String>) -> Receiver<Result<(), AccountCheckRefusal>>>>,
     /// Desktop: the operating system's credential store (Windows Credential Manager, the macOS
     /// keychain, the Secret Service on Linux and FreeBSD), where a password or a refresh token is
     /// remembered between runs when the owner wants that. Never the mailbox file, the settings or
@@ -3957,12 +3970,19 @@ impl MailApp {
     }
 
     /// Every name the account's secret of this kind may be kept under: its own, the one from
-    /// before a pin was part of an Exchange server account's name, and the one from before
+    /// before a pin was part of an Exchange server or mail server account's name, and the one from before
     /// secrets were bound to servers. For forgetting, never for reading.
     pub(crate) fn secret_keys_of(kind: &str, a: &mailcraft_model::Account) -> Vec<String> {
         let mut keys = vec![Self::secret_key(kind, a), Self::legacy_secret_key(kind, &a.email)];
         if let Some(e) = a.ews.as_ref().filter(|e| !e.trusted.trim().is_empty()) {
             let unpinned = mailcraft_model::Account { ews: Some(mailcraft_model::EwsServer { trusted: String::new(), ..e.clone() }), ..a.clone() };
+            keys.push(Self::secret_key(kind, &unpinned));
+        }
+        // (And an IMAP or SMTP server's, from before a pin was part of its name, #1413.)
+        let pinned = |s: &Option<mailcraft_model::Server>| s.as_ref().is_some_and(|s| !s.trusted.trim().is_empty());
+        if pinned(&a.incoming) || pinned(&a.outgoing) {
+            let bare = |s: &Option<mailcraft_model::Server>| s.clone().map(|s| mailcraft_model::Server { trusted: String::new(), ..s });
+            let unpinned = mailcraft_model::Account { incoming: bare(&a.incoming), outgoing: bare(&a.outgoing), ..a.clone() };
             keys.push(Self::secret_key(kind, &unpinned));
         }
         keys

@@ -123,9 +123,10 @@ pub fn legacy_secret_key_for(kind: &str, account: &mailcraft_model::Account) -> 
 }
 
 /// The name an account's secret of `kind` (`password`, `refresh` or `smtp`) is kept under in the
-/// credential store: bound to the address and to the server it is for, so that a secret remembered
-/// for one server is never handed to another. (`smtp` is the outgoing server's own password,
-/// #1089; it is also bound to the name that server knows the owner by.)
+/// credential store: bound to the address and to the server it is for, and to a certificate
+/// trusted there besides the system's, so that a secret remembered for one server is never
+/// handed to another. (`smtp` is the outgoing server's own password, #1089; it is also bound to
+/// the name that server knows the owner by.)
 pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
     let address = a.email.trim().to_ascii_lowercase();
     let server = |s: &Option<mailcraft_model::Server>| match s {
@@ -172,6 +173,17 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         let user = if a.outgoing_own_sign_in { esc(&a.outgoing_login().trim().to_ascii_lowercase()) } else { String::new() };
         format!("smtp:{address}|imap={}|smtp={}|user={user}", server(&a.incoming), server(&a.outgoing))
     } else {
-        format!("{kind}:{address}|imap={}|smtp={}", server(&a.incoming), server(&a.outgoing))
+        // (And the certificate either server is trusted with besides the system's, when it is,
+        // #1413, as an Exchange server account's: a password remembered for a server the system
+        // vouches for is never handed to a connection that a pin lets through. Quoted, as a
+        // Zimbra account's name is: a pin from a file is any text until it is checked.)
+        let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        let pin = |name: &str, s: &Option<mailcraft_model::Server>| {
+            s.as_ref()
+                .map(|s| s.trusted.trim().to_ascii_lowercase())
+                .filter(|pin| !pin.is_empty())
+                .map_or_else(String::new, |pin| format!("|{name}-pin={}", esc(&pin)))
+        };
+        format!("{kind}:{address}|imap={}|smtp={}{}{}", server(&a.incoming), server(&a.outgoing), pin("imap", &a.incoming), pin("smtp", &a.outgoing))
     }
 }

@@ -1096,7 +1096,12 @@ fn a_run_of_results_ended_by_a_field_read_into_the_message_is_not_read_as_one() 
     let icloud = mailcraft_model::Account {
         kind: mailcraft_model::AccountKind::Imap,
         email: "ada@icloud.example".into(),
-        incoming: Some(mailcraft_model::Server { host: "imap.mail.me.com".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        incoming: Some(mailcraft_model::Server {
+            host: "imap.mail.me.com".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            ..Default::default()
+        }),
         ..mailcraft_model::Account::default()
     };
     let ar = |v: &str| format!("Authentication-Results: {v}\r\n");

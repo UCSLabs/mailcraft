@@ -12788,6 +12788,12 @@ msgstr "Nur die obersten Zeilen stammen von Ihrem eigenen Server, die anderen ka
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
 msgstr "Nur diesem Zertifikat wird vertraut, und zwar ausschließlich für dieses Konto. Wenn der Server später ein anderes Zertifikat vorlegt, werden Sie erneut gefragt."
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Only this certificate is trusted, and only for this server of this account. If the server later shows another one that this computer doesn't trust either, MailCraft won't connect to it, and Send/Receive says so."
+msgstr "Nur diesem Zertifikat wird vertraut, und nur für diesen Server dieses Kontos. Zeigt der Server später ein anderes, dem dieser Computer ebenfalls nicht vertraut, verbindet sich MailCraft nicht damit, und Senden/Empfangen meldet es."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -20234,6 +20240,12 @@ msgid "The server's certificate"
 msgstr "Das Serverzertifikat"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The server's certificate couldn't be read"
+msgstr "Das Zertifikat des Servers konnte nicht gelesen werden"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "The server's certificate has changed"
 msgstr "Das Serverzertifikat hat sich geändert"
@@ -24209,6 +24221,12 @@ msgstr "Bilder einer Signatur sind PNG, JPEG oder GIF (viele E-Mail-Programme k�
 msgid "a task needs a title"
 msgstr "eine Aufgabe braucht einen Titel"
 
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "a trusted certificate isn't used for a well-known provider's own mail servers, or for an account that signs in on its provider's page: only a certificate the system trusts is"
+msgstr "Für die eigenen Mailserver bekannter Anbieter oder für ein Konto, das sich auf der Seite seines Anbieters anmeldet, wird kein vertrautes Zertifikat verwendet: nur ein Zertifikat, dem das System vertraut"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
 #, fuzzy
@@ -27126,6 +27144,12 @@ msgstr "der Text von „{subject}“ kann auf diesem Computer nicht gelesen werd
 #, fuzzy
 msgid "the top level"
 msgstr "der obersten Ebene"
+
+#. why a mail server couldn't be used
+#: crates/net/src/transport.rs
+#, fuzzy
+msgid "the trusted certificate's fingerprint isn't a SHA-256 fingerprint"
+msgstr "der Fingerabdruck des vertrauten Zertifikats ist kein SHA-256-Fingerabdruck"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/lib.rs

@@ -138,7 +138,10 @@ pub(crate) fn open_smtp_configured<'a>(
             return Err(not_signed_in(account));
         }
     }
-    let (mut stream, host) = transport::open(server, Service::Smtp, patience)?;
+    // The system's check, and the one certificate the owner trusted for this server (#1413).
+    let (tls, verifier) = transport::mail_tls(account, server)?;
+    let (mut stream, host) =
+        transport::open_with(server, Service::Smtp, patience, Some(tls.clone())).map_err(|e| transport::with_certificate(e, &verifier))?;
     stream.watch(cancel);
     let mut smtp = Smtp::connect(stream)?;
     // The account's domain goes only inside TLS (#1885). A connection that isn't encrypted yet
@@ -153,7 +156,7 @@ pub(crate) fn open_smtp_configured<'a>(
             return Err(NetError::Tls { host, reason: said!("the server doesn't offer STARTTLS") });
         }
         let plain = smtp.starttls()?;
-        smtp = Smtp::resume(transport::upgrade(plain, &host)?);
+        smtp = Smtp::resume(transport::upgrade(plain, &host, Some(tls)).map_err(|e| transport::with_certificate(e, &verifier))?);
         offered = smtp.hello(&name)?;
     }
     if require_password {

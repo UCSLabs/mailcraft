@@ -206,8 +206,18 @@ fn linkable() -> Account {
         email: account.email.clone(),
         display_name: account.name.clone(),
         kind: mailcraft_model::AccountKind::Imap,
-        incoming: Some(mailcraft_model::Server { host: "imap.example.org".into(), port: 993, security: mailcraft_model::Security::Tls }),
-        outgoing: Some(mailcraft_model::Server { host: "smtp.example.org".into(), port: 587, security: mailcraft_model::Security::StartTls }),
+        incoming: Some(mailcraft_model::Server {
+            host: "imap.example.org".into(),
+            port: 993,
+            security: mailcraft_model::Security::Tls,
+            trusted: String::new(),
+        }),
+        outgoing: Some(mailcraft_model::Server {
+            host: "smtp.example.org".into(),
+            port: 587,
+            security: mailcraft_model::Security::StartTls,
+            trusted: String::new(),
+        }),
         goa: Some(mailcraft_model::GoaAccount { id: "account_1".into(), provider: "imap_smtp".into() }),
         ..Default::default()
     });
