@@ -114,11 +114,11 @@ impl MailApp {
     }
 
     /// The account's mail password as the window has it: typed this session, or what the
-    /// background read of the store brought. Never an Exchange server account's: it goes to no
-    /// calendar or contacts server ([`mailcraft_model::Account::dav_own_password`]).
+    /// background read of the store brought. Never one that goes to no calendar or contacts
+    /// server, an Exchange server account's or a token ([`mailcraft_model::Account::mail_secret_never_to_dav`]).
     pub(crate) fn mail_password_at_hand(&self, account: Id) -> Option<String> {
         let a = self.session.mailbox.account(account)?;
-        if a.kind == mailcraft_model::AccountKind::Exchange {
+        if a.mail_secret_never_to_dav() {
             return None;
         }
         self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account)).filter(|p| !p.is_empty())

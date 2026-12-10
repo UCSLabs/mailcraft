@@ -12,7 +12,7 @@ use crate::RichClipboard;
 
 /// A clipboard holding a picture (and perhaps HTML).
 #[derive(Clone, Default)]
-struct PictureBoard(std::rc::Rc<std::cell::RefCell<(Option<Vec<u8>>, Option<String>)>>);
+pub(super) struct PictureBoard(pub(super) std::rc::Rc<std::cell::RefCell<(Option<Vec<u8>>, Option<String>)>>);
 
 impl RichClipboard for PictureBoard {
     fn put(&self, _: &str, _: &str) -> Result<(), String> {
@@ -32,7 +32,7 @@ fn png(extra: usize) -> Vec<u8> {
     v
 }
 
-fn writing_with(board: &PictureBoard) -> Window {
+pub(super) fn writing_with(board: &PictureBoard) -> Window {
     let mut a = app();
     a.services.clipboard = Some(Box::new(board.clone()));
     a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
@@ -121,6 +121,233 @@ fn a_browsers_copy_image_pastes_the_picture_not_its_address() {
         .unwrap();
     let contents = cell.lines.iter().flatten().map(|run| run.text.as_str()).collect::<String>();
     assert_eq!(contents, "Jane Doe, Sales");
+}
+
+/// What the web answers the emoji panel's address: nothing yet (the download waits), or the bytes
+/// (none: it can't be reached).
+type Web = std::sync::Arc<std::sync::Mutex<Option<Option<Vec<u8>>>>>;
+
+/// The emoji panel's clipboard: a still frame as a bitmap, and the GIF's web address as HTML, with
+/// `web` what that address gives.
+struct PanelBoard {
+    web: Web,
+}
+
+const PANEL_HTML: &str = r#"<!--StartFragment --><img src="https://media2.giphy.com/media/x/giphy.gif"><!--EndFragment -->"#;
+
+impl RichClipboard for PanelBoard {
+    fn put(&self, _: &str, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn html(&self) -> Option<String> {
+        Some(PANEL_HTML.into())
+    }
+    fn image(&self) -> Option<Vec<u8>> {
+        Some(png(40))
+    }
+    fn picture_downloader(&self) -> Option<crate::PictureDownloader> {
+        let web = self.web.clone();
+        Some(std::sync::Arc::new(move |url: &str| {
+            assert_eq!(url, "https://media2.giphy.com/media/x/giphy.gif");
+            // On a thread of its own: it waits for the web to answer while the window goes on.
+            loop {
+                if let Some(answer) = web.lock().unwrap().clone() {
+                    return answer;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }))
+    }
+}
+
+/// A GIF of two frames, as a GIF from the web is.
+fn animated_gif() -> Vec<u8> {
+    use image::{Delay, Frame, RgbaImage};
+    let mut gif = Vec::new();
+    {
+        let mut enc = image::codecs::gif::GifEncoder::new(&mut gif);
+        for shade in [10u8, 200] {
+            let frame = RgbaImage::from_pixel(8, 8, image::Rgba([shade, 0, 0, 255]));
+            enc.encode_frame(Frame::from_parts(frame, 0, 0, Delay::from_numer_denom_ms(100, 1))).unwrap();
+        }
+    }
+    gif
+}
+
+/// What Ctrl+V gives a window on Windows when the clipboard has no text: the bitmap alone.
+fn paste_bitmap(h: &mut Window) {
+    h.event(Event::PasteImage(std::sync::Arc::new(egui::ColorImage::from_rgba_unmultiplied([2, 2], &[255; 16]))));
+    h.run_steps(2);
+}
+
+/// A window writing a message, with the emoji panel's clipboard, and the web having answered with
+/// `web` (none: it can't be reached) as soon as it is asked.
+fn writing_with_panel(web: Option<Vec<u8>>) -> Window {
+    writing_with_web(std::sync::Arc::new(std::sync::Mutex::new(Some(web)))).0
+}
+
+/// The same, with the web's answer in the caller's hands.
+fn writing_with_web(web: Web) -> (Window, Web) {
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(PanelBoard { web: web.clone() }));
+    a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
+    a.execute("compose.set", json!({"body": ""})).unwrap();
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.run_steps(2);
+    (h, web)
+}
+
+/// Let the window run until the GIFs being downloaded have come (or been given up).
+fn settle(h: &mut Window) {
+    for _ in 0..600 {
+        h.run_steps(1);
+        if h.state().gifs_arriving.is_empty() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("a GIF is still on its way");
+}
+
+/// The type of the message's one picture, as it is now.
+fn picture_mime(h: &Window) -> String {
+    h.state().session.compose.as_ref().unwrap().pictures[0].mime.clone()
+}
+
+/// The picture of the message, as it is sent: its type and bytes.
+fn sent_picture(h: &mut Window) -> (String, Vec<u8>) {
+    let id = h.state_mut().execute("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    let m = h.state().session.mailbox.message(id).unwrap();
+    let a = m.attachments.iter().find(|a| a.inline).unwrap();
+    (a.mime.clone(), a.data.to_vec())
+}
+
+#[test]
+fn a_gif_from_the_emoji_panel_is_pasted_as_the_gif_and_not_as_its_still_frame() {
+    let gif = animated_gif();
+    for paste in [paste_bitmap as fn(&mut Window), self::paste] {
+        let mut h = writing_with_panel(Some(gif.clone()));
+        paste(&mut h);
+        settle(&mut h);
+        assert_eq!((plain(&h), pictures(&h)), (OBJECT.to_string(), 1));
+        assert_eq!(sent_picture(&mut h), ("image/gif".to_string(), gif.clone()), "every frame is kept");
+    }
+}
+
+#[test]
+fn the_still_frame_is_pasted_at_once_and_the_gif_takes_its_place_when_it_comes() {
+    let gif = animated_gif();
+    let (mut h, web) = writing_with_web(Default::default());
+    type_in(&mut h, "Look ");
+    let started = std::time::Instant::now();
+    paste_bitmap(&mut h);
+    // The web has not answered: the window ran on, with the still frame in the message, and the
+    // GIF on its way.
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    assert_eq!((pictures(&h), picture_mime(&h).as_str(), h.state().gifs_arriving.len()), (1, "image/png", 1));
+    // The owner goes on writing meanwhile.
+    type_in(&mut h, "now");
+    *web.lock().unwrap() = Some(Some(gif.clone()));
+    settle(&mut h);
+    assert_eq!(plain(&h), format!("Look {OBJECT}now"));
+    assert_eq!((pictures(&h), picture_mime(&h).as_str()), (1, "image/gif"));
+    assert_eq!(sent_picture(&mut h), ("image/gif".to_string(), gif));
+}
+
+#[test]
+fn a_gif_for_a_picture_that_was_deleted_or_a_message_that_was_closed_is_let_go_of() {
+    let (mut h, web) = writing_with_web(Default::default());
+    paste_bitmap(&mut h);
+    h.state_mut().execute("compose.undo", json!({})).unwrap();
+    assert_eq!(plain(&h), "");
+    *web.lock().unwrap() = Some(Some(animated_gif()));
+    settle(&mut h);
+    assert_eq!(plain(&h), "", "the GIF did not come back");
+    let (mut h, web) = writing_with_web(Default::default());
+    paste_bitmap(&mut h);
+    h.state_mut().execute("compose.close", json!({"discard": true})).unwrap();
+    *web.lock().unwrap() = Some(Some(animated_gif()));
+    settle(&mut h);
+    assert!(h.state().session.compose.is_none());
+}
+
+#[test]
+fn a_gif_that_comes_after_the_owner_changed_the_picture_does_not_take_its_place() {
+    let (mut h, web) = writing_with_web(Default::default());
+    paste_bitmap(&mut h);
+    // The owner puts another picture in the still frame's place while the GIF is on its way.
+    let id = h.state().session.compose.as_ref().unwrap().pictures[0].id;
+    let theirs = png(90);
+    let data = crate::files::base64_lite::encode(&theirs);
+    h.state_mut().execute("compose.picture.replace", json!({"id": id, "data": data, "file": "mine.png"})).unwrap();
+    *web.lock().unwrap() = Some(Some(animated_gif()));
+    settle(&mut h);
+    let p = &h.state().session.compose.as_ref().unwrap().pictures[0];
+    assert_eq!((p.mime.as_str(), p.name.as_str(), p.data.as_slice()), ("image/png", "mine.png", theirs.as_slice()), "the owner's picture stays");
+}
+
+#[test]
+fn no_gif_is_downloaded_unless_the_host_downloads() {
+    // The default clipboard has no downloader (every system but Windows): the still frame stays.
+    struct NoWeb;
+    impl RichClipboard for NoWeb {
+        fn put(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn html(&self) -> Option<String> {
+            Some(PANEL_HTML.into())
+        }
+        fn image(&self) -> Option<Vec<u8>> {
+            Some(png(40))
+        }
+    }
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(NoWeb));
+    a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
+    a.execute("compose.set", json!({"body": ""})).unwrap();
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.run_steps(2);
+    paste_bitmap(&mut h);
+    assert_eq!((pictures(&h), picture_mime(&h).as_str(), h.state().gifs_arriving.len()), (1, "image/png", 0));
+}
+
+#[test]
+fn a_gif_from_the_emoji_panel_pasted_into_a_signature_stays_the_still_frame() {
+    let web = Web::default();
+    *web.lock().unwrap() = Some(Some(animated_gif()));
+    let mut a = app();
+    a.services.clipboard = Some(Box::new(PanelBoard { web }));
+    a.execute("signature.set", json!({"name": "Standard", "text": "Avery"})).unwrap();
+    a.execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+    a.execute("signature.open", json!({"name": "Standard"})).unwrap();
+    a.execute("compose.select", json!({"from": 0})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    h.run_steps(4);
+    paste_bitmap(&mut h);
+    let edit = h.state().session.signature_edit.as_ref().unwrap();
+    let pictures = edit.signature.pictures();
+    assert_eq!(pictures.len(), 1, "{:?}", h.state().signature_note.as_ref().map(|n| &n.text));
+    assert_eq!(pictures[0].mime.as_str(), "image/png");
+    assert!(h.state().gifs_arriving.is_empty(), "nothing was downloaded for a signature");
+}
+
+#[test]
+fn a_gif_that_cannot_be_downloaded_stays_the_still_picture() {
+    let mut h = writing_with_panel(None);
+    paste_bitmap(&mut h);
+    settle(&mut h);
+    assert_eq!(pictures(&h), 1);
+    assert_eq!(sent_picture(&mut h).0, "image/png");
+    // Or what is at the address is no GIF.
+    let mut h = writing_with_panel(Some(b"<html>gone</html>".to_vec()));
+    paste_bitmap(&mut h);
+    settle(&mut h);
+    assert_eq!(sent_picture(&mut h).0, "image/png");
 }
 
 #[test]
@@ -459,17 +686,28 @@ fn a_picture_not_selected_has_no_corners() {
 fn the_outline_while_dragging_keeps_the_opposite_corner_where_it_is() {
     let r = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(130.0, 60.0));
     // Top left held, 150 wide: the bottom right stays.
-    let shown = super::editor::sized_from(r, 0, 150.0);
+    let shown = super::editor::sized_from(r, 0, 150.0, mailcraft_model::rich::Align::Left);
     assert_eq!((shown.max, shown.width(), shown.height()), (r.max, 150.0, 50.0));
     // Top right: the bottom left stays.
-    let shown = super::editor::sized_from(r, 1, 60.0);
+    let shown = super::editor::sized_from(r, 1, 60.0, mailcraft_model::rich::Align::Left);
     assert_eq!((shown.left_bottom(), shown.width(), shown.height()), (r.left_bottom(), 60.0, 20.0));
     // Bottom left: the top right stays.
-    let shown = super::editor::sized_from(r, 2, 60.0);
+    let shown = super::editor::sized_from(r, 2, 60.0, mailcraft_model::rich::Align::Left);
     assert_eq!((shown.right_top(), shown.width()), (r.right_top(), 60.0));
     // Bottom right: the top left stays, as before.
-    let shown = super::editor::sized_from(r, 3, 240.0);
+    let shown = super::editor::sized_from(r, 3, 240.0, mailcraft_model::rich::Align::Left);
     assert_eq!((shown.min, shown.width(), shown.height()), (r.min, 240.0, 80.0));
+}
+
+/// On a right-aligned line the picture keeps its right edge once laid out again, whichever corner
+/// is dragged, so the outline does too (#2429).
+#[test]
+fn the_outline_on_a_right_aligned_line_keeps_the_right_edge() {
+    let r = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(130.0, 60.0));
+    for corner in 0..4 {
+        let shown = super::editor::sized_from(r, corner, 240.0, mailcraft_model::rich::Align::Right);
+        assert_eq!((shown.max.x, shown.width()), (r.max.x, 240.0), "corner {corner}");
+    }
 }
 
 #[test]

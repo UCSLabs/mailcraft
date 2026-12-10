@@ -159,6 +159,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "sync.waitBeforeSending"
         | "ui.downloadPicturesAutomatically"
         | "ui.downloadPicturesFromContacts"
+        | "ui.keepPictures"
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
@@ -234,9 +235,10 @@ pub struct Shown {
     /// The calendar items (or the one event a legacy one-event command names) and the destination
     /// state, independent of unrelated UI selection.
     pinned: Option<Pinned>,
-    /// For a send: how the message would be Encrypted (form, keys, recipients) or not, as a digest
-    /// keyed for this question alone. A key removed or replaced since the question changes it
-    /// without changing the message, and the yes is then for another send (CodeRabbit on #1116).
+    /// For a send: how the message would be Encrypted (form, keys, recipients) or not, and the key it
+    /// would be signed with, as a digest keyed for this question alone. A key removed or replaced
+    /// since the question changes it without changing the message, and the yes is then for another
+    /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
 }
 
@@ -404,7 +406,7 @@ impl Shown {
         }
         if encryption(&self.keys, s, id, params) != self.encryption {
             return Err(format!(
-                "how the message `{id}` would send is Encrypted has changed since the owner was asked (a recipient's key was added, removed or replaced): nothing was done. Ask the owner again"
+                "how the message `{id}` would send is Digitally signed or Encrypted has changed since the owner was asked (the signing key, or a recipient's key, was added, removed or replaced): nothing was done. Ask the owner again"
             ));
         }
         if self.object == Object::FolderContent {
@@ -470,7 +472,9 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     let mut rules = Vec::new();
     let (messages, folders) = if id == "rules.run" {
         as_shown.0 = s.mailbox.messages.values().filter(|m| m.folder == folder).map(|m| (m.id, Arc::clone(m))).collect();
-        rules = s.mailbox.rules_in_order(account).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();
+        // (Over an online archive's mail, its owner's rules, which are what runs there: #2276.)
+        let ruled = s.mailbox.rules_owner(account);
+        rules = s.mailbox.rules_in_order(ruled).into_iter().filter_map(|i| s.mailbox.rules.get(i)).map(as_ruled).collect();
         (as_shown.0.keys().copied().collect(), Vec::new())
     } else if id == "folder.empty" {
         (crate::cmd::folder::emptied(s, folder), crate::cmd::folder::emptied_with(s, folder))
@@ -858,8 +862,8 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
     out.finish()
 }
 
-/// How the message a send names would be Encrypted, as one number keyed by `keys`; 0 for any other
-/// command.
+/// How the message a send names would be Encrypted and Digitally signed, as one number keyed by
+/// `keys`; 0 for any other command.
 fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 {
     if !matches!(id, "compose.send" | "compose.sendLater") {
         return 0;
@@ -889,6 +893,13 @@ fn encryption(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u64 
             }
         }
         Will::Refused(why) => (6u8, why).hash(&mut out),
+    }
+    // And the key it would be Digitally signed with, whole: the question shows its last digits
+    // only, and a yes is for that key alone (#2424).
+    match crate::cmd::signing::will_sign(s, c) {
+        Ok(None) => out.write_u8(7),
+        Ok(Some(key)) => (8u8, key.format as u8, &key.fingerprint, &key.label).hash(&mut out),
+        Err(why) => (9u8, why).hash(&mut out),
     }
     out.finish()
 }

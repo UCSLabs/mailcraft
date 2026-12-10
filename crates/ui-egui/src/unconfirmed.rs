@@ -42,6 +42,7 @@ pub(crate) struct Held {
     graph: Option<Box<dyn Fn(GraphRequest) -> Receiver<GraphResult>>>,
     graph_fetch: Option<Box<dyn Fn(crate::graph_fetch::GraphFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
     graph_search: Option<Box<dyn Fn(crate::server_search::GraphSearchJob) -> Receiver<mailcraft_model::sync::GraphSearchResult>>>,
+    graph_mail_access: Option<Box<dyn Fn(mailcraft_host::fetch::Access) -> Receiver<mailcraft_host::fetch::Renewal>>>,
     graph_tasks: Option<Box<dyn Fn(crate::task_sync::TasksJob) -> Receiver<crate::task_sync::TasksResult>>>,
     graph_rules: Option<Box<dyn Fn(crate::rule_sync::RulesJob) -> Receiver<crate::rule_sync::RulesResult>>>,
     graph_auto_replies: Option<Box<dyn Fn(crate::auto_replies::AutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
@@ -50,7 +51,9 @@ pub(crate) struct Held {
     jmap_fetch: Option<Box<dyn Fn(crate::jmap_mail::JmapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
     ews: Option<Box<dyn Fn(crate::ews_mail::EwsJob) -> Receiver<mailcraft_model::sync::EwsMailResult>>>,
     ews_fetch: Option<Box<dyn Fn(crate::ews_mail::EwsFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
+    imap_fetch: Option<Box<dyn Fn(crate::graph_fetch::ImapFetchJob) -> Receiver<mailcraft_model::sync::GraphFetchResult>>>,
     ews_resolve: Option<Box<dyn Fn(crate::check_names::EwsResolveJob) -> Receiver<mailcraft_model::sync::EwsResolveResult>>>,
+    ews_auto_replies: Option<Box<dyn Fn(crate::auto_replies::EwsAutoRepliesJob) -> Receiver<crate::auto_replies::AutoRepliesResult>>>,
 }
 
 /// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
@@ -199,6 +202,7 @@ impl MailApp {
             graph: s.graph.take(),
             graph_fetch: s.graph_fetch.take(),
             graph_search: s.graph_search.take(),
+            graph_mail_access: s.graph_mail_access.take(),
             graph_tasks: s.graph_tasks.take(),
             graph_rules: s.graph_rules.take(),
             graph_auto_replies: s.graph_auto_replies.take(),
@@ -207,7 +211,9 @@ impl MailApp {
             jmap_fetch: s.jmap_fetch.take(),
             ews: s.ews.take(),
             ews_fetch: s.ews_fetch.take(),
+            imap_fetch: s.imap_fetch.take(),
             ews_resolve: s.ews_resolve.take(),
+            ews_auto_replies: s.ews_auto_replies.take(),
         };
     }
 
@@ -219,6 +225,7 @@ impl MailApp {
         s.graph = held.graph.or(s.graph.take());
         s.graph_fetch = held.graph_fetch.or(s.graph_fetch.take());
         s.graph_search = held.graph_search.or(s.graph_search.take());
+        s.graph_mail_access = held.graph_mail_access.or(s.graph_mail_access.take());
         s.graph_tasks = held.graph_tasks.or(s.graph_tasks.take());
         s.graph_rules = held.graph_rules.or(s.graph_rules.take());
         s.graph_auto_replies = held.graph_auto_replies.or(s.graph_auto_replies.take());
@@ -227,7 +234,9 @@ impl MailApp {
         s.jmap_fetch = held.jmap_fetch.or(s.jmap_fetch.take());
         s.ews = held.ews.or(s.ews.take());
         s.ews_fetch = held.ews_fetch.or(s.ews_fetch.take());
+        s.imap_fetch = held.imap_fetch.or(s.imap_fetch.take());
         s.ews_resolve = held.ews_resolve.or(s.ews_resolve.take());
+        s.ews_auto_replies = held.ews_auto_replies.or(s.ews_auto_replies.take());
     }
 
     /// `ui.confirmServers`: the owner has seen where every account connects and says yes. Kept

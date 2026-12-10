@@ -65,7 +65,7 @@ fn a_list_is_checked_before_it_is_kept() {
         sender("help@product.example", ""),
     ];
     let kept = clean_sender_addresses("ada@example.org", &typed).unwrap();
-    assert_eq!(kept, [sender("ada@product.example", "Ada atProduct"), sender("help@product.example", "")]);
+    assert_eq!(kept, [sender("ada@product.example", "Ada at Product"), sender("help@product.example", "")]);
     for bad in ["", "ada", "ada@", "two words@example.org", "ada@example.org\r\nBcc: x@evil.example", "<ada@example.org>", "ädä@example.org"] {
         assert!(matches!(clean_sender_addresses("ada@example.org", &[sender(bad, "")]), Err(SenderProblem::NotAnAddress(_))), "{bad:?}");
     }
@@ -259,11 +259,23 @@ one",
     mb.repair();
     let kept = &mb.account(id).unwrap().sender_addresses;
     assert_eq!(kept.len(), crate::MAX_SENDER_ADDRESSES);
-    assert_eq!(kept[0], sender("x@example.org", "Lineone"));
+    assert_eq!(kept[0], sender("x@example.org", "Line one"));
     assert!(kept.iter().all(|s| s.display_name.chars().count() <= crate::MAX_NAME));
+    assert!(kept.iter().all(|s| s.signature.chars().count() <= crate::MAX_NAME && !s.signature.chars().any(char::is_control)));
     // Another kind's list is kept as its file had it, but for the bound.
     // (cut to the bound, never unbounded).
     let other = &mb.account(local).unwrap().sender_addresses;
     assert_eq!(other.len(), crate::MAX_SENDER_ADDRESSES);
     assert_eq!(other[0], sender("kept0", ""));
+}
+
+#[test]
+fn a_senders_signature_is_named_as_it_is_written_within_bounds() {
+    // A signature is found by its name, which one made by an earlier version may have with two
+    // spaces or a character that shows nothing (#454): those stay; what no name has goes.
+    let with = |signature: &str| SenderAddress { signature: signature.into(), ..sender("x@example.org", "") };
+    let kept = |entry: SenderAddress| clean_sender_addresses("ada@example.org", &[entry]).unwrap().remove(0).signature;
+    assert_eq!(kept(with(" Old  name\u{200b}\r\n")), "Old  name\u{200b}");
+    assert_eq!(kept(with("Line\none")), "Lineone");
+    assert_eq!(kept(with(&"s".repeat(500))).chars().count(), crate::MAX_NAME);
 }

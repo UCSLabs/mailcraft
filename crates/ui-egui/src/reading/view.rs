@@ -231,6 +231,9 @@ struct Key {
     /// The message fonts egui had ([`crate::fonts::generation`]): a font the message asked for
     /// came, or turned out not to be had.
     fonts: u64,
+    /// How many SVG drawings had been read when it was made: they are read on a thread of
+    /// their own, and a drawing that is not read has no size to lay out.
+    drawings: u64,
 }
 
 struct Entry {
@@ -522,10 +525,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
             crate::fonts::tick(&ctx);
             crate::fonts::generation(&ctx)
         },
+        drawings: pictures.reads(),
     };
     if entry.key == Some(key) {
         entry.next = None;
-    } else if entry.laid.done && entry.key.is_some_and(|old| Key { remote: key.remote, fonts: key.fonts, ..old } == key) {
+    } else if entry.laid.done && entry.key.is_some_and(|old| Key { remote: key.remote, fonts: key.fonts, drawings: key.drawings, ..old } == key) {
         // Only the pictures or the message's fonts changed: what is shown stays until the new
         // layout is whole.
         if entry.next.as_ref().is_none_or(|(next, _)| *next != key) {
@@ -718,8 +722,11 @@ pub fn paint(
     if let Some(state) = state.as_deref_mut() {
         select::body(ui, &response, laid, area.min, state);
     }
-    let selected = state.as_deref().and_then(|state| state.body_range(laid));
+    let mut selected = state.as_deref().and_then(|state| state.body_range(laid));
     let dragging = state.as_deref().is_some_and(|state| state.dragging_body());
+    // The picture the pointer is over, for a right click on it.
+    let mut picture_seg = None;
+    let mut picture_hit = None;
     let marks = selected.map(|_| select::Marks::new(ui, t));
     let painter = ui.painter().clone();
     let pointer = response.hover_pos();
@@ -794,6 +801,10 @@ pub fn paint(
                     painter.rect_filled(rect, 0.0, marks.veil);
                 }
                 on_picture |= over.is_some();
+                if over.is_some() {
+                    picture_seg = Some(item.seg as usize);
+                    picture_hit = Some(picture);
+                }
                 if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
                     hover = Some(Hover { link: picture.link.clone(), note: (!picture.alt.is_empty()).then(|| picture.alt.clone()) });
                 }
@@ -847,9 +858,18 @@ pub fn paint(
     if let Some(state) = state {
         if response.secondary_clicked() {
             state.set_menu_link(link.clone());
+            state.set_menu_picture(picture_hit);
+            // A right click on a picture that is not in what is selected selects that picture, so
+            // that Copy takes it alone (what is selected, picture or not, is copied as it is).
+            if let Some(seg) = picture_seg
+                && !selected.is_some_and(|(lo, hi)| select::part(lo, hi, seg, 1).is_some())
+            {
+                state.select_picture(seg);
+                selected = state.body_range(laid);
+            }
         }
-        let on_link = state.menu_link();
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref()));
+        let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref()));
     }
     // While a drag selects, nothing pops up under it; nor over a menu, which opens right where
     // the pointer is.

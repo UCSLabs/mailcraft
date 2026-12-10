@@ -17,6 +17,9 @@ use crate::soap;
 /// Most changed and deleted ids one page of a delta holds.
 pub const CHANGES: usize = 500;
 const DELETES: usize = 1000;
+/// The kinds a deletion is broken down by that are known here: one of them in no list shape
+/// makes the page unreadable.
+const KINDS: [&str; 13] = ["folder", "search", "link", "tag", "c", "chat", "m", "cn", "appt", "task", "note", "w", "doc"];
 
 /// What one page of a delta said.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -57,8 +60,10 @@ pub fn answer(response: &HttpResponse, first: bool) -> Result<Delta, Error> {
     let changed = json::list(answer.get("m"));
     if changed.len() > CHANGES {
         // More than asked for is not a page but an answer that can't be trusted: the token it
-        // comes with must never be kept, or what it dropped is gone for good.
-        return Err(Error::Unreadable);
+        // comes with must never be kept, or what it dropped is gone for good. Nor can it be gone
+        // on from, now or on any run after (one change of many messages may be more than a page
+        // holds): the mailbox is read afresh.
+        return Err(Error::MustResync);
     }
     let mut changed_ids = Vec::with_capacity(changed.len());
     for m in changed.iter() {
@@ -75,22 +80,32 @@ pub fn answer(response: &HttpResponse, first: bool) -> Result<Delta, Error> {
     delta.changed = changed_ids;
     let mut deleted_ids = 0usize;
     for deleted in json::list(answer.get("deleted")) {
-        if !deleted.is_object() {
-            return Err(Error::Unreadable);
-        }
+        let Some(kinds) = deleted.as_object() else { return Err(Error::Unreadable) };
         let mut typed = false;
-        for kind in ["folder", "search", "link", "tag", "c", "chat", "m", "cn", "appt", "task", "note", "w", "doc"] {
-            let Some(list) = deleted.get(kind) else { continue };
+        // Broken down by the kind of each item deleted: every kind's list is read and counted,
+        // a kind not known here (a later server's) as much as one that is, and only the
+        // messages' are taken. (`ids` beside them is all of them again, untyped; a value of no
+        // list shape under a name not known here is no kind of item, and is passed over.)
+        for (kind, list) in kinds.iter().filter(|(kind, _)| kind.as_str() != "ids") {
+            let known = KINDS.contains(&kind.as_str());
+            if !known && !(list.is_array() || list.is_object()) {
+                continue;
+            }
             if list.is_null() || json::bad_list(Some(list)) {
                 return Err(Error::Unreadable);
             }
             for entry in json::list(Some(list)) {
                 let room = DELETES.saturating_sub(deleted_ids);
-                let ids = json::ids(entry.get("ids"), room + 1).ok_or(Error::Unreadable)?;
+                // More than asked for (own ids; another mailbox's don't count): read afresh, as
+                // for too many changes. A list too long to be read as one is more than asked
+                // for too.
+                let ids = match json::ids(entry.get("ids"), usize::MAX) {
+                    Some(ids) if ids.len() > room => return Err(Error::MustResync),
+                    Some(ids) => ids,
+                    None if json::raw(entry.get("ids")).is_some_and(|raw| raw.split(',').count() > room) => return Err(Error::MustResync),
+                    None => return Err(Error::Unreadable),
+                };
                 deleted_ids += ids.len();
-                if deleted_ids > DELETES {
-                    return Err(Error::Unreadable);
-                }
                 typed = true;
                 if kind == "m" {
                     delta.deleted.extend(ids);
