@@ -124,6 +124,9 @@ struct PublicServer {
     /// The own book `o-shift`: the second page shifts back past the seam and names two
     /// entries again - one of them at a newer version.
     own_shift: bool,
+    /// The book `pf-cap`: every page names the same 499 entries again and one new one -
+    /// repeats must not fill the listing cap, so every new entry still gets its place.
+    shifted_cap: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -183,6 +186,7 @@ impl PublicServer {
             fallback_share: false,
             stalled_book: false,
             own_shift: false,
+            shifted_cap: false,
             shifted_book: false,
             old_at_cap: false,
             busy_at_cap: false,
@@ -441,6 +445,15 @@ impl HttpExchange for PublicServer {
                             <t:Contact><t:ItemId Id=\"o-3\" ChangeKey=\"K1\"/></t:Contact>";
                 Some(items_raw(page, 4, true))
             }
+        } else if find_item && self.shifted_cap && body.contains("Id=\"pf-cap\"") {
+            // (Forty-five pages of five hundred: the same 499 entries on each and one new at
+            // the end - every page shifts back and names the earlier ones again. Five hundred
+            // forty-four distinct ids, far under the listing cap of twenty thousand.)
+            let off: u32 = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            let page_no = off / 499;
+            let mut page: String = (0..499).map(|i| format!("<t:Contact><t:ItemId Id=\"c-{i}\" ChangeKey=\"K1\"/></t:Contact>")).collect();
+            page.push_str(&format!("<t:Contact><t:ItemId Id=\"new-{page_no}\" ChangeKey=\"K1\"/></t:Contact>"));
+            Some(items_raw(&page, 544, page_no >= 44))
         } else if body.contains("<m:GetItem") && self.turned_tight && body.contains("Id=\"ev-u\"") {
             // (The view's batch: the new appointment, and the turned one as a single.)
             Some(response(
@@ -1785,6 +1798,9 @@ fn the_copy_of_a_turned_appointment_may_take_the_masters_room() {
     let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| panic!("the turned appointment is here: {:?}", download.events));
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::Single, "the copy took the master's room");
     assert_eq!(turned.change_key, "K2", "the newer version stands");
+    let mut ids: Vec<&str> = download.events.iter().map(|e| e.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["ev-t", "ev-u"], "one copy of each: the replacement spent the master's place, not the other appointment's");
     assert!(!download.complete, "which it is waits for the next listing");
 }
 
@@ -1835,6 +1851,32 @@ fn a_shifted_own_listing_names_each_contact_once() {
     let held: Vec<(&str, &str)> = ids.iter().map(|(id, key)| (id.as_str(), key.as_str())).collect();
     assert_eq!(held, [("o-0", "K1"), ("o-1", "K1"), ("o-2", "K2"), ("o-3", "K1")], "one entry per contact, the newer key standing");
     assert!(!listed, "the shift keeps the listing not whole");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_shifted_listing_still_leaves_room_for_new_contacts() {
+    // (The listing shifts on every page and names 499 contacts again each time: the repeats
+    // must not fill the listing cap. Every page's one new contact still gets its place - five
+    // hundred forty-four distinct ids, far under the cap - while the shift keeps the listing
+    // not whole all the same (#1365 review).)
+    let server = PublicServer { shifted_cap: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("pf-cap").unwrap(),
+        change_key: None,
+        display_name: "Shifted cap".to_owned(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: String::new(),
+        rights: mailcraft_model::Rights::Read,
+    };
+    let (ids, listed) = crate::standin::block_on(run.list_book(&folder, None)).unwrap().ok().unwrap();
+    assert_eq!(ids.len(), 544, "one entry per id - the repeats don't spend the cap");
+    assert!(ids.iter().any(|(id, key)| id == "new-44" && key == "K1"), "the last page's new contact kept its place");
+    assert!(!listed, "the repeated naming keeps the listing not whole");
     nothing_written(&server);
 }
 

@@ -927,6 +927,59 @@ fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
     assert!(out.events[0].complete);
 }
 
+/// The room the public calendars filled is no reason to skip an own calendar's retry: the read
+/// first credits the partial download it would replace, and a smaller copy on the server fits in
+/// the old charge's place. A calendar with nothing to credit still goes unread in a full room -
+/// the retry's own check says so, which is why the directory run needn't (#1365 review).
+#[test]
+fn a_retry_in_a_room_the_public_ones_filled_credits_its_old_charge() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = r#"<t:CalendarItem><t:ItemId Id="a" ChangeKey="k"/></t:CalendarItem>"#;
+    let server = Script::new(&[view(""), view(named), whole(&[Some(single("a"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    // The cut download holds one place; the room is spent to the last one. The credit for it
+    // opens the way for the read - which takes that place right back, so the calendar with
+    // nothing to credit is still kept out.
+    let had = mailcraft_model::remote::EventsDownload { events: vec![mailcraft_model::remote::RemoteEvent::default()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    assert!(room.spent(), "the public phase took the run's last place");
+    let cut = [
+        crate::directory_run::CutCalendar {
+            folder: calendar_folder(),
+            calendar: String::new(),
+            group: String::new(),
+            from: 0,
+            to: 2_000_000_000,
+            plain: false,
+        },
+        // The own calendar with no download here: nothing to credit, so the full room keeps its retry unasked.
+        crate::directory_run::CutCalendar {
+            folder: calendar_folder(),
+            calendar: "c-none".to_owned(),
+            group: String::new(),
+            from: 0,
+            to: 2_000_000_000,
+            plain: false,
+        },
+    ];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        server.asked().iter().filter(|sent| sent.contains("<m:FindItem")).count(),
+        2,
+        "the retry with a credit to make is asked for; the one without isn't"
+    );
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.len(), 1, "the smaller copy stands in the old charge's place");
+    assert!(out.events[0].complete);
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]

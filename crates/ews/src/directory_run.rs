@@ -498,8 +498,11 @@ impl<E: HttpExchange> Run<'_, E> {
             only_room &= !cal_short;
         }
         // (The share of events kept for the public calendars is no longer needed: what they left
-        // goes to the own calendars it cut short.)
-        if public_calendars > 0 && !cut_calendars.is_empty() && !events_room.spent() {
+        // goes to the own calendars it cut short. A room the public phase filled is no reason to
+        // skip the retries: each one first credits the download its read would replace and only
+        // then asks for room - a smaller copy on the server can fit in the old charge's place
+        // (#1365 review).)
+        if public_calendars > 0 && !cut_calendars.is_empty() {
             if let Err(Asked::Stop(stop)) = self.read_calendars_again(request, out, &mut events_room, &cut_calendars).await {
                 return Err(Asked::Stop(stop));
             }
@@ -884,6 +887,12 @@ impl<E: HttpExchange> Run<'_, E> {
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
     pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
         let mut ids: Vec<(String, String)> = Vec::new();
+        // (Where each listed id sits in `ids`: a listing that shifted between pages can name a
+        // contact again from further back than the expected repeat at the page end. One entry
+        // per id, and the newer version's key stands - a second entry would read the contact
+        // twice and spend a second place of the run's room on it, where another contact could
+        // still have fit, and repeats must not fill the listing cap either (#1365 review).)
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut offset = 0u32;
         let mut capped = false;
         let mut listed = false;
@@ -912,22 +921,22 @@ impl<E: HttpExchange> Run<'_, E> {
             // contact, and only the raw ids tell a steady listing from a shifted one.)
             capped |= blind;
             capped |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
-            let repeated = std::mem::take(&mut back_to);
             back_to = page.last_listed.clone();
             for contact in page.ids {
-                if repeated.as_deref().is_some_and(|last| last == contact.0.as_str()) {
-                    // (The entry the page before ended with: the step back asked for it again.
-                    // Its newer version stands, when the listing says one — looked up by id,
-                    // since a shift can move other entries behind it first (#1365 review).)
-                    if let Some(prior) = ids.iter_mut().rev().find(|prior| prior.0 == contact.0) {
+                // (An id the walk already holds - the seam repeat the step back asked for, or
+                // one a shift brought back from further behind: the newer version's key stands,
+                // and the id counts toward the cap once.)
+                if let Some(&place) = at.get(&contact.0) {
+                    if let Some(prior) = ids.get_mut(place) {
                         prior.1.clone_from(&contact.1);
                     }
                     continue;
                 }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
+                    at.insert(contact.0.clone(), ids.len());
                     ids.push(contact);
                 } else {
-                    // (More than are read: the list is not whole.)
+                    // (More contacts than are read: the list is not whole.)
                     capped = true;
                 }
             }
@@ -953,26 +962,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        // (A listing that shifted between pages can name a contact again from further back than
-        // the expected repeat at the page end: one entry per id, and the newer version's key
-        // stands - a second entry would read the contact twice and spend a second place of the
-        // run's room on it, where another contact could still have fit (#1365 review).)
-        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        let mut once: Vec<(String, String)> = Vec::with_capacity(ids.len());
-        for (id, key) in ids {
-            match at.get(&id) {
-                Some(&place) => {
-                    if let Some(prior) = once.get_mut(place) {
-                        prior.1.clone_from(&key);
-                    }
-                }
-                None => {
-                    at.insert(id.clone(), once.len());
-                    once.push((id, key));
-                }
-            }
-        }
-        Ok((once, listed))
+        Ok((ids, listed))
     }
 
     /// The account's own books the first pass left short, after the picked public books had
