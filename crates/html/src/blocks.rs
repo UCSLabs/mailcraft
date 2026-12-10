@@ -127,6 +127,9 @@ pub(crate) struct Built {
     pub hidden: String,
     /// What of it is shown, token by token, when that was asked for.
     pub seen: Option<Seen>,
+    /// The read stopped at [`MAX_BLOCKS`]: what follows is not in `blocks`. (Exactly the cap with
+    /// nothing after it counts too.)
+    pub capped: bool,
 }
 
 pub(crate) fn build(html: &str, decode: bool, env: &Env, keep_hidden: bool) -> Built {
@@ -306,12 +309,19 @@ pub struct Attached<'a> {
 /// answers stands in the picture's line as a span of its own ([`Span::picture`]), the line
 /// unbroken; for `None`, nothing does. Every other block is the pane's.
 pub fn parse_text_with(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_attached(html, None, ComposeTables::Off, attached)
+    with_attached(html, None, ComposeTables::Off, attached).0
 }
 
 /// [`parse_text_with`] for a paste into a message's body: a table's cells are kept as
 /// [`parse_text_with_tables`] keeps them from the clipboard.
 pub fn parse_text_with_tables_asking(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    with_attached(html, None, ComposeTables::All, attached).0
+}
+
+/// [`parse_text_with_tables_asking`], and whether the read stopped at [`MAX_BLOCKS`], so that
+/// what follows is not in the blocks: counted before the pictures are put in their lines, which
+/// takes blocks away (a quoted original taken whole or not, #1006).
+pub fn parse_text_with_tables_asking_capped(html: &str, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> (Vec<Block>, bool) {
     with_attached(html, None, ComposeTables::All, attached)
 }
 
@@ -319,7 +329,7 @@ pub fn parse_text_with_tables_asking(html: &str, attached: &mut dyn FnMut(&Attac
 /// [`parse_text_own`] judges them, and its own tables kept as [`parse_text_with_tables`] keeps
 /// a draft's. Never for received mail.
 pub fn parse_text_own_with(html: &str, accept: fn(&str) -> Option<String>, attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    with_attached(html, Some(accept), ComposeTables::Marked, attached)
+    with_attached(html, Some(accept), ComposeTables::Marked, attached).0
 }
 
 fn with_attached(
@@ -327,26 +337,29 @@ fn with_attached(
     own_link: Option<fn(&str) -> Option<String>>,
     tables: ComposeTables,
     attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>,
-) -> Vec<Block> {
-    crate::attached::place(composer_read(html, own_link, tables), attached)
+) -> (Vec<Block>, bool) {
+    let (blocks, capped) = composer_read(html, own_link, tables);
+    (crate::attached::place(blocks, attached), capped)
 }
 
 /// The read [`with_attached`] puts its pictures into: the pane's own, with what it leaves out
 /// beside a picture kept aside for the line. A table's cells are kept as a grid only as
 /// [`parse_text_with_tables`] keeps them: when a read of them so shows nothing the pane's read
-/// doesn't (#1197); else the pane's read is given.
-fn composer_read(html: &str, own_link: Option<fn(&str) -> Option<String>>, tables: ComposeTables) -> Vec<Block> {
+/// doesn't (#1197); else the pane's read is given. Also whether that read stopped at
+/// [`MAX_BLOCKS`].
+fn composer_read(html: &str, own_link: Option<fn(&str) -> Option<String>>, tables: ComposeTables) -> (Vec<Block>, bool) {
     let read = |tables, record| build_with(html, true, &Env::default(), false, own_link, tables, record, true);
-    if matches!(tables, ComposeTables::Off) || !has_table(html) || html.len() > crate::MAX_INPUT {
-        read(ComposeTables::Off, Record::No).blocks
+    let built = if matches!(tables, ComposeTables::Off) || !has_table(html) || html.len() > crate::MAX_INPUT {
+        read(ComposeTables::Off, Record::No)
     } else {
         let pane = read(ComposeTables::Off, Record::Looks);
         let grid = read(tables, Record::Looks);
         match (&grid.seen, &pane.seen) {
-            (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) && draws_alike(g, p) => grid.blocks,
-            _ => pane.blocks,
+            (Some(g), Some(p)) if shows_no_more(g, &grid.blocks, p, &pane.blocks) && draws_alike(g, p) => grid,
+            _ => pane,
         }
-    }
+    };
+    (built.blocks, built.capped)
 }
 
 /// Whether two reads of the same HTML drew the same pictures alike: each the same token, taken
@@ -596,8 +609,9 @@ fn build_with(
     }
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
+    let capped = builder.count >= MAX_BLOCKS;
     let (blocks, seen) = builder.finish();
-    Built { blocks, dark_design, hidden, seen }
+    Built { blocks, dark_design, hidden, seen, capped }
 }
 
 /// The text of a picture written into the element (an `<img>`'s, or the `background` of a table,
@@ -1979,7 +1993,8 @@ impl Builder {
             }
             let (src, data) = data::picture(&picture.src, self.decode, &mut self.budget);
             picture.src = src;
-            picture.data = Some(data?);
+            // A drawing (#565) is shown as a picture of an `<img>` only, not behind a box (#601).
+            picture.data = Some(data.filter(|p| !data::looks_like_svg(&p.0))?);
         }
         Some(picture)
     }

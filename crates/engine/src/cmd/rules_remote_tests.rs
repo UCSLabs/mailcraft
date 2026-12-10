@@ -3120,3 +3120,28 @@ fn account_add_links_only_password_based_imap_smtp_accounts_over_tls() {
     run(&mut s, "account.add", add("imap_smtp", "starttls", "tls"));
     assert_eq!(s.mailbox.accounts.len(), before + 1);
 }
+
+#[test]
+fn a_move_whose_folder_the_server_cant_be_told_of_isnt_taken_off_the_servers_rule() {
+    let (mut s, account, _, news) = session();
+    let mut moves = remote("r3", "To news", 3);
+    moves.move_to = "news".into();
+    merge_rules(&mut s.mailbox, &download(account, vec![moves])).unwrap();
+    let id = s.mailbox.rules.iter().find(|r| r.name == "To news").unwrap().id;
+    assert_eq!(rule(&s, id).actions, [Action::MoveTo(news), Action::MarkRead]);
+    // (#2430) The folder no longer has the server's id: what the rule moves mail to can't be said.
+    s.mailbox.folder_mut(news).unwrap().server = None;
+    let edit = json!({"id": id, "actions": [{"type": "moveTo", "value": news}, {"type": "markRead"}, {"type": "delete"}]});
+    assert!(s.run("rules.edit", &edit).is_err(), "an edit of the actions would send them without the move");
+    assert_eq!(rule(&s, id).actions, [Action::MoveTo(news), Action::MarkRead]);
+    // Changed all the same (the stop flag goes with the actions): the actions don't go, the name does.
+    let r = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+    r.stop = true;
+    r.name = "To the news".into();
+    let upload = rule_upload(&s.mailbox, account).unwrap();
+    assert_eq!(upload.ops.len(), 1);
+    assert_eq!(upload.ops[0].parts, [mailcraft_model::RulePart::Name]);
+    // Only the stop flag: nothing goes.
+    s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap().name = "To news".into();
+    assert!(rule_upload(&s.mailbox, account).unwrap().ops.is_empty());
+}

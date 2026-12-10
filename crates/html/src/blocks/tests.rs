@@ -2037,7 +2037,7 @@ fn hook_differs(html: &str) -> Option<String> {
     let head: String = html.chars().take(200).collect();
     for (name, own, tables, hooked) in reads {
         // The same read without a hook (its asides kept, which decide nothing).
-        let read = composer_read(html, own, tables);
+        let (read, _) = composer_read(html, own, tables);
         let (mut cids, mut others) = (Vec::new(), 0);
         pictures_among(&read, &mut cids, &mut others);
         let takes: [fn(usize) -> bool; 4] = [|_| false, |_| true, |n| n % 2 == 0, |n| n % 2 == 1];

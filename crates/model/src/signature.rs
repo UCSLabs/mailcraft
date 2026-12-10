@@ -35,6 +35,8 @@ pub const MAX_PICTURE_BYTES: usize = 256 * 1024;
 pub const MAX_PICTURES_BYTES: usize = 512 * 1024;
 /// Most pictures one signature holds.
 pub const MAX_PICTURES: usize = 10;
+/// Why a picture can't be added to a signature whose pictures have used up every number.
+pub const NO_PICTURE_ID: &str = "this signature can't take another picture: make it again to add one";
 /// Pictures above this many bytes together make every message noticeably heavier: the editor
 /// says so, and lets the owner go on.
 pub const HEAVY_BYTES: usize = 100 * 1024;
@@ -470,8 +472,14 @@ impl Signature {
 
     /// Add a picture at text position `at` (the end when it is past it): its id.
     pub fn add_picture(&mut self, name: &str, data: Vec<u8>, alt: Option<&str>, at: Option<usize>) -> Result<u32, ModelError> {
+        self.add_picture_after(0, name, data, alt, at)
+    }
+
+    /// [`Signature::add_picture`] with an id above `after` too: the last id an editor gave out,
+    /// whose undo steps can still name pictures the signature no longer holds.
+    pub fn add_picture_after(&mut self, after: u32, name: &str, data: Vec<u8>, alt: Option<&str>, at: Option<usize>) -> Result<u32, ModelError> {
         let kept = self.pictures.len();
-        let id = self.hold_picture(name, data, alt, 1)?;
+        let id = self.hold_picture(after, name, data, alt)?;
         let at = at.unwrap_or(usize::MAX).min(self.body.len());
         let mut text = self.body.clone();
         let fragment = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
@@ -489,22 +497,16 @@ impl Signature {
         Ok(id)
     }
 
-    /// The least id a picture added now may have, past those of the pictures it holds: `None` when
-    /// one of them has the last id there is.
-    pub fn next_picture_id(&self) -> Option<u32> {
-        self.pictures.iter().map(|p| p.id).max().map_or(Some(1), |n| n.checked_add(1))
-    }
-
-    /// Hold a picture its text does not show yet: its id, past those of the pictures it holds and
-    /// `least` at the least. (The open signature's text is edited apart from it, and shows the
-    /// picture where the owner put it; it counts the times it does.)
-    pub fn hold_picture(&mut self, name: &str, data: Vec<u8>, alt: Option<&str>, least: u32) -> Result<u32, ModelError> {
+    /// Hold a picture its text does not show yet: its id, above those of the pictures it holds and
+    /// above `after` too (the last id an editor gave out). (The open signature's text is edited
+    /// apart from it, and shows the picture where the owner put it; it counts the times it does.)
+    pub fn hold_picture(&mut self, after: u32, name: &str, data: Vec<u8>, alt: Option<&str>) -> Result<u32, ModelError> {
         if self.html.is_some() {
             return Err(ModelError::Invalid("an HTML signature shows pictures from their web address: switch it to rich text to add one".into()));
         }
         let mime = self.check(&data, None)?;
-        let id = self.next_picture_id().map(|id| id.max(least));
-        let id = id.ok_or_else(|| ModelError::Invalid("this signature has had as many pictures as it can".into()))?;
+        // (Never one given out before: past the last there is, none is added.)
+        let id = self.pictures.iter().map(|p| p.id).fold(after, u32::max).checked_add(1).ok_or_else(|| ModelError::Invalid(NO_PICTURE_ID.into()))?;
         let name: String = name.chars().filter(|c| !c.is_control()).take(255).collect();
         // By default the file's name without its extension describes it.
         let alt = alt.map_or_else(|| name.rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem).replace(['_', '-'], " "), str::to_string);

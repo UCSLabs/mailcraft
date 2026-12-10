@@ -34,9 +34,10 @@ pub(super) struct Keeper<'a> {
 enum Place<'a> {
     /// The open signature with the pictures it holds now, those its text no longer shows among
     /// them (one cut may be pasted back by the same paste: it lets them go when it is saved, or
-    /// when Insert Picture adds one), and the least id a new picture may have, so that none takes
-    /// the id of one undo may show again.
-    Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, least: Option<u32> },
+    /// when Insert Picture adds one), and the last picture id given out
+    /// ([`SignatureEdit::picture_seq`]): a new picture's is above it, so that none takes the id
+    /// of one undo may show again.
+    Signature { e: &'a mut SignatureEdit, sig: Box<Signature>, seq: u32 },
     /// The message, and the ids it keeps: those its text holds, those the paste names of its own,
     /// and the pictures just added (or a later one near the cap would drop them to make room).
     Message { c: &'a mut Compose, held: HashSet<u32> },
@@ -53,8 +54,8 @@ impl<'a> Keeper<'a> {
             if sig.body() != e.body.text() {
                 sig.set_html(None).map_err(|err| fail(err.to_string()))?;
             }
-            let least = e.next_picture;
-            return Ok(Keeper { place: Place::Signature { e, sig, least }, kept: Vec::new(), fitted: Vec::new() });
+            let seq = e.picture_seq;
+            return Ok(Keeper { place: Place::Signature { e, sig, seq }, kept: Vec::new(), fitted: Vec::new() });
         }
         let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
         let mut held = named;
@@ -115,9 +116,9 @@ impl<'a> Keeper<'a> {
         // the generated name's (`pasted 0`).
         let alt = Some(alt);
         let id = match &mut self.place {
-            Place::Signature { sig, least, .. } => {
-                let id = sig.hold_picture(&name, data.to_vec(), alt, (*least)?).ok()?;
-                *least = id.checked_add(1);
+            Place::Signature { sig, seq, .. } => {
+                let id = sig.hold_picture(*seq, &name, data.to_vec(), alt).ok()?;
+                *seq = id;
                 if let Some(width) = width {
                     let _ = sig.set_picture(id, Some(Some(width)), None);
                 }
@@ -135,11 +136,11 @@ impl<'a> Keeper<'a> {
     /// The open signature keeps the pictures added beside those it held; nothing changes when
     /// none was.
     pub(super) fn finish(self) {
-        if let Place::Signature { e, sig, least } = self.place
+        if let Place::Signature { e, sig, seq } = self.place
             && !self.kept.is_empty()
         {
             e.signature = *sig;
-            e.next_picture = least;
+            e.picture_seq = seq;
         }
     }
 }

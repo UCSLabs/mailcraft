@@ -1131,18 +1131,18 @@ fn a_stored_signature_whose_picture_has_the_last_id_there_is_refuses_a_new_pictu
     run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
     let before = s.signature_edit.as_ref().unwrap().body.text().clone();
     let e = s.run("signature.picture.add", &json!({"data": png_of(2, 0), "file": "badge.png"})).unwrap_err();
-    assert!(e.to_string().contains("as many pictures as it can"), "{e}");
+    assert!(e.to_string().contains("can't take another picture"), "{e}");
     assert_eq!((s.signature_edit.as_ref().unwrap().body.text(), held(&s)), (&before, Some(bytes(1))));
     // Deleted first, so is one put where it was: undo brings back the one it held, as it was.
     run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
     let e = s.run("signature.picture.add", &json!({"data": png_of(2, 0), "file": "badge.png", "at": 0})).unwrap_err();
-    assert!(e.to_string().contains("as many pictures as it can"), "{e}");
+    assert!(e.to_string().contains("can't take another picture"), "{e}");
     run(&mut s, "compose.undo", json!({}));
     assert_eq!((open_pictures(&s), held(&s)), (vec![u32::MAX], Some(bytes(1))));
     // Closed, it refuses one too, rather than hold two pictures of that id.
     run(&mut s, "signature.close", json!({"discard": true}));
     let e = s.run("signature.picture.add", &json!({"name": "Last", "data": png_of(2, 0), "file": "badge.png", "at": 0})).unwrap_err();
-    assert!(e.to_string().contains("as many pictures as it can"), "{e}");
+    assert!(e.to_string().contains("can't take another picture"), "{e}");
     let sig = s.mailbox.signature("Last").unwrap();
     assert_eq!((sig.pictures().len(), sig.body().pictures()), (1, vec![u32::MAX]));
 }
@@ -1281,4 +1281,23 @@ fn a_picture_the_open_signature_replaced_is_brought_back_by_undo_and_kept_by_a_s
     run(&mut s, "signature.close", json!({}));
     run(&mut s, "signature.open", json!({"name": "Standard"}));
     assert_eq!(open_pictures(&s), [old]);
+}
+
+#[test]
+fn a_signature_an_earlier_version_named_is_found_by_that_name() {
+    // An earlier version kept a name with two spaces (#454): set by it, it is that one, changed.
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Old name", "text": "Before"}));
+    let at = s.mailbox.signatures.iter().position(|x| x.name == "Old name").unwrap();
+    s.mailbox.signatures[at].name = "Old  name".into();
+    let count = s.mailbox.signatures.len();
+    run(&mut s, "signature.set", json!({"name": "Old  name", "text": "After"}));
+    assert_eq!(s.mailbox.signatures.len(), count);
+    let kept = s.mailbox.signature("Old  name").unwrap();
+    assert_eq!((kept.name.as_str(), kept.plain().as_str()), ("Old  name", "After"));
+    // And one it kept under a name of nothing that shows, which a new one can't take.
+    s.mailbox.signatures[at].name = "\u{200b}".into();
+    run(&mut s, "signature.set", json!({"name": "\u{200b}", "text": "Again"}));
+    assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
+    assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
 }

@@ -47,7 +47,7 @@ pub(crate) fn focused_header(ctx: &egui::Context, compose: u64) -> Option<egui::
 /// is available for spelling. Its id is [`header_id`], so the ribbon acts on it while it has the
 /// keyboard. To and Cc stay on [`recipient_field`].
 fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_width: f32) {
-    let at = line(ui, label, label_width, 0.0);
+    let at = line(ui, label, label_width);
     let id = header_id(app.session.compose_id().unwrap_or_default(), "subject");
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, "", at.width());
@@ -61,12 +61,11 @@ fn subject_field(app: &mut MailApp, ui: &mut Ui, label: &str, text: &str, label_
     }
 }
 
-/// A labelled line, with the rule under it; where its text goes. `right` is room kept free at
-/// the line's right end for something drawn there (the Bcc link).
-fn line(ui: &mut Ui, label: &str, label_width: f32, right: f32) -> Rect {
+/// A labelled line, with the rule under it; where its text goes.
+fn line(ui: &mut Ui, label: &str, label_width: f32) -> Rect {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-    let end = r.max.x - 12.0 - right;
+    let end = r.max.x - 12.0;
     let start = (r.min.x + 16.0 + label_width).min(end);
     paint_clipped(ui.painter(), pos2(r.min.x + 16.0, r.center().y), (start - r.min.x - 24.0).max(0.0), label, regular(12.0), t.text_dim);
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
@@ -87,6 +86,24 @@ fn line_edit<'t>(text: &'t mut String, id: egui::Id, hint: &str, width: f32) -> 
 /// What takes the place of the name being typed on a line of recipients when the suggestion
 /// `who` is taken: the name and the address, then `; ` for the next one; after a space, unless it
 /// is the line's `first`.
+/// The name takes at most this much of a suggestion's row; more is cut with an ellipsis.
+const SUGGESTED_NAME_WIDTH: f32 = 240.0;
+
+/// A suggestion's row: the name, then the address at the far side. Both stay on one line. egui's
+/// own `content(..).description(..)` lets the name be the part that shrinks, so a long address
+/// squeezed it to a letter per line (#2352). Here the address is the part that shrinks, and it is
+/// cut with an ellipsis; a finite maximum width is what makes egui truncate rather than wrap.
+pub(crate) fn suggestion_row(insert: String, who: mailcraft_engine::cmd::compose::Suggestion) -> egui::Suggestion {
+    use egui::{Atom, AtomExt as _, RichText};
+    let address = Atom::from(RichText::new(who.email).weak()).atom_shrink(true).atom_max_size(vec2(100_000.0, f32::INFINITY));
+    let row = egui::Suggestion::new(insert);
+    if who.name.is_empty() {
+        return row.content(address);
+    }
+    let name = Atom::from(who.name).atom_max_size(vec2(SUGGESTED_NAME_WIDTH, f32::INFINITY));
+    row.content((name, Atom::grow(), address))
+}
+
 pub(crate) fn completed(first: bool, who: &mailcraft_engine::cmd::compose::Suggestion) -> String {
     let name: String = who.name.chars().filter(|c| !c.is_control() && !"\"<>".contains(*c)).collect();
     let name = name.trim();
@@ -128,13 +145,7 @@ pub(crate) fn recipient_line(
         if !offer || typed.trim().is_empty() {
             return Vec::new();
         }
-        suggestions(&ctx, s, id, typed)
-            .into_iter()
-            .map(|who| {
-                let row = egui::Suggestion::new(completed(q.is_at_start(), &who));
-                if who.name.is_empty() { row.content(who.email) } else { row.content(who.name).description(who.email) }
-            })
-            .collect()
+        suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
     });
     // The line keeps the keyboard on Escape and Tab while the list is open, for the list, and only
     // then. egui's list asks for it as the list was in the pass before, a pass late both ways: an
@@ -169,24 +180,10 @@ fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id,
     found
 }
 
-/// Whether the quiet Bcc link is shown (no Bcc line yet). An emptied field stays while editing it.
-fn bcc_link(app: &MailApp, ui: &Ui) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.bcc.is_empty() && !ui.memory(|m| m.has_focus(header_id(c.id, "bcc")))) && !app.bcc_shown()
-}
-
-/// The Bcc link's hit area, including room on either side of its translated label.
-fn bcc_width(ui: &Ui) -> f32 {
-    let text = ui.painter().layout_no_wrap(tl!("Bcc").to_owned(), regular(11.5), egui::Color32::PLACEHOLDER).size().x;
-    (text + 12.0).max(40.0).min(((ui.available_width() - 28.0) / 2.0).max(0.0))
-}
-
 /// A recipient line, with the recipient suggestions under it ([`recipient_line`]).
 fn recipient_field(app: &mut MailApp, ui: &mut Ui, key: &str, label: &str, text: &str, label_width: f32, focus: bool) {
     let id = header_id(app.session.compose_id().unwrap_or_default(), key);
-    // The Bcc link sits at the right end of the To line: a click there is for it, so the line's
-    // text stops short of it (a long To line was otherwise impossible to click at its end).
-    let right = if key == "to" && bcc_link(app, ui) { bcc_width(ui) + 4.0 } else { 0.0 };
-    let at = line(ui, label, label_width, right);
+    let at = line(ui, label, label_width);
     let mut buf = text.to_string();
     let edit = line_edit(&mut buf, id, tl!("Names or addresses, separated by ;"), at.width());
     let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
@@ -329,6 +326,15 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
 
     picture_size::show(app, ui);
 
+    if app.session.enabled("compose.removeForwardHeaders") {
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            if ui.button(tl!("Remove Forwarded Headers")).clicked() {
+                let _ = app.execute("compose.removeForwardHeaders", json!({"compose": c.id}));
+            }
+        });
+    }
+
     // The body takes what is left: the owner's text, and under it the original of a reply or
     // forward in HTML, as the reading pane shows it.
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
@@ -348,6 +354,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
             signature(app, ui);
             if c.quote {
                 ui.add_space(8.0);
+                quote_links(app, ui);
                 // The original senses the pointer over all of the view it is drawn in: kept to
                 // below where it begins, so that it doesn't lie over the owner's text and take a
                 // click meant for it (the body then never got the keyboard back, #158).
@@ -415,6 +422,40 @@ fn encryption_line(app: &mut MailApp, ui: &mut Ui) {
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
     resp.on_hover_text(format!("{}: {text}", tl!("Encrypt")));
     ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
+}
+
+/// Above the original a reply or forward in HTML carries: Edit original makes it text of the
+/// message, to be cut, copied and deleted in part as any other, and Remove original leaves it
+/// out (#1006). Undo puts it back either way.
+fn quote_links(app: &mut MailApp, ui: &mut Ui) {
+    let (edit, remove) = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing = vec2(16.0, 0.0);
+            let edit = ui.link(tl!("Edit original")).on_hover_text(tl!(
+                "Makes the original part of your text, so that you can cut, copy and delete any of it. Undo puts it back as it was."
+            ));
+            let remove = ui.link(tl!("Remove original")).on_hover_text(tl!("Leaves the original out of your message. Undo puts it back."));
+            (edit, remove)
+        })
+        .inner;
+    app.hit.add("composeEditQuote", 0, edit.rect);
+    app.hit.add("composeRemoveQuote", 0, remove.rect);
+    ui.add_space(6.0);
+    if edit.clicked()
+        && let Ok(answer) = app.run("compose.editQuote", json!({}))
+    {
+        let n = answer["picturesLeftOut"].as_u64().unwrap_or(0);
+        if n > 0 {
+            app.status(tln!(
+                n,
+                "{n} picture of the original couldn't be put in your text (from the web, or too large).",
+                "{n} pictures of the original couldn't be put in your text (from the web, or too large)."
+            ));
+        }
+    }
+    if remove.clicked() {
+        let _ = app.run("compose.removeQuote", json!({}));
+    }
 }
 
 fn attachment_chip(app: &mut MailApp, ui: &mut Ui, t: &Tokens, compose: u64, index: usize, name: &str, size: &str) {
@@ -605,13 +646,9 @@ fn header(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
 
 fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
     let t = Tokens::get(ui.ctx());
-    let top = ui.cursor().min.y;
     let [from, to, cc, bcc, reply_to, subject] = [tl!("From"), tl!("To"), tl!("Cc"), tl!("Bcc"), tl!("Reply to"), tl!("Subject")];
-    let bcc_width = bcc_width(ui);
-    let bcc_link = bcc_link(app, ui);
-    let reserved = if bcc_link { bcc_width + 4.0 } else { 0.0 };
     // In a narrow pane the translated labels yield space to the address fields.
-    let label_limit = ((ui.available_width() - 28.0 - reserved) / 2.0).max(0.0);
+    let label_limit = ((ui.available_width() - 28.0) / 2.0).max(0.0);
     let label_width = [from, to, cc, bcc, reply_to, subject]
         .into_iter()
         .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(12.0), t.text_dim).size().x + 8.0)
@@ -659,31 +696,22 @@ fn header_fields(app: &mut MailApp, ui: &mut Ui, c: &Shown, focus_to: bool) {
         });
         ui.painter().line_segment([pos2(r.min.x + 16.0, r.max.y), pos2(r.max.x - 12.0, r.max.y)], Stroke::new(1.0, t.border));
     }
-    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, true), ("bcc", bcc, &c.bcc, !bcc_link)] {
+    // Cc and Bcc are shown when asked for (Options › Show Fields), when the message has such
+    // recipients, or while the line is edited.
+    let compose = app.session.compose_id().unwrap_or_default();
+    let show_cc = app.ui.show_cc || !c.cc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "cc")));
+    let show_bcc = app.ui.show_bcc || !c.bcc.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "bcc")));
+    for (key, label, text, show) in [("to", to, &c.to, true), ("cc", cc, &c.cc, show_cc), ("bcc", bcc, &c.bcc, show_bcc)] {
         if !show {
             continue;
         }
         recipient_field(app, ui, key, label, text, label_width, key == "to" && focus_to);
     }
     // Shown once Direct Replies To sets it, and if the owner empties it while editing it.
-    let compose = app.session.compose_id().unwrap_or_default();
     if !c.reply_to.is_empty() || ui.memory(|m| m.has_focus(header_id(compose, "replyTo"))) {
         recipient_field(app, ui, "replyTo", reply_to, &c.reply_to, label_width, false);
     }
     subject_field(app, ui, subject, &c.subject, label_width);
-    if bcc_link {
-        // A quiet way to get the Bcc line.
-        let last = ui.min_rect();
-        let br = Rect::from_min_size(pos2(last.max.x - 12.0 - bcc_width, top + if choice { 34.0 } else { 4.0 }), vec2(bcc_width, 22.0));
-        let resp = ui.interact(br, ui.scope_id().with("show_bcc"), Sense::click());
-        let color = if resp.hovered() { t.accent_text } else { t.text_dim };
-        ui.painter().with_clip_rect(br).text(br.center(), Align2::CENTER_CENTER, bcc, regular(11.5), color);
-        if resp.clicked()
-            && let Some(id) = app.session.compose_id()
-        {
-            app.compose_bcc.insert(id);
-        }
-    }
 }
 
 /// An HTML signature as it goes out, under the owner's text in place of its simpler copy

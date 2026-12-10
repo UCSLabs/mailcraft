@@ -203,13 +203,33 @@ impl Reader {
 
 /// The file a mailbox path stands for: itself, or where it leads when it is a link. A mailbox
 /// kept somewhere else through a link stays there, with its content beside it, instead of the
-/// link being replaced by a file the first time it is saved.
+/// link being replaced by a file the first time it is saved. That holds for a link to a file not
+/// made yet too (a mailbox started through a link): its first save makes the file where the link
+/// leads, and the lock taken before then is the one beside that file (#2432).
 pub(crate) fn resolve(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()),
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path).unwrap_or_else(|_| leads_to(path)),
         _ => path.to_path_buf(),
     }
 }
+
+/// Where the link `path` leads when there is nothing at its end: link by link, a relative one
+/// read from its own folder. Links that go round lead nowhere, and the link itself is kept.
+fn leads_to(path: &Path) -> PathBuf {
+    let mut at = path.to_path_buf();
+    // (A bound, as the system's own following has one.)
+    for _ in 0..MAX_LINKS {
+        let Ok(to) = fs::read_link(&at) else { return at };
+        at = match at.parent() {
+            Some(dir) => dir.join(to),
+            None => to,
+        };
+    }
+    path.to_path_buf()
+}
+
+/// The most links [`leads_to`] follows.
+const MAX_LINKS: usize = 32;
 
 // ---- names ----
 
@@ -1370,6 +1390,24 @@ pub fn protect(path: &Path, hash: &Digest) {
     lock(&shared(path).ahead).insert(*hash, next_seq());
 }
 
+/// [`protect`], for every content `m` keeps on disk (named on it, not in memory): a message no
+/// saved file names yet, which may be replaced or changed before the save that names it.
+pub fn protect_kept(path: &Path, m: &Message) {
+    if !names_kept(m) {
+        return;
+    }
+    let mut refs: Vec<ContentRef> = Vec::new();
+    if let Some(k) = m.kept.as_deref() {
+        refs.extend(k.text.iter().chain(&k.html).chain(&k.hidden).copied());
+    }
+    refs.extend(m.attachments.iter().filter_map(|a| a.kept));
+    refs.extend(m.original.as_ref().and_then(|o| o.kept));
+    refs.extend(m.header_block.kept);
+    for r in &refs {
+        protect_ref(path, r);
+    }
+}
+
 /// [`protect`], for the content a message names by its [`ContentRef`].
 pub fn protect_ref(path: &Path, r: &ContentRef) {
     protect(path, &Digest(r.sha256));
@@ -2251,6 +2289,7 @@ pub(crate) fn forget_how_far_fetched(mailbox: &mut Mailbox) {
     for folder in &mut mailbox.folders {
         folder.uid_seen = 0;
         folder.uid_from = 0;
+        folder.uid_gaps.clear();
         // Fetched again, it is a first download: the junk lists leave it alone (#504).
         folder.whole = Some(false);
         // What STATUS said can't pass over a folder whose mail is to be fetched again (#276).

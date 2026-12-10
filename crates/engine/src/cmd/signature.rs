@@ -10,7 +10,7 @@
 
 use mailcraft_model::rich::{Paragraph, RichText, Run, Style};
 use mailcraft_model::signature::{Layout, Signature};
-use mailcraft_model::{AccountKind, Id, clean_name};
+use mailcraft_model::{AccountKind, Id, RichBody, clean_name};
 use serde_json::{Value, json};
 
 use super::{bad, done, fail};
@@ -76,12 +76,17 @@ fn named<'a>(s: &'a mut Session, v: &Value) -> Result<&'a mut Signature, CmdErro
     s.mailbox.signatures.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&name)).ok_or_else(|| failed!("no signature named \"{name}\"", name))
 }
 
+/// The highest picture id `sig` holds: an edit of it gives out only higher ones.
+fn last_picture(sig: &mailcraft_model::signature::Signature) -> u32 {
+    sig.pictures().iter().map(|p| p.id).max().unwrap_or(0)
+}
+
 /// The open signature's text is what `set` gave the signature of that name.
 fn reopen(s: &mut Session, name: &str) {
     if let Some(e) = s.signature_edit.as_mut().filter(|e| e.signature.name.eq_ignore_ascii_case(name))
         && let Some(sig) = s.mailbox.signature(name)
     {
-        *e = SignatureEdit::new(sig.clone());
+        *e = SignatureEdit { signature: sig.clone(), body: RichBody::new(sig.body().clone()), dirty: false, picture_seq: last_picture(sig) };
     }
 }
 
@@ -135,7 +140,7 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     if s.signature_edit.as_ref().is_some_and(|e| e.signature.name == sig.name) {
         return done();
     }
-    s.signature_edit = Some(SignatureEdit::new(sig));
+    s.signature_edit = Some(SignatureEdit { body: RichBody::new(sig.body().clone()), picture_seq: last_picture(&sig), signature: sig, dirty: false });
     done()
 }
 
@@ -170,7 +175,13 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
-    let name = clean_name(p::req_str(v, "name")?).ok_or_else(|| bad("`name` is empty"))?;
+    let given = p::req_str(v, "name")?;
+    // (One saved by an earlier version under a name the cleaning would change now, or leave
+    // nothing of, is found by the name as it is written, and keeps it, #454.)
+    let name = match s.mailbox.signature(given) {
+        Some(had) => had.name.clone(),
+        None => clean_name(given).ok_or_else(|| bad("`name` is empty"))?,
+    };
     let body = match (v.get("body"), p::str(v, "html"), p::str(v, "text")) {
         (Some(body), _, _) => serde_json::from_value::<RichText>(body.clone()).map_err(|e| bad(format!("`body` is not rich text: {e}")))?,
         (None, Some(html), _) => {
@@ -314,8 +325,9 @@ fn picture_add(s: &mut Session, v: &Value) -> CmdResult {
     if names_open(s, v) && s.signature_edit.is_some() {
         // Never the id of one it held before, which a step of undo may show again: refused, before
         // anything changes, when no id is left.
-        let least = s.signature_edit.as_ref().and_then(|e| e.next_picture);
-        let least = least.ok_or_else(|| fail("this signature has had as many pictures as it can"))?;
+        if s.signature_edit.as_ref().is_some_and(|e| e.picture_seq == u32::MAX) {
+            return Err(fail(mailcraft_model::signature::NO_PICTURE_ID));
+        }
         if let (Some(at), Some(e)) = (at, s.signature_edit.as_mut()) {
             e.body.select(at, at).map_err(|err| fail(err.to_string()))?;
         }
@@ -329,8 +341,8 @@ fn picture_add(s: &mut Session, v: &Value) -> CmdResult {
         let mut sig = edited(e)?;
         // Those it shows only in the selection the new one takes the place of are kept, for undo:
         // at a cap the new one is refused, as any is there.
-        let id = sig.hold_picture(file, bytes, alt, least).map_err(|err| fail(err.to_string()))?;
-        e.next_picture = id.checked_add(1);
+        let id = sig.hold_picture(e.picture_seq, file, bytes, alt).map_err(|err| fail(err.to_string()))?;
+        e.picture_seq = id;
         let run = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
         e.body.paste(&run).map_err(|err| fail(err.to_string()))?;
         let bytes = sig.picture_bytes();

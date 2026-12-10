@@ -174,3 +174,58 @@ fn ids_are_held_to_their_size() {
     assert!(zimbra_id_ok("257") && zimbra_id_ok("6f1c6d5a-1111-2222-3333-444455556666:257"));
     assert!(!zimbra_id_ok("") && !zimbra_id_ok("a\u{0}") && !zimbra_id_ok(&"9".repeat(MAX_ZIMBRA_ID + 1)));
 }
+
+#[test]
+fn a_piece_is_held_to_a_total_and_its_progress_to_a_size() {
+    // #2428: each page within its cap, but all of them together past what one piece holds.
+    let page = |n: usize| ZimbraMessagePage {
+        folder: "2".into(),
+        messages: (0..MAX_ZIMBRA_PAGE_MESSAGES).map(|i| message(&(1000 + n * MAX_ZIMBRA_PAGE_MESSAGES + i).to_string(), "2")).collect(),
+        ..Default::default()
+    };
+    let mut piece = result();
+    piece.pages = (0..MAX_ZIMBRA_PIECE_MESSAGES / MAX_ZIMBRA_PAGE_MESSAGES).map(page).collect();
+    assert_eq!(piece.check(), Ok(()));
+    piece.pages.push(ZimbraMessagePage { removed: vec!["9".into()], ..Default::default() });
+    assert!(piece.check().is_err());
+    // Within the count, past the bytes: big messages, each within its own sizes.
+    let mut big = message("300", "2");
+    big.to = vec![crate::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+    let mut piece = result();
+    piece.pages = vec![ZimbraMessagePage { folder: "2".into(), messages: vec![big.clone()], ..Default::default() }];
+    assert_eq!(piece.check(), Ok(()));
+    piece.pages[0].messages = vec![big; 5];
+    assert!(piece.check().is_err());
+    let mut piece = result();
+    piece.progress = Some(crate::sync::GraphProgress { folder: "f".repeat(MAX_TEXT + 1), ..Default::default() });
+    assert!(piece.check().is_err());
+}
+
+#[test]
+fn a_folder_name_is_held_to_one_size_in_a_listing_and_a_change() {
+    // #2428: a name a folder's change was answered with is a name the listing takes too.
+    let mut piece = result();
+    piece.listing.as_mut().unwrap().folders[0].name = "n".repeat(5 * 1024);
+    assert_eq!(piece.check(), Ok(()));
+    piece.listing.as_mut().unwrap().folders[0].name = "n".repeat(MAX_TEXT + 1);
+    assert!(piece.check().is_err());
+}
+
+#[test]
+fn messages_read_back_count_toward_a_pieces_bytes() {
+    // #2428: with no pages, what changes read back is held to the same total.
+    let mut big = message("260", "2");
+    big.to = vec![crate::Address { name: "n".repeat(8 * 1024), email: "e".repeat(8 * 1024) }; 1000];
+    let one = crate::sync::MessageChangeDone {
+        change: crate::sync::MessageChange::Delete { id: "260".into() },
+        outcome: crate::sync::MessageOutcome::Gone,
+        there: Some(Box::new(big)),
+    };
+    let done = |n: usize| vec![one.clone(); n];
+    let mut piece = result();
+    piece.pages.clear();
+    piece.messages = done(1);
+    assert_eq!(piece.check(), Ok(()));
+    piece.messages = done(5);
+    assert!(piece.check().is_err());
+}

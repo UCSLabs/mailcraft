@@ -1230,3 +1230,33 @@ fn a_picture_past_the_most_characters_leaves_the_text_of_its_paragraph_before_it
     // "Heading", the break after it, and as much of the line as fits: the picture is past them.
     assert_eq!((text.text(), text.pictures()), (format!("Heading\n{}", "x".repeat(MAX_CHARS - 8)), vec![]));
 }
+
+/// A manual line break (Shift+Enter) ends a sentence's word and a typing step as Enter does (#2429).
+#[test]
+fn a_manual_line_break_capitalises_and_ends_the_typing_step_as_enter_does() {
+    for end in ["\n", &LINE_BREAK.to_string()] {
+        let mut body = RichBody::default();
+        for ch in "hello. world".chars() {
+            body.type_with_auto_capitalization(&ch.to_string(), "en").unwrap();
+        }
+        body.type_with_auto_capitalization(end, "en").unwrap();
+        assert!(body.plain().starts_with("Hello. World"), "{end:?}: {:?}", body.plain());
+        body.type_text("next").unwrap();
+        assert!(body.undo());
+        assert!(body.plain().starts_with("Hello. World") && !body.plain().contains("next"), "{end:?}: {:?}", body.plain());
+    }
+}
+
+/// Typed without capitalising, a manual line break is a typing step's end too: Undo takes back
+/// what came after it, then the break, each alone (#2429).
+#[test]
+fn a_manual_line_break_ends_a_plain_typing_step() {
+    let mut body = RichBody::default();
+    body.type_text("abc").unwrap();
+    body.type_text(&LINE_BREAK.to_string()).unwrap();
+    body.type_text("next").unwrap();
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc\n", "the break is kept");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc");
+}

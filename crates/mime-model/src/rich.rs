@@ -17,8 +17,9 @@
 //! fetches anything) and what it gives is reduced to the set, as text without pictures (a link
 //! keeps only an address a reader follows, `http`, `https`, `mailto`, `tel` or `cid`).
 //! A paste and a draft are read with [`from_html_with_pictures_and_others`] and
-//! [`from_html_with_pictures`]: there the reader asks about each attached picture it shows, and
-//! one that is taken stands in the text where it was. A draft of this program's keeps any link
+//! [`from_html_with_pictures`], the original a reply or forward carries (Edit Original, #1006)
+//! with [`from_quote_with_pictures`]: there the reader asks about each attached picture it
+//! shows, and one that is taken stands in the text where it was. A draft of this program's keeps any link
 //! the model accepts; a paste holds to what a reader follows.
 //! [`from_html_for_compose`], a paste into a message's body and draft reopening preserve bounded
 //! text tables with cell alignment, colours, and merged cells. [`from_html`] and tables outside
@@ -366,12 +367,12 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
 /// [`to_html`] writes them (`<div><br></div>`): a reader shows nothing there, but the owner put
 /// them there.
 pub fn from_html(html: &str) -> RichText {
-    read(html, None, false, false, false).0
+    read(html, None, false, false, false, false).0
 }
 
 /// Paste into a message body, keeping the cells of a table as an editor object.
 pub fn from_html_for_compose(html: &str) -> RichText {
-    read(html, None, false, true, false).0
+    read(html, None, false, true, false, false).0
 }
 
 /// An `<img src="cid:…">` of an HTML draft this program wrote.
@@ -401,7 +402,28 @@ pub struct ImgRef {
 /// a block that is only `<br>` stays an empty paragraph. [`from_html`] still starts a paragraph
 /// at each `<br>`. Never for received mail.
 pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> RichText {
-    read(html, Some(claim), true, true, true).0
+    read(html, Some(claim), true, true, true, false).0
+}
+
+/// [`from_html_with_pictures`] for the original a reply or forward carries (#1006), received
+/// mail made fit to quote: its pictures that `claim` takes stand in the text, and a link keeps
+/// only an address a reader follows, as in [`from_html`].
+///
+/// `None` when the original would not be taken whole, so a caller can refuse instead of sending
+/// the shorter text. Longer than [`mailcraft_html::MAX_INPUT`] is not whole: the read stops there
+/// (`data:` picture text is not credited against it; a quote does not carry it). So is a read
+/// that reaches [`mailcraft_html::MAX_BLOCKS`], rich text cut at [`mailcraft_model::rich::MAX_CHARS`]
+/// or [`mailcraft_model::rich::MAX_PARAGRAPHS`], or a link left off because the copy allowance ran
+/// out. A table past its row, column or cell cap keeps the further text in the last cell, so that
+/// stays whole.
+pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> Option<RichText> {
+    // Past what the read looks at, the tail is dropped before any block is built.
+    if html.len() > mailcraft_html::MAX_INPUT {
+        return None;
+    }
+    // Received mail: a `<br>` starts a paragraph, as in [`from_html`], so the paragraph cap covers it.
+    let (rich, _, whole) = read(html, Some(claim), false, true, false, true);
+    whole.then_some(rich)
 }
 
 /// [`from_html_with_pictures`] for a paste, whose links are held to what a reader follows as in
@@ -411,36 +433,68 @@ pub fn from_html_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Opt
 /// pictures the reading pane shows there that `claim` is never asked about (on the web, or one
 /// written into the HTML that the pane shows as a placeholder): a text never holds them.
 pub fn from_html_with_pictures_and_others(html: &str, tables: bool, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (RichText, usize) {
-    read(html, Some(claim), false, tables, false)
+    let (rich, others, _) = read(html, Some(claim), false, tables, false, false);
+    (rich, others)
 }
 
-/// The text, and how many pictures shown there it leaves out ([`pictures_among`]). `tables`:
+/// The text, how many pictures shown there it leaves out ([`pictures_among`]), and, when
+/// `report`, whether `html` was taken whole: no block cap, no rich-text cap, no link dropped for
+/// the copy allowance, and, when `keep_breaks`, no line left out because the paragraph or the
+/// document already holds [`MAX_PARAGRAPHS`] lines (the text is the same either way). `tables`:
 /// a table's cells are kept as a table where they can be (a draft keeps only its own).
 /// A `<br>` inside a block stays a manual line break when `keep_breaks` (a draft of this
 /// program's); otherwise it starts a paragraph.
-fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: bool, tables: bool, keep_breaks: bool) -> (RichText, usize) {
+///
+/// No more pictures are taken than a text can hold ([`mailcraft_model::rich::MAX_CHARS`], one
+/// each): `claim` is not asked about one past them, which is left out, as one it does not take.
+/// (The block cap is told only for a read with `claim`, `tables` and no link of the owner's
+/// kept, a quote's; any other read is never counted capped.)
+fn read(
+    html: &str,
+    claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>,
+    own: bool,
+    tables: bool,
+    keep_breaks: bool,
+    report: bool,
+) -> (RichText, usize, bool) {
     // The look and the text only: pictures written into the HTML are not decoded for this.
     // A draft of this program's keeps the links its owner wrote; anything else, what a reader
     // follows.
     let own_link: Option<fn(&str) -> Option<String>> = own.then_some(safe_link);
-    let blocks = match claim {
+    // Whether the read stopped at the block cap, so that what follows is not in `blocks`: told by
+    // the read itself, which counts before the pictures are put in their lines (that takes blocks
+    // away). Only a quote's read, with its tables and no link of the owner's, asks.
+    let (blocks, capped) = match claim {
         Some(claim) => {
+            let mut taken = 0usize;
             let mut ask = |p: &mailcraft_html::Attached<'_>| {
-                claim(&ImgRef { cid: p.cid.to_string(), width: p.width, alt: p.alt.to_string(), data: p.data.map(|d| std::sync::Arc::clone(&d.0)) })
+                if taken >= mailcraft_model::rich::MAX_CHARS {
+                    return None;
+                }
+                let id = claim(&ImgRef {
+                    cid: p.cid.to_string(),
+                    width: p.width,
+                    alt: p.alt.to_string(),
+                    data: p.data.map(|d| std::sync::Arc::clone(&d.0)),
+                });
+                taken = taken.saturating_add(usize::from(id.is_some()));
+                id
             };
             match own_link {
-                Some(accept) => mailcraft_html::parse_text_own_with(html, accept, &mut ask),
-                None if tables => mailcraft_html::parse_text_with_tables_asking(html, &mut ask),
-                None => mailcraft_html::parse_text_with(html, &mut ask),
+                Some(accept) => (mailcraft_html::parse_text_own_with(html, accept, &mut ask), false),
+                None if tables => mailcraft_html::parse_text_with_tables_asking_capped(html, &mut ask),
+                None => (mailcraft_html::parse_text_with(html, &mut ask), false),
             }
         }
-        None if tables => mailcraft_html::parse_text_with_tables(html, own_link),
-        None => mailcraft_html::parse_text(html),
+        None if tables => (mailcraft_html::parse_text_with_tables(html, own_link), false),
+        None => (mailcraft_html::parse_text(html), false),
     };
+    let capped = report && capped;
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
     let copies = read.saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
-    let mut reader = Reader { out: Vec::new(), copies, tables, keep_breaks, lines: 0 };
+    let mut reader = Reader { out: Vec::new(), copies, tables, short: false, keep_breaks, lines: 0 };
     reader.blocks(&blocks);
+    let short = reader.short;
     let (lead, trail) = edge_blank_lines(html);
     let found = !reader.out.is_empty();
     let mut out: Vec<Paragraph> = std::iter::repeat_with(Paragraph::default).take(lead).collect();
@@ -448,7 +502,40 @@ fn read(html: &str, claim: Option<&mut dyn FnMut(&ImgRef) -> Option<u32>>, own: 
     if found {
         out.extend(std::iter::repeat_with(Paragraph::default).take(trail));
     }
-    (RichText::from_paragraphs(out), pictures_among(&blocks))
+    // [`RichText::from_paragraphs`] drops text past its own caps. Counted before it runs, and high,
+    // so a miss is a refusal near the cap rather than a shorter original.
+    let over = report && !paragraphs_fit(&out);
+    let whole = !capped && !short && !over;
+    (RichText::from_paragraphs(out), pictures_among(&blocks), whole)
+}
+
+/// Whether [`RichText::from_paragraphs`] would keep `paragraphs`. The cost is high: every
+/// character counts, and each `\n` or `\r` counts again as a paragraph it may start, so a text
+/// near the cap can be refused when it would have fitted. A table costs its stored size plus one
+/// (it is dropped unless that size is under the budget), a picture costs one, and each paragraph
+/// costs one.
+fn paragraphs_fit(paragraphs: &[Paragraph]) -> bool {
+    if paragraphs.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
+        return false;
+    }
+    let mut cost = 0usize;
+    let mut made = paragraphs.len();
+    for paragraph in paragraphs {
+        cost = cost.saturating_add(1);
+        for run in &paragraph.runs {
+            let add = if let Some(table) = &run.table {
+                table.size().saturating_add(1)
+            } else if run.picture.is_some() {
+                1
+            } else {
+                let breaks = run.text.chars().filter(|c| matches!(c, '\n' | '\r')).count();
+                made = made.saturating_add(breaks);
+                run.text.chars().count().saturating_add(breaks)
+            };
+            cost = cost.saturating_add(add);
+        }
+    }
+    made < mailcraft_model::rich::MAX_PARAGRAPHS && cost < mailcraft_model::rich::MAX_CHARS
 }
 
 /// The empty paragraphs [`to_html`] wrote before the first paragraph with text and after the last.
@@ -489,6 +576,10 @@ struct Reader {
     /// What the runs still to be made may repeat of links ([`COPY_ALLOWANCE`]).
     copies: usize,
     tables: bool,
+    /// A cap dropped text, or a link the copy allowance could not keep. While `keep_breaks`, a
+    /// line past [`MAX_PARAGRAPHS`] in the paragraph or in the document counts too: it never
+    /// becomes a paragraph, so the paragraph cap would not see it.
+    short: bool,
     /// A `<br>` inside a block stays [`LINE_BREAK`] in that paragraph. A table's cells always
     /// split on `<br>`, because that is how one cell holds several lines.
     keep_breaks: bool,
@@ -513,6 +604,7 @@ impl Reader {
     fn blocks(&mut self, blocks: &[Block]) {
         for b in blocks {
             if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
+                self.short = true;
                 return;
             }
             match &b.kind {
@@ -564,14 +656,16 @@ impl Reader {
         }
         let mut spans = 0;
         let mut copies = self.copies;
+        let mut short = false;
         let mut rows = Vec::with_capacity(source.rows.len());
         for row in &source.rows {
             let mut cells = Vec::with_capacity(row.cells.len());
             for cell in &row.cells {
                 // (A picture in a cell leaves the table out, and the cells are read again as text.)
-                let mut reader = Reader { out: Vec::new(), copies, tables: false, keep_breaks: false, lines: 0 };
+                let mut reader = Reader { out: Vec::new(), copies, tables: false, short: false, keep_breaks: false, lines: 0 };
                 reader.blocks(&cell.blocks);
                 copies = reader.copies;
+                short |= reader.short;
                 spans += reader.out.iter().map(|p| p.runs.len()).sum::<usize>();
                 if spans > MAX_PASTED_SPANS || reader.out.iter().flat_map(|p| &p.runs).any(|run| run.picture.is_some()) {
                     return None;
@@ -590,6 +684,7 @@ impl Reader {
         }
         let table = PastedTable::new(source.columns, rows)?;
         self.copies = copies;
+        self.short |= short;
         Some(table)
     }
 
@@ -600,6 +695,9 @@ impl Reader {
         }
         for _ in 0..space {
             self.out.push(Paragraph::default());
+            if self.out.len() > mailcraft_model::rich::MAX_PARAGRAPHS {
+                self.short = true;
+            }
         }
     }
 
@@ -612,6 +710,7 @@ impl Reader {
         let mut lines = 1usize;
         if self.keep_breaks {
             if self.lines >= MAX_PARAGRAPHS {
+                self.short = true;
                 return;
             }
             self.lines = self.lines.saturating_add(1);
@@ -642,6 +741,7 @@ impl Reader {
                 for line in text.split('\n') {
                     if started {
                         if lines >= MAX_PARAGRAPHS || self.lines >= MAX_PARAGRAPHS {
+                            self.short = true;
                             full = true;
                             break;
                         }
@@ -662,6 +762,7 @@ impl Reader {
             for (i, line) in text.split('\n').enumerate() {
                 if i > 0 {
                     if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
+                        self.short = true;
                         return;
                     }
                     self.out.push(Paragraph::new(std::mem::take(&mut cur), list).at_level(level).aligned(align));
@@ -671,6 +772,8 @@ impl Reader {
         }
         if self.out.len() < mailcraft_model::rich::MAX_PARAGRAPHS {
             self.out.push(Paragraph::new(cur, list).at_level(level).aligned(align));
+        } else {
+            self.short = true;
         }
     }
 
@@ -688,6 +791,8 @@ impl Reader {
             self.copies -= cost;
             style.clone()
         } else {
+            // The text stays; the link does not, so the original was not taken whole.
+            self.short = true;
             Style { link: None, ..style.clone() }
         }
     }

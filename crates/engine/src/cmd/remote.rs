@@ -3231,7 +3231,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut fixed: HashSet<String> = HashSet::new();
     let mut ruleless: HashSet<String> = HashSet::new();
     for master in &series {
-        if master.recurrence.is_none() || shapes.len() >= MAX_SERIES {
+        if shapes.len() >= MAX_SERIES {
             ruleless.insert(master.id.clone());
             merged.skipped += 1;
             continue;
@@ -3239,13 +3239,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
         match waiting.get(&master.id) {
             // Deleted here, and the server is yet to hear: it stays deleted.
             Some(EventChangeKind::Delete) => merged.skipped += 1,
-            // Changed here, and the server is yet to hear: what the download has is the older.
+            // Changed here, and the server is yet to hear: what the download has is the older,
+            // whatever its rule. (Its occurrences are its own days, not events beside it.)
             Some(_) if known.contains_key(&master.id) => {
                 if let Some(here) = kept(mailbox, &known, &master.id) {
                     shapes.insert(master.id.clone(), here);
                     fixed.insert(master.id.clone());
                 }
                 merged.unchanged += 1;
+            }
+            _ if master.recurrence.is_none() => {
+                ruleless.insert(master.id.clone());
+                merged.skipped += 1;
             }
             _ => {
                 let mut fresh = series_from_remote(master, &email, offset_at);
@@ -3573,6 +3578,14 @@ pub fn apply_events(s: &mut Session, download: &EventsDownload) -> CmdResult {
 /// [`apply_events`], with what the merge came to as it is ([`Merged`]): for a host that tells
 /// the owner what was put back, and logs it.
 pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merged, CmdError> {
+    // A calendar opened by address takes events only once its list made it here, with its rights:
+    // they never make one (writable by default), nor bring back one removed while they came down.
+    // (The calendar as `merge_events` takes it: trimmed.)
+    let calendar = download.calendar.trim();
+    let here = |id: &str| s.mailbox.calendars.iter().any(|c| c.origin.account == download.account && c.origin.id.eq_ignore_ascii_case(id));
+    if calendar.starts_with(mailcraft_model::remote::OPENED_PREFIX) && !here(calendar) {
+        return Ok(Merged::default());
+    }
     let (offset_at, now) = (offset_of(s), s.now());
     // A change that no download has been able to say anything about for a day is not waited
     // for any longer (its event is outside everything that is asked for).
@@ -3751,6 +3764,8 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let mailbox = &mut s.mailbox;
     let (mut added, mut updated) = (0usize, 0usize);
+    // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
+    let mut skipped = 0usize;
     let mut listed: HashSet<String> = HashSet::new();
     for remote in &download.calendars {
         // The main one has no name of its own here: it is "the account's calendar".
@@ -3795,6 +3810,8 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 ..Default::default()
             });
             added += 1;
+        } else {
+            skipped = skipped.saturating_add(1);
         }
     }
     // What the server no longer lists: never the main one, and only when the list is all of it.
@@ -3813,24 +3830,72 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     };
     let mut dropped: Vec<Dropped> = Vec::new();
     if !gone.is_empty() {
+        // (The calendars go first: a mailbox with as many calendars as it may have then has room
+        // for one of its own to keep what wasn't sent.)
+        mailbox.calendars.retain(|calendar| !gone.contains(&calendar.id));
+        dropped = keep_unsent(mailbox, account, &gone);
         let events: Vec<Id> = mailbox.events.values().filter(|event| gone.contains(&event.calendar)).map(|event| event.id).collect();
         for id in events {
             let _ = mailbox.remove_event(id);
         }
-        mailbox.calendars.retain(|calendar| !gone.contains(&calendar.id));
-        dropped = tidy_changes(mailbox);
+        dropped.extend(tidy_changes(mailbox));
     }
     settle_calendars(mailbox);
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
+    // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
+    // its calendar is read at the group from now on, without asking at the address again.
+    if let Ok(owner) = s.mailbox.account_mut(account) {
+        for remote in download.calendars.iter().filter(|remote| !remote.group_id.is_empty()) {
+            let address = mailcraft_model::remote::opened_address(&remote.id);
+            let opened = owner.opened_calendars.iter_mut().find(|o| address.as_ref().is_some_and(|a| o.address.eq_ignore_ascii_case(a)));
+            if let Some(opened) = opened {
+                opened.group = remote.group_id.clone();
+            }
+        }
+    }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
     if added + updated + gone.len() > 0 || changed_list {
         s.mailbox_changed();
     }
     Ok(json!({
-        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "dropped": dropped_json(&dropped),
+        "added": added, "updated": updated, "removed": gone.len(), "complete": download.complete, "skipped": skipped, "dropped": dropped_json(&dropped),
         "refused": about_opened["refused"], "duplicates": about_opened["duplicates"], "listedTwice": about_opened["listedTwice"],
     }))
+}
+
+/// Why a waiting change is given up when the server no longer lists its calendar ([`keep_unsent`]).
+const CALENDAR_GONE: &str = "the server no longer lists its calendar; the event is kept on this computer";
+
+/// Keep on this computer what was made or changed here in `account`'s calendars `gone` (the
+/// server no longer lists them) and not sent yet: it would go with them, and nothing else has
+/// it. Its changes go, and the owner is told; what the server had of it stays the server's.
+fn keep_unsent(mailbox: &mut Mailbox, account: Id, gone: &[Id]) -> Vec<Dropped> {
+    let in_gone = |event: &Event| event.origin.account == account && gone.contains(&event.calendar);
+    let mut unsent: Vec<(Id, EventChangeKind)> = mailbox
+        .event_changes
+        .iter()
+        .filter(|change| change.account == account && matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update))
+        .filter(|change| mailbox.event(change.event).is_some_and(in_gone))
+        .map(|change| (change.event, change.kind))
+        .collect();
+    unsent.sort_by_key(|(id, _)| *id);
+    unsent.dedup_by_key(|(id, _)| *id);
+    let mut told = Vec::new();
+    for (id, kind) in unsent {
+        let name = called(mailbox.event(id));
+        // (The calendars that went made room for one of the mailbox's own, so this holds.)
+        if !keep_on_this_computer(mailbox, id) {
+            continue;
+        }
+        mailbox.event_changes.retain(|change| change.event != id);
+        log::warn!("calendar: an event not yet sent was in a calendar the server no longer lists; kept on this computer ({kind:?})");
+        let message = format!(
+            "{name} was in a calendar the server no longer lists, before what was done to it here was sent. It is kept on this computer only."
+        );
+        told.push(Dropped { account, kind, reason: CALENDAR_GONE, message });
+    }
+    told
 }
 
 /// Remove the calendars `ids` and their events from the mailbox, and the changes of them that

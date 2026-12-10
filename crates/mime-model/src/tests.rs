@@ -65,6 +65,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
         headers: mailcraft_model::headers::split(m.all_headers()).0,
         header_block: mailcraft_model::headers::split(m.all_headers()).1,
         hops_kept: true,
+        results_ends_kept: true,
         ..Message::default()
     }
 }
@@ -530,6 +531,8 @@ fn message() -> impl Strategy<Value = Message> {
             flag,
             importance,
             read_receipt: false,
+            // Not a header: a delivery receipt asked for here must not come back from the bytes.
+            delivery_receipt: true,
             reaction: false,
             categories,
             answered,
@@ -538,7 +541,9 @@ fn message() -> impl Strategy<Value = Message> {
             read_header: "X-Priority: 9 (not carried)\n".into(),
             read_header_cut: false,
             fresh_stamps: false,
+            sent_clear: false,
             hops_kept: false,
+            results_ends_kept: false,
             id: 7,
             account: 3,
             folder: 5,
@@ -1077,7 +1082,40 @@ fn a_message_read_here_is_split_with_its_hops_kept() {
                Received: from mail.bank.example by mx.example.org with ESMTP id 2; Tue, 3 Nov 2026 10:00:01 +0000\r\n\
                From: alerts@bank.example\r\nSubject: Hi\r\n\r\nBody\r\n";
     let m = parse(raw.as_bytes());
-    assert!(m.hops_kept);
+    assert!(m.hops_kept && m.results_ends_kept);
     assert_eq!(m.headers.iter().filter(|(name, _)| name == "Received").count(), 2);
     assert!(parse_mbox(format!("From x Tue Nov  3 10:00:00 2026\n{raw}").as_bytes()).iter().all(|m| m.hops_kept));
+}
+
+/// #2393 review: a field read into the message (`Subject`) that ends a run of
+/// `Authentication-Results` is not kept with the other lines, so where that run ended can't be
+/// told: a sender's headers below it would seem to finish a block iCloud left short. Such a message
+/// is not read by its run; one whose run a kept line ends is.
+#[test]
+fn a_run_of_results_ended_by_a_field_read_into_the_message_is_not_read_as_one() {
+    let icloud = mailcraft_model::Account {
+        kind: mailcraft_model::AccountKind::Imap,
+        email: "ada@icloud.example".into(),
+        incoming: Some(mailcraft_model::Server { host: "imap.mail.me.com".into(), port: 993, security: mailcraft_model::Security::Tls }),
+        ..mailcraft_model::Account::default()
+    };
+    let ar = |v: &str| format!("Authentication-Results: {v}\r\n");
+    let (bimi, arc) = (ar("bimi.icloud.com; bimi=none"), ar("arc.icloud.com; arc=none"));
+    let rest = [
+        ar("dmarc.icloud.com; dmarc=pass header.from=bank.example"),
+        ar("dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example"),
+        ar("spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"),
+    ]
+    .concat();
+    let read = |raw: String| Message { uid: 7, ..parse(raw.as_bytes()) };
+    // iCloud's run cut short by the sender's Subject, the rest of the block the sender's.
+    let forged = read(format!("{bimi}{arc}Subject: Your account\r\n{rest}From: alerts@bank.example\r\n\r\nbody\r\n"));
+    assert!(!forged.results_ends_kept);
+    assert!(!mailcraft_model::auth_results::vouched(Some(&icloud), &forged));
+    // The whole run, ended by a line kept on the message: read.
+    let whole = read(format!(
+        "{bimi}{arc}{rest}Received: from mail.bank.example by mx.mail.me.com; Tue, 5 Dec 2026 10:00:00 +0000\r\nSubject: Your account\r\nFrom: alerts@bank.example\r\n\r\nbody\r\n"
+    ));
+    assert!(whole.results_ends_kept);
+    assert!(mailcraft_model::auth_results::vouched(Some(&icloud), &whole));
 }

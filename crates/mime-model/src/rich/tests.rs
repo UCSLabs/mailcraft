@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use mailcraft_model::rich::{
-    Align, Built, Font, Format, ListKind, MAX_LEVEL, MAX_SIZE, MIN_SIZE, Paragraph, RichText, Run, Style, safe_color, safe_link,
+    Align, Built, Font, Format, ListKind, MAX_LEVEL, MAX_SIZE, MIN_SIZE, OBJECT, Paragraph, RichText, Run, Style, safe_color, safe_link,
 };
 use mailcraft_model::signature::{Layout, MAX_WIDTH, Signature};
 use proptest::prelude::*;
@@ -1071,4 +1071,57 @@ fn a_long_description_still_lets_its_written_picture_be_found() {
         Some(1)
     });
     assert_eq!(claimed, 1, "the tag was read for its picture");
+}
+
+#[test]
+fn a_quote_is_taken_whole_or_not_at_all() {
+    let whole = from_quote_with_pictures("<p>Hello <b>there</b></p>", &mut |_| None).expect("a short original");
+    assert!(whole.text().contains("Hello there"), "{}", whole.text());
+
+    // One block past the cap, and the tail past it: the read stops, so this is not whole.
+    let mut blocks = "<p>x</p>".repeat(mailcraft_html::MAX_BLOCKS);
+    blocks.push_str("<p>NOT-WHOLE</p>");
+    assert!(from_quote_with_pictures(&blocks, &mut |_| None).is_none(), "past the block cap");
+
+    // So is one stopped by pictures: the cap is counted on the read, before they are put in their
+    // lines (which takes blocks away), whether the text takes them or not.
+    let pictures = format!("{}<p>NOT-WHOLE</p>", r#"<img src="cid:x">"#.repeat(mailcraft_html::MAX_BLOCKS));
+    assert!(from_quote_with_pictures(&pictures, &mut |_| None).is_none(), "pictures left out, past the block cap");
+    assert!(from_quote_with_pictures(&pictures, &mut |_| Some(1)).is_none(), "pictures taken, past the block cap");
+
+    // Longer than what the read looks at. Checked before the read, so it stays cheap.
+    let long = "a".repeat(mailcraft_html::MAX_INPUT + 1);
+    assert!(from_quote_with_pictures(&long, &mut |_| None).is_none(), "past the input cap");
+
+    let chars = format!("<p>{}</p>", "a".repeat(mailcraft_model::rich::MAX_CHARS + 1));
+    assert!(from_quote_with_pictures(&chars, &mut |_| None).is_none(), "past the character cap");
+
+    let lines = format!("<pre>{}</pre>", "x\n".repeat(mailcraft_model::rich::MAX_PARAGRAPHS + 1));
+    assert!(from_quote_with_pictures(&lines, &mut |_| None).is_none(), "past the paragraph cap");
+
+    // Each line of the link is charged the address again, past the copy allowance. The address
+    // stays under the link cap, or it would be left off for that and not for the allowance.
+    let href = format!("https://example.com/{}", "a".repeat(2_000));
+    let linked = format!("<pre><a href=\"{href}\">{}</a></pre>", "x\n".repeat(80));
+    assert!(from_quote_with_pictures(&linked, &mut |_| None).is_none(), "a link the copy allowance cannot keep");
+
+    // Further rows are not a loss: their text stays, in the last cell.
+    let rows: String = (0..mailcraft_html::MAX_TABLE_ROWS + 5).map(|i| format!("<tr><td>r{i}</td></tr>")).collect();
+    let last = mailcraft_html::MAX_TABLE_ROWS + 4;
+    let table = from_quote_with_pictures(&format!("<table>{rows}</table>"), &mut |_| None).expect("further rows stay in the last cell");
+    assert!(table.text().contains(&format!("r{last}")), "{}", table.text());
+}
+
+#[test]
+fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
+    // `clean_line` drops a control other than a tab, and an object character; `lines` turns `\r`
+    // into a paragraph break. Neither is a cap, so a short original that holds them is taken whole.
+    let html = format!("<p>Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please</p>");
+    let rich = from_quote_with_pictures(&html, &mut |_| None).expect("cleaning is not a cap");
+    let text = rich.text();
+    assert!(text.contains("Keep") && text.contains("please"), "{text}");
+    // The same characters still in a run, which is where a comparison with the cleaned text would
+    // disagree (`\r` becomes a break, the others go).
+    let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
+    assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
 }

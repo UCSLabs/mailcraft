@@ -173,10 +173,10 @@ fn the_split_form_round_trips() {
     let saved = save(&path, &mb).unwrap();
     assert!(saved.bytes > 0 && saved.blobs > 0 && !saved.unchanged);
 
-    // The mailbox file is format 4 and holds no content; each content file is named by the
+    // The mailbox file is format 5 and holds no content; each content file is named by the
     // SHA-256 of what is in it, in the folder of its first two digits.
     let head = fs::read(&path).unwrap();
-    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[4u8, 0, 0, 0, 0, 0, 0, 0][..]));
+    assert_eq!((&head[..16], &head[16..24]), (&b"MailCraft index\n"[..], &[5u8, 0, 0, 0, 0, 0, 0, 0][..]));
     assert!(saved.compacted && saved.bytes == head.len() as u64);
     let content: u64 = mb.messages.values().map(|m| m.size()).sum();
     assert!(saved.bytes < content / 4, "{} of {content}", saved.bytes);
@@ -663,6 +663,35 @@ fn a_mailbox_kept_elsewhere_through_a_link_stays_there() {
     save_single(&path, &mb).unwrap();
     assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
     assert!(crate::io::read_mailbox(&fs::read(&real).unwrap()).unwrap() == mb);
+}
+
+/// A link to a mailbox file not made yet (a mailbox started through a link) leads there too: the
+/// first save makes the file where the link leads, and the link stays a link. The lock taken
+/// through the link before the file was there is the one the file's own name takes (#2432).
+#[test]
+fn a_link_to_a_mailbox_not_made_yet_leads_there() {
+    let tmp = Temp::new("linked-ahead");
+    let real = tmp.0.join("elsewhere").join("real.mailcraft");
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    let path = tmp.file();
+    // (Relative, as a link made by hand often is: from the link's folder.)
+    if !link(Path::new("elsewhere/real.mailcraft"), &path) {
+        eprintln!("links to files can't be made here");
+        return;
+    }
+    let held = crate::mailbox_lock::lock(&path).unwrap();
+    assert!(held.is_some());
+    let mb = mailbox(8);
+    save(&path, &mb).unwrap();
+    assert!(fs::symlink_metadata(&path).unwrap().file_type().is_symlink(), "still a link");
+    assert!(whole(&real) == mb && whole(&path) == mb);
+    assert_eq!(crate::mailbox_lock::lock(&real).unwrap_err(), crate::mailbox_lock::Taken);
+    drop(held);
+    // (Links that go round lead nowhere: the link itself, as before.)
+    let (a, b) = (tmp.0.join("a.mailcraft"), tmp.0.join("b.mailcraft"));
+    if link(&b, &a) && link(&a, &b) {
+        assert_eq!(resolve(&a), a);
+    }
 }
 
 #[test]
@@ -2119,6 +2148,9 @@ mod pack_tests;
 
 #[path = "store_original_tests.rs"]
 mod original;
+
+#[path = "store_send_state_tests.rs"]
+mod send_state;
 
 /// #702: the order the owner put the accounts in goes into the mailbox file with the save after
 /// the move, and comes back from it; the default account stays the first added.
