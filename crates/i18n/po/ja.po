@@ -4393,6 +4393,11 @@ msgstr "{date}に完了"
 msgid "Completed."
 msgstr "完了しました。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6920,7 +6925,7 @@ msgid "Find a Time"
 msgstr "日時の検索"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
 msgstr "フォントを検索"
@@ -7224,6 +7229,11 @@ msgstr "フォントの色"
 #, fuzzy
 msgid "Font Size"
 msgstr "フォント サイズ"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10064,7 +10074,7 @@ msgid "Looking at the server's certificate…"
 msgstr "サーバーの証明書を確認中…"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "フォントを検索中…"
@@ -18704,6 +18714,11 @@ msgstr "1 行"
 msgid "Size"
 msgstr "サイズ"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20986,6 +21001,11 @@ msgstr "作成中のメッセージに、保存されていない変更があり
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "作成中のメッセージは下書きに保存されました。リンクから新しいメッセージが開きました"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs

@@ -80,6 +80,7 @@ impl Session {
         }
         self.compose_seq = self.compose_seq.saturating_add(1);
         c.id = self.compose_seq;
+        self.start_in_compose_font(&mut c);
         let behind = self.agent.is_some() && self.compose.as_ref().is_some_and(|c| c.owner_changed);
         if behind {
             self.composing.push(c);
@@ -87,6 +88,19 @@ impl Session {
             self.composing.push(was);
         }
         Ok(self.compose_seq)
+    }
+
+    /// A new message, reply or forward (not a draft opened again, nor a message sent again) is
+    /// written in the owner's font and size for new messages (#2528): what the owner types takes
+    /// them, wherever the caret is put, unless the text there has a font or size of its own.
+    fn start_in_compose_font(&self, c: &mut Compose) {
+        use crate::session::{BodyFormat, ComposeMode};
+        let fresh =
+            matches!(c.mode, ComposeMode::New | ComposeMode::Reply | ComposeMode::ReplyAll | ComposeMode::Forward) && c.draft.is_none() && !c.dirty;
+        if !fresh || c.format == BodyFormat::Plain {
+            return;
+        }
+        c.body.set_base_look(self.prefs.compose_font.clone(), self.prefs.compose_size);
     }
 
     /// Give an id to a message being written that has none (one a host put there itself), and

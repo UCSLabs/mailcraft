@@ -4391,6 +4391,11 @@ msgstr "Completata il {date}"
 msgid "Completed."
 msgstr "Completata."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6927,7 +6932,7 @@ msgid "Find a Time"
 msgstr "Trova un orario"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
 msgstr "Trova un carattere"
@@ -7229,6 +7234,11 @@ msgstr "Colore carattere"
 #, fuzzy
 msgid "Font Size"
 msgstr "Dimensione carattere"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10067,7 +10077,7 @@ msgid "Looking at the server's certificate…"
 msgstr "Esame del certificato del server…"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "Ricerca dei caratteri…"
@@ -18693,6 +18703,11 @@ msgstr "Riga singola"
 msgid "Size"
 msgstr "Dimensione"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -20974,6 +20989,11 @@ msgstr "Il messaggio che si sta scrivendo contiene modifiche non salvate."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Il messaggio che stavi scrivendo è stato salvato in Bozze; un link ne ha aperto uno nuovo"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs

@@ -95,6 +95,10 @@ pub struct RichBody {
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
+    /// The font and size text is typed in where the text around the caret names none: the
+    /// owner's font for new messages (File › Options › Compose, #2528). Clicking about keeps it.
+    #[serde(skip)]
+    base: (Option<super::Font>, Option<u8>),
 }
 
 /// A body as stored: plain text (what a message being written held before rich text), or the
@@ -159,8 +163,16 @@ impl RichBody {
         self.pending.clone().unwrap_or_else(|| {
             let mut style = self.text.style_at(self.selection.start());
             style.link = None;
+            style.font = style.font.or_else(|| self.base.0.clone());
+            style.size = style.size.or(self.base.1);
             style
         })
+    }
+
+    /// Type in `font` and `size` wherever the text around the caret names none
+    /// ([`RichBody::typing_style`]); `None` for the message's own (#2528).
+    pub fn set_base_look(&mut self, font: Option<super::Font>, size: Option<u8>) {
+        self.base = (font, size.map(super::clamp_size));
     }
 
     /// The look Format Painter copied and has yet to put down.
@@ -389,9 +401,22 @@ impl RichBody {
         Ok(true)
     }
 
-    /// Put a pasted document over the selection.
+    /// Put a pasted document over the selection. Plain text takes the font and size text is
+    /// typed in for this message ([`RichBody::set_base_look`]), as the text around it does.
     pub fn paste(&mut self, fragment: &RichText) -> Result<(), ModelError> {
         let sel = self.selection;
+        let mut fragment = std::borrow::Cow::Borrowed(fragment);
+        if self.base != (None, None) && *fragment == RichText::from_plain(&fragment.text()) {
+            let len = fragment.len();
+            let owned = fragment.to_mut();
+            if let Some(font) = self.base.0.clone() {
+                owned.format(0, len, &Format::Font(Some(font)))?;
+            }
+            if let Some(size) = self.base.1 {
+                owned.format(0, len, &Format::Size(Some(size)))?;
+            }
+        }
+        let fragment = fragment.as_ref();
         self.edit(false, |t, s| {
             t.delete(sel.start(), sel.end())?;
             let end = t.insert_rich(sel.start(), fragment)?;
@@ -601,6 +626,23 @@ impl RichBody {
     /// Change how the selection looks; with nothing selected, how the next typed character will.
     pub fn format(&mut self, change: Format) -> Result<(), ModelError> {
         let sel = self.selection;
+        // The message's own font or size, chosen for what is typed next (nothing selected): so it
+        // stays as the owner types on, instead of the font for new messages coming back at the
+        // next character. A change to selected text changes that text alone.
+        match &change {
+            _ if !sel.is_empty() => {}
+            Format::Font(None) => self.base.0 = None,
+            Format::Size(None) => self.base.1 = None,
+            Format::Look(look) => {
+                if look.font.is_none() {
+                    self.base.0 = None;
+                }
+                if look.size.is_none() {
+                    self.base.1 = None;
+                }
+            }
+            _ => {}
+        }
         if sel.is_empty() {
             if let Format::Link(Some(url)) = &change
                 && super::safe_link(url).is_none()
@@ -717,6 +759,8 @@ impl RichBody {
         })?;
         if sel.is_empty() {
             self.pending = Some(Style::default());
+            // Plain means plain from here on, not the message's font again at the next character.
+            self.base = (None, None);
         }
         self.typing = None;
         Ok(())

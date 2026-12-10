@@ -914,6 +914,54 @@ fn accent_swatches(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 /// File › Options › Spelling: as-you-type, the default language, the two ignore switches, and the
 /// custom dictionary. Every change is a command.
+/// The font and size new messages, replies and forwards are written in (#2528): the message's
+/// own, or any installed family (as the Font menu lists them) and a size.
+fn compose_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
+    let (font, size) = (app.session.prefs.compose_font.clone(), app.session.prefs.compose_size);
+    let own = tl!("The message's own");
+    row(ui, tl!("Font for new mail"), |ui| {
+        let ctx = ui.ctx().clone();
+        crate::fonts::ask(&ctx);
+        let shown = font.as_ref().map_or_else(|| own.to_string(), |f| f.key().to_string());
+        let r = egui::ComboBox::from_id_salt("opt_compose_font").selected_text(shown).height(320.0).show_ui(ui, |ui| {
+            if ui.selectable_label(font.is_none(), own).clicked() {
+                let _ = app.run("file.options", json!({"composeFont": null}));
+            }
+            let key = egui::Id::unique("mailcraft-compose-font-search");
+            let mut query: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+            crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut query).hint_text(tl!("Find a font")).char_limit(64).desired_width(190.0)));
+            ui.data_mut(|d| d.insert_temp(key, query.clone()));
+            let Some(index) = crate::fonts::index(&ctx) else {
+                ui.label(tl!("Looking for fonts…"));
+                return;
+            };
+            let needle = query.trim().to_lowercase();
+            let chosen = font.as_ref().map(|f| f.key().to_string());
+            for family in index.menu().iter().filter(|family| needle.is_empty() || family.folded.contains(&needle)).take(200) {
+                if ui.selectable_label(chosen.as_deref() == Some(family.folded.as_str()), family.name.as_str()).clicked() {
+                    let value = format!("{}, {}", family.name, crate::fonts::generic_family(&ctx, &family.folded));
+                    let _ = app.run("file.options", json!({"composeFont": value}));
+                }
+            }
+        });
+        app.hit.add("optComposeFont", 0, r.response.rect);
+    });
+    row(ui, tl!("Size for new mail"), |ui| {
+        let shown = size.map_or_else(|| own.to_string(), |n| n.to_string());
+        let r = egui::ComboBox::from_id_salt("opt_compose_size").selected_text(shown).show_ui(ui, |ui| {
+            if ui.selectable_label(size.is_none(), own).clicked() {
+                let _ = app.run("file.options", json!({"composeSize": null}));
+            }
+            for n in [8u8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36] {
+                if ui.selectable_label(size == Some(n), n.to_string()).clicked() {
+                    let _ = app.run("file.options", json!({"composeSize": n}));
+                }
+            }
+        });
+        app.hit.add("optComposeSize", 0, r.response.rect);
+    });
+}
+
 fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let show_spelling = egui::Id::unique("backstage-show-spelling");
     if ui.ctx().data(|d| d.get_temp::<bool>(show_spelling).unwrap_or(false)) {
@@ -1252,6 +1300,8 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    section(ui, tl!("Compose"), t);
+    compose_options(app, ui, t);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).

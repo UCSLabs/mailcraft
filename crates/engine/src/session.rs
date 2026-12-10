@@ -1024,6 +1024,20 @@ pub struct Doc<'a> {
     pub plain: bool,
 }
 
+/// A saved font this version can't read (a hand-edited file's, a later version's) is the
+/// message's own, and the rest of the preferences still load (#2528).
+fn lenient_font<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<mailcraft_model::rich::Font>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// A saved size out of range is brought into it; one that is no number is the message's own.
+fn lenient_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    let (least, most) = (u64::from(mailcraft_model::rich::MIN_SIZE), u64::from(mailcraft_model::rich::MAX_SIZE));
+    Ok(value.as_u64().and_then(|n| u8::try_from(n.clamp(least, most)).ok()))
+}
+
 /// Preferences the engine acts on (File › Options); the front end saves them between runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1048,6 +1062,13 @@ pub struct Prefs {
     pub mark_read_on_open: bool,
     /// Which message is selected after the selected one is archived, deleted or moved (#1604).
     pub after_removal: AfterRemoval,
+    /// The font new messages, replies and forwards are written in (File › Options › Compose,
+    /// #2528); `None`: the message's own.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_font")]
+    pub compose_font: Option<mailcraft_model::rich::Font>,
+    /// Their size in points; `None`: the message's own.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_size")]
+    pub compose_size: Option<u8>,
     /// How many seconds a message stays in the reading pane before it is marked read (#1757,
     /// at most [`READ_DELAY_MAX`]); 0 marks it at once. A message opened in a window of its own is
     /// marked at once whatever this says.
@@ -1157,6 +1178,8 @@ impl Default for Prefs {
     fn default() -> Self {
         Prefs {
             columns: Default::default(),
+            compose_font: None,
+            compose_size: None,
             twelve_hour: true,
             week_start: Weekday::Sun,
             clock_chosen: None,
