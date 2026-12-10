@@ -149,15 +149,19 @@ pub(crate) fn small_frame_with_width(ui: &mut Ui, icon: &str, label: Option<&str
     if on {
         bg(ui, r, &resp, checked, &t);
     }
+    let rtl = crate::rtl::is_rtl();
     let icon_x = if label.is_some() { 12.0 } else { (width - if menu { 10.0 } else { 0.0 }) / 2.0 };
-    let ic = Rect::from_center_size(pos2(r.min.x + icon_x, r.center().y), vec2(16.0, 16.0));
+    let ic_x = if rtl { r.max.x - icon_x } else { r.min.x + icon_x };
+    let ic = Rect::from_center_size(pos2(ic_x, r.center().y), vec2(16.0, 16.0));
     let (c, a) = if on { (t.icon, t.accent) } else { (t.text_disabled, t.text_disabled) };
     icons::paint(ui.painter(), ic, icon, c, a);
     if let Some(l) = label {
-        ui.painter().text(pos2(r.min.x + 24.0, r.center().y), Align2::LEFT_CENTER, l, regular(11.5), if on { t.text } else { t.text_disabled });
+        let (text_x, align) = if rtl { (r.max.x - 24.0, Align2::RIGHT_CENTER) } else { (r.min.x + 24.0, Align2::LEFT_CENTER) };
+        ui.painter().text(pos2(text_x, r.center().y), align, l, regular(11.5), if on { t.text } else { t.text_disabled });
     }
     if menu {
-        icons::paint(ui.painter(), Rect::from_center_size(pos2(r.max.x - 7.0, r.center().y), vec2(8.0, 8.0)), "dropdown", c, a);
+        let drop_x = if rtl { r.min.x + 7.0 } else { r.max.x - 7.0 };
+        icons::paint(ui.painter(), Rect::from_center_size(pos2(drop_x, r.center().y), vec2(8.0, 8.0)), "dropdown", c, a);
     }
     resp
 }
@@ -170,12 +174,16 @@ pub fn stack(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// A ribbon group: content, a centred label below and a divider on the right.
+/// A ribbon group: content, a centred label below and a divider at the trailing edge.
 pub fn group(ui: &mut Ui, title: &str, app: &mut MailApp, add: impl FnOnce(&mut Ui, &mut MailApp)) {
     let t = Tokens::get(ui.ctx());
     let key = crate::ribbon::hit_id(title);
     let title = tl!(title);
     let label_w = text_w(ui, title, 11.0);
+    let rtl = crate::rtl::is_rtl();
+    if rtl {
+        group_end(ui, ui.cursor().min.y);
+    }
     let start = ui.cursor().min;
     let inner = ui.vertical(|ui| {
         ui.set_min_width(label_w + 10.0);
@@ -189,7 +197,9 @@ pub fn group(ui: &mut Ui, title: &str, app: &mut MailApp, add: impl FnOnce(&mut 
     // The group's name, with room above it under the buttons' labels.
     let at = ui.painter().text(pos2(r.center().x, r.max.y - 8.0), Align2::CENTER_CENTER, title, regular(11.0), t.group_label);
     app.hit.add("ribbonGroup", key, at);
-    group_end(ui, start.y);
+    if !rtl {
+        group_end(ui, start.y);
+    }
 }
 
 /// The divider after a group that started at `top`, and the room round it.
@@ -231,7 +241,8 @@ pub fn mi_check(ui: &mut Ui, app: &mut MailApp, label: &str, checked: bool, id: 
     let mark = egui::RichText::new("✓");
     let mark = if checked { mark } else { mark.color(Color32::TRANSPARENT) };
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new((mark, tl!(label))).selected(checked).min_size(vec2(190.0, 0.0)));
+    let button = if crate::rtl::is_rtl() { egui::Button::new((tl!(label), mark)) } else { egui::Button::new((mark, tl!(label))) };
+    let resp = ui.add_enabled(enabled, button.selected(checked).min_size(vec2(190.0, 0.0)));
     if resp.clicked() {
         let _ = app.run(id, params);
         ui.close();
@@ -304,14 +315,11 @@ pub fn icon_text_button(ui: &mut Ui, icon: &str, label: &str, enabled: bool) -> 
         ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let c = if enabled { t.icon } else { t.text_disabled };
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(r.min.x + 13.0, r.center().y), vec2(16.0, 16.0)),
-        icon,
-        c,
-        if enabled { t.accent } else { c },
-    );
-    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, regular(12.0), if enabled { t.text } else { t.text_disabled });
+    let rtl = crate::rtl::is_rtl();
+    let (icon_x, text_x, align) =
+        if rtl { (r.max.x - 13.0, r.max.x - 26.0, Align2::RIGHT_CENTER) } else { (r.min.x + 13.0, r.min.x + 26.0, Align2::LEFT_CENTER) };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), icon, c, if enabled { t.accent } else { c });
+    ui.painter().text(pos2(text_x, r.center().y), align, label, regular(12.0), if enabled { t.text } else { t.text_disabled });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     resp
 }

@@ -271,9 +271,11 @@ fn menu_with(resp: &Response, kind: Kind, selected: bool, takes: Takes, text_onl
     let paste = ctx.data(|d| d.get_temp::<bool>(pasting())).unwrap_or(false);
     let (mut chosen, mut keyboard) = (None, false);
     let mut contents = |ui: &mut Ui| {
-        let extra_keyboard = extra(ui);
-        (chosen, keyboard) = items(ui, kind, text_only, selected, paste);
-        keyboard |= extra_keyboard;
+        crate::rtl::body(ui, |ui| {
+            let extra_keyboard = extra(ui);
+            (chosen, keyboard) = items(ui, kind, text_only, selected, paste);
+            keyboard |= extra_keyboard;
+        });
     };
     let open = match nested.as_mut() {
         Some(n) => {
