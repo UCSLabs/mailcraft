@@ -859,3 +859,23 @@ fn qp_line_start_after_a_soft_break_is_encoded() {
         assert_eq!(back.as_bytes(), text);
     }
 }
+#[test]
+fn address_domain_literals_round_trip_with_angle_brackets_and_escapes() {
+    for email in [r"person@[tag:a>b]", r"person@[tag:a\]b>c]", r#"person@[tag:a"b>c]"#] {
+        let addresses = [Address { name: "Person".into(), email: email.into() }, Address { name: String::new(), email: "other@example.org".into() }];
+        let header = crate::address::format_list(&addresses);
+        assert_eq!(crate::address::parse_list(&header), addresses, "{header}");
+    }
+}
+
+#[test]
+fn unicode_whitespace_in_addresses_survives_mime_reading() {
+    for email in ["user@example\u{a0}", "\u{a0}user@example.org", "user@example\u{2003}"] {
+        let address = a("", email);
+        let message = Message { to: vec![address.clone()], ..Message::default() };
+        assert_eq!(parse(&write(&message, &WriteOptions::default())).to.as_slice(), std::slice::from_ref(&address), "{email:?}");
+        for header in [format!("\t{email} \t"), format!(" < {email} \t> "), format!("<@relay.example.org: \t{email} \t>")] {
+            assert_eq!(crate::address::parse_list(&header).as_slice(), std::slice::from_ref(&address), "{header:?}");
+        }
+    }
+}

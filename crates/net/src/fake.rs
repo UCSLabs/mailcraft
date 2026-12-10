@@ -444,6 +444,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) offer_starttls: bool,
     /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
     pub(crate) offer_dsn: bool,
+    /// Say internationalized addresses and headers are accepted (RFC 6531).
+    pub(crate) offer_smtputf8: bool,
     /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
     /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
@@ -1229,7 +1231,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             };
             let starttls = if world.offer_starttls && !secured { "250-STARTTLS\r\n" } else { "" };
             let dsn = if world.offer_dsn { "250-DSN\r\n" } else { "" };
-            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}{dsn}250 HELP")
+            let smtputf8 = if world.offer_smtputf8 { "250-SMTPUTF8\r\n" } else { "" };
+            format!("250-fake.example.org\r\n250-8BITMIME\r\n250-SIZE 10485760\r\n{auth}{starttls}{dsn}{smtputf8}250 HELP")
         } else if upper == "STARTTLS" && world.offer_starttls && !secured {
             let upgrade = world.starttls_upgrade.clone();
             drop(world);

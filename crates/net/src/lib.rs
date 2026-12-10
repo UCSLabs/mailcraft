@@ -236,6 +236,7 @@ mod native {
                     P::Io(text) => P::Io(blank(text)),
                     P::Protocol(text) => P::Protocol(blank(text)),
                     P::Rejected(text) => P::Rejected(blank(text)),
+                    P::UnsupportedMessage(text) => P::UnsupportedMessage(blank(text)),
                     P::Auth(text) => P::Auth(blank(text)),
                 }),
                 NetError::ConsentNeeded(text) => NetError::ConsentNeeded(clean(text)),
@@ -274,7 +275,7 @@ mod native {
         /// Whether the connection the error came from can't be used any more.
         pub(crate) fn is_fatal(&self) -> bool {
             use mailcraft_proto::ProtoError as P;
-            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_)) | NetError::Config(_))
+            !matches!(self, NetError::Proto(P::Rejected(_) | P::UnsupportedMessage(_) | P::Auth(_)) | NetError::Config(_))
         }
     }
 

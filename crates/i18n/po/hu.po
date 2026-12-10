@@ -28296,6 +28296,11 @@ msgstr "A szerver nem úgy köszönt, mint egy IMAP szerver."
 msgid "the server didn't take it ({why})"
 msgstr "A szerver nem vitte el ({why})"
 
+#. why a mail server couldn't be used
+#: crates/proto/src/smtp.rs
+msgid "the server does not support internationalized e-mail addresses or headers"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy

@@ -47,6 +47,9 @@ use super::up::MARKER;
 use crate::NetError;
 use crate::http::{self, Reply, Url};
 
+#[cfg(test)]
+mod drafts_tests;
+
 /// An attachment smaller than this is added directly; a larger one through an upload session.
 pub(crate) const DIRECT_LIMIT: u64 = 3 * 1024 * 1024;
 /// The bytes of one piece of an upload (ten times 320 KiB, under Graph's 4 MB).
@@ -128,7 +131,7 @@ fn piece(id: &str) -> Option<String> {
 }
 
 pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Result<(), NetError> {
-    if !marker_ok(&d.marker) {
+    if !marker_ok(&d.marker) || !recipients_safe(d) {
         done.refused = Some(400);
         return Ok(());
     }
@@ -216,6 +219,16 @@ pub(super) fn one(graph: &Graph<'_>, d: &DraftUp, done: &mut DraftDone) -> Resul
         }
     }
     Ok(())
+}
+
+fn recipients_safe(d: &DraftUp) -> bool {
+    [&d.to, &d.cc, &d.bcc, &d.reply_to].into_iter().flatten().all(|list| {
+        list.len() <= MAX_RECIPIENTS
+            && list.iter().all(|a| {
+                let email = a.email.trim_matches([' ', '\t']);
+                email.chars().count() <= 320 && !email.chars().any(|c| c.is_ascii_control())
+            })
+    })
 }
 
 /// A draft a listing found.
@@ -566,7 +579,7 @@ fn recipients(list: &[Address]) -> Value {
         list.iter()
             .filter(|a| !a.email.trim().is_empty())
             .take(MAX_RECIPIENTS)
-            .map(|a| json!({"emailAddress": {"address": clean(a.email.trim()), "name": clean(a.name.trim())}}))
+            .map(|a| json!({"emailAddress": {"address": a.email.trim_matches([' ', '\t']), "name": clean(a.name.trim())}}))
             .collect(),
     )
 }

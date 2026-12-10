@@ -886,10 +886,9 @@ fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetErr
     }
 }
 
-/// `local@domain` in visible ASCII: an address Graph can be handed in a header field.
+/// A canonical address Graph can be handed in a header field.
 fn is_address(email: &str) -> bool {
-    let plain = email.len() <= MAX_ADDRESS && email.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'<' | b'>' | b',' | b';' | b'"'));
-    plain && email.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'))
+    email.len() <= MAX_ADDRESS && mailcraft_model::canonical_email(email).is_some_and(|canonical| canonical == email)
 }
 
 /// [`send`] through Graph at `base`.
@@ -1000,7 +999,7 @@ fn mime_body_with(message: &Message, options: &SendOptions) -> Result<String, Ne
     // Leaving someone out silently would be worse than not sending.
     let mut anyone = false;
     for address in message.recipients() {
-        let email = address.email.trim();
+        let email = address.email.trim_matches([' ', '\t']);
         if email.is_empty() {
             continue;
         }
@@ -2434,6 +2433,8 @@ mod tasks;
 
 mod contacts;
 pub use contacts::{ContactsRead, MAX_DEPTH, MAX_FOLDER_CONTACTS, push_contacts, read_contacts};
+#[cfg(test)]
+mod address_send_tests;
 #[cfg(test)]
 mod contacts_tests;
 pub use tasks::{push_tasks, tasks};

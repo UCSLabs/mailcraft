@@ -233,6 +233,19 @@ fn sending_files_the_message_and_marks_the_original() {
     assert!(!copy.read && copy.bcc.is_empty() && copy.body.text.starts_with("note to self"));
 }
 
+#[test]
+fn sending_keeps_a_quoted_local_part() {
+    for email in [r#""test 2"@example.org"#, "o'brien@example.org"] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({"to": email, "subject": "Hello"}));
+        let checked = run(&mut s, "compose.checkNames", json!({}));
+        assert_eq!(checked["unresolved"], json!([]));
+        let result = run(&mut s, "compose.send", json!({}));
+        let message = s.mailbox.message(result["id"].as_u64().unwrap()).unwrap();
+        assert_eq!(message.to, [mailcraft_model::Address::new("", email)]);
+    }
+}
+
 /// A `mailto:` link starts a message with its recipients, subject and body, and with nothing else
 /// it names; it can't make itself the sender, add an attachment or smuggle a header in.
 #[test]

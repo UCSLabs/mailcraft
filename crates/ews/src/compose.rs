@@ -423,12 +423,11 @@ impl SendMessage {
     fn build(message: &Message, save_copy: bool) -> Result<Self, Unsendable> {
         let mut anyone = false;
         for address in message.recipients() {
-            let email = address.email.trim();
+            let email = address.email.trim_matches([' ', '\t']);
             if email.is_empty() {
                 continue;
             }
-            let ok = email.split_once('@').is_some_and(|(local, host)| !local.is_empty() && !host.is_empty())
-                && !email.chars().any(|c| c.is_control() || c.is_whitespace() || c == '<' || c == '>');
+            let ok = mailcraft_model::canonical_email(email).is_some_and(|canonical| canonical == email);
             if !ok {
                 return Err(Unsendable::BadAddress);
             }

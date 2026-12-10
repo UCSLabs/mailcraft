@@ -862,7 +862,7 @@ fn the_outbox_is_sent_in_one_session() {
         from: Address::new("Ada Lovelace", "ada@example.org"),
         to: to(&["bob@example.org"]),
         cc: to(&["carol@example.org"]),
-        bcc: to(&["erin@example.org", "BOB@example.org"]),
+        bcc: to(&["erin@example.org", "bob@EXAMPLE.ORG"]),
         subject: "Lunch".into(),
         date: SENT_AT,
         body: mailcraft_model::Body { text: "See you at noon.\r\n.\r\n.. two dots\r\n".into(), html: None },
@@ -1041,6 +1041,42 @@ fn one_message_is_sent() {
     smtp.world().refuse = vec!["bob@example.org".into()];
     assert_eq!(send(&account, PASSWORD, &message).map_err(|e| e.to_string()), Err("the server said: bob@example.org: 550 5.1.1 no such user".into()));
     assert!(matches!(send(&Account::default(), PASSWORD, &message), Err(NetError::Config(_))));
+}
+
+#[test]
+fn unsupported_international_mail_does_not_block_the_rest_of_the_outbox() {
+    let smtp = Fake::smtp(smtp_world());
+    let mut request = request(account(None, Some(&smtp)), local_folders());
+    request.outbox = vec![
+        Message { id: 501, to: vec![Address::new("", "δοκιμή@example.org")], subject: "International".into(), ..Default::default() },
+        Message { id: 502, to: vec![Address::new("", "bob@example.org")], subject: "ASCII".into(), ..Default::default() },
+    ];
+
+    let result = sync(&request);
+    assert_eq!(result.sent, [502], "{result:?}");
+    assert_eq!(result.errors.len(), 1, "{result:?}");
+    assert!(result.errors[0].contains("internationalized"), "{result:?}");
+    assert!(result.refused.is_empty());
+    let world = smtp.world();
+    assert_eq!((world.connections, world.delivered.len()), (1, 1));
+    assert_eq!(world.delivered[0].recipients, ["bob@example.org"]);
+}
+
+#[test]
+fn quoted_and_internationalized_addresses_reach_a_fake_smtp_server() {
+    let smtp = Fake::smtp(SmtpWorld { auth: false, offer_smtputf8: true, ..smtp_world() });
+    let account = account(None, Some(&smtp));
+    let quoted = r#""first last"@example.org"#;
+    let international = "δοκιμή@example.org";
+    let message =
+        Message { to: vec![Address::new("Example Person", quoted), Address::new("", international)], subject: "Hello".into(), ..Default::default() };
+    assert_eq!(send(&account, PASSWORD, &message), Ok(()));
+    let world = smtp.world();
+    assert_eq!(world.delivered.len(), 1);
+    assert_eq!(world.delivered[0].recipients, [quoted, international]);
+    assert!(world.log.iter().any(|line| line.starts_with("MAIL FROM:") && line.contains("SMTPUTF8") && line.contains("BODY=8BITMIME")));
+    assert!(world.delivered[0].data.contains(quoted));
+    assert!(world.delivered[0].data.contains(international));
 }
 
 #[test]

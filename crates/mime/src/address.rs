@@ -41,10 +41,10 @@ impl Parts {
         let address = match parts.angle {
             Some((angle, _)) => {
                 let name = decoded(&parts.text);
-                Address { name: if name.is_empty() { comment } else { name }, email: without_route(angle.trim()).to_string() }
+                Address { name: if name.is_empty() { comment } else { name }, email: without_route(angle.trim_matches([' ', '\t'])).to_string() }
             }
             None => {
-                let raw = parts.raw.trim();
+                let raw = parts.raw.trim_matches([' ', '\t']);
                 if raw.is_empty() {
                     // Nothing, or a comment on its own.
                     return;
@@ -67,7 +67,7 @@ impl Parts {
 
 /// `user@host` from the obsolete routed form `@a,@b:user@host`.
 fn without_route(angle: &str) -> &str {
-    if angle.starts_with('@') { angle.rsplit_once(':').map_or(angle, |(_, address)| address.trim()) } else { angle }
+    if angle.starts_with('@') { angle.rsplit_once(':').map_or(angle, |(_, address)| address.trim_matches([' ', '\t'])) } else { angle }
 }
 
 /// Parse an address header (`To`, `Cc`, `From`…), leniently.
@@ -139,15 +139,25 @@ pub(crate) fn parse_list(s: &str) -> Vec<Address> {
                 }
                 let mut address = String::new();
                 let mut quoted = false;
+                let mut literal = false;
                 while let Some(q) = chars.next() {
                     match q {
+                        '\\' if quoted || literal => {
+                            address.push(q);
+                            address.extend(chars.next());
+                        }
+                        ']' if literal => {
+                            literal = false;
+                            address.push(q);
+                        }
+                        '[' if !quoted && address.ends_with('@') => {
+                            literal = true;
+                            address.push(q);
+                        }
+                        q if literal => address.push(q),
                         '"' => {
                             quoted = !quoted;
                             address.push(q);
-                        }
-                        '\\' if quoted => {
-                            address.push(q);
-                            address.extend(chars.next());
                         }
                         '>' if !quoted => break,
                         q => address.push(q),
@@ -204,7 +214,7 @@ fn is_addr_spec(s: &str) -> bool {
     let mut prev = None;
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
-        if c.is_control() || closed {
+        if c.is_ascii_control() || closed {
             return false;
         }
         if literal {
@@ -213,7 +223,8 @@ fn is_addr_spec(s: &str) -> bool {
                     literal = false;
                     closed = true;
                 }
-                c if c.is_ascii_alphanumeric() || ".:-".contains(c) => {}
+                '\\' if chars.next().is_some_and(|c| c.is_ascii() && !c.is_ascii_control()) => {}
+                c if matches!(c as u32, 33..=90 | 94..=126) => {}
                 _ => return false,
             }
         } else if quoted {
@@ -226,7 +237,7 @@ fn is_addr_spec(s: &str) -> bool {
             quoted = true;
         } else if c == '[' && prev == Some('@') {
             literal = true;
-        } else if c.is_whitespace() || "<>(),;:\\".contains(c) {
+        } else if (c.is_ascii() && c.is_whitespace()) || "<>(),;:\\".contains(c) {
             return false;
         }
         prev = Some(c);
@@ -237,7 +248,7 @@ fn is_addr_spec(s: &str) -> bool {
 /// An address that is safe between angle brackets: kept when well formed, else stripped of every
 /// character that could break out of it.
 fn safe_email(email: &str) -> String {
-    let email = email.trim();
+    let email = email.trim_matches([' ', '\t']);
     if is_addr_spec(email) {
         return email.to_string();
     }
