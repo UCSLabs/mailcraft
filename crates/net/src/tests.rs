@@ -2210,6 +2210,33 @@ fn many_changes_go_up_in_few_commands() {
 }
 
 #[test]
+fn the_provider_can_keep_sent_copies_without_an_imap_append() {
+    let imap = two_way(true, true);
+    let smtp = Fake::smtp(smtp_world());
+    let folders = synced_folders(&imap);
+    imap.world().refuse = vec!["APPEND".into()];
+    let account = Account { skip_sent_append: true, ..account(Some(&imap), Some(&smtp)) };
+    let outgoing = Message { message_id: "mirrored@example.org".into(), ..hello() };
+    let request = SyncRequest { outbox: vec![outgoing], ..request(account, folders) };
+    let mut result = SyncResult::default();
+    sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        if !piece.sent.is_empty() {
+            // The provider mirrors the message it just accepted over SMTP.
+            let body = smtp.world().delivered[0].data.as_bytes().to_vec();
+            let copy = FakeMessage { body, ..message(4, "\\Seen", "Hello") };
+            imap.world().mailbox("Sent Items").messages.push(copy);
+        }
+        result.absorb(piece);
+    });
+
+    assert!(result.errors.is_empty() && result.unfiled.is_empty(), "{result:?}");
+    assert_eq!((result.sent.as_slice(), result.filed.as_slice()), (&[9][..], &[9][..]));
+    assert_eq!((smtp.world().delivered.len(), sent(&imap, "APPEND")), (1, 0));
+    let copy = &delta(&result, "Sent Items").new[0];
+    assert_eq!((copy.uid, copy.message_id.as_str()), (4, "mirrored@example.org"));
+}
+
+#[test]
 fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let imap = two_way(true, true);
     let smtp = Fake::smtp(smtp_world());

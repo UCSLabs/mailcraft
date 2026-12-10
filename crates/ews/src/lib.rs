@@ -161,6 +161,8 @@ mod items_tests;
 #[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
+mod on_screen_tests;
+#[cfg(test)]
 mod oof_tests;
 #[cfg(test)]
 mod own_folders_tests;
@@ -199,6 +201,6 @@ pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUs
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
 pub use rules::{GetInboxRules, RulesRun, ServerRules, UpdateInboxRules};
-pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
+pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};
 pub use userconfig::GetUserOptions;

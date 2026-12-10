@@ -1004,6 +1004,36 @@ fn accounts_that_sign_in_on_the_providers_page() {
 }
 
 #[test]
+fn an_imap_accounts_sent_append_preference_is_kept() {
+    let mut s = session();
+    let id = run(
+        &mut s,
+        "account.add",
+        json!({
+            "email": "avery@mail.example",
+            "incoming": {"host": "imap.mail.example"},
+            "outgoing": {"host": "smtp.mail.example"}
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let original = s.mailbox.account(id).unwrap();
+    assert!(!original.skip_sent_append);
+    assert!(serde_json::to_value(original).unwrap().get("skipSentAppend").is_none());
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": true}));
+    assert!(s.run("account.edit", &json!({"id": id, "skipSentAppend": "false"})).is_err());
+    let listed = run(&mut s, "account.list", json!({}));
+    let row = listed["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap();
+    assert_eq!(row["skipSentAppend"], true);
+    let saved = serde_json::to_value(&s.mailbox).unwrap();
+    s.mailbox = serde_json::from_value(saved).unwrap();
+    assert!(cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": false}));
+    assert!(!cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+}
+
+#[test]
 fn a_sync_result_lands_in_the_right_folders() {
     use mailcraft_model::sync::{FolderDelta, RemoteFlags, SyncResult};
     use mailcraft_model::{Address, Message};
