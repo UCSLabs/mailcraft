@@ -149,7 +149,7 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 /// The account `account` and the server it is reached at, when it is an Exchange server account
 /// whose server settings may be used ([`EwsServer::problem`]: a mailbox file can say anything).
 /// An online archive is reached at its owner's server, with its owner's sign-in (#1818).
-fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
+pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
         return Err(failed!("{name} isn't an Exchange server account", name = a.name));
@@ -200,11 +200,14 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox).and_then(server_id);
     // An online archive is read the way Outlook reads it (#1818): its folder list, and the mail of
     // the folder on screen when that is one of its folders (and of its Inbox); never all of it.
+    // (The Inbox is read first anyway.)
+    let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
     request.scope = if light || request.archive {
-        // (The Inbox is read anyway.)
-        let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
         EwsScope::Light { also: on_screen.into_iter().collect() }
     } else {
+        // A run of every folder reads the one on screen right after the Inbox, as Outlook's
+        // cached mode gives the folder the owner is looking at the first turn.
+        request.on_screen = on_screen.unwrap_or_default();
         EwsScope::All
     };
     request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
@@ -297,9 +300,13 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         ews_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?
     };
     request.background = p::bool(v, "background").unwrap_or(false);
+    super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
-    // doesn't begin a read).
-    if !request.inbox_pass && !request.push_only {
+    // doesn't begin a read, and neither does a light look at the Inbox and the folder on screen:
+    // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online
+    // archive's run is only ever light, and begins its own read).
+    let light_look = matches!(request.scope, EwsScope::Light { .. }) && !request.archive;
+    if !request.inbox_pass && !request.push_only && !light_look {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
     }
@@ -841,9 +848,17 @@ mod tests;
 pub(crate) mod up_tests;
 
 #[cfg(test)]
+#[path = "ews_sent_copy_tests.rs"]
+mod sent_copy_tests;
+
+#[cfg(test)]
 #[path = "ews_refused_send_tests.rs"]
 mod refused_send_tests;
 
 #[cfg(test)]
 #[path = "ews_well_known_tests.rs"]
 mod well_known_tests;
+
+#[cfg(test)]
+#[path = "ews_on_screen_tests.rs"]
+mod on_screen_tests;

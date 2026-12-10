@@ -76,6 +76,7 @@ fn read_everything(bytes: &[u8], status: u16) {
         }
         let _ = GetFolder::new(&[DistinguishedFolder::Inbox, DistinguishedFolder::Drafts]).answer(&reply);
         read_mail(&reply);
+        crate::oof_tests::read_oof(&reply);
     }
     let _ = Error::from(xml::Malformed).to_string();
 }

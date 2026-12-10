@@ -1,5 +1,6 @@
 # MailCraft's interface in Japanese. Kept up to date by `cargo xtask i18n`; see docs/translating.md.
 # An entry marked fuzzy is a draft no native speaker has reviewed yet.
+#, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: MailCraft\n"
@@ -1519,6 +1520,13 @@ msgstr "送信後、メッセージはこの時間だけ送信トレイで待機
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "メール内の会議出席依頼を承諾、仮承諾、辞退したとき、またはキャンセルされた会議を予定表から削除したときに、そのメッセージを削除済みアイテムに移動します。オフにすると、メッセージはそのまま残り、返答した内容が表示されます。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} 秒後"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -1620,6 +1628,12 @@ msgstr "すべてのアカウント"
 #, fuzzy
 msgid "All day"
 msgstr "終日"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "All header lines"
+msgstr "すべてのヘッダー行"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsModel.kt
@@ -1921,6 +1935,12 @@ msgstr "定期的なアイテムは、この方法では別の予定表に移せ
 msgid "An item would land where it already is; nothing was moved."
 msgstr "アイテムが今の場所に移動することになるため、何も移動されませんでした。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "An online archive has no automatic replies of its own: they are set for the mailbox it belongs to"
+msgstr "オンライン アーカイブには独自の自動応答はありません。自動応答は、アーカイブが属するメールボックスに設定されます"
+
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
@@ -2114,6 +2134,12 @@ msgstr "ダウンロードしたルールの適用"
 #, fuzzy
 msgid "Apply Downloaded To-dos"
 msgstr "ダウンロードした To Do の適用"
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "Apply IMAP Fetch"
+msgstr "IMAP 取得の適用"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -2504,6 +2530,12 @@ msgid "At most {n} requests by mail go at once."
 msgstr "メールでの要求は、一度に最大 {n} 件まで送信できます。"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "すぐに"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "At start time"
@@ -2697,8 +2729,8 @@ msgstr "{address}の自動応答を送信中です"
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
-msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
-msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
+msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft and for Exchange server accounts so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントと Exchange サーバー アカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -3263,6 +3295,12 @@ msgstr "ここでは開けません。保存して保管してください。"
 #, fuzzy
 msgid "Can't encrypt for everybody"
 msgstr "全員宛てには暗号化できません"
+
+#. what a command says
+#: crates/engine/src/cmd/file.rs
+#, fuzzy
+msgid "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported."
+msgstr "「{folder}」全体をエクスポートできません。このコンピューターに完全にはないメッセージ: {n}。オンラインのときにそれらのメッセージを一度開いてから (またはアカウントの設定ですべてのメールをオフラインで保持してから)、もう一度エクスポートしてください。大きすぎてダウンロードできないメッセージはエクスポートできません。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -4026,7 +4064,7 @@ msgid "Clear Downloaded Pictures"
 msgstr "ダウンロードした画像をクリア"
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Clear Flag"
 msgstr "フラグをクリア"
@@ -4652,7 +4690,7 @@ msgid "Couldn't delete messages from \"{name}\""
 msgstr "「{name}」からメッセージを削除できませんでした"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\""
 msgstr "「{name}」からメッセージをダウンロードできませんでした"
@@ -4662,6 +4700,12 @@ msgstr "「{name}」からメッセージをダウンロードできませんで
 #, fuzzy
 msgid "Couldn't download a message from \"{name}\" again"
 msgstr "「{name}」からメッセージを再ダウンロードできませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+#, fuzzy
+msgid "Couldn't download the message"
+msgstr "メッセージをダウンロードできませんでした"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -4718,7 +4762,7 @@ msgid "Couldn't move messages to \"{name}\": the folder is no longer on the serv
 msgstr "「{name}」にメッセージを移動できませんでした: フォルダーがサーバー上に存在しなくなりました"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't open \"{name}\""
 msgstr "「{name}」を開けませんでした"
@@ -4772,10 +4816,16 @@ msgid "Couldn't read Gmail's categories of \"{name}\""
 msgstr "「{name}」の Gmail のカテゴリを読み取れませんでした"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't read the list of folders"
 msgstr "フォルダーの一覧を読み取れませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/imap_fetch.rs
+#, fuzzy
+msgid "Couldn't read the sizes of the messages in \"{name}\""
+msgstr "「{name}」のメッセージのサイズを読み取れませんでした"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4794,6 +4844,12 @@ msgstr "サーバーに下書き「{subject}」を保存できませんでした
 #, fuzzy
 msgid "Couldn't save the mailbox: {error}"
 msgstr "メールボックスを保存できませんでした: {error}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "Couldn't send \"{subject}\": it isn't downloaded yet"
+msgstr "「{subject}」を送信できませんでした: まだダウンロードされていません"
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
@@ -4855,6 +4911,12 @@ msgstr "メッセージの作成"
 msgid "Create Rule"
 msgstr "ルールの作成"
 
+#. interface
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Create Rule…"
+msgstr "ルールの作成…"
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -4879,8 +4941,8 @@ msgstr "現在のフォルダー"
 msgid "Current Mailbox"
 msgstr "現在のメールボックス"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Current View"
 msgstr "現在のビュー"
@@ -4914,6 +4976,18 @@ msgstr "切り取り"
 #, fuzzy
 msgid "Cut takes no parameters: it cuts what is selected"
 msgstr "切り取りにはパラメーターはありません。選択されているものを切り取ります"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DKIM"
+msgstr "DKIM"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "DMARC"
+msgstr "DMARC"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -5357,10 +5431,16 @@ msgid "Detail"
 msgstr "詳細"
 
 #. interface
-#: crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Details"
 msgstr "詳細"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Details of {subject}"
+msgstr "{subject} の詳細"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -7080,6 +7160,12 @@ msgid "For a relay that takes mail without a password: it is never sent yours."
 msgstr "パスワードなしでメールを受け付けるリレー用です。パスワードは送信されません。"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For a server that wants a user name and password of its own, such as another provider's relay."
+msgstr "別のプロバイダーのリレーなど、独自のユーザー名とパスワードを求めるサーバー向けです。"
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "For an account that signs in with Microsoft: the folders you keep under Favorites in Outlook, in the same order. They are read from the server and never changed there. Without this, the favourites you mark in MailCraft are shown."
@@ -7337,6 +7423,12 @@ msgstr "{account}の組織のアドレス一覧からです。表示中のみ使
 msgid "From {name}"
 msgstr "{name}から"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "From {sender}"
+msgstr "差出人: {sender}"
+
 #. interface, what a command says
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/printing.rs
 #, fuzzy
@@ -7378,12 +7470,6 @@ msgstr "GNOME オンライン アカウントは利用できません。 [アカ
 #, fuzzy
 msgid "GNOME account request cancelled."
 msgstr "GNOME アカウント要求がキャンセルされました。"
-
-#. why a mail server couldn't be used
-#: crates/net/src/send.rs
-#, fuzzy
-msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
-msgstr "GNOME には SMTP 認証が必要ですが、このサーバーはサポートされているサインインを提供しません。"
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -8162,6 +8248,12 @@ msgstr "管理者です: 組織に対して MailCraft を承認"
 #, fuzzy
 msgid "I'm an administrator: approve it for my organisation"
 msgstr "管理者です: 組織に対して承認する"
+
+#. command label
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "IMAP Fetch Request"
+msgstr "IMAP 取得要求"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -9966,6 +10058,12 @@ msgid "Mail in an online archive is copied within the archive: move it out inste
 msgstr "オンライン アーカイブ内のメールはアーカイブ内でのみコピーされます。代わりに外へ移動してください"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Mail in the Outbox waits: the outgoing server's password is needed. Use Send/Receive."
+msgstr "送信トレイのメールは待機中です。送信サーバーのパスワードが必要です。送受信を使用してください。"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Mail in this shared mailbox's Outbox waits: sending from shared mailboxes needs your permission. Use Send/Receive."
@@ -10556,6 +10654,12 @@ msgstr "未完了にする"
 msgid "Mark Key Verified"
 msgstr "鍵を検証済みにする"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "表示中のメッセージを開封済みにする"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10591,6 +10695,12 @@ msgstr "未読にする"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "検証済みにする"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "開封済みにする"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -10690,6 +10800,12 @@ msgid ""
 msgstr ""
 "メッセージの\n"
 "プレビュー"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Message Details"
+msgstr "メッセージの詳細"
 
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
@@ -11453,6 +11569,12 @@ msgid "My outgoing server needs no sign-in"
 msgstr "送信サーバーはサインイン不要"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "My outgoing server uses different sign-in details"
+msgstr "送信サーバーは別のサインイン情報を使用する"
+
+#. interface
 #: crates/ui-egui/src/symbol.rs
 #, fuzzy
 msgid "NBSP"
@@ -11878,8 +12000,8 @@ msgstr "翌月"
 msgid "Next Page"
 msgstr "次のページ"
 
-#. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#. interface, name, ribbon
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Next Week"
 msgstr "来週"
@@ -13380,6 +13502,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "会議の時間を変更できるのは、開催者のみです。"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Only the topmost lines come from your own server: the sender can write the others."
+msgstr "一番上の行だけがお使いのサーバーによるものです。ほかの行は送信者が書き込める場合があります。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Only this certificate is trusted, and only for this account. If the server shows another one later, you are asked again."
@@ -13434,7 +13562,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "このアカウントの署名方法は、ウィンドウ内でご自身だけが選択できます"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "開く"
@@ -13935,6 +14063,18 @@ msgstr "送信トレイ"
 msgid "Outgoing mail (SMTP)"
 msgstr "送信メール (SMTP)"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing password"
+msgstr "送信パスワード"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outgoing user name"
+msgstr "送信ユーザー名"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -14114,6 +14254,12 @@ msgstr "メールボックスの一部が破損しています"
 #, fuzzy
 msgid "Password"
 msgstr "パスワード"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Password for the outgoing server of {account}"
+msgstr "{account} の送信サーバーのパスワード"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -15795,6 +15941,12 @@ msgstr "今すぐ戻す"
 msgid "Return Snoozed Mail"
 msgstr "再通知中のメールを戻す"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Return path"
+msgstr "リターンパス"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -15894,7 +16046,7 @@ msgid "Rule Changes to Send"
 msgstr "送信するルールの変更"
 
 #. interface, ribbon
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Rules"
 msgstr "ルール"
@@ -16016,6 +16168,12 @@ msgstr "S/MIME 証明書"
 #, fuzzy
 msgid "SHA-256 fingerprint"
 msgstr "SHA-256 指紋"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "SPF"
+msgstr "SPF"
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -16719,7 +16877,7 @@ msgid "Send & Receive"
 msgstr "送受信"
 
 #. ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/categories_remote.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_sync.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/followup.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/send_receive.rs crates/engine/src/cmd/snooze.rs crates/engine/src/cmd/sync_progress.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zimbra_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send / Receive"
 msgstr "送受信"
@@ -17010,7 +17168,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "送受信を開始できませんでした。もう一度お試しください。"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "送受信はすでに実行中です"
@@ -17081,6 +17239,18 @@ msgstr "差出人と件名を表示"
 msgid "Sender images"
 msgstr "差出人の画像"
 
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address"
+msgstr "送信者の IP アドレス"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Sender's IP address (as the sender wrote it)"
+msgstr "送信者の IP アドレス (送信者が書いたとおり)"
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -17094,7 +17264,7 @@ msgid "Sending"
 msgstr "送信中"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "送受信しています…"
@@ -17208,6 +17378,12 @@ msgstr "宛先"
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "MailCraft チームに非公開で送信しました。実際の問題であれば、追跡のために、記入内容と診断情報とともに GitHub で公開する場合があります。個人的な内容は含めないでください。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Sent to {address}"
+msgstr "宛先: {address}"
+
 #. what a command says
 #: crates/model/src/sync/progress.rs
 #, fuzzy
@@ -17255,6 +17431,12 @@ msgstr "サーバー証明書"
 #, fuzzy
 msgid "Server address (Exchange Web Services)"
 msgstr "サーバー アドレス (Exchange Web Services)"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Server checks"
+msgstr "サーバーによる確認"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -18121,6 +18303,12 @@ msgid "Signed by:"
 msgstr "署名者:"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Signed in as"
+msgstr "サインイン名"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signed in, but Microsoft still won't let MailCraft read the mail of {account}. Try Send/Receive again later."
@@ -18235,6 +18423,12 @@ msgid "Skip"
 msgstr "スキップ"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "送信済みメールのコピーをアップロードしない"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -18311,6 +18505,12 @@ msgstr "ソーシャル"
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
 msgstr "このメッセージの一部の文字を読み取れませんでした: 差出人のプログラムが文字の書き方を正しく示していませんでした。"
+
+#. interface
+#: crates/ui-egui/src/drag_out.rs
+#, fuzzy
+msgid "Some messages couldn't be dragged out: any beyond the first 20, and those that couldn't be written."
+msgstr "一部のメッセージをドラッグで書き出せませんでした: 最初の 20 件を超えるものと、書き込めなかったものです。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18401,6 +18601,12 @@ msgstr "古いメールが占める容量"
 #, fuzzy
 msgid "Space for mail, at most"
 msgstr "メールに使う容量の上限"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Spam level (SCL)"
+msgstr "スパムレベル (SCL)"
 
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -18625,7 +18831,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "停止しました。次回はここから続行します"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "停止しています…"
@@ -18678,7 +18884,7 @@ msgstr "サブフォルダー"
 msgid "Subject"
 msgstr "件名"
 
-#. name
+#. interface, name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Subject contains"
@@ -18955,7 +19161,7 @@ msgid "Task:"
 msgstr "タスク:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "タスク"
@@ -19477,7 +19683,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "アカウントのメール用パスワードが使われ、これらのアドレスにのみ送信されます。"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "先にアカウントのパスワードが必要です。送受信を押して入力してください"
@@ -20422,6 +20628,12 @@ msgid "The message isn't there any more"
 msgstr "メッセージはもう存在しません"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "The message says nothing of where it came from."
+msgstr "このメッセージには送信元に関する記載がありません。"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
@@ -20516,6 +20728,12 @@ msgstr "受信者に表示される名前。空欄の場合は自分の名前"
 #, fuzzy
 msgid "The name the calendar gives itself"
 msgstr "予定表が自分に付ける名前"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The name the outgoing server knows you by"
+msgstr "送信サーバーでのあなたの名前"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -20744,6 +20962,13 @@ msgstr "レポート サービスは現在動作していません。しばら�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "レポート サービスの応答を MailCraft が解釈できなかったため、レポートが届いている可能性があります。しばらくしてからもう一度お試しいただくか、GitHub で開いてください。"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
+msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
+msgstr[0] "ルール「{rule}」は {n} 件のメッセージを移動できませんでした。最初の理由: {why}"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -21454,6 +21679,12 @@ msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "システムの資格情報ストアがロックされているか、ロック解除が拒否されました"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
+msgstr "MailCraft にサインイン情報の記憶を許可すると、システムの資格情報ストアが次回のために保存します。メールボックスに書き込まれることはありません。"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "The system's credential store: {key}"
@@ -21843,6 +22074,12 @@ msgstr "このアカウントは、このバージョンの MailCraft では別�
 #, fuzzy
 msgid "This account no longer uses an app password"
 msgstr "このアカウントはアプリ パスワードを使用しなくなりました"
+
+#. why a mail server couldn't be used
+#: crates/net/src/send.rs
+#, fuzzy
+msgid "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+msgstr "このアカウントは送信サーバーにサインインしますが、サーバーは MailCraft が対応するサインイン方法を提供していません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22718,6 +22955,12 @@ msgstr "この画像はダウンロードされましたが、表示できませ
 msgid "This removes everything MailCraft keeps on this computer: every account's mail, attachments, contacts, calendar and settings, the sign-ins remembered in the system's credential store, downloaded pictures, opened attachments and logs."
 msgstr "MailCraft がこのコンピューターに保存しているすべてを削除します。全アカウントのメール、添付ファイル、連絡先、予定表、設定、システムの資格情報ストアに記憶されたサインイン、ダウンロードした画像、開いた添付ファイル、ログが対象です。"
 
+#. what a command says
+#: crates/engine/src/cmd/auto_replies.rs
+#, fuzzy
+msgid "This reply is too long for the mail server: shorten it and try again"
+msgstr "この返信はメール サーバーには長すぎます。短くしてもう一度お試しください"
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -23032,6 +23275,12 @@ msgstr "切り替えるには、まず Google の標準の IMAP サーバーと 
 msgid "To use another server or user name, remove the account and add it again."
 msgstr "別のサーバーやユーザー名を使うには、アカウントを削除してから、もう一度追加してください。"
 
+#. command label, interface
+#: crates/engine/src/cmd/todo.rs crates/ui-egui/src/tasks_view.rs
+#, fuzzy
+msgid "To-Do List"
+msgstr "To Do リスト"
+
 #. command label
 #: crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
@@ -23249,10 +23498,22 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "検索ボックスに名前を入力すると、組織のアドレス一覧を検索できます"
 
 #. interface
+#: crates/ui-egui/src/auto_replies.rs
+#, fuzzy
+msgid "Type the account's password with Send/Receive first, then change your automatic replies."
+msgstr "先に [送受信] でアカウントのパスワードを入力してから、自動応答を変更してください。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Type the name of the incoming mail server"
 msgstr "受信メール サーバーの名前を入力してください"
+
+#. interface, why a mail server couldn't be used
+#: crates/net/src/send.rs crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Type the outgoing server's password"
+msgstr "送信サーバーのパスワードを入力してください"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23609,6 +23870,12 @@ msgstr "システム設定を使用"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "「システム設定を使用」は、Windows の設定の「アニメーション効果」に従います。MailCraft がシステムの設定をまだ読み取れない場合は、「再生しない」を選ぶまでアニメーションが再生されます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "SMTP で送信したメールをサーバーが自動で保存する場合に選択します。"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -24055,6 +24322,12 @@ msgstr "条件: {when} → {then}"
 #, fuzzy
 msgid "Where"
 msgstr "場所"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "Where it came from"
+msgstr "届いた経路"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25545,7 +25818,7 @@ msgid "each Bcc recipient gets a message of their own"
 msgstr "BCC の受信者にはそれぞれ個別のメッセージが送られます"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs crates/proto/src/imap/password.rs
+#: crates/net/src/lib.rs crates/net/src/sync.rs crates/proto/src/imap/password.rs
 #, fuzzy
 msgid "enter a password to sign in"
 msgstr "サインインするにはパスワードを入力してください"
@@ -25897,8 +26170,8 @@ msgstr "異なる内容を探す同じ種類の例外が 2 つあり、サーバ
 #. interface
 #: crates/ui-egui/src/reading/images.rs
 #, fuzzy
-msgid "it is a drawing of a kind that isn't shown (SVG)"
-msgstr "表示されない種類の図 (SVG) です"
+msgid "it is a drawing (SVG) that is damaged or can't be shown"
+msgstr "破損しているか表示できない図 (SVG) です"
 
 #. interface
 #: crates/ui-egui/src/reading/images.rs
@@ -26146,17 +26419,17 @@ msgstr "メールボックスが 2 つ以上必要です (共有メールボッ�
 msgid "never"
 msgstr "なし"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "no IMAP account with id {id}"
+msgstr "ID {id}の IMAP アカウントはありません"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/graph_switch.rs
 #, fuzzy
 msgid "no Microsoft account is kept in step by IMAP"
 msgstr "IMAP で同期している Microsoft アカウントはありません"
-
-#. why a command can't run
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "no Microsoft or Exchange server account keeps mail offline"
-msgstr "オフラインでメールを保持している Microsoft または Exchange サーバーのアカウントはありません"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs crates/engine/src/digital_signature.rs
@@ -26212,6 +26485,12 @@ msgstr "メール サーバーに接続されているアカウントはあり�
 msgid "no account is connected to a mail server (File › Add Account)"
 msgstr "メール サーバーに接続しているアカウントがありません (ファイル › アカウントの追加)"
 
+#. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "no account is connected to an IMAP server"
+msgstr "IMAP サーバーに接続されているアカウントはありません"
+
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
@@ -26224,6 +26503,12 @@ msgstr "JMAP で同期されているアカウントはありません"
 msgid "no account is kept in step through Microsoft Graph"
 msgstr "Microsoft Graph で同期されているアカウントはありません"
 
+#. why a command can't run
+#: crates/engine/src/cmd/offline.rs
+#, fuzzy
+msgid "no account keeps a window of mail on this computer"
+msgstr "このコンピューターにメールの一定期間分を保持しているアカウントはありません"
+
 #. what a command says
 #: crates/engine/src/cmd/auto_replies.rs
 #, fuzzy
@@ -26231,7 +26516,7 @@ msgid "no account with id {account}"
 msgstr "ID {account}のアカウントはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ID {id}のアカウントはありません"
@@ -26345,7 +26630,7 @@ msgid "no message with id {id}"
 msgstr "ID {id}のメッセージはありません"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "{name}に ID {id}のメッセージはありません"
@@ -26505,6 +26790,12 @@ msgstr "最初の送受信まで不明です"
 #, fuzzy
 msgid "not sent: {why}. Send with \"confirmed\": true to send it anyway, or with \"moveToBcc\": true to move the people outside the organisation to Bcc first"
 msgstr "送信されませんでした: {why}。そのまま送信するには \"confirmed\": true を付けて送信し、組織外の宛先を先に BCC へ移動するには \"moveToBcc\": true を付けて送信してください"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "not stated"
+msgstr "記載なし"
 
 #. what a command says
 #: crates/engine/src/cmd/format.rs
@@ -28413,7 +28704,7 @@ msgid "there is nothing to take in"
 msgstr "取り込むものがありません"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_mail.rs
+#: crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "these messages were for another account, not for {name}"
 msgstr "これらのメッセージは{name}ではなく別のアカウント宛てでした"
@@ -28675,6 +28966,12 @@ msgstr "このメッセージには検索できる件名がありません"
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
 msgstr "このメッセージはすでに再通知フォルダーにあります"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
+msgstr "このメッセージはまだダウンロードされていません。オンラインのときに一度開いてから、返信または転送してください"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28945,6 +29242,12 @@ msgstr "別のユーザーとしてサインインしました"
 #, fuzzy
 msgid "you@example.org"
 msgstr "you@example.org"
+
+#. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "your server"
+msgstr "お使いのサーバー"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -29537,12 +29840,6 @@ msgid "{name} isn't a Microsoft account kept in step by IMAP"
 msgstr "{name}は IMAP で同期されている Microsoft アカウントではありません"
 
 #. what a command says
-#: crates/engine/src/cmd/offline.rs
-#, fuzzy
-msgid "{name} isn't a Microsoft or Exchange server account"
-msgstr "{name}は Microsoft または Exchange サーバーのアカウントではありません"
-
-#. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "{name} isn't a Zimbra account"
@@ -29591,6 +29888,12 @@ msgid "{name} isn't connected to a mail server"
 msgstr "{name}はメール サーバーに接続されていません"
 
 #. what a command says
+#: crates/engine/src/cmd/imap_fetch.rs
+#, fuzzy
+msgid "{name} isn't connected to an IMAP server"
+msgstr "{name}は IMAP サーバーに接続されていません"
+
+#. what a command says
 #: crates/engine/src/cmd/jmap_mail.rs
 #, fuzzy
 msgid "{name} isn't kept in step over JMAP"
@@ -29607,6 +29910,12 @@ msgstr "{name}は Microsoft Graph 経由で同期されていません"
 #, fuzzy
 msgid "{name} isn't waiting its turn in a Send/Receive"
 msgstr "{name}は送受信で順番待ちになっていません"
+
+#. what a command says
+#: crates/engine/src/cmd/offline.rs
+#, fuzzy
+msgid "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it"
+msgstr "{name}はすべてのメールをこのコンピューターに保持しています。一定期間分だけを保持するのは Microsoft、Exchange サーバー、IMAP の各アカウントのみです"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -30416,6 +30725,12 @@ msgid_plural "{n} notes"
 msgstr[0] "メモ {n} 件"
 
 #. interface
+#: crates/ui-egui/src/view_source.rs
+#, fuzzy
+msgid "{n} of 9"
+msgstr "{n} / 9"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "{n} of them is a meeting with people invited: moving it makes the account's server send them the invitation by mail."
@@ -30979,7 +31294,7 @@ msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this
 msgstr "「{subject}」は暗号化して保存されており、その暗号化されたメッセージがこのコンピューターにないため、添付ファイルとして転送できません"
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "“{subject}” isn't downloaded yet: open it once you're online, then forward it as an attachment"
 msgstr "「{subject}」はまだダウンロードされていません。オンラインのときに一度開いてから、添付ファイルとして転送してください"
@@ -30989,6 +31304,12 @@ msgstr "「{subject}」はまだダウンロードされていません。オン
 #, fuzzy
 msgid "“{subject}” isn't downloaded yet: open it once you're online, then save it"
 msgstr "「{subject}」はまだダウンロードされていません。オンラインのときに一度開いてから、保存してください"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_send.rs
+#, fuzzy
+msgid "“{subject}” isn't downloaded yet: open it, then send it again"
+msgstr "「{subject}」はまだダウンロードされていません。開いてから、もう一度送信してください"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31038,6 +31359,26 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
+#~ msgstr "自動応答はメール サーバーに保存され、MailCraft で設定できるのは現時点では Microsoft でサインインするアカウントのみです。IMAP には自動応答を設定する標準の方法がありません (Sieve の休暇応答は今後対応する可能性があります)"
+
+#, fuzzy
+#~ msgid "no Microsoft or Exchange server account keeps mail offline"
+#~ msgstr "オフラインでメールを保持している Microsoft または Exchange サーバーのアカウントはありません"
+
+#, fuzzy
+#~ msgid "{name} isn't a Microsoft or Exchange server account"
+#~ msgstr "{name}は Microsoft または Exchange サーバーのアカウントではありません"
+
+#, fuzzy
+#~ msgid "GNOME requires SMTP authentication, but this server does not offer a supported sign-in."
+#~ msgstr "GNOME には SMTP 認証が必要ですが、このサーバーはサポートされているサインインを提供しません。"
+
+#, fuzzy
+#~ msgid "it is a drawing of a kind that isn't shown (SVG)"
+#~ msgstr "表示されない種類の図 (SVG) です"
 
 #, fuzzy
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
@@ -31121,6 +31462,13 @@ msgstr "−行"
 #~ msgstr "12 時間制を使用 (3:05 午後)"
 
 #, fuzzy
+#~ msgid "details is true or false"
+#~ msgstr "details は true または false です"
+
 #~ msgid "{address} is a Microsoft 365 group. Its calendar opens once your organisation's administrator allows MailCraft to read groups (Group.Read.All); it waits on your list until then."
 #~ msgstr "{address} は Microsoft 365 グループです。組織の管理者が MailCraft にグループの読み取り (Group.Read.All) を許可すると予定表が開きます。それまではリストで待機します。"
+
+#, fuzzy
+#~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
+#~ msgstr "一部のメッセージはウィンドウの外へドラッグできませんでした。完全にダウンロードされていないものと、最初の 20 件を超えるものです。それらは「メッセージを名前を付けて保存」で保存してください。"
 

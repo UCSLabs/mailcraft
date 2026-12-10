@@ -1,6 +1,6 @@
 # File formats and protocols
 
-> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-11-23 · **Change:** patch · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
+> **Last reviewed:** 2026-10-20 · **Last updated:** 2026-12-07 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365, classic desktop)
 
 What MailCraft reads, writes and speaks, and how far each goes. Everything is implemented from the
 public specifications; every reader is fed arbitrary bytes by property tests and must never panic.
@@ -41,7 +41,7 @@ only after the complete temporary file has been flushed.
 | Protocol | State | Notes |
 |---|---|---|
 | **SMTP submission** (RFC 5321, 4954, 3207) | send | EHLO/HELO, STARTTLS or TLS from the start, AUTH PLAIN, LOGIN and XOAUTH2, dot-stuffing, multi-line replies. Used for accounts other than Microsoft's, which send through Microsoft Graph. A delivery receipt is requested with DSN (RFC 3461) when EHLO offers it; otherwise the message still goes and the owner is told (#1415). No SMTPUTF8 or pipelining |
-| **IMAP4rev1** (RFC 3501, special-use 6154, MOVE 6851, UIDPLUS 4315) | two-way | LOGIN and AUTHENTICATE PLAIN (SASL-IR when offered) and XOAUTH2, LIST, SELECT and EXAMINE, STATUS (all folders at once, pipelined), IDLE (the Inbox, one extra connection per account while automatic Send/Receive is on), UID FETCH (flags, sizes, headers, whole messages with literals), modified UTF-7 names, UIDVALIDITY handling (changes not yet sent are made again on the new copies). Up to the server: read marks and flags (UID STORE), moves (UID MOVE, else UID COPY and UID EXPUNGE, never a plain EXPUNGE), deletes, folders a move needs (CREATE, SUBSCRIBE) and a copy of sent mail (APPEND). Not sent: folder renames, moves and deletes, drafts, copies, categories, importance (gap #2). Gmail's All Mail and Trash for Archive and Delete for good. No CONDSTORE/QRESYNC, COMPRESS, partial fetch, SEARCH on the server |
+| **IMAP4rev1** (RFC 3501, special-use 6154, MOVE 6851, UIDPLUS 4315) | two-way | LOGIN and AUTHENTICATE PLAIN (SASL-IR when offered) and XOAUTH2, LIST, SELECT and EXAMINE, STATUS (all folders at once, pipelined), IDLE (the Inbox, one extra connection per account while automatic Send/Receive is on), UID FETCH (flags, sizes, arrival dates, headers, whole messages with literals, and the first 16 KB of mail older than Mail to keep offline, which is fetched whole by UID with BODY.PEEK when opened), modified UTF-7 names, UIDVALIDITY handling (changes not yet sent are made again on the new copies). Up to the server: read marks and flags (UID STORE), moves (UID MOVE, else UID COPY and UID EXPUNGE, never a plain EXPUNGE), deletes, folders a move needs (CREATE, SUBSCRIBE) and a copy of sent mail (APPEND). Not sent: folder renames, moves and deletes, drafts, copies, categories, importance (gap #2). Gmail's All Mail and Trash for Archive and Delete for good. No CONDSTORE/QRESYNC, COMPRESS, BODYSTRUCTURE, SEARCH on the server |
 | **Microsoft Graph** (HTTPS, JSON) | two-way | For accounts that sign in with Microsoft (OAuth 2.0), with no IMAP or SMTP: folders both ways by server id; mail down by delta and fetched whole (`$value`) within Mail to keep offline; changes up (read, flag, categories, importance, moves, copies, deletes, twenty to a `$batch`); drafts and sending (`sendMail`, send-draft; a delivery receipt on a message never saved as a draft is set by making that draft from its MIME, then sending it, #1415); search on the server (`$search`); the calendars both ways (events, series, meetings, free/busy); contacts down, read-only; working hours read, and the category list read and written (made, recoloured and deleted there, #661); Outlook's Favorites read. Shared mailboxes at their own address, mail moved and copied between them and their owner's mailbox made at the destination's own address (#70). Immutable ids for mail; requests paced and asked again after `Retry-After` |
 | **TLS** | rustls, certificates checked by the operating system's verifier (#501) | Certificate and host name verified; on Windows and macOS a missing intermediate is fetched by the system, on Linux and FreeBSD the system's certificate store is used; unencrypted connections refused except to loopback; a missing STARTTLS offer is an error |
 | POP3 | not yet, tracked in [#437](https://github.com/UCSLabs/mailcraft/issues/437) | An account is IMAP or, for Microsoft, Graph; Add Account says so for a POP port or host name (#402) |
@@ -55,14 +55,21 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | #2424: `.mailcraft` in format 5 (a message's Encrypt, Sign and kept-here state); format 4 still read and written anew with the old file kept, which goes back by being renamed to the mailbox file's own name |
+| 2026-12-05 | minor | #775: the default account the owner chose (`defaultAccountId`), and what an older build does with it |
+| 2026-12-03 | patch | #454 part 4: a folder tree of mbox files keeps two folders side by side whose names are one once tidied as two, the second `name (2)` |
+| 2026-12-02 | patch | #1014: JMAP runs in the desktop app too, and keeps contacts in step both ways where the server offers JMAP for Contacts |
+| 2026-11-27 | patch | #1415: a Microsoft message that asks for a delivery receipt and was never saved as a draft is made as one, then sent |
 | 2026-11-23 | patch | #566: `readHeader` and `readHeaderCut`, the header lines kept as they came for a rule with words in the header, only for the mail of an account such a rule is for, and what an older build does with them; 0.15.0 and earlier refuse a mailbox holding such a rule |
 | 2026-11-22 | patch | #566: the builds that can't open such a mailbox are 0.14.0 and earlier, since 0.14.0 came out before the new rule parts |
+| 2026-11-21 | minor | #1415: SMTP asks for a delivery receipt with DSN when EHLO offers it |
 | 2026-11-18 | patch | #566: `stale`, a message whose server has another version of it, still to be fetched |
 | 2026-11-18 | patch | #1527: Save Mailbox As streams messages, preserves header compatibility and checks file and message sizes while preserving the destination on failure |
 | 2026-11-17 | patch | #566: the builds that can't open such a mailbox are 0.13.0 and earlier |
 | 2026-11-17 | minor | #1561 part 1: `.eml`: Save Message As writes a message as it was received (the bytes kept of a signed message, or a Microsoft, Exchange server or JMAP server's copy fetched for the save), else says it was written from what this computer keeps; a message only partly here is refused |
 | 2026-11-15 | patch | Protocols: Exchange Web Services for an organisation's own server (mail only, #252); CalDAV, CardDAV and MAPI still no |
 | 2026-11-14 | patch | #1376: `.mailcraft`: header blocks packed in a few `headers-<n>.pack` files in the content folder, not one file each |
+| 2026-11-13 | minor | `.mailcraft` keeps searches saved from Advanced Search as `searchFavorites`, including the folder they were saved in (#1306) |
 | 2026-11-13 | minor | HS: `.mailcraft` in format 4, a message's header block beside it with its other content; format 3 still read |
 | 2026-11-13 | minor | #276: IMAP: STATUS (pipelined) and IDLE on the Inbox are used |
 | 2026-11-12 | patch | #566: `categoriesCut`, beside `headersCut`, which also says a subject was cut |
@@ -79,6 +86,7 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 | 2026-11-09 | minor | #30 part 4: vCard `KEY` (S/MIME certificates, OpenPGP keys) read on import and written on export |
 | 2026-11-07 | minor | #843: `.pst` distribution lists kept in a stream: their members are read |
 | 2026-11-06 | minor | #815 part 3: `.pst` contacts: notes kept only as compressed rich text ([MS-OXRTFCP]) are read as text |
+| 2026-11-05 | minor | #653: IMAP: arrival dates with the sizes, the first 16 KB of mail older than Mail to keep offline, and a message fetched whole by UID when opened |
 | 2026-11-05 | minor | #815 part 3 review: `.pst` contacts: Deleted Items, hidden and automatic contact folders left out; notes cut to a vCard line; lists kept in a stream named |
 | 2026-11-05 | minor | #815 part 3: `.pst` contacts are marked as imported from the file (no category); only Deleted Items is left out; a file of contacts alone makes no mail folder |
 | 2026-11-05 | minor | #815 part 3: `.pst` files: their contacts import (preview) |

@@ -126,7 +126,9 @@ pub(crate) fn open_smtp_configured<'a>(
 ) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
-    let user = account.login();
+    // An account that signs in on the provider's page shows the token under the account's name;
+    // any other may give the outgoing server a name of its own (#1089).
+    let user = if account.oauth.is_some() { account.login() } else { account.outgoing_login() };
     if account.oauth.is_some() {
         if user.is_empty() {
             return Err(NetError::Config(said!("the account has no user name or e-mail address to sign in with")));
@@ -154,8 +156,15 @@ pub(crate) fn open_smtp_configured<'a>(
         smtp = Smtp::resume(transport::upgrade(plain, &host)?);
         offered = smtp.hello(&name)?;
     }
-    if require_password && (!offered.auth_plain && !offered.auth_login || secret.is_empty() || user.is_empty()) {
-        return Err(NetError::Config(said!("GNOME requires SMTP authentication, but this server does not offer a supported sign-in.")));
+    if require_password {
+        if secret.is_empty() || user.is_empty() {
+            return Err(NetError::Config(said!("Type the outgoing server's password")));
+        }
+        if !offered.auth_plain && !offered.auth_login {
+            return Err(NetError::Config(said!(
+                "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+            )));
+        }
     }
     if account.oauth.is_some() {
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
@@ -287,7 +296,8 @@ pub(crate) fn deliver_all(
 
 /// Send one message through the account's outgoing server.
 ///
-/// `secret` is the account's password, or the access token of an account that signs in with
+/// `secret` is the account's password (the outgoing server's own when it has one,
+/// [`Account::outgoing_own_sign_in`], #1089), or the access token of an account that signs in with
 /// OAuth ([`Account::oauth`]).
 pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), NetError> {
     // A message that can't be sent is found out before any connection is made.

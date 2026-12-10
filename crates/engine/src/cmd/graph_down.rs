@@ -155,6 +155,23 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
     // (Nor in an online archive, which only holds mail moved there, #1834 review.)
     let ruling = sorting && mb.account(account).is_some_and(|a| !a.is_shared() && !a.is_archive());
     let archive = mb.account(account).is_some_and(mailcraft_model::Account::is_archive);
+    // What was sent from here as MIME and is kept in Sent Items until the server's copy comes down
+    // (`graph_send::send_done_at`): that copy, listed, is the same message, taken by its Message-ID.
+    // Wherever the message is now: one the owner moved out of Sent Items before the server's copy
+    // was listed is still that message (a move clears `sent_here`, not `sent_clear`), so it is
+    // looked for by Message-ID among the account's messages sent so that wait for no server, not
+    // only in this folder; never one placed here from elsewhere that waits for its upload.
+    let mut sent_waiting: Vec<(String, Id)> = if sent_items {
+        mb.messages
+            .values()
+            .filter(|m| {
+                m.account == account && m.server.is_none() && !m.draft && !m.sending && m.held.is_empty() && !m.message_id.is_empty() && m.sent_clear
+            })
+            .map(|m| (m.message_id.clone(), m.id))
+            .collect()
+    } else {
+        Vec::new()
+    };
     // What was sent from here as MIME and turned away (or is being sent): a server that refuses a
     // send (Send As denied, say) may have kept what it was given in Drafts, under an id this
     // mailbox has never seen. That copy, listed, is the same message, taken by its Message-ID: not
@@ -222,8 +239,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             && let Some(s) = m.server.as_mut().filter(|s| s.folder == page.folder)
         {
             let was = s.read;
-            s.read = there.read;
-            if m.read == was && m.read != there.read {
+            s.read = Some(there.read);
+            if m.read == was.unwrap_or(false) && m.read != there.read {
                 m.read = there.read;
                 down.changed += 1;
             }
@@ -261,6 +278,19 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     down.changed += 1;
                 }
             }
+            // Set aside with a folder the server no longer lists, and moved here before that
+            // folder went: the same message, with its id here and what was fetched of it.
+            None if let Some(mut kept) = mb.take_gone_with_folder(account, &there.server.id) => {
+                let id = kept.id;
+                // (Its folder here went; it lies in this one before anything else is looked at.)
+                let m = std::sync::Arc::make_mut(&mut kept);
+                m.folder = folder;
+                m.rules_waiting = None;
+                mb.messages.insert(id, kept);
+                index.note(mb, account, &there.server.id, id);
+                update(mb, account, id, folder, &page.folder, there, answers);
+                down.changed += 1;
+            }
             None if moving_out.contains(&there.server.id) => {
                 // Moved on there by another program while being moved out: it is in this folder now.
                 if let Some(m) = self::moving_out(mb, account, &there.server.id)
@@ -284,6 +314,28 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                 // only when the server says so (`update`), and is a draft again when moved back.
                 if sent_items {
                     message.draft = false;
+                    // The copy of a message kept here as sent: the server's id is put on it, and it
+                    // stays the one message it was (its conversation, its place in the list).
+                    if let Some(at) = sent_waiting.iter().position(|(id, _)| *id == message.message_id) {
+                        let (_, mine) = sent_waiting.swap_remove(at);
+                        if let Ok(m) = mb.message_mut(mine) {
+                            m.server = message.server.clone();
+                            m.sent_clear = false;
+                        }
+                        index.note(mb, account, &there.server.id, mine);
+                        down.changed += 1;
+                        continue;
+                    }
+                    // The copy of one kept here as sent that the owner deleted for good before it
+                    // was listed: deleted there too, never brought back (#2211).
+                    if !message.message_id.is_empty() && mb.take_sent_copy_unwanted(account, &message.message_id, down.clock.map(|c| c.now)) {
+                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
+                        if !mb.queued.contains(&queued) {
+                            mb.queued.push(queued);
+                        }
+                        down.changed += 1;
+                        continue;
+                    }
                 }
                 // The server's copy of a message held in the Outbox, kept in Drafts when it refused
                 // the send: its id is put on the message held, which stays the one message it was.
@@ -416,7 +468,7 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         date: there.sent,
         received: there.received,
         body: Body { text: there.preview.clone(), html: None },
-        read: server.read,
+        read: server.read.unwrap_or(false),
         answered: server.answered,
         forwarded: server.forwarded,
         flag: server.flag,
@@ -487,8 +539,10 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let flag_bit_alone = mb.account(account).is_some_and(|a| a.kind == AccountKind::Jmap);
     let Ok(m) = mb.message_mut(id) else { return false };
     let now = &there.server;
-    if m.read == last.read {
-        m.read = now.read;
+    if m.read == last.read.unwrap_or(false)
+        && let Some(now_read) = now.read
+    {
+        m.read = now_read;
     }
     // The marks a JMAP server keeps as keywords, as the read state (a Graph server says neither:
     // they stay false on both sides, and what is set here stays).
@@ -601,7 +655,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // is the last one known (#795).
     let (thread, thread_asked, thread_tries) =
         if now.thread.is_empty() { (last.thread.clone(), last.thread_asked, last.thread_tries) } else { (now.thread.clone(), false, 0) };
-    m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, ..now.clone() });
+    let read = now.read.or(last.read);
+    m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, read, ..now.clone() });
     *m != before
 }
 
@@ -777,6 +832,27 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     if !mb.message(here).is_some_and(|m| still_to_fetch(mb, m) || wants_from_source(m)) {
         return None;
     }
+    // Whole, not only the bytes it came as: a draft as the server has it now, what a change made
+    // here is worked out from.
+    if take_mime(mb, here, account, mime, true)?
+        && let Ok(m) = mb.message_mut(here)
+        && m.draft
+    {
+        let state = mailcraft_model::sync::DraftState::of(m);
+        let sd = m.server_draft.get_or_insert_with(Default::default);
+        if !sd.pending {
+            sd.synced = Some(state);
+        }
+    }
+    Some(here)
+}
+
+/// Message `here`, fetched whole as `mime` from the server of `account`: its text, attachments
+/// and headers from it, with what the mailbox keeps of it (where it is, its marks, its server
+/// state) as it was. An IMAP account's too (#653, [`super::imap_fetch`]). With `alone`, one that
+/// asked for the bytes it came as alone (#30, Check again or a move) takes only those. Whether it
+/// was taken whole; `None` when there is no such message.
+pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], alone: bool) -> Option<bool> {
     // (Its pictures are marked below, once it is known whether it is a draft.)
     let mut read = crate::mime::parse_fetched_unmarked(mime);
     // What came brought no original (#30): the server's copy isn't protected either.
@@ -798,7 +874,7 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     // from for them: nothing else of it changes. Unless the server has had another version of it
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
-    if std::mem::take(&mut m.original_wanted) {
+    if alone && std::mem::take(&mut m.original_wanted) {
         m.original_asked |= !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
@@ -809,7 +885,7 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
                 m.original = read.original;
             }
             (m.unfetched, m.attachments_on_server) = (false, false);
-            return Some(here);
+            return Some(false);
         }
     }
     // What a listing left out of its recipients and subject comes with it whole, but for one of
@@ -851,7 +927,8 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
         m.original = read.original;
     }
     m.parts_removed = false;
-    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept) = (read.headers, read.header_block, read.fresh_stamps, read.hops_kept);
+    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept) =
+        (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept);
     (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)
@@ -873,15 +950,7 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     }
     // The pictures its body draws are the body's, but in a draft, which goes up as it is.
     crate::mime::mark_drawn(m);
-    // A draft as the server has it now: what a change made here is worked out from.
-    if m.draft {
-        let state = mailcraft_model::sync::DraftState::of(m);
-        let sd = m.server_draft.get_or_insert_with(Default::default);
-        if !sd.pending {
-            sd.synced = Some(state);
-        }
-    }
-    Some(here)
+    Some(true)
 }
 
 /// Whether a message about to be no longer fetched wears the paperclip meanwhile: what it sorts
