@@ -1524,6 +1524,14 @@ msgstr "Gönder'den sonra ileti Giden Kutusu'nda bu süre boyunca bekler ve Geri
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "Postadaki bir toplantı isteğini kabul ettikten, geçici olarak kabul ettikten veya reddettikten ya da iptal edilen bir toplantıyı takviminizden kaldırdıktan sonra ileti Silinen Öğeler klasörüne gider. Kapalı bırakılırsa olduğu yerde kalır ve yanıtınızı gösterir."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} saniye sonra"
+msgstr[1] "{n} saniye sonra"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2527,6 +2535,12 @@ msgstr "En fazla {n} takvime abone olunabilir: önce birinin aboneliğinden çı
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "Aynı anda en fazla {n} e-posta isteği gönderilir."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "Hemen"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -8173,6 +8187,12 @@ msgstr "Yüksek önem"
 msgid "High on top"
 msgstr "Yüksek olanlar üstte"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "Vurgu"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -10665,6 +10685,12 @@ msgstr "Tamamlanmadı İşaretle"
 msgid "Mark Key Verified"
 msgstr "Anahtarı Doğrulanmış İşaretle"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "Gösterilen İletiyi Okundu İşaretle"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10700,6 +10726,12 @@ msgstr "Okunmadı olarak işaretle"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "Doğrulanmış olarak işaretle"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "Okundu olarak işaretle"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -17175,7 +17207,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Gönder/Al başlatılamadı. Yeniden deneyin."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Gönder/Al zaten çalışıyor"
@@ -17271,7 +17303,7 @@ msgid "Sending"
 msgstr "Gönderim"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Gönderiliyor ve alınıyor…"
@@ -18431,6 +18463,12 @@ msgid "Skip"
 msgstr "Atla"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Gönderilen iletilerin kopyalarını yükleme"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -18833,7 +18871,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "Durduruldu; bir dahaki sefere buradan devam eder"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "Durduruluyor…"
@@ -23897,6 +23935,12 @@ msgstr "Sistem ayarını kullan"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "Sistem ayarını kullan seçeneği Windows ayarlarındaki Animasyon efektleri'ni izler. MailCraft sistem ayarını henüz okuyamadığında, Hiç oynatma seçeneğini belirleyene kadar animasyonlar oynatılır."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Sunucunuz SMTP üzerinden gönderilen iletileri zaten kaydediyorsa bu seçeneği kullanın."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

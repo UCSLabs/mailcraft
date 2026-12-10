@@ -1520,6 +1520,13 @@ msgstr "送信後、メッセージはこの時間だけ送信トレイで待機
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "メール内の会議出席依頼を承諾、仮承諾、辞退したとき、またはキャンセルされた会議を予定表から削除したときに、そのメッセージを削除済みアイテムに移動します。オフにすると、メッセージはそのまま残り、返答した内容が表示されます。"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} 秒後"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2521,6 +2528,12 @@ msgstr "購読できる予定表は最大 {n} 件です。先にどれか 1 つ�
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "メールでの要求は、一度に最大 {n} 件まで送信できます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "すぐに"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -8152,6 +8165,12 @@ msgstr "重要度 高"
 msgid "High on top"
 msgstr "高を上に表示"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "蛍光ペン"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -10641,6 +10660,12 @@ msgstr "未完了にする"
 msgid "Mark Key Verified"
 msgstr "鍵を検証済みにする"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "表示中のメッセージを開封済みにする"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10676,6 +10701,12 @@ msgstr "未読にする"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "検証済みにする"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "開封済みにする"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -17143,7 +17174,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "送受信を開始できませんでした。もう一度お試しください。"
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "送受信はすでに実行中です"
@@ -17239,7 +17270,7 @@ msgid "Sending"
 msgstr "送信中"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "送受信しています…"
@@ -18398,6 +18429,12 @@ msgid "Skip"
 msgstr "スキップ"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "送信済みメールのコピーをアップロードしない"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -18800,7 +18837,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "停止しました。次回はここから続行します"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "停止しています…"
@@ -23839,6 +23876,12 @@ msgstr "システム設定を使用"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "「システム設定を使用」は、Windows の設定の「アニメーション効果」に従います。MailCraft がシステムの設定をまだ読み取れない場合は、「再生しない」を選ぶまでアニメーションが再生されます。"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "SMTP で送信したメールをサーバーが自動で保存する場合に選択します。"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

@@ -317,6 +317,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         outgoing_without_sign_in: _,
         outgoing_username: _,
         outgoing_own_sign_in: _,
+        skip_sent_append: _,
         signature: _,
         reply_signature: _,
         // Tokens go only to the provider's own fixed hosts, and to the mail servers above.
