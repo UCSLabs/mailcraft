@@ -851,3 +851,32 @@ fn an_account_saved_as_zero_owns_no_events_under_zero() {
     mb.repair();
     assert!(mb.event(own).is_some(), "appointments naming no account stay the mailbox's own, though a saved Exchange account bears 0");
 }
+
+/// When two Exchange accounts share a damaged number, it is unclear which of their unpicked
+/// mirrors the events saved under zero belong to — and neither account is renumbered: no cached
+/// event goes (#1365 review).
+#[test]
+fn events_under_a_shared_account_number_stay_when_its_mirrors_lie_under_zero() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "sam@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Birthdays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-birthdays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let held = mb
+        .add_event(Event { calendar: 0, origin: Origin { account: OUT_OF_RANGE, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    assert!(mb.event(held).is_some(), "under a shared account number the events under zero stay: neither mirror may claim them");
+}

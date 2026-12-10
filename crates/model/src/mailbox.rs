@@ -6332,6 +6332,10 @@ impl Mailbox {
             count.0 += 1;
             let stale = c.group == crate::PUBLIC_GROUP
                 && exchange_ids.contains(&c.origin.account)
+                // (Under a number two accounts share, ownership stays ambiguous and neither
+                // account is renumbered: the events under 0 could belong to either mirror —
+                // the same deferral the purge above holds to (#1365 review).)
+                && (sane(&c.origin.account) || account_count.get(&c.origin.account) == Some(&1))
                 && !shown.contains(&(c.origin.account, c.origin.id.clone()));
             count.1 += usize::from(stale);
         }
