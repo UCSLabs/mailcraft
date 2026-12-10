@@ -38,6 +38,29 @@ pub struct Printer {
     pub default: bool,
 }
 
+/// How the last print was made, for the next one to start from (#32): kept with the window's
+/// state (`ui.json`). Empty names: not printed yet (the paper is then the region's).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Kept {
+    /// A name of [`Paper::ALL`].
+    pub paper: String,
+    pub landscape: bool,
+    /// A name of [`Margins::ALL`].
+    pub margins: String,
+    pub two_sided: bool,
+    pub short_edge: bool,
+    pub black_and_white: bool,
+}
+
+impl Kept {
+    /// The sheet printed on last, on its side when it was; `None` before the first print.
+    pub fn sheet(&self) -> Option<Paper> {
+        let paper = Paper::named(&self.paper)?;
+        Some(if self.landscape { paper.turned() } else { paper })
+    }
+}
+
 /// One thing to print.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Job {
@@ -345,9 +368,12 @@ impl PrintDialog {
             let printers = h.printers.clone();
             background("printers", move || printers())
         });
-        // The paper asked for, else the region's.
-        let asked = request.paper.unwrap_or_else(|| app.session.print_paper());
-        let request_margins = request.margins;
+        // The paper asked for, else the one printed on last (#32), else the region's.
+        let kept = &app.ui.print;
+        let asked = request.paper.or_else(|| kept.sheet()).unwrap_or_else(|| app.session.print_paper());
+        // The margins asked for, else the ones printed with last.
+        let request_margins =
+            if params.get("margins").is_some() { request.margins } else { Margins::named(&kept.margins).unwrap_or(request.margins) };
         let (paper, landscape) = (Paper::ALL.iter().position(|(known, _)| *known == asked.upright()).unwrap_or(0), asked.is_turned());
         Some(PrintDialog {
             request,
@@ -365,9 +391,9 @@ impl PrintDialog {
             paper,
             landscape,
             margins: Margins::ALL.iter().position(|(m, _)| *m == request_margins).unwrap_or(0),
-            two_sided: false,
-            short_edge: false,
-            color: true,
+            two_sided: kept.two_sided,
+            short_edge: kept.short_edge,
+            color: !kept.black_and_white,
             laid: std::array::from_fn(|_| None),
             sent: false,
             error: String::new(),
@@ -681,6 +707,15 @@ impl PrintDialog {
     /// Send the print to the printer, on a thread of its own (`None`: what to say comes when it
     /// is there), or open it in the viewer (what to say).
     fn print(&mut self, app: &mut MailApp, pdf: &Arc<Vec<u8>>, pages: usize, cut: bool) -> Result<Option<String>, String> {
+        // How it was printed is how the next print starts (#32).
+        app.ui.print = Kept {
+            paper: self.chosen_paper().name().to_string(),
+            landscape: self.landscape,
+            margins: Margins::ALL.get(self.margins).map_or("normal", |(_, name)| name).to_string(),
+            two_sided: self.two_sided,
+            short_edge: self.two_sided && self.short_edge,
+            black_and_white: !self.color,
+        };
         let name = self.name.clone();
         let printer = self.printers.get(self.printer).cloned();
         match (&app.services.print, printer) {

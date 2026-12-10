@@ -1,0 +1,1 @@
+| 2026-12-10 | #32: File › Print remembers how the last print was made. `UiState::print` (`printing::Kept`, in `ui.json`) holds the paper, orientation, margins, two-sided edge and black-and-white of the last Print; the dialog starts from it unless `file.print` names its own paper or margins (no paper printed yet: the region's, as before). Test in `printing_tests.rs` |

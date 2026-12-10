@@ -173,6 +173,35 @@ fn both_sides_can_turn_over_on_the_short_edge() {
 }
 
 #[test]
+fn the_next_print_starts_as_the_last_one_was_made() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    for choice in ["printLegal", "printLandscape", "printMarginsNarrow", "printTwoSided"] {
+        press(&mut h, choice);
+        settle(&mut h);
+    }
+    press(&mut h, "printShortEdge");
+    press(&mut h, "printColor");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 1);
+    settle(&mut h);
+    // Kept with the window's state.
+    let kept = serde_json::to_value(&h.state().ui.print).unwrap();
+    assert_eq!(kept, json!({"paper": "Legal", "landscape": true, "margins": "narrow", "twoSided": true, "shortEdge": true, "blackAndWhite": true}));
+    // The next print starts so, and prints so without a click.
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 2);
+    let jobs = jobs.lock().unwrap();
+    let again = &jobs[1];
+    assert_eq!((again.paper, again.two_sided, again.short_edge, again.color), ("Legal", true, true, false));
+    assert!(String::from_utf8_lossy(&again.pdf).contains("/MediaBox [0 0 1008 612]"));
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();

@@ -1,0 +1,1 @@
+- File › Print starts as the last print was made: the same paper, orientation, margins, sides and colour ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).
