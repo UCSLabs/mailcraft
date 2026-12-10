@@ -470,6 +470,34 @@ fn an_html_signature_chosen_as_text_goes_out_as_text_and_back_leaves_the_caret_i
     assert!(s.run("compose.signatureAsText", &json!({"value": true})).is_err());
 }
 
+#[test]
+fn a_drafts_stylesheet_keeps_hidden_signature_text_out_of_the_editor_and_send() {
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Styled", "text": "", "default": true}));
+    run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Template note</blockquote>"}));
+    run(&mut s, "mail.new", json!({"to": "kit@example.org", "subject": "Draft", "body": "Hello Kit"}));
+    let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let message = s.mailbox.message_mut(draft).unwrap();
+    let html = message.body.html.as_mut().unwrap();
+    assert!(html.contains("Template note"));
+    *html = html.replacen("</head>", "<style>blockquote { display: none; }</style></head>", 1);
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let compose = s.compose.as_ref().unwrap();
+    let shown = compose.body.plain();
+    assert!(shown.contains("Hello Kit") && shown.contains("Visible sign-off"), "{shown}");
+    assert!(!shown.contains("Template note"), "{shown}");
+    assert!(compose.signature_html_shown().is_none_or(|html| !html.contains("Template note")));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(sent).unwrap();
+    let body = &sent.body.text;
+    let html = sent.body.html.as_deref().unwrap();
+    assert!(body.contains("Visible sign-off") && html.contains("Visible sign-off"));
+    assert!(!body.contains("Template note") && !html.contains("Template note"));
+}
+
 /// The caret never stays in an HTML signature shown as it goes out, however it got there: the
 /// next key typed would edit the signature, and its simpler copy would go out in its place.
 #[test]

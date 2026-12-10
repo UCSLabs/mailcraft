@@ -1318,7 +1318,7 @@ const DRAFT_SIGNATURE_START: &str = "<!--mailcraft-draft-signature-->";
 const DRAFT_SIGNATURE_END: &str = "<!--/mailcraft-draft-signature-->";
 
 /// Split a marked draft into the editable text and the HTML signature it was saved with.
-fn draft_signature(html: &str) -> Option<(&str, String, &str)> {
+fn draft_signature(html: &str, quote_at: Option<usize>) -> Option<(&str, String, &str)> {
     if html.len() > mailcraft_html::MAX_INPUT {
         return None;
     }
@@ -1332,24 +1332,40 @@ fn draft_signature(html: &str) -> Option<(&str, String, &str)> {
     {
         return None;
     }
-    // A server or imported draft can supply the markup. Keep only what is safe to quote.
-    let signature = mailcraft_html::quotable(signature);
+    let body_after = html.get(html.len().saturating_sub(after.len())..quote_at.unwrap_or(html.len()))?;
+    // Separating the fragments must not change what can be carried from the original document.
+    // A stylesheet or a containing element can hide content on the other side of a boundary.
+    let safe = |fragment: &str| mailcraft_html::quotable_in(fragment, &[]);
+    let signature = safe(signature);
     if signature.is_empty() || signature.len() > mailcraft_model::signature::MAX_HTML {
         return None;
     }
-    let after = after.trim_end();
+    let whole = safe(html);
+    let before_safe = safe(before);
+    let after_safe = safe(after);
+    if whole.strip_prefix(before_safe.as_str()).and_then(|rest| rest.strip_prefix(signature.as_str())) != Some(after_safe.as_str()) {
+        return None;
+    }
+    let after = body_after.trim_end();
     Some((before, signature, after.strip_suffix("</body></html>").unwrap_or(after).trim()))
 }
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
 fn reopened(s: &Session, m: &Message) -> Compose {
+    let html = m.body.html.as_deref();
+    let quote_at = html.and_then(|html| html.find(QUOTE_MARK));
+    let marked = html.filter(|html| m.draft && !m.draft_plain && html.contains(DRAFT_SIGNATURE_START));
+    let saved_signature = marked.and_then(|html| draft_signature(html, quote_at));
+    // If signature boundaries are unsafe to use, keep the entire draft in the rich-text reader.
+    // Splitting off the quote first could also discard a stylesheet needed by the body.
+    let quote_start = quote_at.filter(|_| marked.is_none() || saved_signature.is_some());
     // A draft written here with an original quoted below opens as it was: the owner's text in
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
     // made fit to quote again: for what this program wrote, that changes nothing.
     let mut quoted_files = None;
-    let (own_html, quote) = match m.body.html.as_deref().and_then(|h| h.find(QUOTE_MARK).map(|at| (h, at))) {
+    let (own_html, quote) = match html.zip(quote_start) {
         Some((html, at)) => {
             let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
             let quoted = mailcraft_html::quotable(html.get(at..end).unwrap_or("")).trim_end().to_string();
@@ -1420,7 +1436,6 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             Some(id)
         })
     };
-    let saved_signature = own_html.as_deref().filter(|_| m.draft && !m.draft_plain).and_then(draft_signature);
     let (rich, signature) = if let Some((before, html, after)) = saved_signature {
         let mut paragraphs = read_rich(before).paragraphs().to_vec();
         let stand_in = super::signature::html_stand_in(&html);
