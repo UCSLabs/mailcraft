@@ -570,6 +570,9 @@ pub struct Account {
     /// server.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_own_sign_in: bool,
+    /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sent_append: bool,
     /// The signature new messages start with (a [`Signature`] name; empty for none).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,

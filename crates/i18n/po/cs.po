@@ -1522,6 +1522,15 @@ msgstr "Po odeslání zpráva po tuto dobu čeká ve složce Pošta k odeslání
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "Když v poště přijmete, předběžně přijmete nebo odmítnete žádost o schůzku nebo odeberete zrušenou schůzku z kalendáře, zpráva se přesune do Odstraněné pošty. Pokud je volba vypnutá, zůstane, kde je, a uvádí, jak jste odpověděli."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "Po {n} sekundě"
+msgstr[1] "Po {n} sekundách"
+msgstr[2] "Po {n} sekundách"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
@@ -2527,6 +2536,12 @@ msgstr "Odebírat lze nejvýše {n} kalendářů: nejprve jeden přestaňte odeb
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "Najednou lze odeslat nejvýše {n} žádostí e-mailem."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "Hned"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -8188,6 +8203,12 @@ msgstr "Vysoká důležitost"
 msgid "High on top"
 msgstr "Vysoká nahoře"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "Zvýraznění"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -10689,6 +10710,12 @@ msgstr "Označit jako nedokončené"
 msgid "Mark Key Verified"
 msgstr "Označit klíč jako ověřený"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "Označit zobrazenou zprávu jako přečtenou"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10724,6 +10751,12 @@ msgstr "Označit jako nepřečtené"
 #, fuzzy
 msgid "Mark as verified"
 msgstr "Označit jako ověřený"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "Označit jako přečtenou"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -17213,7 +17246,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "Odeslat/přijmout se nepodařilo spustit. Zkuste to znovu."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "Odeslat/přijmout už probíhá"
@@ -17309,7 +17342,7 @@ msgid "Sending"
 msgstr "Odesílání"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "Odesílám a přijímám…"
@@ -18470,6 +18503,12 @@ msgid "Skip"
 msgstr "Přeskočit"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "Nenahrávat kopie odeslaných zpráv"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Skipped"
@@ -18872,7 +18911,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "Zastaveno; příště bude pokračovat odsud"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "Zastavuji…"
@@ -23961,6 +24000,12 @@ msgstr "Podle nastavení systému"
 #, fuzzy
 msgid "Use system setting follows Animation effects in Windows' settings. Where MailCraft can't read the system's setting yet, animations play until you choose Never play."
 msgstr "Podle nastavení systému se řídí efekty animací v nastavení Windows. Kde MailCraft zatím nastavení systému přečíst neumí, animace se přehrávají, dokud nezvolíte Nikdy nepřehrávat."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "Tuto volbu použijte, pokud server již ukládá zprávy odeslané přes SMTP."
 
 #. interface
 #: crates/ui-egui/src/encryption.rs

@@ -281,7 +281,10 @@ The same version tag builds the Android app (`.github/workflows/android.yml`, ca
    and 99 for the release, so `1.2.3-rc.1` < `1.2.3-rc.2` < `1.2.3` each have their own code and
    Play takes them in turn; minor and patch stay under 100, major under 2100, and a version
    without a code, another kind of prerelease among them, stops the build), and the files are
-   handed on by digest.
+   handed on by digest. The release build passes `-Pmailcraft.release=true`, so the screenshot-test
+   plugin (Paparazzi, tests only) is neither resolved nor applied. Gradle resolves its plugins in
+   a `help` run first, retried up to three times, and runs with `--info`: a failure prints the
+   log's tail and keeps the whole log as the artifact `gradle-info-log` for a day.
 2. **Sign, in the `release` environment, for a pushed version tag only.** The job checks the
    digest, decodes the upload keystore into the runner's temp folder, signs the APK (`zipalign`
    with 16 KB alignment, `apksigner`) and the AAB (`jarsigner`) with the Android SDK's own tools,

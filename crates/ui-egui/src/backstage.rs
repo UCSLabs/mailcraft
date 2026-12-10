@@ -1130,6 +1130,30 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut mark, tl!("Mark a message as read when it is opened in the reading pane")).changed() {
         set(app, json!({"markReadOnOpen": mark}));
     }
+    // How long it stays in the pane first (#1757): greyed while nothing is marked.
+    ui.add_enabled_ui(mark, |ui| {
+        let label = tl!("Mark it as read");
+        let when = |n: u32| if n == 0 { tl!("At once").to_string() } else { tln!(n, "After {n} second", "After {n} seconds") };
+        row(ui, label, |ui| {
+            let mut choices = vec![0u32, 2, 5, 10, 30, 60];
+            if !choices.contains(&prefs.read_delay) {
+                choices.push(prefs.read_delay);
+                choices.sort_unstable();
+            }
+            let combo = egui::ComboBox::from_id_salt("opt_read_delay").selected_text(when(prefs.read_delay)).show_ui(ui, |ui| {
+                for n in choices {
+                    if ui.selectable_label(n == prefs.read_delay, when(n)).clicked() {
+                        set(app, json!({"readDelay": n}));
+                    }
+                }
+            });
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, mark, label);
+                info.current_text_value = Some(when(prefs.read_delay));
+                info
+            });
+        });
+    });
     let mut quote = prefs.quote_on_reply;
     if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
         set(app, json!({"quoteOnReply": quote}));
