@@ -4036,6 +4036,12 @@ msgstr "Klasszikus világos"
 msgid "Classic Ribbon"
 msgstr "Klasszikus menüszalag"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Clean Header"
+msgstr "Letisztult fejléc"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16013,7 +16019,7 @@ msgstr ""
 "A menüszalag\n"
 "elrendezése"
 
-#. command label, interface, ribbon
+#. command label, interface, ribbon, ribbon location
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Ribbon Layout"

@@ -4031,6 +4031,12 @@ msgstr "经典浅色"
 msgid "Classic Ribbon"
 msgstr "经典功能区"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Clean Header"
+msgstr "简洁标题栏"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16008,7 +16014,7 @@ msgstr ""
 "功能区\n"
 "布局"
 
-#. command label, interface, ribbon
+#. command label, interface, ribbon, ribbon location
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Ribbon Layout"

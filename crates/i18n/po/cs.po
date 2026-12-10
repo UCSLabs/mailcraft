@@ -4043,6 +4043,12 @@ msgstr "Klasický světlý"
 msgid "Classic Ribbon"
 msgstr "Klasický pás karet"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Clean Header"
+msgstr "Čisté záhlaví"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16067,7 +16073,7 @@ msgstr ""
 "Rozložení\n"
 "pásu karet"
 
-#. command label, interface, ribbon
+#. command label, interface, ribbon, ribbon location
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Ribbon Layout"

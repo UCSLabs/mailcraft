@@ -1094,6 +1094,11 @@ pub struct UiState {
     pub ribbon_collapsed: bool,
     /// The ribbon's layout: one row of commands (simplified, the default), or three rows in groups.
     pub ribbon_mode: ribbon::Mode,
+    /// View › Ribbon Layout › Clean Header: the title bar without the Report a Problem and Copy
+    /// Diagnostics pills, the row of tabs without Search commands, and the search box's hint
+    /// without its examples. Each stays where it also is (Help, its shortcut, the query language).
+    /// Off until the owner turns it on; kept as `cleanHeader`.
+    pub clean_header: bool,
     /// Format Text › Show/Hide ¶ (#1278): paragraph marks, spaces, tabs and manual line breaks
     /// while a message or a signature is edited. Off until the owner turns it on, and kept with
     /// the other window settings. The marks are painted over the text; they are not part of the
@@ -1287,6 +1292,7 @@ impl Default for UiState {
             backstage_page: "info".into(),
             ribbon_collapsed: false,
             ribbon_mode: ribbon::Mode::default(),
+            clean_header: false,
             show_formatting_marks: false,
             theme: theme::Appearance::default(),
             high_contrast: false,
@@ -1407,6 +1413,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
+    (
+        "ui.cleanHeader",
+        "Clean Header",
+        "View › Ribbon Layout",
+        r#"{"value"?: bool} — on hides the title bar's Report a Problem and Copy Diagnostics pills, Search commands beside the ribbon's tabs and the examples in the search box's hint (each is still in Help, on its shortcut, or in the query language); off shows them again; without `value`, turns it over"#,
+    ),
     (
         "ui.showFormattingMarks",
         "Show/Hide formatting marks",
@@ -3545,6 +3557,14 @@ impl MailApp {
                     Err(e) => return Some(Err(e)),
                 };
                 self.ui.show_formatting_marks = value;
+                Ok(json!({"value": value}))
+            }
+            "ui.cleanHeader" => {
+                let value = match switched(p, self.ui.clean_header) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.clean_header = value;
                 Ok(json!({"value": value}))
             }
             "ui.ribbonMode" => match s("value").and_then(ribbon::Mode::from_code) {
