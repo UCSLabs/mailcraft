@@ -34,6 +34,7 @@ fn window(printers: bool) -> (Window, Jobs, Arc<Mutex<Vec<String>>>) {
                 sink.lock().unwrap().push(job);
                 Ok(())
             }),
+            system: None,
         });
     }
     let opened: Arc<Mutex<Vec<String>>> = Default::default();
@@ -199,6 +200,45 @@ fn the_next_print_starts_as_the_last_one_was_made() {
     let again = &jobs[1];
     assert_eq!((again.paper, again.two_sided, again.short_edge, again.color), ("Legal", true, true, false));
     assert!(String::from_utf8_lossy(&again.pdf).contains("/MediaBox [0 0 1008 612]"));
+}
+
+#[test]
+fn the_system_dialog_gets_the_pages_and_its_answer_is_said() {
+    let (mut h, jobs, _) = window(true);
+    let handed: Arc<Mutex<Vec<(String, bool)>>> = Default::default();
+    let sink = handed.clone();
+    if let Some(host) = h.state_mut().services.print.as_mut() {
+        host.system = Some(std::sync::Arc::new(move |title, pdf| {
+            sink.lock().unwrap().push((title, pdf.starts_with(b"%PDF-")));
+            Ok(())
+        }));
+    }
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printSystem");
+    until(&mut h, || !handed.lock().unwrap().is_empty());
+    settle(&mut h);
+    assert_eq!(*handed.lock().unwrap(), [("Your October invoice is ready".to_string(), true)]);
+    // Printed there, not here; the dialog closes and says so.
+    assert!(jobs.lock().unwrap().is_empty());
+    for _ in 0..100 {
+        if h.state().dialog.is_none() {
+            break;
+        }
+        settle(&mut h);
+    }
+    assert!(h.state().dialog.is_none());
+    let said = h.state().status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("system"), "{said}");
+}
+
+#[test]
+fn without_a_system_dialog_there_is_no_link() {
+    let (mut h, _, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    h.run_steps(45);
+    assert!(h.state().hit.rect_in(0, "printSystem", 0).is_none());
 }
 
 #[test]

@@ -109,6 +109,8 @@ mod opened_files;
 mod opened_flow;
 mod own_keys;
 mod picture_cache;
+#[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+mod print_portal;
 mod printers;
 mod quit;
 #[cfg(target_os = "macos")]

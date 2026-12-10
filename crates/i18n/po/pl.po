@@ -13352,6 +13352,11 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nic nie zostało zrobione: to, o co pytano, zmieniło się od tego czasu. Spróbuj ponownie."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Nothing was printed: the system's print dialog was closed."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -15049,6 +15054,11 @@ msgstr "Drukuj w kolorze"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Drukuj dwustronnie"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Print using the system dialog"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -17750,6 +17760,11 @@ msgstr "Wysłano do"
 #, fuzzy
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "Wysłano prywatnie zespołowi MailCraft. Jeśli to prawdziwy problem, możemy go upublicznić na GitHub, razem z Twoim opisem i diagnostyką, aby móc go śledzić. Pomiń wszystko, co prywatne."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Sent to the printer from the system's print dialog."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

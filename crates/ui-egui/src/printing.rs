@@ -92,6 +92,8 @@ pub enum PrintError {
     Refused,
     /// The printer didn't answer in time: the job may still print.
     NoAnswer,
+    /// The system's print dialog was closed without printing (#32).
+    Cancelled,
 }
 
 impl PrintError {
@@ -105,6 +107,7 @@ impl PrintError {
             PrintError::NoAnswer => {
                 tl!("The printer didn't answer in time. The job may still print: look at the print queue before printing again.").to_string()
             }
+            PrintError::Cancelled => tl!("Nothing was printed: the system's print dialog was closed.").to_string(),
         }
     }
 }
@@ -116,6 +119,10 @@ pub struct Host {
     pub printers: Arc<dyn Fn() -> Vec<Printer> + Send + Sync>,
     /// Send a job to its printer. An error says why nothing was printed.
     pub submit: Arc<dyn Fn(Job) -> Result<(), PrintError> + Send + Sync>,
+    /// The system's own print dialog, where the desktop has one (#32): it is shown with the PDF
+    /// (its title, then its bytes), and prints it as the owner sets it up there; `Cancelled` when
+    /// it is closed. `None`: File › Print offers no such link.
+    pub system: Option<Arc<dyn Fn(String, Vec<u8>) -> Result<(), PrintError> + Send + Sync>>,
 }
 
 /// `work` done on a thread of its own, its answer to be picked up from the receiver; in the
@@ -675,6 +682,22 @@ impl PrintDialog {
             ui.label(RichText::new(self.error.as_str()).color(t.red));
         }
         let range_ok = self.all_pages || valid_range(&self.range);
+        // The system's own print dialog (#32), with the pages as laid out here.
+        let system = app.services.print.as_ref().and_then(|h| h.system.clone());
+        if let Some(system) = system {
+            let ready = matches!(laid, Some(Ok(_))) && app.print_job.is_none() && !sending;
+            let link = ui.add_enabled(ready, egui::Link::new(tl!("Print using the system dialog")));
+            app.hit.add("printSystem", 0, link.rect);
+            if link.clicked()
+                && ready
+                && let Some(Ok((pdf, _, _))) = &laid
+            {
+                let (title, pdf) = (self.name.trim_end_matches(".pdf").to_string(), pdf.as_ref().clone());
+                let said = tl!("Sent to the printer from the system's print dialog.").to_string();
+                app.print_job = Some(Sending { answer: background("print-system", move || system(title, pdf)), said });
+                self.sent = true;
+            }
+        }
         // (Nor while a job an earlier Print dialog sent is still on its way.)
         let ready = matches!(laid, Some(Ok(_))) && app.print_job.is_none() && self.listing.is_none();
         ui.add_space(4.0);

@@ -1,0 +1,1 @@
+- On Linux and the BSDs, File › Print has Print using the system dialog: the desktop's own print dialog, with the pages as MailCraft laid them out ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

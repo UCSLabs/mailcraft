@@ -780,6 +780,7 @@ fn main() {
                 ]
             }),
             submit: std::sync::Arc::new(|_job| Ok(())),
+            system: None,
         });
     }
     // The owner's own keys (#30), when a line says (`{"host": {"ownKeys": true}}`): a smartcard's
