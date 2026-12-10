@@ -99,6 +99,9 @@ struct PublicServer {
     deny_book: bool,
     /// Say it is denied to every view of the picked calendar `pf-holidays`.
     deny_calendar: bool,
+    /// On `pf-turn`: the listing's read finds a series master, the view and the second read
+    /// find the same id as a single appointment - it turned between the reads.
+    turned_single: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -150,6 +153,7 @@ impl PublicServer {
             stale_reuse: false,
             deny_book: false,
             deny_calendar: false,
+            turned_single: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -333,6 +337,40 @@ impl HttpExchange for PublicServer {
                      </m:GetItemResponseMessage>"
                 ),
             ))
+        } else if find_item && self.turned_single && body.contains("Id=\"pf-turn\"") && !body.contains("<m:CalendarView") {
+            // (The plain list, id and version only.)
+            Some(items("<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/></t:CalendarItem>"))
+        } else if find_item && self.turned_single && body.contains("<m:CalendarView") && body.contains("Id=\"pf-turn\"") {
+            // (The view lists it as a plain appointment at a newer version: the rule is gone.)
+            Some(items(
+                "<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                 <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
+            ))
+        } else if body.contains("<m:GetItem") && self.turned_single && body.contains("Id=\"ev-t\"") {
+            // (The first read finds the series; by the second the rule has gone and the item
+            // comes back as a single appointment.)
+            let n = self.asked().iter().filter(|b| b.contains("<m:GetItem") && b.contains("Id=\"ev-t\"")).count();
+            if n <= 1 {
+                Some(response(
+                    "GetItem",
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/><t:Subject>Stand</t:Subject>\
+                     <t:Start>2026-06-01T08:00:00Z</t:Start><t:End>2026-06-01T09:00:00Z</t:End>\
+                     <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:UID>uid-t</t:UID>\
+                     <t:Recurrence><t:DailyRecurrence><t:DaysOfWeek>Monday</t:DaysOfWeek></t:DailyRecurrence>\
+                     <t:RecurrenceRange><t:StartDate>2026-06-01T00:00:00Z</t:StartDate></t:RecurrenceRange></t:Recurrence>\
+                     </t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                ))
+            } else {
+                Some(response(
+                    "GetItem",
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Subject>Stand</t:Subject>\
+                     <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                     <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-t</t:UID></t:CalendarItem></m:Items>\
+                     </m:GetItemResponseMessage>",
+                ))
+            }
         } else if body.contains("<m:GetItem") && self.wrong_item && body.contains("Id=\"ev-1\"") {
             // (The answer's response place brings another item than was asked.)
             Some(response("GetItem", &event_whole().replace("Id=\"ev-1\"", "Id=\"ev-x\"")))
@@ -1502,6 +1540,36 @@ fn a_later_view_entry_at_a_newer_version_renews_the_reused_copy() {
     let events = result.events.iter().find(|d| d.calendar == "pf-stale").unwrap();
     let held: Vec<(&str, &str)> = events.events.iter().map(|e| (e.id.as_str(), e.change_key.as_str())).collect();
     assert_eq!(held, [("ev-s", "K2")], "the newer version the walk saw is what comes down: {events:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn an_appointment_turned_single_outranks_the_master_read_first() {
+    // (The listing's read finds a series; the view finds the same item as a single appointment.
+    // A download may not hold both faces of one id and call itself whole: the master gives its
+    // place to the newer copy, and the read waits for the next listing to settle (#1365 review).)
+    let server = PublicServer { turned_single: true, ..PublicServer::new() };
+    let public = vec![picked("pf-turn", "Turned", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let events = result.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
+    let ids: Vec<&str> = events.events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["ev-t"], "one face of the id, not two: {events:?}");
+    assert_eq!(events.events[0].kind, mailcraft_model::remote::RemoteEventKind::Single, "the newer face stands");
+    assert!(!events.complete, "which it is waits for the next listing");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_book_says_when_the_run_read_it() {
+    // (Every contacts list the run reads carries the run's start time - the public books too:
+    // consumers reconciling an uncertain create read that timestamp (#1365 review).)
+    let server = PublicServer::new();
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    request.read_at = 777;
+    let result = run(&server, &request);
+    let free = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-m-0")).expect("the empty pick is told");
+    assert_eq!(free.read_at, 777, "the public download carries the run's start time");
     nothing_written(&server);
 }
 

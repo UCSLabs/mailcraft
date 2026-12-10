@@ -1399,6 +1399,25 @@ impl<E: HttpExchange> Run<'_, E> {
                 room.full = true;
             }
         }
+        // (An appointment that turned from recurring to single between the listing's read and
+        // the view: the copy the view brought has the id of a master this read holds, and a
+        // download may not hold two events of one id while it says it is whole. The master
+        // stands no longer as the item's current face: it gives its place to the newer copy
+        // and its room back, and the read says it isn't whole until a listing settles which
+        // it is — the next read brings the settled version (#1365 review).)
+        let turned: std::collections::HashSet<String> = kept.iter().map(|event| event.id.clone()).filter(|id| read_masters.contains(id)).collect();
+        if !turned.is_empty() {
+            download.complete = false;
+            let (stale, rest): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
+                download.events.into_iter().partition(|event| matches!(event.kind, RemoteEventKind::SeriesMaster) && turned.contains(&event.id));
+            download.events = rest;
+            if !stale.is_empty() {
+                room.give_back(&stale);
+                if budget_stop {
+                    room.full = true;
+                }
+            }
+        }
         download.events.extend(kept);
         cap_download(&mut download);
         Ok(download)

@@ -420,6 +420,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             writable: false,
                             ..Default::default()
                         }),
+                        read_at: request.read_at,
                         ..Default::default()
                     });
                 }
