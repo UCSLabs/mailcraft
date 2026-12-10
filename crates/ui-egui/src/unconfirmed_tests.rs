@@ -372,8 +372,9 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     // (`token`, `resume`: where the server's changes go on from.)
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
     // (`collections`: no password goes to a collection's origin unless a home is on it,
-    // `DavServer::home_origins`; `other`: what a later version wrote, never read.)
-    let DavServer { calendar_homes: _, contact_homes: _, username: _, trusted: _, separate_password: _, collections: _, other: _ } =
+    // `DavServer::home_origins`; `other`: what a later version wrote, never read; `google`: a
+    // case of its own below.)
+    let DavServer { calendar_homes: _, contact_homes: _, username: _, trusted: _, separate_password: _, google: _, collections: _, other: _ } =
         DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
     let OAuth { provider: _, client_id: _, tenant: _, directory: _ } = OAuth::default();
@@ -406,6 +407,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         ("dav home added", |a| a.dav.as_mut().unwrap().calendar_homes.push("https://dav.attacker.example/cal/".into())),
         ("dav home port", |a| a.dav.as_mut().unwrap().calendar_homes = vec!["https://dav.example.org:8443/cal/".into()]),
         ("dav pin", |a| a.dav.as_mut().unwrap().trusted = PIN.into()),
+        ("dav google", |a| a.dav.as_mut().unwrap().google = true),
     ];
     // Every kind of account (no `_`: a new kind doesn't compile here until it is sorted). One whose
     // DAV settings are used is listed in Confirm servers; any other never sends anything there.

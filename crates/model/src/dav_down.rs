@@ -89,6 +89,10 @@ pub struct DavAsk {
     /// The account's settings were put away or changed this many times this session: handed
     /// back in the download, so that one read before an off and on again is not taken in.
     pub generation: u64,
+    /// The calendars are Google Calendar's ([`crate::DavServer::google`]): read at Google's one
+    /// CalDAV origin with the account's Google sign-in, which the host hands in; never a password.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub google: bool,
 }
 
 impl std::fmt::Debug for DavAsk {
@@ -97,6 +101,7 @@ impl std::fmt::Debug for DavAsk {
             .field("homes", &self.homes.len())
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
+            .field("google", &self.google)
             .finish()
     }
 }
@@ -195,6 +200,10 @@ pub enum DavProblem {
     WrongPassword,
     /// The server asks for a kind of sign-in this version doesn't do.
     UnsupportedSignIn,
+    /// Google Calendar: the account's Google sign-in doesn't allow its calendars (it was given
+    /// before they were asked for, or the owner left them out on Google's page), or it has run
+    /// out. The owner signs in again and allows them; no password is ever asked for.
+    SignInAgain,
     /// The server couldn't be reached, or the connection failed.
     Unreachable,
     /// The server's certificate isn't one the system or the owner trusts.

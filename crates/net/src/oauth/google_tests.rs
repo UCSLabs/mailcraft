@@ -418,3 +418,12 @@ fn google_integration_refused_expired_access_recovers_with_fake_refresh_and_no_t
     assert_eq!(smtp.world().delivered.len(), 1);
     assert!(!imap.world().log.iter().chain(smtp.world().log.iter()).any(|line| line.contains(expired)));
 }
+
+#[test]
+fn the_calendars_are_asked_for_beside_the_mail_only_when_switched_on() {
+    let without = crate::oauth::google_scope_with(false);
+    assert_eq!(without, "https://mail.google.com/ openid email");
+    let with = crate::oauth::google_scope_with(true);
+    assert!(with.split(' ').any(|s| s == "https://mail.google.com/"));
+    assert!(with.split(' ').any(|s| s == mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE));
+}

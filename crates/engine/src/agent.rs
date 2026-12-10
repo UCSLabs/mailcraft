@@ -582,6 +582,9 @@ const ACCOUNTS: &[&str] = &[
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
     "account.davSet",
     "account.davOff",
+    // Google Calendar (CalDAV with the account's Google sign-in): whether the account's token goes
+    // to Google's calendar service is the owner's.
+    "account.googleCalendar",
     "account.graphSwitch",
     "account.addSharedMailbox",
     "account.removeSharedMailbox",

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Google Desktop OAuth for Gmail IMAP/SMTP (issue #232).
 //! Reuses the parent's hardened PKCE, state, loopback listener and token parsing.
-//! No web Gmail API, calendar, contacts, or account persistence is introduced here.
+//! No web Gmail API, contacts, or account persistence is introduced here; the calendars are
+//! asked for beside the mail only when Google Calendar is switched on (`ask_google_calendar`).
 
 use super::*;
 
@@ -45,6 +46,9 @@ fn authorization_page(endpoints: &Endpoints, id: &str, redirect: &str, state: &s
         ("code_challenge_method", "S256"),
         ("access_type", "offline"),
         ("prompt", "consent select_account"),
+        // (Google's incremental authorization: what the account allowed before stays allowed, so
+        // a sign-in that adds the calendars keeps the mail.)
+        ("include_granted_scopes", "true"),
     ];
     let hint = login_hint.trim();
     if !hint.is_empty() && hint.len() <= 320 && !hint.chars().any(char::is_control) {

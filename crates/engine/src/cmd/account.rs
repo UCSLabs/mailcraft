@@ -651,6 +651,10 @@ pub fn servers_text(a: &Account) -> String {
     match a.dav.as_ref().filter(|_| a.may_have_dav()) {
         Some(dav) => {
             let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {origin}")).collect();
+            // (Google Calendar's: the account's Google token goes to Google's CalDAV service.)
+            if dav.google {
+                parts.push(format!("google calendar {}", mailcraft_model::dav_google::GOOGLE_CALDAV_ORIGIN));
+            }
             if parts.is_empty() {
                 return mail;
             }

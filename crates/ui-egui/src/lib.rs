@@ -418,7 +418,7 @@ use serde_json::{Value, json};
 
 pub use approval::{AdminConsentAnswer, AdminConsentRequest};
 pub use control::ControlRequest;
-pub use dav_job::{DavDone, DavJob};
+pub use dav_job::{DavDone, DavJob, GoogleSign};
 pub use files::FileDialogRequest;
 pub use idle_watch::IdleWatch;
 pub use scheduling::{FreeBusyRequest, FreeBusyResult};
@@ -3234,7 +3234,7 @@ impl MailApp {
         } else {
             None
         };
-        let edited = if matches!(id, "account.edit" | "account.davSet" | "account.davOff" | "account.graphSwitch") {
+        let edited = if matches!(id, "account.edit" | "account.davSet" | "account.davOff" | "account.googleCalendar" | "account.graphSwitch") {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
             params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
@@ -4460,6 +4460,22 @@ impl MailApp {
         let opening = self.session.openings();
         self.signing_in = Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, rx, cancel });
         self.session.sync_status = waiting.to_string();
+        Ok(())
+    }
+
+    /// Google Calendar: sign the owner of a Google account in again on Google's page, which asks
+    /// for the calendar beside the mail (while Google Calendar is switched on), so that a sign-in
+    /// from before it was asked for, or one that left it out, allows it now. The new sign-in
+    /// takes the old one's place as any renewed sign-in does; the mail goes on either way.
+    pub(crate) fn google_calendar_sign_in(&mut self, account: Id) -> Result<(), String> {
+        let a = self.session.mailbox.account(account).cloned().ok_or_else(|| tl!("There is no such account").to_string())?;
+        let Some(oauth) = a.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Google) else {
+            return Err(tl!("This account doesn't sign in with Google").to_string());
+        };
+        self.begin_sign_in(account, oauth, a.email.trim(), String::new(), false, false)?;
+        // (Asked again once the sign-in is in, not after the back-off of the refusal.)
+        self.dav.trouble.remove(&account);
+        self.dav.shown.remove(&account);
         Ok(())
     }
 

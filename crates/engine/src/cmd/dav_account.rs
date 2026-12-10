@@ -24,6 +24,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
             .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another home, user name or certificate is another server: what was kept of the old one (each collection's sync state) is forgotten. Answers {"id", "origins": number, "changedServer": bool}"#)
             .when(switched_on),
+        CommandSpec::new("account.googleCalendar", "Google Calendar", "File › Info", google)
+            .params(r#"{"id": number (an account that signs in with Google), "on": bool} — reads the account's Google Calendar (every calendar of the account, Google's CalDAV service) with its Google sign-in, or stops. Nothing is typed and no password is ever used: the one home is made from the account's address, and only Google's CalDAV service is asked. Off forgets what was kept of its calendars here; nothing is removed from Google. Answers {"id", "on": bool, "changedServer": bool}"#)
+            .when(switched_on),
         CommandSpec::new("account.davOff", "Stop Using Calendar and Contacts Server", "File › Info", off)
             .params(r#"{"id": number (an account)} — forgets where the account's calendars and contacts server is and what was kept of its collections; nothing is sent and nothing is removed from the server. Answers {"id", "off": bool (the account had one)}"#),
     ]
@@ -72,6 +75,9 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     }
     let before = account.dav.clone();
     let mut server = before.clone().unwrap_or_default();
+    // (Settings that are typed are never Google Calendar's: its are made, never typed, by
+    // `account.googleCalendar`.)
+    server.google = false;
     server.calendar_homes = homes(v, "calendarHomes", &server.calendar_homes)?;
     server.contact_homes = homes(v, "contactHomes", &server.contact_homes)?;
     for (key, field) in [("username", &mut server.username), ("trusted", &mut server.trusted)] {
@@ -115,6 +121,44 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     }
     s.dirty = true;
     Ok(json!({"id": id, "origins": origins, "changedServer": changed}))
+}
+
+/// `account.googleCalendar`: an account that signs in with Google reads its calendars from Google's
+/// CalDAV service, or stops.
+fn google(s: &mut Session, v: &Value) -> CmdResult {
+    let id = p::req_id(v, "id")?;
+    let on = match v.get("on") {
+        Some(Value::Bool(on)) => *on,
+        _ => return Err(bad("`on` is true or false")),
+    };
+    let account = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;
+    let signs_in_with_google = account.kind == mailcraft_model::AccountKind::Imap
+        && account.may_have_dav()
+        && account.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google);
+    if !signs_in_with_google {
+        return Err(fail("only an account that signs in with Google has Google Calendar"));
+    }
+    let before = account.dav.clone();
+    if !on {
+        // (Only Google Calendar's settings are put away here: a server the owner typed stays.)
+        if !before.as_ref().is_some_and(|d| d.google) {
+            return Ok(json!({"id": id, "on": false, "changedServer": false}));
+        }
+        off(s, &json!({"id": id}))?;
+        return Ok(json!({"id": id, "on": false, "changedServer": true}));
+    }
+    if before.as_ref().is_some_and(|d| d.google) {
+        return Ok(json!({"id": id, "on": true, "changedServer": false}));
+    }
+    let server = DavServer::google_for(&account.email).ok_or_else(|| fail("the account's address isn't one Google Calendar can be found at"))?;
+    // Another server than one the owner typed: what was kept of that one goes.
+    let old_collections: Vec<String> = before.iter().flat_map(|was| was.collections.iter().map(|c| c.href.clone())).collect();
+    s.mailbox.account_mut(id)?.dav = Some(server);
+    if before.is_some() {
+        super::dav_sync::forget_account(s, id, &old_collections);
+    }
+    s.dirty = true;
+    Ok(json!({"id": id, "on": true, "changedServer": before.is_some()}))
 }
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {

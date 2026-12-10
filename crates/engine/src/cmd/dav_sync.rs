@@ -207,7 +207,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .filter(|a| {
             a.may_have_dav()
-                && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty())
+                && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty() && (!d.google || a.google_calendar()))
                 && wanted.is_none_or(|id| id == a.id)
                 && !skip.contains(&a.id)
         })
@@ -276,6 +276,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         collections,
         no_room: s.mailbox.calendars.len() >= MAX_CALENDARS,
         generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
+        google: account.google_calendar(),
     };
     // (After every other, even within one second.)
     let turn = now.max(s.dav_asked.values().copied().max().map_or(i64::MIN, |last| last.saturating_add(1)));
@@ -302,7 +303,10 @@ struct Took {
 /// what follows. (The host resolves addresses already; this is the engine's own look, as a
 /// download is a command's parameter too.)
 pub(crate) fn within(collection: &str, href: &str) -> bool {
-    let (Some(a), Some(b)) = (origin_of(collection), origin_of(href)) else { return false };
+    // (The collection was checked under its server's rules before: one of Google Calendar's is on
+    // Google's CalDAV service, and what is inside it is too.)
+    let origin = |address: &str| origin_of(address).or_else(|| mailcraft_model::dav_google::dav_origin(true, address));
+    let (Some(a), Some(b)) = (origin(collection), origin(href)) else { return false };
     if a != b || href.len() > MAX_KEY || href.contains(['#', '\\', ' ']) || href.chars().any(char::is_control) {
         return false;
     }
@@ -375,8 +379,15 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     let file = s.path.clone();
     let mut docs = Docs { file: file.as_deref(), account, store: None };
     let mut changed = false;
-    let homes = server.home_origins();
-    let ok_collection = |href: &str| DavServer::check_home(href).is_ok() && origin_of(href).is_some_and(|o| homes.contains(&o));
+    // (Google Calendar's settings are read under Google's rules, and only for an account that
+    // signs in with Google.)
+    if server.google && !owner.google_calendar() {
+        return Err(fail("this account's calendars aren't Google Calendar's"));
+    }
+    let homes = server.reads_from();
+    let google = server.google;
+    let ok_collection =
+        |href: &str| server.accepts(href).is_ok() && mailcraft_model::dav_google::dav_origin(google, href).is_some_and(|o| homes.contains(&o));
 
     if let Some(listing) = &download.listing {
         changed |= take_listing(s, account, listing, &ok_collection, &mut took, file.as_deref());

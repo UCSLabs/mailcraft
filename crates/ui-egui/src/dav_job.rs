@@ -48,19 +48,48 @@ pub struct DavJob {
     /// The passwords the account has for its origins, which the host sends only in answer to that
     /// origin's own challenge.
     pub passwords: HashMap<String, String>,
+    /// For Google Calendar's ([`DavAsk::google`]) alone: the account's Google sign-in, whose
+    /// access token the host sends to Google's CalDAV service and nowhere else. Never with a
+    /// password.
+    pub google: Option<GoogleSign>,
 }
 
-/// Shows nothing of the asking and no password.
+/// The account's Google sign-in for its calendars: an access token good for the job, or, when
+/// there is none, the refresh token the host renews it with first (as the other jobs of an
+/// account that signs in on its provider's page do). Never shown, logged or kept by the host.
+pub struct GoogleSign {
+    /// Empty when the host is to renew it.
+    pub access: String,
+    pub refresh: String,
+    /// The account's sign-in settings, with the Desktop registration filled in.
+    pub oauth: mailcraft_model::OAuth,
+    pub client_secret: String,
+}
+
+/// Shows nothing of the asking, no password and no token.
 impl std::fmt::Debug for DavJob {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DavJob").field("passwords", &self.passwords.len()).finish()
+        f.debug_struct("DavJob").field("passwords", &self.passwords.len()).field("google", &self.google.is_some()).finish()
     }
+}
+
+/// The account's Google sign-in, as Google Calendar's job would use it.
+enum GoogleToken {
+    /// What the host gets: a fresh access token, or the refresh token to renew one with.
+    Sign(GoogleSign),
+    /// No sign-in at all yet: Send/Receive signs in.
+    NotYet,
+    /// It doesn't allow the calendars: the owner signs in again.
+    NotAllowed,
 }
 
 /// What the host read.
 #[derive(Debug)]
 pub struct DavDone {
     pub download: DavDownload,
+    /// For Google Calendar's: the sign-in the host renewed for the job, which the window holds
+    /// as a renewal of any other job's.
+    pub renewed: Option<mailcraft_model::sync::Tokens>,
 }
 
 /// What the window remembers of the job.
@@ -99,6 +128,8 @@ pub(crate) struct DavSync {
     pub(crate) full_said: HashMap<Id, u64>,
     /// The reads of the store for the passwords the jobs need (`dav_secret_read.rs`).
     pub(crate) secrets: crate::dav_secret_read::DavSecretRead,
+    /// The accounts whose Google Calendar is waiting for a sign-in, so that the log says it once.
+    google_waiting: std::collections::HashSet<Id>,
 }
 
 impl MailApp {
@@ -224,7 +255,7 @@ impl MailApp {
                 Ok(done) => done,
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    DavDone { download: DavDownload { account, problem: DavProblem::Unreachable, ..Default::default() } }
+                    DavDone { download: DavDownload { account, problem: DavProblem::Unreachable, ..Default::default() }, renewed: None }
                 }
             };
             self.dav.job = None;
@@ -270,14 +301,78 @@ impl MailApp {
         let Ok(asked) = self.session.run("sync.davRequest", &json!({"skip": skip})) else { return };
         let Some(ask) = asked.get("ask").and_then(|a| serde_json::from_value::<DavAsk>(a.clone()).ok()) else { return };
         let account = ask.account;
+        // Google Calendar's: read with the account's Google sign-in, which Send/Receive renews. A
+        // sign-in that doesn't allow the calendars is told to the owner without asking Google.
+        if ask.google {
+            let sign = match self.google_calendar_token(account) {
+                GoogleToken::Sign(sign) => sign,
+                // (Send/Receive signs in: the next tick looks again.)
+                GoogleToken::NotYet => {
+                    if self.dav.google_waiting.insert(account) {
+                        log::info!("calendar server: Google Calendar waits for the account's sign-in");
+                    }
+                    return;
+                }
+                GoogleToken::NotAllowed => {
+                    log::info!("calendar server: the Google sign-in doesn't allow the calendar");
+                    let download = DavDownload {
+                        account,
+                        email: ask.email.clone(),
+                        server: ask.server.clone(),
+                        generation: ask.generation,
+                        problem: DavProblem::SignInAgain,
+                        ..Default::default()
+                    };
+                    self.dav.sent_under = ask.server.clone();
+                    self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+                    self.take_in_dav(DavDone { download, renewed: None });
+                    return;
+                }
+            };
+            let Some(start) = &self.services.dav else { return };
+            self.dav.sent = HashMap::new();
+            self.dav.sent_under = ask.server.clone();
+            self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+            self.dav.google_waiting.remove(&account);
+            log::info!("calendar server: Google Calendar is read (sign-in {})", if sign.access.is_empty() { "renewed first" } else { "at hand" });
+            let receive = start(DavJob { ask, passwords: HashMap::new(), google: Some(sign) });
+            self.dav.job = Some((account, receive));
+            return;
+        }
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
         let Some(start) = &self.services.dav else { return };
         self.dav.sent = sent;
         self.dav.sent_under = ask.server.clone();
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
-        let receive = start(DavJob { ask, passwords });
+        let receive = start(DavJob { ask, passwords, google: None });
         self.dav.job = Some((account, receive));
+    }
+
+    /// The account's Google sign-in for its calendars: its access token when it is good for a
+    /// minute more, else its refresh token for the host to renew it with; of the account's own
+    /// sign-in, and one that allows the calendars as far as the window knows.
+    fn google_calendar_token(&self, account: Id) -> GoogleToken {
+        let Some(a) = self.session.mailbox.account(account).filter(|a| a.google_calendar()) else { return GoogleToken::NotYet };
+        let Some(oauth) = a.oauth.clone() else { return GoogleToken::NotYet };
+        // (A sign-in under way brings the token: the job waits for it.)
+        if self.signing_in.as_ref().is_some_and(|s| s.account == account) {
+            return GoogleToken::NotYet;
+        }
+        let held = self.tokens.get(&account).filter(|t| !t.someone_else(&a.email, a.login()));
+        if held.is_some_and(|t| !mailcraft_model::dav_google::calendar_granted(&t.granted_scope)) {
+            return GoogleToken::NotAllowed;
+        }
+        let oauth = self.effective_oauth(oauth);
+        let client_secret = self.google_client_secret().to_string();
+        if let Some(t) = held.filter(|t| t.fresh(mailcraft_time::now() + 60)) {
+            return GoogleToken::Sign(GoogleSign { access: t.access.clone(), refresh: String::new(), oauth, client_secret });
+        }
+        let refresh = held.map(|t| t.refresh.clone()).filter(|r| !r.is_empty()).or_else(|| self.remembered("refresh", account)).unwrap_or_default();
+        if refresh.is_empty() {
+            return GoogleToken::NotYet;
+        }
+        GoogleToken::Sign(GoogleSign { access: String::new(), refresh, oauth, client_secret })
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
@@ -300,6 +395,21 @@ impl MailApp {
 
     fn take_in_dav(&mut self, done: DavDone) {
         let download = done.download;
+        // A sign-in the host renewed for Google Calendar's is held as any renewal is, when it is
+        // still the account's own.
+        if let Some(renewed) = done.renewed
+            && let Some(a) = self.session.mailbox.account(download.account)
+            && a.google_calendar()
+            && !renewed.someone_else(&a.email, a.login())
+        {
+            let mut renewed = renewed;
+            if renewed.refresh.is_empty()
+                && let Some(held) = self.tokens.get(&download.account)
+            {
+                renewed.refresh = held.refresh.clone();
+            }
+            self.tokens.insert(download.account, renewed);
+        }
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
@@ -409,6 +519,9 @@ impl MailApp {
                     .map(|a| if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() })
                     .unwrap_or_default();
                 let said = match problem {
+                    DavProblem::SignInAgain => Some(tl!(
+                        "Google Calendar of {account} needs you to sign in again and allow the calendar: File › Info, Google Calendar, Sign In Again."
+                    )),
                     DavProblem::WrongPassword | DavProblem::NeedsPassword | DavProblem::UnsupportedSignIn => {
                         Some(tl!("The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."))
                     }

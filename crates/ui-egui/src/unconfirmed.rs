@@ -95,15 +95,17 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
     };
     // (Where its calendars and contacts are, for one that has them: the origins a password may go
     // to, the name it goes with, the certificate trusted there and whether it is the mail
-    // password, #2280.)
+    // password, #2280; and whether they are Google Calendar's, read with the account's token.)
     let dav = |a: &Account| {
         a.dav
             .as_ref()
             .map(|d| {
                 let mut origins = d.home_origins();
                 origins.sort();
+                // (Google Calendar's: the account's Google token goes to Google's CalDAV service.)
+                let google = if d.google { "\u{1}google" } else { "" };
                 format!(
-                    "\u{1}dav={}\u{1}{}\u{1}pin={}\u{1}own={}",
+                    "\u{1}dav={}\u{1}{}\u{1}pin={}\u{1}own={}{google}",
                     origins.join("\u{2}"),
                     f(&d.username),
                     f(&d.trusted).to_ascii_lowercase(),
