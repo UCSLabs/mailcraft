@@ -24073,6 +24073,12 @@ msgstr "Várakozás egy másik levél előzetes megnyitására…"
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Várva a jóváhagyás váratlanul leállt"
 
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Várakozás arra, hogy a szerver megerősítse ezt a névjegyet"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy

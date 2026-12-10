@@ -22851,6 +22851,12 @@ msgstr "Es wird zuerst auf das Öffnen einer anderen Nachricht gewartet…"
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Das Warten auf die Genehmigung wurde unerwartet abgebrochen"
 
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Warten auf die Bestätigung dieses Kontakts durch den Server"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy

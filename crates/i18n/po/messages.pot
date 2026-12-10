@@ -19985,6 +19985,11 @@ msgstr ""
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "Waiting for the server to confirm this contact"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"

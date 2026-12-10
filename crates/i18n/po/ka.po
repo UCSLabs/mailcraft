@@ -24107,6 +24107,12 @@ msgstr "ველოდებით, სანამ ჯერ სხვა წ�
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "დამტკიცების მოლოდინი მოულოდნელად შეწყდა"
 
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "სერვერის მიერ ამ კონტაქტის დადასტურების მოლოდინში"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy

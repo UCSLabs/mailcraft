@@ -24040,6 +24040,12 @@ msgstr "正在等待先打开另一封邮件…"
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "等待审批的过程意外停止"
 
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "正在等待服务器确认此联系人"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
