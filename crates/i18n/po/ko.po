@@ -745,13 +745,13 @@ msgstr "캘린더의 회의에는 이 ID가 있지만 다른 주최자가 있으
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A meeting somebody else organizes is taken out of your calendar only, and its organizer is not told unless you choose to decline it and tell them."
-msgstr "다른 사람이 주최한 회의는 귀하의 캘린더에서만 삭제되며, 귀하가 거부하고 알리지 않는 한 해당 회의의 주최자에게는 공개되지 않습니다."
+msgstr "다른 사람이 주최하는 모임은 내 일정에서만 빠지며, 거절하고 알리기를 선택하지 않으면 주최자에게 알리지 않습니다."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A meeting somebody else organizes is taken out of your calendar only, and its organizer is not told unless you choose to decline it and tell them: the cancellation that is sent is of the meeting you organize."
-msgstr "다른 사람이 주최한 회의는 귀하의 캘린더에서만 삭제되며, 귀하가 거부하고 취소하지 않는 한 주최자에게 알리지 않습니다. 취소된 회의는 귀하가 주최하는 것입니다."
+msgstr "다른 사람이 주최하는 모임은 내 일정에서만 빠지며, 거절하고 알리기를 선택하지 않으면 주최자에게 알리지 않습니다. 전송되는 취소는 내가 주최하는 모임에 대한 것입니다."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -1850,7 +1850,7 @@ msgstr "에이전트가 이 연락처를 만들었거나 주소를 지정했습�
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "An agent wants to {what}."
-msgstr "상담원이 {what}를 원합니다."
+msgstr "에이전트가 {what}하려고 합니다."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -6551,7 +6551,7 @@ msgstr "만료됨"
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Export"
-msgstr "수출"
+msgstr "내보내기"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6884,7 +6884,7 @@ msgstr "메시지에 플래그를 지정하고 다음 사항을 상기시켜주�
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt crates/engine/src/session.rs
 #, fuzzy
 msgid "Flagged"
-msgstr "신고됨"
+msgstr "플래그 지정됨"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
@@ -8786,7 +8786,7 @@ msgstr "자동 답장인가요?"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Is flagged"
-msgstr "신고됨"
+msgstr "플래그가 지정됨"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -14303,7 +14303,7 @@ msgstr "사진: {n}KB/{max}KB"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Pin"
-msgstr "핀"
+msgstr "고정"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14669,25 +14669,25 @@ msgstr "보라색 카테고리"
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Put the calendar items"
-msgstr "달력 항목을 넣어"
+msgstr "달력 항목 넣기"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Put the contacts"
-msgstr "연락처를 넣어"
+msgstr "연락처 넣기"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Put the mail"
-msgstr "메일을 넣어"
+msgstr "메일 넣기"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Put the tasks"
-msgstr "작업을 넣어"
+msgstr "작업 넣기"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -17519,7 +17519,7 @@ msgstr "작업 표시"
 #: crates/engine/src/cmd/help.rs
 #, fuzzy
 msgid "Show Training"
-msgstr "쇼 트레이닝"
+msgstr "교육 표시"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22746,7 +22746,7 @@ msgstr ""
 #: crates/engine/src/cmd/calendar_extra.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Time Scale"
-msgstr "시간 척도"
+msgstr "시간 단위"
 
 #. command label
 #: crates/engine/src/cmd/zones.rs
@@ -22764,7 +22764,7 @@ msgstr "시간대"
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time scale"
-msgstr "시간 규모"
+msgstr "시간 단위"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -23895,7 +23895,7 @@ msgstr ""
 #: crates/engine/src/cmd/help.rs
 #, fuzzy
 msgid "What's New"
-msgstr "새로운 소식"
+msgstr "새로운 기능"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -24050,7 +24050,7 @@ msgstr ""
 #: crates/engine/src/cmd/writing_tools.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Word Count"
-msgstr "단어 수"
+msgstr "단어 개수"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -25694,7 +25694,7 @@ msgstr "폴더가 아닙니다. 혼자 남겨두세요."
 #: crates/engine/src/cmd/dav_account.rs
 #, fuzzy
 msgid "isn't switched on yet"
-msgstr "아직 켜지지 않았어"
+msgstr "아직 켜지지 않음"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25706,7 +25706,7 @@ msgstr "발행자: {issuer}"
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
 msgid "it can't take it"
-msgstr "그건 참을 수 없어"
+msgstr "받아들일 수 없습니다"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -25825,7 +25825,7 @@ msgstr "그것은 하나 이상의 중요성을 설정합니다"
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
-msgstr "갑자기 멈췄어"
+msgstr "예기치 않게 멈췄습니다"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -25837,7 +25837,7 @@ msgstr "소유자가 쓰고 있는 메시지에서 창을 제거합니다."
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it took too long"
-msgstr "너무 오래 걸렸어"
+msgstr "시간이 너무 오래 걸렸습니다"
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
@@ -25964,7 +25964,7 @@ msgstr "{folder} - {who}로 이동하세요."
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address is in Cc"
-msgstr "내 주소는 참조야"
+msgstr "내 주소가 참조에 있음"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25982,7 +25982,7 @@ msgstr "내 주소는 받는 사람 또는 참조입니다"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "my address isn't in To"
-msgstr "내 주소가 To에 없어"
+msgstr "내 주소가 받는 사람에 없음"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -26288,25 +26288,25 @@ msgstr "\"{name}\"라는 서명이 없습니다."
 #: crates/engine/src/cmd/rules_remote.rs crates/engine/src/cmd/tasks_remote.rs
 #, fuzzy
 msgid "no such account"
-msgstr "그런 계정은 없어"
+msgstr "그런 계정이 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "no such attachment"
-msgstr "그런 첨부는 없어"
+msgstr "그런 첨부가 없습니다"
 
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
 msgid "no such paragraph"
-msgstr "그런 문단은 없어"
+msgstr "그런 문단이 없습니다"
 
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
 msgid "no such signature"
-msgstr "그런 서명은 없어"
+msgstr "그런 서명이 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/tasks/status.rs crates/engine/src/print_views.rs
@@ -26407,7 +26407,7 @@ msgstr "이 검색 중 아무것도 서버에 요청할 수 없습니다."
 #: crates/engine/src/cmd/edit.rs
 #, fuzzy
 msgid "nothing to redo"
-msgstr "다시 할 일이 없어"
+msgstr "다시 실행할 것이 없습니다"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/format.rs
@@ -26724,7 +26724,7 @@ msgstr "감도는 {level}"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "sent only to me"
-msgstr "나한테만 보냈어"
+msgstr "나에게만 보냄"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26846,7 +26846,7 @@ msgstr ""
 #: crates/mobile/src/message.rs
 #, fuzzy
 msgid "that is not a picture that can be shown"
-msgstr "그건 보여줄 수 있는 사진이 아니야"
+msgstr "표시할 수 있는 사진이 아님"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -26870,13 +26870,13 @@ msgstr "너무 이르다: 지금부터 최소 1분 후의 시간을 선택하세
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "that isn't an e-mail address"
-msgstr "그건 이메일 주소가 아니야"
+msgstr "이메일 주소가 아님"
 
 #. what a command says
 #: crates/engine/src/cmd/junk.rs
 #, fuzzy
 msgid "that isn't on the list"
-msgstr "그건 목록에 없어"
+msgstr "목록에 없음"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -26906,7 +26906,7 @@ msgstr "그 메시지는 초안입니다. 보내려면 열어보세요"
 #: crates/engine/src/cmd/send_later.rs
 #, fuzzy
 msgid "that message is being sent now"
-msgstr "그 메시지는 지금 전송 중이야"
+msgstr "그 메시지는 지금 전송 중입니다"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -26924,7 +26924,7 @@ msgstr "그 메시지는 보관되지 않습니다"
 #: crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "that message isn't here"
-msgstr "그 메시지는 여기 없어"
+msgstr "그 메시지가 여기 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/send_later.rs
@@ -26941,7 +26941,7 @@ msgstr ""
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "that series has no day to select"
-msgstr "그 시리즈는 선택할 날이 없어"
+msgstr "그 시리즈에는 선택할 날이 없습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/edit.rs
@@ -27103,7 +27103,7 @@ msgstr "이 컴퓨터의 캘린더 \"{calendar}\""
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "the calendar is gone"
-msgstr "달력이 없어졌어"
+msgstr "캘린더가 사라졌습니다"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -27168,7 +27168,7 @@ msgstr "연결을 설정할 수 없습니다"
 #: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
 #, fuzzy
 msgid "the contact is gone"
-msgstr "연락이 없어졌어"
+msgstr "연락처가 사라졌습니다"
 
 #. why a command can't run
 #: crates/engine/src/cmd/mail.rs
@@ -27428,7 +27428,7 @@ msgstr "메일함은 파일에 보관되지 않으므로 메모리 외부의 콘
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "the mailbox wasn't opened"
-msgstr "우편함은 열리지 않았어"
+msgstr "사서함이 열리지 않았습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_send.rs
@@ -27520,7 +27520,7 @@ msgstr "네트워크가 거기에 도달할 수 없습니다"
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the occurrence was not changed; nothing was moved"
-msgstr "발생은 변경되지 않았습니다. 아무것도 움직이지 않았어"
+msgstr "반복 항목이 변경되지 않았습니다. 아무것도 이동하지 않았습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -27624,7 +27624,7 @@ msgstr "결과 {why}"
 #: crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "the same calendar item is named twice; nothing was changed"
-msgstr "동일한 일정 항목의 이름이 두 번 지정되었습니다. 아무것도 바뀌지 않았어"
+msgstr "동일한 일정 항목의 이름이 두 번 지정되었습니다. 아무것도 바뀌지 않았습니다"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -28065,7 +28065,7 @@ msgstr ""
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "the task is gone"
-msgstr "임무가 사라졌어"
+msgstr "작업이 사라졌습니다"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -28951,7 +28951,7 @@ msgstr "{commands} 명령; {percent}%의 기능 카탈로그에 하나가 있습
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "{command} failed unexpectedly; nothing was changed"
-msgstr "{command}가 예기치 않게 실패했습니다. 아무것도 바뀌지 않았어"
+msgstr "{command}가 예기치 않게 실패했습니다. 아무것도 바뀌지 않았습니다"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
