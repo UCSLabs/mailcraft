@@ -66,6 +66,7 @@ fn the_window_s_labels_and_paper_are_used() {
         assert!(s.run("file.saveAsPdf", &json!({"id": id, "margins": margins})).is_ok(), "{margins}");
     }
     assert!(s.run("file.saveAsPdf", &json!({"id": id, "margins": "none"})).is_err());
+    assert!(s.run("file.saveAsPdf", &json!({"id": id, "margins": 1})).is_err());
     assert!(s.run("file.saveAsPdf", &json!({"id": id, "paper": "a3"})).is_err());
 }
 

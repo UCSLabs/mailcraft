@@ -343,6 +343,16 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
 }
 
+/// `v[k]` as a name: `None` when it is left out (or null), refused when it is anything but text
+/// (`"margins": 1` is no margins).
+fn text<'a>(v: &'a Value, k: &str) -> Result<Option<&'a str>, crate::CmdError> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) => Ok(Some(name)),
+        Some(_) => Err(bad(format!("`{k}` is a name, in quotes"))),
+    }
+}
+
 fn import(s: &mut Session, v: &Value) -> CmdResult {
     let (name, bytes) = source(v)?;
     if p::bool(v, "opened") == Some(true) {
@@ -439,7 +449,7 @@ pub fn print_request(s: &Session, v: &Value) -> Result<crate::print::Request, cr
         Some("landscape") => Some(paper.unwrap_or_else(|| s.print_paper()).turned()),
         Some(other) => return Err(bad(format!("unknown orientation {other:?}; expected portrait or landscape"))),
     };
-    let margins = match p::str(v, "margins") {
+    let margins = match text(v, "margins")? {
         None => mailcraft_print::Margins::Normal,
         Some(name) => {
             mailcraft_print::Margins::named(name).ok_or_else(|| bad(format!("unknown margins {name:?}; expected normal, narrow or minimum")))?
