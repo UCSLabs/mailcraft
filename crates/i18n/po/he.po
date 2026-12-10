@@ -3957,7 +3957,7 @@ msgstr "יש לבחור נתיב מקומי מוחלט עבור קובץ החת�
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Choose an account first."
-msgstr "תחילה בחר חשבון."
+msgstr "תחילה יש לבחור חשבון."
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -6877,7 +6877,7 @@ msgstr "חיפוש שגיאת האיות הבאה"
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
-msgstr "חיפוש מתחבר לשרת אחד בכל פעם: השאר אחת משתי הכתובות ריקה, או שמור ותן לכל שרת את הסיסמה שלו בקובץ › מידע."
+msgstr "חיפוש מתחבר לשרת אחד בכל פעם: יש להשאיר אחת משתי הכתובות ריקה, או לשמור ולתת לכל שרת את הסיסמה שלו בקובץ › מידע."
 
 #. interface
 #: crates/ui-egui/src/find_replace.rs
@@ -6889,7 +6889,7 @@ msgstr "מה לחפש"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Finding your account settings…"
-msgstr "מאתר את הגדרות החשבון…"
+msgstr "איתור הגדרות החשבון…"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -7455,13 +7455,13 @@ msgstr "הודעות מלאות: {done} מתוך {total}"
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME Online Accounts is unavailable. Open GNOME Online Accounts and try Send/Receive again."
-msgstr "חשבונות GNOME מקוונים אינם זמינים. פתח את חשבונות GNOME מקוונים ונסה שוב לשלוח/קבל."
+msgstr "חשבונות GNOME מקוונים אינם זמינים. יש לפתוח את חשבונות GNOME מקוונים ולנסות שוב „שליחה/קבלה”."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME Online Accounts is unavailable. Open GNOME Online Accounts and try again."
-msgstr "חשבונות GNOME מקוונים אינם זמינים. פתח את חשבונות GNOME מקוונים ונסה שוב."
+msgstr "חשבונות GNOME מקוונים אינם זמינים. יש לפתוח את חשבונות GNOME מקוונים ולנסות שוב."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -7479,19 +7479,19 @@ msgstr "בקשת חשבון GNOME בוטלה."
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME returned an invalid mail credential."
-msgstr "GNOME החזיר אישור דואר לא חוקי."
+msgstr "GNOME החזיר סיסמה לא תקינה לקבלת דואר."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME returned an invalid outgoing credential."
-msgstr "GNOME החזיר אישור יוצא לא חוקי."
+msgstr "GNOME החזיר סיסמה לא תקינה לשליחת דואר."
 
 #. interface, why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "GNOME returned too many accounts. Use Add Account instead."
-msgstr "GNOME החזיר יותר מדי חשבונות. השתמש במקום זאת בהוספת חשבון."
+msgstr "GNOME החזיר יותר מדי חשבונות. יש להשתמש בהוספת חשבון במקום זאת."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -10291,13 +10291,13 @@ msgstr "MailCraft הוא קוד פתוח, תחת רישיונות MIT ו־Apache
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "MailCraft is still removing the old password for this server. Try OK again in a moment."
-msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב אישור בעוד רגע."
+msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. יש לנסות שוב „אישור” בעוד רגע."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "MailCraft is still removing the old password for this server. Try Save again in a moment."
-msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. נסה שוב שמירה בעוד רגע."
+msgstr "MailCraft עדיין מסיר את הסיסמה הישנה של שרת זה. יש לנסות שוב „שמירה” בעוד רגע."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -13323,7 +13323,7 @@ msgstr "לאחר שההתחברות תצליח, מאגר פרטי ההתחברו
 #: crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
-msgstr "לאחר שהשרת קיבל אותה, MailCraft שומר אותה במאגר האישורים של המערכת, כפי שקובץ › אפשרויות מתיר."
+msgstr "לאחר שהשרת קיבל את הסיסמה, MailCraft שומר אותה במאגר פרטי ההתחברות של המערכת, בהתאם להגדרה תחת קובץ › אפשרויות."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -15017,7 +15017,7 @@ msgstr "חלונית קריאה"
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Reading accounts from GNOME…"
-msgstr "קורא חשבונות מ-GNOME..."
+msgstr "קריאת חשבונות מ-GNOME…"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -15653,13 +15653,13 @@ msgstr "מחדש את ההתחברות…"
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "Repair this account's outgoing sign-in in GNOME Online Accounts."
-msgstr "תקן את הכניסה היוצאת של חשבון זה בחשבונות GNOME מקוונים."
+msgstr "יש לתקן את ההתחברות היוצאת של חשבון זה בחשבונות GNOME מקוונים."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "Repair this account's sign-in in GNOME Online Accounts."
-msgstr "תקן את הכניסה של חשבון זה בחשבונות GNOME מקוונים."
+msgstr "יש לתקן את ההתחברות של חשבון זה בחשבונות GNOME מקוונים."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs
@@ -19591,13 +19591,13 @@ msgstr "הסדרה כולה"
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "The GNOME account changed. Try again."
-msgstr "חשבון GNOME השתנה. נסה שוב."
+msgstr "חשבון GNOME השתנה. יש לנסות שוב."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "The GNOME account connection changed. Remove it from MailCraft and link it again to keep mail from different servers separate."
-msgstr "החיבור לחשבון GNOME השתנה. הסר אותו מ-MailCraft וקשר אותו שוב כדי לשמור דואר משרתים שונים נפרדים."
+msgstr "החיבור לחשבון GNOME השתנה. יש להסיר אותו מ-MailCraft ולקשר אותו שוב כדי לשמור דואר משרתים שונים בנפרד."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -19663,7 +19663,7 @@ msgstr "החשבון הוסר, אך לא ניתן היה לבטל את ההתח�
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
 msgid "The account needs attention. Repair its sign-in in GNOME Online Accounts and try again."
-msgstr "החשבון זקוק לתשומת לב. תקן את הכניסה שלו בחשבונות GNOME מקוונים ונסה שוב."
+msgstr "החשבון דורש תשומת לב. יש לתקן את ההתחברות שלו בחשבונות GNOME מקוונים ולנסות שוב."
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -21693,7 +21693,7 @@ msgstr "מאגר פרטי ההתחברות של המערכת נעול, או שב
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The system's credential store keeps it for next time when you let MailCraft remember sign-ins. It is never written to the mailbox."
-msgstr "מאגר האישורים של המערכת שומר אותה לפעם הבאה כשמאפשרים ל-MailCraft לזכור כניסות. היא אף פעם לא נכתבת לתיבת הדואר."
+msgstr "מאגר פרטי ההתחברות של המערכת שומר את הסיסמה לפעם הבאה כשמאפשרים ל-MailCraft לזכור התחברויות. היא אף פעם אינה נכתבת לתיבת הדואר."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -22031,13 +22031,13 @@ msgstr "לחשבון זה אין כניסה באמצעות Microsoft"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Change its connection or repair its sign-in there. Removing it from MailCraft leaves it in GNOME."
-msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. שנה את החיבור שלו או תקן את הכניסה שלו שם. הסרתו מ-MailCraft משאירה אותו ב-GNOME."
+msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. יש לשנות את החיבור שלו או לתקן את ההתחברות שלו שם. הסרתו מ-MailCraft משאירה אותו ב-GNOME."
 
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
 msgid "This account is managed by GNOME Online Accounts. Use a GOA-capable MailCraft desktop on Linux."
-msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. השתמש בשולחן העבודה MailCraft המתאים ל-GOA ב-Linux."
+msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים. יש להשתמש בגרסת שולחן העבודה של MailCraft התומכת ב-GOA ב-Linux."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -28826,7 +28826,7 @@ msgstr "לחשבון זה יש תיקיות אנשי קשר רבות מדי"
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "this account is managed by GNOME Online Accounts; remove it and link it again to change its connection"
-msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים; הסר אותו וקשר אותו שוב כדי לשנות את החיבור שלו"
+msgstr "חשבון זה מנוהל על ידי חשבונות GNOME מקוונים; יש להסיר אותו ולקשר אותו שוב כדי לשנות את החיבור שלו"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
