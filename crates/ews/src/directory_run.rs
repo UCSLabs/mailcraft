@@ -1526,17 +1526,28 @@ impl<E: HttpExchange> Run<'_, E> {
         // for the retry, the signal that this run is through with its room stays.)
         let mut kept: Vec<RemoteEvent> = Vec::new();
         let mut dropped: Vec<RemoteEvent> = Vec::new();
+        let mut flipped: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (at, event) in events.into_iter().enumerate() {
             if at < cut && event.kind != RemoteEventKind::SeriesMaster {
                 kept.push(event);
             } else {
-                if event.kind == RemoteEventKind::SeriesMaster && !read_masters.contains(&event.id) {
-                    // (An appointment that turned recurring after the listing above: its master
-                    // stands in no list this download is checked against, and dropping it whole
-                    // would leave a complete download that misses the appointment — the merge
-                    // would take the copy kept here for gone. The master is the listing's to
-                    // bring; this read stays incomplete until it does (#1365 review).)
-                    download.complete = false;
+                if event.kind == RemoteEventKind::SeriesMaster {
+                    if !read_masters.contains(&event.id) {
+                        // (An appointment that turned recurring after the listing above: its master
+                        // stands in no list this download is checked against, and dropping it whole
+                        // would leave a complete download that misses the appointment — the merge
+                        // would take the copy kept here for gone. The master is the listing's to
+                        // bring; this read stays incomplete until it does (#1365 review).)
+                        download.complete = false;
+                    } else {
+                        // (A master this read already held came back from the view as a master
+                        // again: it flipped kind between the two reads, so neither the held copy
+                        // nor this one is known to be current. The read waits for the next
+                        // listing to settle it, and the held copy is not restored (#1365
+                        // review).)
+                        flipped.insert(event.id.clone());
+                        download.complete = false;
+                    }
                 }
                 dropped.push(event);
             }
@@ -1557,10 +1568,24 @@ impl<E: HttpExchange> Run<'_, E> {
         if !turned.is_empty() {
             download.complete = false;
         }
+        // (An occurrence whose series this read turned from recurring to single: the day has
+        // no master to keep it with in this download, so it waits for the next read, which
+        // brings it with the settled series; its room goes back meanwhile (#1365 review).)
+        let (stay, stray): (Vec<RemoteEvent>, Vec<RemoteEvent>) = kept
+            .drain(..)
+            .partition(|event| !(matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) && turned.contains(&event.series)));
+        kept = stay;
+        if !stray.is_empty() {
+            download.complete = false;
+            room.give_back(&stray);
+            if budget_stop {
+                room.full = true;
+            }
+        }
         // (A master whose copy didn't come stands again where the room still pays for it;
         // where the read's other copies took the room it stepped aside for, it waits for the
         // next read and the download says it isn't whole (#1365 review).)
-        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id)) {
+        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id) && !flipped.contains(&master.id)) {
             if room.restore(&master) {
                 download.events.push(master);
             } else {

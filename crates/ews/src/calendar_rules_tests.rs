@@ -1095,7 +1095,8 @@ fn a_confirmed_deletion_survives_a_retry_that_couldnt_determine_the_item() {
     );
     // (The batch with the refused item is read again one at a time: b comes whole, d refuses
     // again - its status is undetermined and the read stays incomplete.)
-    let denied_item = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let denied_item =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
     let server = Script::new(&[
         view(""),
         view(&format!("{}{}{}", named("a"), named("b"), named("d"))),
@@ -1157,6 +1158,77 @@ fn a_duplicated_listing_id_leaves_its_place_to_the_series_behind_it() {
     assert_eq!(get.matches(r#"Id="a""#).count(), 1, "the duplicated listing id asks once: {get}");
     assert!(get.contains(r#"Id="b""#), "the series behind it gets its place: {get}");
     assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+}
+
+/// A series that turned from recurring to single between the listing's read and the view
+/// keeps its single copy and says the read isn't whole - and a day of that series read in
+/// the same stretch waits for the next read with it, rather than standing alone here
+/// (#1365 review).
+#[test]
+fn a_day_of_a_series_that_turned_single_waits_for_the_next_read() {
+    let rule = r#"<t:Recurrence><t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:WeeklyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-05</t:StartDate></t:NoEndRecurrence></t:Recurrence>"#;
+    let listed_master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-1"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-1"/><t:UID>uid-1</t:UID><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>"#.to_owned() + rule + "</t:CalendarItem>";
+    let single = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-2"/><t:UID>uid-1</t:UID><t:Start>2026-10-12T09:00:00Z</t:Start><t:End>2026-10-12T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let server = Script::new(&[
+        view(listed_master),
+        whole(&[Some(master.clone())]),
+        view(&(single.to_owned() + &occurrence("o-2", "k-2", "uid-1", "2026-10-12T09:00:00Z"))),
+        whole(&[Some(single.to_owned()), Some(occurrence("o-2", "k-2", "uid-1", "2026-10-12T09:00:00Z"))]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(3, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let download = &out.events[0];
+    // The single copy stands; the day of the unsettled series waits for the next read.
+    assert_eq!(download.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-1"]);
+    assert!(!download.complete, "the flip is not settled yet");
+}
+
+/// A master the read already held comes back from the view as a master again: it flipped
+/// kind between the two reads, so neither copy is known to be current. The held copy is
+/// not restored as though nothing had changed, and the read stays incomplete (#1365
+/// review).
+#[test]
+fn a_master_returning_after_a_kind_flip_leaves_the_held_copy_out() {
+    let rule = r#"<t:Recurrence><t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:WeeklyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-05</t:StartDate></t:NoEndRecurrence></t:Recurrence>"#;
+    let listed_master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-1"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    let master = |key: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="{key}"/><t:UID>uid-1</t:UID><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>{rule}</t:CalendarItem>"#
+        )
+    };
+    let server = Script::new(&[view(listed_master), whole(&[Some(master("sk-1"))]), view(listed_master), whole(&[Some(master("k-3"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(3, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let download = &out.events[0];
+    // Neither the stale held master nor the fresh one stands: the next listing settles it.
+    assert!(download.events.is_empty(), "{:?}", download.events);
+    assert!(!download.complete, "the flip is not settled yet");
+    assert!(download.gone.is_empty());
 }
 
 /// A server that names no versions: an event read to know what it is is read again for the
