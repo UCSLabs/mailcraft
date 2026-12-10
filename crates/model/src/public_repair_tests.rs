@@ -880,3 +880,90 @@ fn events_under_a_shared_account_number_stay_when_its_mirrors_lie_under_zero() {
     mb.repair();
     assert!(mb.event(held).is_some(), "under a shared account number the events under zero stay: neither mirror may claim them");
 }
+
+/// A pick protects the kind of mirror it is: the file saved a public calendar under a server id
+/// the account picked as an address book — the folder that id stands for is of one kind, and the
+/// book's pick says nothing for the calendar (#1365 review).
+#[test]
+fn a_contacts_pick_protects_no_public_calendar() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-team".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.calendars.push(Calendar {
+        id: 9,
+        name: "Team calendar".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-team".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached =
+        mb.add_event(Event { calendar: 9, origin: Origin { account: 7, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.calendar(9).is_none(), "a calendar under an id picked as a book is no shown mirror");
+    assert!(mb.event(cached).is_none(), "and its cached events go with it");
+}
+
+/// The same the other way round: a calendar's pick keeps a calendar, not an address book the
+/// file saved under the same server id (#1365 review).
+#[test]
+fn a_calendar_pick_protects_no_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-team".into(), name: "Team calendar".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 12, account: 7, remote: "pf-team".into(), owner: FolderOwner::Public, ..Default::default() });
+    let contact = mb.add_contact(Contact { folder: 12, origin: Origin { account: 7, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(contact).is_none(), "a book under an id picked as a calendar is no shown mirror, and its contacts go with it");
+}
+
+/// A Microsoft account and a later Exchange account saved the same valid number: the number
+/// stands with the first of them, and its calendar of the public group's name is nobody's
+/// mirror — the zero-ID purge follows that ownership rule (#1365 review).
+#[test]
+fn an_exchange_under_a_microsoft_number_owns_no_events_under_zero() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 5, email: "ada@example.org".into(), kind: AccountKind::Microsoft, ..Default::default() });
+    mb.accounts.push(Account { id: 5, email: "sam@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Server holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 5, id: "cal-p".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let held =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 5, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.event(held).is_some(), "the number's first owner stands with it, and its calendar keeps the events under it");
+}
+
+/// A calendar names an account the file lost, and that number is exactly the next one the
+/// allocator holds: a renumbered account must not take it, or the orphan calendar would become
+/// that account's unpicked mirror and lose its cached events (#1365 review).
+#[test]
+fn a_renumbered_account_takes_no_number_an_orphan_calendar_names() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "sam@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (The number 40 is the biggest sound one, so 41 is where the allocator stands — and 41 is
+    // the account number the orphan calendar names.)
+    mb.calendars.push(Calendar { id: 40, name: "Own".into(), origin: Origin::default(), ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 9,
+        name: "Old public".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 41, id: "pf-old".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let kept =
+        mb.add_event(Event { calendar: 9, origin: Origin { account: 41, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    let sam = mb.accounts.iter().find(|a| a.email == "sam@example.org").expect("the account stands");
+    assert_ne!(sam.id, 41, "the renumbered account leaves the orphan calendar's number unclaimed");
+    assert!(mb.calendar(9).is_some(), "the orphan calendar stands, unplaced as it is");
+    assert!(mb.event(kept).is_some(), "and its cached events with it");
+}

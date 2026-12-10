@@ -4545,8 +4545,21 @@ impl Mailbox {
     fn repair_public_caches(&mut self) -> Vec<String> {
         use crate::contact_sync::FolderOwner;
         let mut fixed = Vec::new();
-        let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
-        let stale_book = |f: &crate::contact_sync::ContactFolder| f.owner == FolderOwner::Public && !shown.contains(&(f.account, f.remote.clone()));
+        // (A pick protects the kind of mirror it is: a pick of an address book says nothing for
+        // a calendar the file saved under the same server id, and a calendar's pick nothing for
+        // a book — the folder one server id stands for is of one kind (#1365 review).)
+        let shown_book: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Contacts).map(move |o| (a.id, o.id.clone())))
+            .collect();
+        let shown_cal: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |o| (a.id, o.id.clone())))
+            .collect();
+        let stale_book =
+            |f: &crate::contact_sync::ContactFolder| f.owner == FolderOwner::Public && !shown_book.contains(&(f.account, f.remote.clone()));
         let gone: Vec<(Id, Id)> = self.contact_folders.iter().filter(|f| stale_book(f)).map(|f| (f.id, f.account)).collect();
         if !gone.is_empty() {
             // (Rows go by the stale-pick predicate, never by the local id: a picked book the file
@@ -4576,7 +4589,7 @@ impl Mailbox {
         // and that calendar is nobody's mirror to clear (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         let is_gone = |c: &Calendar| {
-            c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown.contains(&(c.origin.account, c.origin.id.clone()))
+            c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
         };
         // (Rows go by what each row is, never by the local id or the server id alone: an ordinary
         // calendar the file gave a stale mirror's id stands with its events — and events leave
@@ -6272,7 +6285,8 @@ impl Mailbox {
         // (The picks as the clamp below keeps them, under the number that stands after the
         // remapping below: of accounts sharing a number the first keeps it, so its picks are
         // what is shown under that number — a later one's books protect no mirrors there
-        // (#1365 review).)
+        // (#1365 review). The calendar passes look to calendar picks only: an address book's
+        // pick says nothing for a calendar saved under the same server id (#1365 review).)
         let mut first_account_of: HashSet<Id> = HashSet::new();
         let shown: HashSet<(Id, String)> = self
             .accounts
@@ -6282,7 +6296,7 @@ impl Mailbox {
             .flat_map(|a| {
                 let mut kept = a.clone();
                 kept.clamp_opened_calendars();
-                kept.opened_public.into_iter().map(move |o| (a.id, o.id))
+                kept.opened_public.into_iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |o| (a.id, o.id))
             })
             .collect();
         // (Of accounts that share a number, the first keeps it; the rest are renumbered below.
@@ -6324,14 +6338,15 @@ impl Mailbox {
         // appointments, and under 0 nobody can tell whose they were. Appointments naming no
         // account stay the mailbox's own — and so do those naming account 0, which is the
         // mailbox's own until the account repair gives a saved account its number (#1365
-        // review).)
-        let exchange_ids: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange && a.id != 0).map(|a| a.id).collect();
+        // review). Whether a number is an Exchange account's is the first account saved under
+        // it — the one the account repair leaves standing with that number — to say, so this
+        // uses the same ownership rule as the purge above.)
         let mut zero_owners: HashMap<Id, (usize, usize)> = HashMap::new();
         for c in self.calendars.iter().filter(|c| c.id == 0) {
             let count = zero_owners.entry(c.origin.account).or_default();
             count.0 += 1;
             let stale = c.group == crate::PUBLIC_GROUP
-                && exchange_ids.contains(&c.origin.account)
+                && keeps.get(&c.origin.account) == Some(&true)
                 // (Under a number two accounts share, ownership stays ambiguous and neither
                 // account is renumbered: the events under 0 could belong to either mirror —
                 // the same deferral the purge above holds to (#1365 review).)
@@ -6406,14 +6421,21 @@ impl Mailbox {
         // their account by the id it had in the file — without them, the public-cache repair
         // would look for stale mirrors under an id nobody has any more (#1270 review).)
         let mut account_renamed: HashMap<Id, Id> = HashMap::new();
+        // (Numbers a calendar still names as its account while no account of the file holds
+        // them: a renumbered account must not take one, or that calendar would become a mirror
+        // of the account it never came from — and a stale mirror's purge would take its events
+        // for cached ones (#1365 review).)
+        let held_accounts: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+        let orphan_cals: HashSet<Id> = self.calendars.iter().map(|c| c.origin.account).filter(|a| *a != 0 && !held_accounts.contains(a)).collect();
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
-                // (Never a number two accounts shared in the file: handing it to one of them
-                // again would leave its mirrors as unplaceable as they were (#1270 review).)
-                while self.next_id < Id::MAX && account_count.get(&self.next_id).is_some_and(|n| *n > 1) {
+                // (Never a number two accounts shared in the file, and never one an orphan
+                // calendar still names: handing either to an account again would make
+                // unplaceable mirrors look placed (#1270, #1365 review).)
+                while self.next_id < Id::MAX && (account_count.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_cals.contains(&self.next_id)) {
                     self.next_id = self.next_id.saturating_add(1);
                 }
                 a.id = self.next_id;

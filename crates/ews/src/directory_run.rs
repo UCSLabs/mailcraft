@@ -945,7 +945,18 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut ContactsRoom,
         short: &[String],
     ) -> Result<(), Asked> {
-        let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
+        let listed_folders = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await;
+        let (default, folders, listed) = match listed_folders {
+            Ok(got) => got,
+            Err(asked) => {
+                // (A listing that failed says nothing about the books the first inventory
+                // missed: its removal authority goes with the failure, as it does for a listing
+                // cut short. What the first pass brought stands; only nothing may be taken for
+                // gone (#1365 review).)
+                out.contact_listed.clear();
+                return Err(asked);
+            }
+        };
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         // (A book this newer list names is on the server, whatever the first one said: only one
         // that neither names is gone (#1365 review).)

@@ -84,6 +84,9 @@ struct PublicServer {
     /// Say it is busy to every other listing of the public folders, so that the
     /// last request the cap allows finds a busy server.
     busy: bool,
+    /// Refuse the listing of the mailbox's folders the run makes for its own books after the
+    /// picked public ones had their turn: the continuation's second inventory.
+    deny_contact_root: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -129,6 +132,7 @@ impl PublicServer {
             held_overlap: false,
             late_book: false,
             busy: false,
+            deny_contact_root: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -264,6 +268,14 @@ impl HttpExchange for PublicServer {
             Some(folders_raw(&folder("pf-early", "Early", "IPF.Appointment", 0), 999_999, false))
         } else if find_folder && self.busy_at_cap && body.contains("publicfoldersroot") && (197..=200).contains(&self.listed_public()) {
             Some(refused("FindFolder", "ErrorServerBusy"))
+        } else if find_folder
+            && self.deny_contact_root
+            && body.contains("Id=\"msgfolderroot\"")
+            && self.asked().iter().any(|earlier| earlier.contains("<m:FindItem") && earlier.contains("Id=\"pf-m-0\""))
+        {
+            // (The second inventory, made once the picked books have had their turn: the server
+            // turns the mailbox listing away.)
+            Some(refused("FindFolder", "ErrorAccessDenied"))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
             // (With `late_book` one named book makes way for `pf-late` once the own contacts have
@@ -1364,6 +1376,29 @@ fn an_own_book_the_second_inventory_names_is_not_taken_for_gone() {
     let listed = result.contact_listed.iter().find(|p| p.owner == mailcraft_model::contact_sync::FolderOwner::Own).expect("listed whole");
     // The main book once, as the empty id, and the new one.
     assert_eq!(listed.books, [String::new(), "pf-late".to_owned()]);
+}
+
+#[test]
+fn a_failed_continuation_listing_withholds_the_removal_authority() {
+    // (The own books get a second inventory once the picked books had their turn. That listing
+    // failing says nothing about the books the first one missed: its removal authority goes
+    // with the failure, as it does for a listing cut short — what the first pass brought
+    // stands, and nothing may be taken for gone (#1365 review).)
+    let server = PublicServer { shares: true, own_big: 6000, deny_contact_root: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    assert!(!own.contacts.is_empty() && !own.complete, "the first pass's contacts stand, and the cut short book says so");
+    assert!(
+        result.contact_listed.iter().all(|p| p.owner != mailcraft_model::contact_sync::FolderOwner::Own),
+        "a failed second listing says nothing about what is gone"
+    );
+    nothing_written(&server);
 }
 
 #[test]
