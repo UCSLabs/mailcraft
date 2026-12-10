@@ -10,12 +10,16 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod after_removal_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;
 #[cfg(test)]
 mod answered_tests;
 pub mod auto_replies;
+#[cfg(test)]
+mod auto_replies_ews_tests;
 #[cfg(test)]
 mod auto_replies_tests;
 pub mod calendar;
@@ -73,6 +77,8 @@ pub mod ews_mail;
 mod ews_signature;
 mod ews_up;
 #[cfg(test)]
+mod export_preview_tests;
+#[cfg(test)]
 mod failing_messages_tests;
 #[cfg(test)]
 mod favorites_tests;
@@ -122,6 +128,9 @@ mod hidden_quote_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
 pub mod imap_again;
+pub mod imap_fetch;
+#[cfg(test)]
+mod imap_fetch_tests;
 #[cfg(test)]
 mod imap_outbox_tests;
 pub mod imported_dupes;
@@ -162,6 +171,8 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+#[cfg(test)]
+mod outgoing_own_sign_in_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -193,6 +204,8 @@ pub mod remote;
 mod reply_to_first_tests;
 #[cfg(test)]
 mod resend_reply_to_tests;
+#[cfg(test)]
+mod respond_preview_tests;
 pub mod rules;
 #[cfg(test)]
 mod rules_archive_tests;
@@ -323,6 +336,7 @@ pub fn registry() -> Registry {
     v.extend(encrypting::specs());
     v.extend(senders::specs());
     v.extend(graph_mail::specs());
+    v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());
     v.extend(ews_mail::specs());
     v.extend(dav_account::specs());
@@ -485,7 +499,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 }
 
 /// After messages left the list (deleted, moved): select the row that took the place of the
-/// first one, as mail programs do, so Delete, Delete, Delete walks down the list.
+/// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
+/// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
+/// the first row when none is left above it, so the list is walked up.
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
@@ -527,30 +543,29 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
     // the window's list read, and the window builds its list again after.)
     let rows = crate::list::rows_read_before(s, before);
     // Where each message is listed now: its own row under its open conversation, and the row it
-    // is one of.
+    // is one of. A message under two categories is one of two rows (#327), each of its copies.
     let mut now: HashMap<(Id, bool), usize> = HashMap::new();
+    let mut copies: HashMap<(Id, u16), usize> = HashMap::new();
     for (i, r) in rows.iter().enumerate() {
         if r.under.is_some() {
             now.entry((r.id, true)).or_insert(i);
         } else {
             for m in &r.members {
                 now.entry((*m, false)).or_insert(i);
+                copies.entry((*m, r.copy)).or_insert(i);
             }
         }
     }
-    // The first row from its place down that is still listed: a conversation's row with messages
-    // left shows the newest of those now; one under a conversation that closed is gone with it
-    // (#503).
-    let next = first.map(|i| {
-        before
-            .iter()
-            .skip(i)
-            .find_map(|r| match r.under {
-                Some(_) => now.get(&(r.id, true)).copied(),
-                None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| now.get(&(*m, false)).copied()),
-            })
-            .and_then(|j| rows.get(j))
-            .or_else(|| rows.last())
+    // The first row from its place down (or up) that is still listed: a conversation's row with
+    // messages left shows the newest of those now; one under a conversation that closed is gone
+    // with it (#503). A row of a message listed twice is the same copy of it, if still listed.
+    let listed = |r: &Row| match r.under {
+        Some(_) => now.get(&(r.id, true)).copied(),
+        None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| copies.get(&(*m, r.copy)).or_else(|| now.get(&(*m, false))).copied()),
+    };
+    let next = first.map(|i| match s.prefs.after_removal {
+        crate::session::AfterRemoval::Below => before.iter().skip(i).find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.last()),
+        crate::session::AfterRemoval::Above => before.iter().take(i).rev().find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.first()),
     });
     if let Some(row) = next.flatten() {
         s.sel.messages = vec![row.id];
@@ -559,8 +574,11 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         // switch that expands the group and stands for no message (#929): the focus goes there,
         // so the keyboard carries on from it, and no command acts on it.
         s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
-        if row.under.is_some() {
+        // The row it is on, which a Shift range then runs from: its own row under its open
+        // conversation, or the copy of it found.
+        if row.under.is_some() || row.copy != 0 {
             s.sel.focus_row = Some((row.id, row.copy));
+            s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
     }

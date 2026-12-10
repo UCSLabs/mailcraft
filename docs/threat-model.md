@@ -775,14 +775,24 @@ A malicious or vulnerable dependency, GitHub Action or build step.
 - **Workflows:** every third-party action is pinned to a full commit SHA, kept current by Dependabot
   with a week's cooldown; checkouts don't keep credentials; workflows get read-only permissions
   unless a job needs more; the release passes its signing secrets by name, not `inherit`.
-- **Release signing:** the signing secrets are kept in the protected `release` environment (version
-  tags only, a maintainer's approval), and only the jobs that sign a pushed version tag, and the
-  one that makes the release, run in it; a dry run started by hand, on any ref, is unsigned and
-  gets no secrets. A pushed tag is built and signed only when its commit is on `main` and `ci-ok`
-  passed on it (checked by the first job, which the others need). Dependencies are compiled in a
+- **Release signing:** the signing secrets are kept in the protected `release` environment, which
+  accepts the branch `main` only and has required reviewers (the release allow-list), so each job
+  in it waits for one of them to approve it. That approval is the boundary: GitHub enforces it
+  outside the repository, while the workflows, the allow-list and `cargo xtask workflows` are
+  repository code that anything merged to `main` can change. Only the jobs that sign, and the one
+  that makes the release, run in it, on a release run alone. No tag starts a build: a release run
+  is started by hand on `main` by someone on the allow-list (`packaging/ci/release-gate.sh`, a
+  second check), and only when CI's own `ci-ok` passed on its commit and its version is not
+  published (checked by the first job, which the others need); every job that signs runs the
+  same gate first, so a re-run by anyone else stops too. A test build is unsigned and gets no
+  secrets. The draft has no tag; only a repository admin can publish it (the `v*` tag ruleset),
+  and immutable releases keep a published release as it was. The tag and the notes are not public
+  before Publish; the run's log and summary are, and its artifacts for at most a day. A stolen
+  account on the allow-list can start a run and approve it itself, so it could sign a draft of
+  `main`, but not publish it unless it is also an admin's. Dependencies are compiled in a
   step with no signing secret in its environment (Windows and macOS builds, and `xtask`, which
   signs the checksums), and the secrets reach only the step that signs; release builds use no build
-  cache. The workflow makes a draft release, which a maintainer publishes by hand.
+  cache. The workflow makes a draft release, which an admin publishes by hand.
   [zizmor](https://docs.zizmor.sh/) checks the workflows on every change to them, and
   [OpenSSF Scorecard](https://scorecard.dev/) scores the repository weekly.
 - **Build tools:** the shared workflows are pinned to full commit SHAs too, and every tool the
@@ -885,6 +895,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | 2026-11-17 | patch | #1568: a failed check gives way to Exchange Online's `compauth=none reason=905`, its word that it didn't enforce DMARC because the mail came through another service first (a filtering gateway), for a sender outside the account's own domain; no other `compauth=none` code does, such mail is still not vouched for, and the limit (a spoof of an outside domain sent past the gateway) is said |
 | 2026-11-17 | patch | #566 part 2: a rule by a category reads a sender's `Keywords` on IMAP mail, as Outlook does |
 | 2026-11-16 | minor | #1544: a reaction sent by one click: six fixed emoji, one recipient (the sender, never the Reply-To, shown beside the emoji), nothing quoted, refused for a message with a sender warning, for drafts, own mail, Junk E-mail and automated mail, held back by Undo Send, asked about for an agent |
+| 2026-11-15 | minor | #565: SVG pictures are attack surface: an `<img>` of one is read by a reader of our own (an allowlist, caps before and after usvg's tree, a stroke weighed by its width) with `resvg` built with none of its features, nothing it names is fetched or read, and it is read and drawn only on a thread of its own; fuzzed (`svg`) |
 | 2026-11-15 | patch | #891: what an agent opens with `file.open` is marked too, a server's update keeps the mark, and the People card says which contacts don't bring pictures and why |
 | 2026-11-15 | patch | Known limits: S/MIME and OpenPGP signatures are checked; encrypting and signing sent mail are not built |
 | 2026-11-14 | minor | #1393: People's Address Book downloads an Exchange server account's Offline Address Book from its own server alone, reads it with a capped reader of its own, and keeps of each person what a look-up keeps and their S/MIME certificates (capped, never trusted for being there), in memory alone |

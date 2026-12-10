@@ -221,6 +221,106 @@ fn a_mailbox_taking_the_place_of_the_open_one_stops_every_watch() {
     assert!(stop.load(Ordering::Relaxed) && !app.idle.watching(account));
 }
 
+/// The window of [`window`] with an Exchange server account as well (its server's notifications).
+fn exchange_window() -> (MailApp, Id, Id, Arc<Mutex<Host>>) {
+    let (mut app, imap, host) = window();
+    let ews = app
+        .execute(
+            "account.add",
+            json!({"email": "noor@corp.example", "kind": "exchange", "ews": {"url": "https://mail.corp.example/EWS/Exchange.asmx", "username": "CORP\\noor"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    app.session.prefs.sync_minutes = 5;
+    (app, imap, ews, host)
+}
+
+#[test]
+fn an_exchange_account_with_a_password_in_memory_is_listened_for_through_its_servers_notifications() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    // No password: nothing is asked of anybody.
+    app.idle_tick();
+    assert!(host.lock().unwrap().asked.is_empty());
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    app.idle_tick();
+    let asked = host.lock().unwrap().asked.clone();
+    assert_eq!(asked.len(), 1, "one watch for one account");
+    assert_eq!((asked[0].account.id, asked[0].account.kind, asked[0].secret()), (ews, mailcraft_model::AccountKind::Exchange, "hunter2"));
+    assert!(app.idle.watching(ews));
+}
+
+#[test]
+fn an_exchange_account_its_server_turned_down_is_not_listened_for_until_the_owner_signs_in_again() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.jmap_refused.insert(ews);
+    app.idle_tick();
+    assert!(host.lock().unwrap().asked.is_empty() && !app.idle.watching(ews));
+    app.jmap_refused.remove(&ews);
+    app.idle_tick();
+    assert!(app.idle.watching(ews));
+}
+
+#[test]
+fn news_from_an_exchange_server_queues_the_accounts_run_and_a_changed_server_or_password_is_a_new_watch() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    let (tx, first) = {
+        let host = host.lock().unwrap();
+        (host.say[0].0.clone(), host.say[0].1.clone())
+    };
+    tx.send(IdleNote::Arrived).unwrap();
+    app.idle_tick();
+    assert_eq!(app.session.driver.round.queue.iter().copied().collect::<Vec<_>>(), vec![(ews, true)]);
+    // A changed password alone is a new watch, so is a changed server, and so is a changed certificate.
+    app.passwords.insert(ews, "other".into());
+    app.idle_tick();
+    assert!(first.load(Ordering::Relaxed));
+    assert_eq!(host.lock().unwrap().asked.len(), 2);
+    app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().url = "https://mail2.corp.example/EWS/Exchange.asmx".into();
+    app.idle_tick();
+    assert_eq!(host.lock().unwrap().asked.len(), 3);
+    app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    app.idle_tick();
+    assert_eq!(host.lock().unwrap().asked.len(), 4);
+}
+
+#[test]
+fn an_exchange_watch_whose_password_is_turned_down_forgets_it_tells_the_owner_and_is_not_started_again() {
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    host.lock().unwrap().say[0].0.send(IdleNote::Ended(IdleEnd::Refused)).unwrap();
+    app.idle_tick();
+    // Forgotten, as after a turned-down run: Sign In Again is offered and nothing goes by itself.
+    assert!(!app.passwords.contains_key(&ews) && app.ews_turned_down(ews));
+    assert!(app.jmap_refused.contains(&ews) && !app.idle.watching(ews));
+    assert_eq!(
+        app.status_msg.as_ref().map(|(said, _)| said.as_str()),
+        Some("The server turned down the sign-in for noor@corp.example: sign in again")
+    );
+    // Not after the ten minutes either: the same password would be turned down again.
+    app.session.clock.now = Some(app.session.now() + 3600);
+    app.idle_tick();
+    assert_eq!(host.lock().unwrap().asked.len(), 1);
+
+    // A password typed while the watch was ending is the owner's new one: kept, and listened with.
+    let (mut app, _imap, ews, host) = exchange_window();
+    app.passwords.insert(ews, "hunter2".into());
+    app.idle_tick();
+    app.passwords.insert(ews, "new-one".into());
+    host.lock().unwrap().say[0].0.send(IdleNote::Ended(IdleEnd::Refused)).unwrap();
+    app.idle_tick();
+    assert_eq!(app.passwords.get(&ews).map(String::as_str), Some("new-one"));
+    assert!(!app.jmap_refused.contains(&ews));
+    // ...and a new watch went out with it, the old one being gone.
+    assert!(app.idle.watching(ews));
+    assert_eq!(host.lock().unwrap().asked.len(), 2);
+}
+
 // JMAP accounts, where the host listens to their event source (#1522).
 
 const SESSION: &str = "https://jmap.example.org/jmap/session";

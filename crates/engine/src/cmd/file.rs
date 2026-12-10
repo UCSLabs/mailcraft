@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
         ),
     ]
 }
@@ -135,7 +135,7 @@ pub(crate) fn servers_in(v: &Value) -> String {
         .iter()
         .filter(|a| a.kind.has_server())
         .take(10)
-        .map(|a| format!("{} ({})", a.email.chars().take(80).collect::<String>(), super::account::servers_text(a)))
+        .map(|a| format!("{} ({})", a.email.chars().take(80).collect::<String>(), super::account::connects_text(a)))
         .collect();
     if accounts.is_empty() { "no account connects to a server".to_string() } else { format!("accounts connect to {}", accounts.join("; ")) }
 }
@@ -168,12 +168,15 @@ impl AfterOpening {
 ///   (#185), and that of IMAP accounts by UID at the next Send/Receive (#650).
 /// - Mail an earlier version put back empty after a refused delete for good is fetched again
 ///   before anything can move it (#793).
+/// - IMAP accounts from before their mail kept to a window keep all of it (#653).
 pub fn after_opening(s: &mut Session) -> AfterOpening {
     let favorites_now_graph = s.mailbox.take_retired_favorites_choices();
     let unreadable = super::graph_down::refetch_unreadable(&mut s.mailbox).saturating_add(super::imap_again::mark_unreadable(&mut s.mailbox));
     let hollow = super::graph_down::refetch_hollow(&mut s.mailbox);
+    // IMAP accounts from before their mail kept to a window keep all of it (#653).
+    let windowed = s.mailbox.keep_imap_mail_as_it_was();
     let after = AfterOpening { favorites_now_graph, unreadable, hollow };
-    if after.favorites_now_graph > 0 || after.fetched_again() > 0 {
+    if after.favorites_now_graph > 0 || after.fetched_again() > 0 || windowed > 0 {
         s.mailbox_changed();
     }
     after
@@ -512,6 +515,16 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     for m in s.mailbox.messages_in(id) {
         whole.push(s.loaded_to_write(m.id)?);
     }
+    // A preview is not the message (#653): a folder kept as a backup and then deleted on its
+    // server would leave stubs. Nothing is written, and the owner is told how many are missing.
+    let stubs = whole.iter().filter(|m| m.only_a_part_here()).count();
+    if stubs > 0 {
+        return Err(failed!(
+            "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported.",
+            n = stubs,
+            folder = folder.name.clone()
+        ));
+    }
     whole.sort_by_key(|m| (m.date, m.id));
     let messages: Vec<&mailcraft_model::Message> = whole.iter().map(|m| m.as_ref()).collect();
     let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: s.offset_at(s.now()) };
@@ -629,6 +642,16 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(b) = p::bool(v, "markReadOnOpen") {
         prefs.mark_read_on_open = b;
+    }
+    match v.get("afterRemoval") {
+        None => {}
+        Some(Value::String(w)) if w == "below" => prefs.after_removal = crate::session::AfterRemoval::Below,
+        Some(Value::String(w)) if w == "above" => prefs.after_removal = crate::session::AfterRemoval::Above,
+        Some(_) => return Err(bad("`afterRemoval` is \"below\" or \"above\"")),
+    }
+    if let Some(d) = v.get("readDelay") {
+        let secs = d.as_u64().ok_or_else(|| bad("`readDelay` is a whole number of seconds"))?;
+        prefs.read_delay = secs.min(u64::from(crate::session::READ_DELAY_MAX)) as u32;
     }
     match v.get("defaultReminder") {
         Some(Value::Null) => prefs.default_reminder = None,

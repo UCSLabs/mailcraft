@@ -539,6 +539,32 @@ fn an_oauth_account_signs_in_with_its_token() {
 }
 
 #[test]
+fn a_temporary_sign_in_failure_is_not_a_refused_password() {
+    // "454 4.7.0" is "try later": the window forgets a saved password only when the run says the
+    // server refused it, so a busy server mustn't say so (#2079).
+    let smtp = Fake::smtp(SmtpWorld { busy_sign_in: true, ..smtp_world() });
+    let mut busy = request(account(None, Some(&smtp)), local_folders());
+    busy.outbox = vec![hello()];
+    let result = sync(&busy);
+    assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    // The message waits for the next run.
+    assert!(result.sent.is_empty() && result.unsure.is_empty());
+    assert!(smtp.world().delivered.is_empty());
+    let error = send(&account(None, Some(&smtp)), PASSWORD, &hello()).unwrap_err();
+    assert!(!error.is_refused_sign_in(), "{error:?}");
+
+    // A wrong password still is one.
+    let smtp = Fake::smtp(smtp_world());
+    let mut wrong = request(account(None, Some(&smtp)), local_folders());
+    wrong.password = "not-the-password".into();
+    wrong.outbox = vec![hello()];
+    let result = sync(&wrong);
+    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+    assert!(result.sent.is_empty());
+}
+
+#[test]
 fn google_xoauth2_reuses_imap_smtp_without_sending_a_password() {
     let (imap, smtp) = token_servers();
     let mut account = oauth_account(Some(&imap), Some(&smtp));
@@ -599,6 +625,7 @@ fn oauth_destinations_cannot_cross_providers_or_protocols() {
         let expected = match provider {
             OAuthProvider::Google => "Google OAuth access tokens may only be sent",
             OAuthProvider::Microsoft => "a Microsoft sign-in is only used",
+            OAuthProvider::Custom => "a sign-in with your identity provider",
         };
         for error in [test_account(&account, TOKEN).unwrap_err(), send(&account, TOKEN, &hello()).unwrap_err()] {
             assert!(matches!(&error, NetError::Config(why) if why.to_string().starts_with(expected)), "{provider:?}: {error:?}");
@@ -2210,6 +2237,33 @@ fn many_changes_go_up_in_few_commands() {
 }
 
 #[test]
+fn the_provider_can_keep_sent_copies_without_an_imap_append() {
+    let imap = two_way(true, true);
+    let smtp = Fake::smtp(smtp_world());
+    let folders = synced_folders(&imap);
+    imap.world().refuse = vec!["APPEND".into()];
+    let account = Account { skip_sent_append: true, ..account(Some(&imap), Some(&smtp)) };
+    let outgoing = Message { message_id: "mirrored@example.org".into(), ..hello() };
+    let request = SyncRequest { outbox: vec![outgoing], ..request(account, folders) };
+    let mut result = SyncResult::default();
+    sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        if !piece.sent.is_empty() {
+            // The provider mirrors the message it just accepted over SMTP.
+            let body = smtp.world().delivered[0].data.as_bytes().to_vec();
+            let copy = FakeMessage { body, ..message(4, "\\Seen", "Hello") };
+            imap.world().mailbox("Sent Items").messages.push(copy);
+        }
+        result.absorb(piece);
+    });
+
+    assert!(result.errors.is_empty() && result.unfiled.is_empty(), "{result:?}");
+    assert_eq!((result.sent.as_slice(), result.filed.as_slice()), (&[9][..], &[9][..]));
+    assert_eq!((smtp.world().delivered.len(), sent(&imap, "APPEND")), (1, 0));
+    let copy = &delta(&result, "Sent Items").new[0];
+    assert_eq!((copy.uid, copy.message_id.as_str()), (4, "mirrored@example.org"));
+}
+
+#[test]
 fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let imap = two_way(true, true);
     let smtp = Fake::smtp(smtp_world());
@@ -3399,3 +3453,67 @@ mod sender_address_tests;
 // (What the client calls itself in EHLO, #1885: its own file, with these helpers.)
 #[path = "ehlo_tests.rs"]
 mod ehlo_tests;
+
+#[test]
+fn an_outgoing_server_signs_in_with_its_own_name_and_password() {
+    let imap = Fake::imap(imap_world());
+    // The outgoing server knows a different name and password from the incoming one.
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), auth: true, ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+    let folders = local_folders();
+
+    let req = SyncRequest {
+        outbox: vec![hello()],
+        smtp_username: Some("relay".into()),
+        smtp_password: Some("relay-pass".into()),
+        ..request(a.clone(), folders.clone())
+    };
+    let result = sync(&req);
+    assert_eq!(result.errors, Vec::<String>::new(), "{:?}", result.errors);
+    assert_eq!((result.sent.as_slice(), result.smtp_auth_refused), (&[9][..], None));
+
+    // The outgoing password alone is enough: the name comes from the account (#1089).
+    let req = SyncRequest { outbox: vec![hello()], smtp_password: Some("relay-pass".into()), ..request(a.clone(), folders.clone()) };
+    assert_eq!(sync(&req).sent, [9]);
+
+    // A refusal of the outgoing server's own password is that sign-in's alone: the incoming
+    // server took the account's, and the run says so (#1089).
+    let req = SyncRequest { outbox: vec![hello()], smtp_password: Some("not-it".into()), ..request(a.clone(), folders.clone()) };
+    let result = sync(&req);
+    assert_eq!((result.smtp_auth_refused, result.auth_refused), (Some(true), Some(false)), "{:?}", result.errors);
+    assert!(result.sent.is_empty() && !result.errors.is_empty());
+
+    // The account's own password is never lent to the outgoing server: with none of its own to
+    // send, the run stops before any connection, so neither password is refused (#1089).
+    let req = SyncRequest { outbox: vec![hello()], ..request(a, folders) };
+    let result = sync(&req);
+    assert_eq!(result.smtp_auth_refused, None);
+    assert_ne!(result.auth_refused, Some(true));
+    assert!(result.sent.is_empty());
+}
+
+#[test]
+fn checking_an_account_uses_the_outgoing_servers_own_password() {
+    let imap = Fake::imap(imap_world());
+    let smtp = Fake::smtp(SmtpWorld { user: "relay".into(), password: "relay-pass".into(), ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+
+    crate::test_account_with(&a, PASSWORD, Some("relay-pass")).unwrap();
+    assert!(crate::test_account_with(&a, PASSWORD, Some("not-it")).unwrap_err().is_refused_sign_in());
+    // The account's password alone is never tried on the outgoing server: it is not sent there
+    // at all, so the check asks for one instead.
+    assert!(matches!(crate::test_account(&a, PASSWORD), Err(crate::NetError::Config(_))));
+
+    // A server that offers no sign-in is refused for what it is, whoever set the account up.
+    let smtp = Fake::smtp(SmtpWorld { auth: false, ..smtp_world() });
+    let mut a = account(Some(&imap), Some(&smtp));
+    a.outgoing_own_sign_in = true;
+    a.outgoing_username = "relay".into();
+    let said = crate::test_account_with(&a, PASSWORD, Some("relay-pass")).unwrap_err().to_string();
+    assert!(said.contains("This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."), "{said}");
+    assert!(!said.contains("GNOME"), "{said}");
+}

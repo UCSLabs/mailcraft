@@ -52,6 +52,8 @@ mod desktop_theme;
 mod diagnostics;
 #[cfg(test)]
 mod diagnostics_problem_tests;
+#[cfg(target_os = "windows")]
+mod drag_out;
 #[cfg(test)]
 mod ews_archive_flow;
 #[cfg(test)]
@@ -64,6 +66,9 @@ mod ews_setup;
 mod ews_setup_flow;
 #[cfg(test)]
 mod ews_up_flow;
+mod ews_watch;
+#[cfg(test)]
+mod ews_watch_flow;
 #[cfg(test)]
 mod favorites_flow;
 #[cfg(test)]
@@ -271,10 +276,18 @@ impl eframe::App for App {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.0.ui(ui);
+        // Messages dragged out of the window become `.eml` files wherever they are let go.
+        #[cfg(target_os = "windows")]
+        if let Some(out) = self.0.take_drag_out(ui.ctx()) {
+            drag_out::start(frame, out);
+        }
         self.3.show(frame);
         open_pages(ui.ctx(), frame);
     }
     fn on_exit(&mut self) {
+        // Mail a drag out left in the temporary folder, if the system was still holding it.
+        #[cfg(target_os = "windows")]
+        mailcraft_ui_egui::drag_out::sweep();
         // A window closed while its mailbox was still opening has nothing to save (#519).
         if !self.0.is_opening() {
             save_prefs(&self.0);
@@ -824,7 +837,13 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
     // and that is what is said.
     let no_browser = AtomicBool::new(false);
     let open = |url: &str| {
-        if !open_page(url) {
+        // (What the log is told: that the page was asked for and how that went; never its address,
+        // which names the client and the owner.)
+        log::info!("sign-in: asking the browser to open the provider's page");
+        if open_page(url) {
+            log::info!("sign-in: the browser took the page; waiting for it to come back to this computer");
+        } else {
+            log::warn!("sign-in: no browser could be started for the provider's page");
             no_browser.store(true, Ordering::Relaxed);
             request.cancel.store(true, Ordering::Relaxed);
         }
@@ -855,11 +874,13 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
             mailcraft_net::oauth::sign_in_google_explained_at(
                 endpoints,
                 &request.oauth,
-                &request.google_client_secret,
+                &request.client_secret,
                 &request.email,
                 &open,
                 &request.cancel,
             )
+        } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
+            mailcraft_net::oauth::sign_in_custom_explained(&request.oauth, &request.client_secret, &request.email, &open, &request.cancel)
         } else {
             mailcraft_net::oauth::sign_in_explained(endpoints, &request.oauth, &request.email, &open, &request.cancel)
         };
@@ -876,7 +897,7 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
                 SignInEnd::Cancelled => ("it was called off", mailcraft_net::NetError::SignInCancelled.to_string()),
                 // Never hand a potentially sensitive provider response to the window or log.
                 SignInEnd::Other(_) if google => ("it failed", "Google could not complete sign-in. Please retry or use an app password.".into()),
-                SignInEnd::Other(e) => ("it failed", e.to_string()),
+                SignInEnd::Other(e) => ("it failed", in_window_language(&e)),
             };
             // The failure category is enough; no account identifier belongs in this log.
             log::info!("sign-in on the provider's page: {how}");
@@ -891,11 +912,20 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         return on_the_page(&Endpoints::for_resource(&request.oauth, resource));
     }
     if !request.refresh.is_empty() {
+        log::info!("sign-in: renewing with the refresh token");
         let refreshed = if request.oauth.provider == mailcraft_model::OAuthProvider::Google {
-            mailcraft_net::oauth::refresh_google_at(&Endpoints::of(&request.oauth), &request.oauth, &request.google_client_secret, &request.refresh)
+            mailcraft_net::oauth::refresh_google_at(&Endpoints::of(&request.oauth), &request.oauth, &request.client_secret, &request.refresh)
+        } else if request.oauth.provider == mailcraft_model::OAuthProvider::Custom {
+            mailcraft_net::oauth::refresh_custom(&request.oauth, &request.client_secret, &request.refresh)
         } else {
             mailcraft_net::oauth::refresh(&request.oauth, &request.refresh)
         };
+        match &refreshed {
+            Ok(_) => log::info!("sign-in: renewed"),
+            Err(e) if e.is_refused_sign_in() => log::info!("sign-in: the provider refused the renewal; its page is next if the owner asked"),
+            Err(e) if e.is_unreachable() => log::info!("sign-in: the provider couldn't be reached for the renewal"),
+            Err(_) => log::info!("sign-in: the renewal failed"),
+        }
         match refreshed {
             Ok(tokens) => return Ok(tokens),
             // The machine-readable invalid_grant response confirms this Google refresh
@@ -909,7 +939,7 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
             Err(_) if request.oauth.provider == mailcraft_model::OAuthProvider::Google => {
                 return Err("Google sign-in could not reach the authorization server. Retry later.".into());
             }
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(in_window_language(&e)),
         }
     }
     // Nobody asked for this run: no page is put in front of the owner.
@@ -925,6 +955,13 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         return on_the_page(&mail);
     }
     on_the_page(&Endpoints::of(&request.oauth))
+}
+
+/// What a sign-in or an identity provider's Discover came to, in the window's language: the words
+/// that are MailCraft's own are translated (`said!` in `mailcraft-net`), what a provider or the
+/// system said stays as it was said.
+fn in_window_language(e: &mailcraft_net::NetError) -> String {
+    e.said().in_lang(mailcraft_ui_egui::i18n::current())
 }
 
 /// Have an administrator approve this program for an organisation: Microsoft's admin-consent
@@ -1221,9 +1258,11 @@ fn services(
     let check_ctx = ctx.clone();
     let approval_ctx = ctx.clone();
     let fetch_ctx = ctx.clone();
+    let imap_fetch_ctx = ctx.clone();
     let (ews_ctx, ews_fetch_ctx, ews_setup_ctx, ews_resolve_ctx, ews_calendar_ctx) =
         (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
     let (jmap_ctx, jmap_fetch_ctx) = (ctx.clone(), ctx.clone());
+    let ews_replies_ctx = ctx.clone();
     let search_ctx = ctx.clone();
     let tasks_ctx = ctx.clone();
     let rules_ctx = ctx.clone();
@@ -1238,6 +1277,7 @@ fn services(
     let pst_ctx = ctx.clone();
     let alert_ctx = ctx.clone();
     let autodiscover_ctx = ctx.clone();
+    let oauth_discover_ctx = ctx.clone();
     let (keys_ctx, keys_store) = (ctx.clone(), secrets::store());
     let attachment_preview = attachment_render::service(&ctx);
     #[cfg(target_os = "linux")]
@@ -1318,7 +1358,7 @@ fn services(
             let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, wake) = (stop.clone(), idle_ctx.clone());
             let spawned = std::thread::Builder::new().name("idle".into()).spawn(move || {
-                mailcraft_net::idle::watch(&request, &flag, &mut |note| {
+                let mut tell = |note| {
                     use mailcraft_model::sync::IdleNote;
                     match note {
                         // What matters is that there is news, not how often it was said.
@@ -1330,7 +1370,13 @@ fn services(
                         }
                     }
                     wake.request_repaint();
-                });
+                };
+                // An Exchange server account is told of new mail by its server's notifications, an IMAP one by IDLE.
+                if request.account.kind == mailcraft_model::AccountKind::Exchange {
+                    ews_watch::watch(&request, &flag, &mut tell);
+                } else {
+                    mailcraft_net::idle::watch(&request, &flag, &mut tell);
+                }
             });
             // A dropped sender reads as "ended without a word" in the app.
             if let Err(e) = spawned {
@@ -1364,6 +1410,13 @@ fn services(
                 host_job(host.as_ref(), &fetch_ctx, "message download", move || mailcraft_host::fetch::run(job))
             }
         })),
+        // Messages of an IMAP account fetched whole by their UID, those its mail to keep offline
+        // left as their headers and preview (#653).
+        imap_fetch: Some(Box::new(move |job: mailcraft_ui_egui::graph_fetch::ImapFetchJob| {
+            background(&imap_fetch_ctx, "message download", move || {
+                mailcraft_net::fetch_imap_in(&job.request, &job.secret, &job.cancel, job.language)
+            })
+        })),
         // An Exchange server account (#252): read through Exchange Web Services, and its messages fetched whole.
         ews: Some(Box::new(move |job| ews_runner::run_mail(job, &ews_ctx))),
         ews_fetch: Some(Box::new(move |job| ews_runner::run_fetch(job, &ews_fetch_ctx))),
@@ -1376,6 +1429,8 @@ fn services(
         decrypting: Some(signing::host()),
         // Names looked up in its address list, on the owner's Check Names (#1262).
         ews_resolve: Some(Box::new(move |job| ews_runner::run_resolve(job, &ews_resolve_ctx))),
+        // File › Info › Automatic Replies, read and changed on its own server (#2110).
+        ews_auto_replies: Some(Box::new(move |job| ews_runner::run_auto_replies(job, &ews_replies_ctx))),
         // A JMAP account (M6): read over HTTPS, and its messages fetched whole.
         jmap: Some(Box::new(move |job| jmap_runner::run_mail(job, &jmap_ctx))),
         jmap_fetch: Some(Box::new(move |job| jmap_runner::run_fetch(job, &jmap_fetch_ctx))),
@@ -1410,12 +1465,40 @@ fn services(
         discover: Some(Box::new(move |domain| {
             background(&mx_ctx, "server discovery", move || mailcraft_net::discover(&domain).map_err(|e| e.to_string()))
         })),
+        oauth_discover: Some(Box::new(move |issuer: String| {
+            background(&oauth_discover_ctx, "identity provider discovery", move || {
+                mailcraft_net::oauth::discovery::discover(&issuer)
+                    .map(|found| mailcraft_ui_egui::OAuthFound {
+                        no_refresh: found.lacks_offline_access(),
+                        base_scopes: found.base_scopes(),
+                        authorize: found.authorize,
+                        token: found.token,
+                        revoke: found.revoke,
+                        outside: found.outside,
+                        client_auth: found.client_auth,
+                        issuer_in_response: found.issuer_in_response,
+                    })
+                    .map_err(|e| in_window_language(&e))
+            })
+        })),
+        revoke_sign_in: Some(Box::new(|oauth: mailcraft_model::OAuth, secret: String, refresh: String| {
+            let started = std::thread::Builder::new().name("give back a sign-in".into()).spawn(move || {
+                if mailcraft_net::oauth::revoke_custom(&oauth, &secret, &refresh).is_err() {
+                    log::info!("the identity provider couldn't be told to forget a removed account's sign-in");
+                }
+            });
+            if started.is_err() {
+                log::info!("couldn't start giving a removed account's sign-in back");
+            }
+        })),
         lookup_autodiscover: Some(Box::new(move |domain| {
             background(&autodiscover_ctx, "autodiscover records", move || mailcraft_net::autodiscover_hosts(&domain).map_err(|e| e.to_string()))
         })),
-        test_account: Some(Box::new(move |account, secret| {
+        test_account: Some(Box::new(move |account, secret, outgoing| {
             // The window says why in its own language (#872).
-            background(&test_ctx, "account check", move || mailcraft_net::test_account(&account, &secret).map_err(|e| e.said()))
+            background(&test_ctx, "account check", move || {
+                mailcraft_net::test_account_with(&account, &secret, outgoing.as_deref()).map_err(|e| e.said())
+            })
         })),
         // The copy of the mailbox kept before an account switches to Microsoft Graph: a large
         // mailbox takes a while to write, and the window shows a spinner meanwhile (#118).
@@ -1712,6 +1795,9 @@ fn main() -> eframe::Result {
         };
         std::process::exit(code);
     }
+    // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
+    #[cfg(target_os = "windows")]
+    mailcraft_ui_egui::drag_out::sweep();
     let mut control_port: Option<u16> = std::env::var("MAILCRAFT_CONTROL_PORT").ok().and_then(|p| p.parse().ok());
     let mut control_agents_only = std::env::var("MAILCRAFT_CONTROL_AGENTS_ONLY").is_ok_and(|v| v == "1");
     let mut files = Vec::new();

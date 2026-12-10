@@ -1870,5 +1870,59 @@ fn categories_of_a_servers_appointment_go_up_and_its_calendar_says_it_may_be_edi
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A category renamed or removed while a calendar server's series and meeting carry it: the
+/// change is made here; the appointment's and the whole series' go up, the meeting keeps the old
+/// name on the server, as on a calendar this account may only read. Switched off, nothing goes up.
+#[test]
+fn a_category_on_a_servers_series_or_meeting_is_renamed_and_removed_here_only() {
+    let (mut s, id, e, dir) = theirs_kept("category-series");
+    s.run("calendar.categorize", &json!({"id": e, "category": "Rot"})).unwrap();
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::Done);
+    let series = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY:Standup\r\nCATEGORIES:Rot\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let meeting = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261103T100000Z\r\nDTEND:20261103T110000Z\r\nSUMMARY:Review\r\nCATEGORIES:Rot\r\nORGANIZER:mailto:grace@example.org\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"1\"", series), change("m.ics", "\"1\"", meeting)], false, true, "t2")]);
+    let others: Vec<Id> = s.mailbox.events.values().filter(|x| x.title == "Standup" || x.title == "Review").map(|x| x.id).collect();
+    assert_eq!(others.len(), 2);
+    let categories = |s: &Session, id: Id| s.mailbox.event(id).unwrap().categories.clone();
+    let waiting = |s: &Session, id: Id| s.mailbox.event_changes.iter().any(|c| c.event == id);
+    s.run("category.rename", &json!({"from": "Rot", "to": "Blau"})).unwrap();
+    for &x in &others {
+        assert_eq!(categories(&s, x), ["Blau"]);
+    }
+    let series_id = s.mailbox.events.values().find(|x| x.title == "Standup").unwrap().id;
+    let meeting_id = s.mailbox.events.values().find(|x| x.title == "Review").unwrap().id;
+    assert!(waiting(&s, series_id), "a whole series is changed on the server");
+    assert!(!waiting(&s, meeting_id), "a meeting isn't changed on the server");
+    assert!(waiting(&s, e), "the appointment's change goes up");
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::Done);
+    s.dav_enabled = false;
+    let before = s.mailbox.event_changes.clone();
+    s.run("category.remove", &json!({"name": "Blau"})).unwrap();
+    for &x in others.iter().chain([&e]) {
+        assert!(categories(&s, x).is_empty());
+    }
+    assert_eq!(s.mailbox.event_changes, before, "switched off, nothing more goes up");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Changed after its put's answer was lost, then deleted: the deletion left for where it would be
+/// goes against what was sent, so the server's copy of that is deleted, not brought back.
+#[test]
+fn an_appointment_changed_after_a_lost_answer_and_deleted_is_deleted_as_it_went() {
+    use mailcraft_model::DavPut;
+    let (mut s, id, _, event) = made();
+    let up = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &up[0].name, DavPut::NotNow)]);
+    s.run("calendar.edit", &json!({"id": event, "title": "Zahnarzt, verschoben"})).unwrap();
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    let base = s.mailbox.event_changes.iter().find_map(|c| c.base.as_deref()).map(|b| b.title.clone());
+    assert_eq!(base.as_deref(), Some("Zahnarzt"), "what was sent");
+    let name = format!("{}.ics", up[0].name);
+    let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], true, true, "t2")]);
+    assert!(titles(&s).is_empty(), "it doesn't come back: {said}");
+    let gone = deletes(&mut s, id);
+    assert_eq!((gone.len(), gone.first().map(|d| d.etag.as_str())), (1, Some("\"e2\"")));
+}
+
 #[path = "dav_series_tests.rs"]
 mod series;
