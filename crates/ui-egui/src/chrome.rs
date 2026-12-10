@@ -78,12 +78,12 @@ const AVATAR: f32 = 26.0;
 const PILL: f32 = 24.0;
 const QAT_BUTTON: f32 = 28.0;
 
-/// Height of the macOS integrated title bar: AppKit draws the traffic lights itself, centred in
-/// the standard 28 pt band at the top of the window, so the title bar is that band.
-pub const MAC_TITLE_BAR: f32 = 28.0;
-const MAC_LIGHT: f32 = 12.0;
-const MAC_LIGHT_PITCH: f32 = 20.0;
-const MAC_LIGHTS_LEFT: f32 = 10.0;
+/// Height of the macOS integrated title bar. AppKit centres the native buttons 16 points from
+/// the top of a full-size content view, so the title bar's content shares their centre.
+pub const MAC_TITLE_BAR: f32 = 32.0;
+const MAC_LIGHT: f32 = 14.0;
+const MAC_LIGHT_PITCH: f32 = 23.0;
+const MAC_LIGHTS_LEFT: f32 = 9.0;
 /// Where title-bar content starts to the right of the traffic lights.
 pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_LIGHT + (MAC_TITLE_BAR - MAC_LIGHT) / 2.0;
 
@@ -352,6 +352,8 @@ pub(crate) fn caret_at_end(ctx: &egui::Context, text: &str) {
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let mac = app.integrated_titlebar;
+    #[cfg(test)]
+    let origin = ui.available_rect_before_wrap().min;
     // The first button stands over the module bar's icons.
     let left = if mac { MAC_CONTENT_LEFT as i8 } else { 10 };
     let (search_h, avatar_h) = if mac { (22.0, 22.0) } else { (SEARCH_BOX, AVATAR) };
@@ -377,6 +379,8 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                 ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                 // MailCraft's mark, then the Quick Access Toolbar: Send/Receive, Undo, Redo.
                 let (mark, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                #[cfg(test)]
+                app.hit.add("titleMarkInRow", 0, mark.translate(-origin.to_vec2()));
                 if let Some(icon) = title_icon(ui.ctx()) {
                     ui.painter().image(icon.id(), mark, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
