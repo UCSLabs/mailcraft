@@ -45,7 +45,6 @@ pub struct Printer {
 pub struct Kept {
     /// A name of [`Paper::ALL`].
     pub paper: String,
-    pub landscape: bool,
     /// A name of [`Margins::ALL`].
     pub margins: String,
     pub two_sided: bool,
@@ -54,10 +53,10 @@ pub struct Kept {
 }
 
 impl Kept {
-    /// The sheet printed on last, on its side when it was; `None` before the first print.
+    /// The paper printed on last, upright: the orientation isn't kept, as it is chosen for the
+    /// pages at hand. `None` before the first print.
     pub fn sheet(&self) -> Option<Paper> {
-        let paper = Paper::named(&self.paper)?;
-        Some(if self.landscape { paper.turned() } else { paper })
+        Paper::named(&self.paper)
     }
 }
 
@@ -368,15 +367,14 @@ impl PrintDialog {
             let printers = h.printers.clone();
             background("printers", move || printers())
         });
-        // The paper asked for, else the one printed on last (#32), else the region's.
+        // The paper asked for, else the one printed on last (#32), else the region's; upright
+        // unless landscape is asked for.
         let kept = &app.ui.print;
-        // An orientation asked for without a paper turns the paper printed on last.
-        let asked = match (params.get("paper").is_some(), params.get("orientation").and_then(Value::as_str)) {
-            (false, Some(side @ ("portrait" | "landscape"))) => {
-                let sheet = kept.sheet().unwrap_or_else(|| app.session.print_paper()).upright();
-                if side == "landscape" { sheet.turned() } else { sheet }
-            }
-            _ => request.paper.or_else(|| kept.sheet()).unwrap_or_else(|| app.session.print_paper()),
+        let last = kept.sheet().unwrap_or_else(|| app.session.print_paper());
+        let asked = match (request.paper, params.get("paper").is_some()) {
+            (Some(paper), true) => paper,
+            _ if params.get("orientation").and_then(Value::as_str) == Some("landscape") => last.turned(),
+            _ => last,
         };
         // The margins asked for, else the ones printed with last.
         let request_margins =
@@ -717,7 +715,6 @@ impl PrintDialog {
         // How it was printed is how the next print starts (#32).
         app.ui.print = Kept {
             paper: self.chosen_paper().name().to_string(),
-            landscape: self.landscape,
             margins: Margins::ALL.get(self.margins).map_or("normal", |(_, name)| name).to_string(),
             two_sided: self.two_sided,
             short_edge: self.two_sided && self.short_edge,

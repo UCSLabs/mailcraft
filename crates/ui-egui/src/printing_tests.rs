@@ -189,8 +189,8 @@ fn the_next_print_starts_as_the_last_one_was_made() {
     settle(&mut h);
     // Kept with the window's state.
     let kept = serde_json::to_value(&h.state().ui.print).unwrap();
-    assert_eq!(kept, json!({"paper": "Legal", "landscape": true, "margins": "narrow", "twoSided": true, "shortEdge": true, "blackAndWhite": true}));
-    // The next print starts so, and prints so without a click.
+    assert_eq!(kept, json!({"paper": "Legal", "margins": "narrow", "twoSided": true, "shortEdge": true, "blackAndWhite": true}));
+    // The next print starts so, upright, and prints so without a click.
     h.state_mut().run("file.print", json!({})).unwrap();
     settle(&mut h);
     press(&mut h, "printGo");
@@ -198,11 +198,11 @@ fn the_next_print_starts_as_the_last_one_was_made() {
     let jobs = jobs.lock().unwrap();
     let again = &jobs[1];
     assert_eq!((again.paper, again.two_sided, again.short_edge, again.color), ("Legal", true, true, false));
-    assert!(String::from_utf8_lossy(&again.pdf).contains("/MediaBox [0 0 1008 612]"));
+    assert!(String::from_utf8_lossy(&again.pdf).contains("/MediaBox [0 0 612 1008]"));
 }
 
 #[test]
-fn an_orientation_asked_for_wins_over_the_one_printed_with_last() {
+fn an_orientation_asked_for_turns_the_paper_printed_on_last() {
     let (mut h, jobs, _) = window(true);
     h.state_mut().run("file.print", json!({})).unwrap();
     settle(&mut h);
