@@ -1230,9 +1230,30 @@ fn gmail_moves_do_not_check_the_source_again() {
     assert_eq!(result.errors, Vec::<String>::new());
     assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
     assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    // The log keeps each command's tag (`A12 UID MOVE ...`); take it off before looking. What
+    // follows the move here is still the push; the sync's own reading starts at STATUS/EXAMINE.
     let log = imap.world().log.clone();
-    assert!(!log[before..].iter().any(|line| line.starts_with("UID FETCH")), "{:?}", &log[before..]);
+    let commands: Vec<String> = log[before..].iter().filter_map(|line| line.split_once(' ').map(|(_, command)| command.to_string())).collect();
+    let moved_at = commands.iter().position(|command| command == "UID MOVE 1 \"Projects\"").expect("the move is not logged");
+    let pushed_after: Vec<&String> =
+        commands[moved_at + 1..].iter().take_while(|command| !command.starts_with("STATUS ") && !command.starts_with("EXAMINE ")).collect();
+    assert!(pushed_after.iter().all(|command| !command.starts_with("UID FETCH")), "{:?}", &commands[moved_at..]);
     assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+}
+
+#[test]
+fn without_move_a_copy_out_of_all_mail_leaves_the_original_alone() {
+    // A server without MOVE whose source mailbox has the `\All` flag: copying adds the message
+    // elsewhere, and the original must stay, or the account would lose it.
+    let imap = two_way(false, true);
+    let mut folders = synced_folders(&imap);
+    let all = folders.iter_mut().find(|f| f.id == ARCHIVE).unwrap();
+    (all.remote, all.uid_validity, all.known_uids) = ("[Gmail]/All Mail".into(), 51, vec![1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "[Gmail]/All Mail", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(changes(&imap), ["UID COPY 1 \"Projects\""]);
+    assert!(on_server(&imap, "[Gmail]/All Mail").iter().any(|(uid, _)| *uid == 1));
+    assert_eq!(server_uids(&imap, "Projects"), [1, 2]);
 }
 
 #[test]
