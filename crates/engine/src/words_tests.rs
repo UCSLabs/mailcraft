@@ -992,10 +992,10 @@ mod attachment_text {
         let tmp = Temp::new("attext-switch");
         let mut s = session(&mailbox(&tmp));
         assert!(found(&mut s, "geheimvertrag").is_empty());
-        s.words().unwrap().set_attext(true);
+        s.prefs.index_attachment_text = true;
         assert_eq!(found(&mut s, "geheimvertrag"), ["Plan"]);
         assert_eq!(found(&mut s, "attachment:timelkam"), ["Plan"]);
-        s.words().unwrap().set_attext(false);
+        s.prefs.index_attachment_text = false;
         assert!(found(&mut s, "geheimvertrag").is_empty());
         assert_eq!(found(&mut s, "lunch"), ["Lunch"], "the rest is as it was");
     }
@@ -1008,12 +1008,35 @@ mod attachment_text {
         let tmp = Temp::new("attext-phrase");
         let mut s = session(&mailbox(&tmp));
         assert_eq!(found(&mut s, "lunch"), ["Lunch"]);
-        s.words().unwrap().set_attext(true);
+        s.prefs.index_attachment_text = true;
         assert_eq!(found(&mut s, "attachment:\"Geheimvertrag Timelkam\""), ["Plan"]);
         assert_eq!(found(&mut s, "\"geheimvertrag timelkam\""), ["Plan"]);
         assert!(found(&mut s, "attachment:\"Timelkam Geheimvertrag\"").is_empty());
         assert!(found(&mut s, "attachment:\"Timelkam Linz\"").is_empty());
         assert_eq!(found(&mut s, "linz \"see the notes\""), ["Plan"]);
+    }
+
+    /// The option switched in File › Options starts the pass at once, before any search: the
+    /// index holds the attachments' words when the background is done.
+    #[test]
+    fn the_option_starts_the_pass_at_once() {
+        let tmp = Temp::new("attext-option");
+        let mut s = session(&mailbox(&tmp));
+        s.wait_for_word_index();
+        s.run("file.options", &serde_json::json!({"indexAttachmentText": true})).unwrap();
+        let holds = |s: &Session| {
+            let words = s.words().unwrap();
+            if words.building() {
+                return false;
+            }
+            let guard = words.lock();
+            !super::found(guard.as_ref().unwrap(), "geheimvertrag", words::ALL).is_empty()
+        };
+        let start = std::time::Instant::now();
+        while !holds(&s) && start.elapsed() < std::time::Duration::from_secs(20) {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(holds(&s), "the pass didn't start");
     }
 
     /// A word index of its own beside `tmp`'s mailbox path, its background done, the switch on.

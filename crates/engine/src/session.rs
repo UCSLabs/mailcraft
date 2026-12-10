@@ -2748,9 +2748,12 @@ impl Session {
                 self.mailbox.messages.values().filter(|m| crate::words::on_disk(&self.mailbox, m)).cloned().collect(),
             ),
         };
-        // Also once the background is done: what came while it read is looked at then.
+        // The option switched (#2166): the messages with attachments are read in or back out now,
+        // not at the next search.
+        let switched = words.attext() != self.prefs.index_attachment_text;
         words.set_attext(self.prefs.index_attachment_text);
-        if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
+        // Also once the background is done: what came while it read is looked at then.
+        if search || switched || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
             words.in_step(&self.mailbox, &|m| self.kept_text(m));
         }
         self.words = Some(words);
