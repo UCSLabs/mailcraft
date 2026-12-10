@@ -2415,7 +2415,7 @@ impl Session {
     }
 
     fn rule_period_over(&self) -> bool {
-        self.rule_given.is_none_or(|at| at.so_far() >= self.rule_period)
+        self.rule_given.is_none_or(|at| at.period_elapsed(self.rule_period))
     }
 
     /// The rules that wait for mail here whole have their say, within the work of a new period
