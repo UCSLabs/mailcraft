@@ -6316,15 +6316,45 @@ impl Mailbox {
         for id in doomed {
             let _ = self.remove_event(id);
         }
+        // (A mirror saved with the number 0 — the number of the appointments kept on this
+        // computer: its cached events share that number with the mailbox's own and no calendar
+        // number tells them apart. An unpicked mirror's cached events go with the mirror when
+        // exactly one mirror of an Exchange account was saved that way and the events name that
+        // account; an account with two such mirrors stays ambiguous, and appointments naming no
+        // account stay the mailbox's own (#1365 review).)
+        let exchange_ids: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+        let zero_mirrors: Vec<Id> = self
+            .calendars
+            .iter()
+            .filter(|c| {
+                c.id == 0
+                    && c.group == crate::PUBLIC_GROUP
+                    && exchange_ids.contains(&c.origin.account)
+                    && !shown.contains(&(c.origin.account, c.origin.id.clone()))
+            })
+            .map(|c| c.origin.account)
+            .collect();
+        for account in zero_mirrors.iter().filter(|acc| zero_mirrors.iter().filter(|other| other == acc).count() == 1) {
+            let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && e.origin.account == *account).map(|(id, _)| *id).collect();
+            for id in gone {
+                let _ = self.remove_event(id);
+            }
+        }
+        // (Numbers an orphan appointment still names, which no calendar of the file has: a
+        // renumbered calendar must not take such a number, or a stale mirror's purge would
+        // mistake the appointment for one of the mirror's own cached events (#1365 review).)
+        let owned: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
+        let orphan_refs: HashSet<Id> = self.events.values().map(|e| e.calendar).filter(|cal| *cal != 0 && !owned.contains(cal)).collect();
         // (One lookup per event, at its original id: a sequential rewrite would move an event
         // twice when one renamed calendar's new id is another's old one (#1270 review).)
         let mut renamed: HashMap<Id, Id> = HashMap::new();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
-                // (Never a number two calendars shared: events still naming it would be bound to
-                // this one instead of being kept as orphans (#1270 review).)
-                while self.next_id < Id::MAX && bad_of.get(&self.next_id).is_some_and(|n| *n > 1) {
+                // (Never a number two calendars shared, and never one an orphan appointment
+                // still names: events naming it would be bound to this calendar instead of
+                // being kept as orphans (#1270, #1365 review).)
+                while self.next_id < Id::MAX && (bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id)) {
                     self.next_id = self.next_id.saturating_add(1);
                 }
                 c.id = self.next_id;
@@ -6451,6 +6481,23 @@ impl Mailbox {
                     && let Some(new) = account_renamed.get(&base.origin.account).copied()
                 {
                     base.origin.account = new;
+                }
+                // (The destination of a move across accounts, named here for the wait on its
+                // copy; 0 says the copy is of this same account and stays.)
+                if let Some(new) = account_renamed.get(&c.copy_account).copied() {
+                    c.copy_account = new;
+                }
+            }
+            // (The record that a sent appointment was seen names its account too: a queued move
+            // waits for its copy's confirmation under that number, and a record left at the
+            // abandoned one would let the original's deletion go before the wait is over
+            // (#1365 review).)
+            for check in &mut self.event_checks {
+                if let Some(new) = account_renamed.get(&check.account).copied() {
+                    check.account = new;
+                }
+                if let Some(new) = account_renamed.get(&check.copy_account).copied() {
+                    check.copy_account = new;
                 }
             }
             // The books go with the account, and a moved book's contact must name the account

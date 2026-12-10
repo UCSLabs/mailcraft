@@ -654,3 +654,117 @@ fn a_move_s_source_copy_follows_the_source_account_s_new_number() {
     let change = mb.event_changes.first().expect("the move waits on for its source");
     assert_eq!(change.base.as_ref().expect("the kept copy").origin.account, fresh, "the source in the copy follows the source account");
 }
+
+/// A stale mirror taking the number an orphan appointment still names would make the mirror's
+/// purge mistake that appointment for one of the mirror's cached events: the allocator leaves
+/// such numbers to the orphan, which orphan recovery then files in a calendar of the mailbox's
+/// own (#1365 review).
+#[test]
+fn a_stale_mirror_takes_no_number_an_orphan_appointment_still_names() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "cal-w".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: OUT_OF_RANGE,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (An appointment whose calendar the file lost, naming 41 — the number past the biggest
+    // sound one, which is where the allocator is. A damaged file carries it so; the mailbox
+    // files orphans like this only when it repairs.)
+    let kept: Id = 5;
+    mb.events.insert(kept, std::sync::Arc::new(Event { id: kept, calendar: 41, ..Default::default() }));
+    mb.repair();
+    assert!(mb.event(kept).is_some(), "the orphan reaches orphan recovery, not the mirror's purge");
+    assert_eq!(mb.event(kept).expect("the appointment stands").calendar, 40, "the orphan lands in a calendar of the mailbox's own");
+    assert!(mb.calendar(41).is_none(), "and no renumbered calendar took its number");
+}
+
+/// A mirror saved with the number 0 shares that number with the appointments kept on this
+/// computer; when exactly one unpicked mirror of an Exchange account was saved that way, the
+/// cached events naming that account go with the mirror, while appointments naming no account
+/// stay the mailbox's own (#1365 review).
+#[test]
+fn an_unpicked_mirror_saved_as_zero_takes_its_cached_events_with_it() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 7, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let local =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 0, id: "".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.event(cached).is_none(), "the mirror's cached event goes with the mirror");
+    assert!(mb.event(local).is_some(), "an appointment kept on this computer is not the mirror's");
+}
+
+/// The confirmation that a server saw a moved appointment's copy names its account too: a
+/// queued move waits for it under that number, so the record and the copy's account reference
+/// follow the account's renumbering — one left at the abandoned number would let the original's
+/// deletion go before the wait is over (#1365 review).
+#[test]
+fn a_move_s_copy_confirmation_follows_its_account() {
+    use crate::remote::{EventChange, EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "sam@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 45,
+        name: "Work".into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "cal-a".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The copy of a move within sam's account: the server said yes, the copy is being awaited,
+    // the original's deletion already waits with its wait on that confirmation.)
+    mb.event_checks.push(EventCheck {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Create,
+        event: 11,
+        remote: "e-copy".into(),
+        ..Default::default()
+    });
+    let base = Event { calendar: 45, origin: Origin { account: OUT_OF_RANGE, id: "e-src".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 11,
+        remote: "e-src".into(),
+        moved: "e-copy".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    // (And a move whose copy lives in sam's account from ada's: the change names the copy's
+    // account for the same wait.)
+    let other = Event { calendar: 45, origin: Origin { account: 7, id: "e-src2".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 12,
+        remote: "e-src2".into(),
+        moved: "e-copy2".into(),
+        copy_account: OUT_OF_RANGE,
+        base: Some(Box::new(other)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.iter().find(|a| a.email == "sam@example.org").expect("sam's account stands").id;
+    let check = mb.event_checks.first().expect("the confirmation stands");
+    assert_eq!(check.account, fresh, "the confirmation follows the account that made the copy");
+    let same = mb.event_changes.iter().find(|c| c.moved == "e-copy").expect("the same-account deletion stands");
+    assert_eq!((same.account, same.copy_account), (fresh, 0), "the deletion follows too, its copy staying of the same account");
+    let cross = mb.event_changes.iter().find(|c| c.moved == "e-copy2").expect("the cross-account deletion stands");
+    assert_eq!(cross.copy_account, fresh, "and a move from another account follows the copy account's move");
+}
