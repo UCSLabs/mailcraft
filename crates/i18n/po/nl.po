@@ -11279,7 +11279,7 @@ msgid "Move to Contacts Folder…"
 msgstr "Naar contactpersonenmap verplaatsen…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/windows.rs
 msgid "Move to Folder"
 msgstr "Naar map verplaatsen"
 
