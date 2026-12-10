@@ -190,3 +190,15 @@ fn in_columns_the_row_wears_the_seal_after_the_warning() {
     assert!(warning.max.x <= state.hit.rect("messageSignature", ids[0]).unwrap().min.x, "the seal comes after the warning");
     assert!(state.hit.rect("messageWarning", ids[1]).is_none());
 }
+
+#[test]
+fn the_signer_is_named_as_names_are_shown() {
+    use mailcraft_model::digital_signature::Signer;
+    let signer = |name: &str| Signer { name: name.into(), addresses: vec!["ann@example.org".into()], ..Default::default() };
+    assert_eq!(super::signature::signed_by(&signer("Ann\n\u{200b}Lee")), "Ann Lee <ann@example.org>");
+    // A name that shows nothing leaves the address alone, not "  <ann@example.org>".
+    assert_eq!(super::signature::signed_by(&signer("\u{200b}\u{202e}")), "ann@example.org");
+    // An address that shows nothing is left out, not "Ann <>".
+    let hidden = Signer { name: "Ann".into(), addresses: vec!["\u{200b}".into()], ..Default::default() };
+    assert_eq!(super::signature::signed_by(&hidden), "Ann");
+}

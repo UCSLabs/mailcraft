@@ -565,7 +565,7 @@ fn search_bar(app: &mut MailApp, ui: &mut Ui, found: usize) {
         // The account in view, by the name the folder pane gives it (#493).
         mailcraft_engine::Scope::Mailbox => folder
             .and_then(|f| mb.account(f.account))
-            .map(|a| if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() })
+            .map(crate::nav::account_label)
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| tl!("Current Mailbox").to_string()),
         mailcraft_engine::Scope::Subfolders => {

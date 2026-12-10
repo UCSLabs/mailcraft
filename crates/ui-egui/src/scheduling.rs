@@ -363,7 +363,7 @@ fn name_of(app: &MailApp, who: &Address, look_up: bool) -> String {
         return name;
     }
     let contact =
-        || app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| shown(&c.name())).filter(|name| !name.is_empty());
+        || app.session.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(SHOWN_NAME)).filter(|name| !name.is_empty());
     look_up.then(contact).flatten().unwrap_or_else(|| shown(&who.email))
 }
 

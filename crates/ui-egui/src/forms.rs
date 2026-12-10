@@ -5162,7 +5162,7 @@ pub(crate) mod rules {
         mb.accounts_in_order()
             .into_iter()
             .filter(|a| has_rules(a))
-            .map(|a| (a.id, if a.email.trim().is_empty() { a.name.clone() } else { a.email.trim().to_string() }))
+            .map(|a| (a.id, if a.email.trim().is_empty() { a.shown_name(200) } else { a.email.trim().to_string() }))
             .collect()
     }
 

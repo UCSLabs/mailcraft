@@ -709,12 +709,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             if mailcraft_engine::cmd::contacts_remote::read_only(mb, c) {
                 return None;
             }
-            let name = c.name();
-            let name = name.trim();
+            // (Its name as names are shown, #454.)
+            let name = c.shown_name(80);
             let what = if name.is_empty() {
                 tl!("This contact will be permanently deleted.").to_string()
             } else {
-                crate::i18n::fmt(tl!("\"{name}\" will be permanently deleted."), &[("name", name)])
+                crate::i18n::fmt(tl!("\"{name}\" will be permanently deleted."), &[("name", &name)])
             };
             question(tl!("Delete Contact"), format!("{what} {}", tl!("Contacts don't go to Deleted Items.")), tl!("Delete"))
         }
@@ -886,12 +886,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             let named = params.get("account").and_then(Value::as_u64).and_then(|id| mb.account(id));
             let account = named
                 .or_else(|| mb.accounts.iter().find(|a| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft)))?;
-            let whose = if account.email.trim().is_empty() { account.name.as_str() } else { account.email.as_str() };
+            let whose = if account.email.trim().is_empty() { account.shown_name(200) } else { account.email.clone() };
             let text = crate::i18n::fmt(
                 tl!(
                     "MailCraft will make one appointment called \"MailCraft connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
                 ),
-                &[("account", whose)],
+                &[("account", &whose)],
             );
             question(tl!("Check Calendar Connection"), text, tl!("Check Now"))
         }

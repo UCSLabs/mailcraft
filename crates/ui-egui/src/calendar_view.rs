@@ -1445,8 +1445,8 @@ pub(crate) fn calendar_label(session: &mailcraft_engine::Session, calendar: &mai
     let name = if calendar.name.trim().is_empty() { tl!("Calendar") } else { tl!(clip_text(calendar.name.trim(), 200)) };
     match mailcraft_engine::cmd::remote::keeper(&session.mailbox, &calendar.origin) {
         Some(account) => {
-            let whose = if account.name.trim().is_empty() { account.email.trim() } else { account.name.trim() };
-            format!("{name} ({})", clip_text(whose, 100))
+            // (Its name as names are shown, #454.)
+            format!("{name} ({})", account.shown_name(100))
         }
         None => name.to_string(),
     }

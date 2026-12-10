@@ -80,7 +80,7 @@ use std::sync::Arc;
 
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_html::Block;
-use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
+use mailcraft_model::{FlagStatus, Importance, Message, shown_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{list_marks, options as invitation_options, question as invitation_question};
@@ -688,9 +688,14 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                 let mut line = |ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
                     if !list.is_empty() {
                         // (A sender can write thousands of names; the first ones are shown.)
-                        let (mut names, more) = format_list_capped(list, SHOWN_NAMES);
+                        let (mut names, more) = shown_list_capped(list, SHOWN_NAMES, SHOWN_NAME);
+                        if names.is_empty() && more == 0 {
+                            // (Nobody on it shows anything.)
+                            return;
+                        }
                         if more > 0 {
-                            names.push_str(&format!("; {}", tln!(more, "and {n} more", "and {n} more")));
+                            let and = tln!(more, "and {n} more", "and {n} more");
+                            names = if names.is_empty() { and } else { format!("{names}; {and}") };
                         }
                         let said = crate::i18n::fmt(said, &[("names", &names)]);
                         let text = egui::RichText::new(said).font(regular(11.5)).color(t.text_dim);

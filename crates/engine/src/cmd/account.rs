@@ -1010,7 +1010,7 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let a = s.mailbox.account_mut(id)?;
     if a.kind != AccountKind::Exchange {
-        return Err(failed!("{name} isn't an Exchange server account", name = a.name));
+        return Err(failed!("{name} isn't an Exchange server account", name = a.shown_name(120)));
     }
     let server = a.ews.as_mut().ok_or_else(|| fail("this Exchange server account has no server settings"))?;
     let forgotten = !server.trusted.is_empty();
@@ -1213,7 +1213,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
     // A JMAP account is kept in step over JMAP alone (`sync.jmapRequest`), which neither the window
     // nor the command line runs yet: nothing is asked of IMAP or SMTP servers it doesn't have.
     if a.kind == AccountKind::Jmap {
-        return Err(failed!("{name} is a JMAP account, and this version doesn't send and receive with one yet", name = a.name));
+        return Err(failed!("{name} is a JMAP account, and this version doesn't send and receive with one yet", name = a.shown_name(120)));
     }
     // So is an Exchange server account (`sync.ewsRequest`).
     if a.kind == AccountKind::Exchange {
@@ -1225,7 +1225,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         return Err(fail(super::zimbra_mail::refusal_text(s)));
     }
     if a.kind != AccountKind::Imap {
-        return Err(failed!("{name} isn't connected to a mail server", name = a.name));
+        return Err(failed!("{name} isn't connected to a mail server", name = a.shown_name(120)));
     }
     let outbox_folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox);
     let mut known: HashMap<Id, Vec<u32>> = HashMap::new();
@@ -1783,7 +1783,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     // An answer for another account (the mailbox was replaced while the run was under way) would
     // tie this one's messages to a stranger's server.
     if !result.email.is_empty() && !a.email.trim().eq_ignore_ascii_case(result.email.trim()) {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
     // A host that says only the numbers has its line made of them.
     let progress = match (&result.step, result.progress.is_empty()) {

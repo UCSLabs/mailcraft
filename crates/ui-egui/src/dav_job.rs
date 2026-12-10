@@ -402,12 +402,7 @@ impl MailApp {
                 _ => self.dav.shown.insert(account, problem) != Some(problem),
             };
             if new {
-                let name = self
-                    .session
-                    .mailbox
-                    .account(account)
-                    .map(|a| if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() })
-                    .unwrap_or_default();
+                let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
                 let said = match problem {
                     DavProblem::WrongPassword | DavProblem::NeedsPassword | DavProblem::UnsupportedSignIn => {
                         Some(tl!("The calendar server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."))

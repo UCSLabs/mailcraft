@@ -374,7 +374,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     let place = place_of_message(s, m);
     let mut task = Task {
         title: m.topic(),
-        notes: format!("From {}: {}", m.from.display(), crate::list::shown_preview(s, m, 300)),
+        notes: format!("From {}: {}", m.from.shown_name(crate::columns::SHOWN_NAME), crate::list::shown_preview(s, m, 300)),
         due,
         message: Some(mid),
         importance: m.importance,

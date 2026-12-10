@@ -769,3 +769,17 @@ fn unread_by_account_counts_what_the_rows_show_unread() {
     assert_eq!(folded_count(0), Count::Nothing);
     assert_eq!(folded_count(4), Count::Unread(4));
 }
+
+#[test]
+fn an_account_is_named_as_names_are_shown_in_the_folder_pane() {
+    // #454: one line, without what shows nothing; the address when the name shows nothing.
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    let id = app.session.mailbox.accounts[0].id;
+    app.session.mailbox.accounts[0].name = "Work\n\u{200b}Mail".into();
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert_eq!((heading_name(&app, &a).as_str(), account_label(&a).as_str(), account_title(&a).as_str()), ("Work Mail", "Work Mail", "Work Mail"));
+    app.session.mailbox.accounts[0].name = "\u{200b}\u{202e}".into();
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert_eq!(heading_name(&app, &a), a.email.trim());
+    assert_eq!((account_label(&a).as_str(), account_title(&a).as_str()), (a.email.trim(), a.email.trim()));
+}

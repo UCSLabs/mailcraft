@@ -647,3 +647,13 @@ fn an_account_gnome_signs_in_for_does_nothing_through_microsoft() {
     assert_eq!(mb.account_row(id).unwrap().can_sync_rules(), mb.keeps_rules(id));
     assert!(mb.add_shared_mailbox(id, "team@example.org").is_err() && !mb.account_row(id).unwrap().can_open_shared_mailbox());
 }
+
+#[test]
+fn an_account_is_named_as_names_are_shown() {
+    let named = Account { name: "Work\n\u{200b}Mail".into(), email: "me@example.org".into(), ..Default::default() };
+    assert_eq!(named.shown_name(200), "Work Mail");
+    // A name that shows nothing leaves the address; nothing at all, nothing.
+    let hidden = Account { name: "\u{200b}\u{202e}".into(), email: " me@example.org ".into(), ..Default::default() };
+    assert_eq!(hidden.shown_name(200), "me@example.org");
+    assert_eq!(Account::default().shown_name(200), "");
+}
