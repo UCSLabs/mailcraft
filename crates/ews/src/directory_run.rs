@@ -883,13 +883,22 @@ impl<E: HttpExchange> Run<'_, E> {
                 // may hold more events than the cut read yet have lost one of them - its answer
                 // says nothing about where that one went, so it replaces only when every held
                 // event is in it too (#1365 review), looked up in one set made of the retry's
-                // ids (#1270 review).)
+                // ids (#1270 review) - and an explicit deletion accounts for a held series the
+                // way its presence does (#1365 review).)
                 Some(old) => {
                     let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
-                    if !(download.complete
-                        || (download.events.len() > old.events.len() && old.events.iter().all(|held| fresh.contains(held.id.as_str()))))
+                    let accounted = |held: &str| fresh.contains(held) || download.gone.iter().any(|gone| gone == held);
+                    if !(download.complete || (download.events.len() > old.events.len() && old.events.iter().all(|held| accounted(held.id.as_str()))))
                     {
                         continue;
+                    }
+                    // (A deletion the cut read confirmed stands: the retry says nothing about
+                    // such an item unless it saw it again - an answer that couldn't reach it
+                    // must not bring it back (#1365 review).)
+                    for gone in &old.gone {
+                        if !fresh.contains(gone.as_str()) && !download.gone.contains(gone) {
+                            download.gone.push(gone.clone());
+                        }
                     }
                     *old = download;
                 }

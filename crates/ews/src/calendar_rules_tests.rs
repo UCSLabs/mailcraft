@@ -1022,6 +1022,110 @@ fn an_incomplete_retry_that_dropped_a_held_event_keeps_the_old_download() {
     assert!(!out.events[0].complete);
 }
 
+/// A retry that answers the by-name ask for a held series with "no such item" has accounted
+/// for it - an explicit deletion is evidence, not an unexplained omission. The retry's fresh
+/// events and its deletion stand (#1365 review).
+#[test]
+fn an_incomplete_retry_that_says_a_held_series_gone_replaces_the_cut_read() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (The listing is empty - a is gone from it and asked about by name, which answers
+    // ItemNotFound; the view brings b and c, which are read whole.)
+    let server =
+        Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("b"), named("c"))), whole(&[Some(single("b")), Some(single("c"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["b", "c"],
+        "the retry stands: the held series it named gone is accounted for"
+    );
+    assert_eq!(out.events[0].gone, ["a"], "the deletion travels with the retry");
+    assert!(!out.events[0].complete, "a gone answer still leaves the read incomplete");
+}
+
+/// The first read confirmed a series gone; the retry couldn't determine that item's status.
+/// Silence is not a retraction: the confirmed deletion stands while the retry's events
+/// replace the cut read (#1365 review).
+#[test]
+fn a_confirmed_deletion_survives_a_retry_that_couldnt_determine_the_item() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let success = |item: String| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+        )
+    };
+    // (The view names a, b and d; a and b come whole, d answers AccessDenied - its status
+    // isn't determined, and the read stays incomplete.)
+    let answer = format!(
+        "{}{}{}",
+        success(single("a")),
+        success(single("b")),
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#
+    );
+    // (The batch with the refused item is read again one at a time: b comes whole, d refuses
+    // again - its status is undetermined and the read stays incomplete.)
+    let denied_item = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let server = Script::new(&[
+        view(""),
+        view(&format!("{}{}{}", named("a"), named("b"), named("d"))),
+        answer,
+        whole(&[Some(single("a"))]),
+        whole(&[Some(single("b"))]),
+        denied_item.to_owned(),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert_eq!(out.events[0].gone, ["m"], "the confirmed deletion stands through a silent retry");
+    assert!(!out.events[0].complete);
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]
