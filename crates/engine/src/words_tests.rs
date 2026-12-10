@@ -948,3 +948,149 @@ fn attachment_text_is_indexed_and_fingerprinted_apart() {
     let doc0 = Doc::with_hidden(&m, "", "", base);
     assert!(doc0.words.iter().all(|(_, f)| f & words::ATTACHMENT_TEXT == 0));
 }
+
+// ---- the text of attachments' contents (#2166 review) ----
+
+mod attachment_text {
+    use mailcraft_model::{ContentRef, Mailbox};
+
+    use super::in_step::session;
+    use super::*;
+    use crate::{Scope, Session};
+
+    /// A mailbox with one message carrying two small text files, and one without attachments.
+    fn mailbox(tmp: &Temp) -> PathBuf {
+        let path = tmp.0.join("mailbox.mailcraft");
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let inbox = mb.inbox().unwrap();
+        let mut plan = Message { folder: inbox, ..message(0, "Plan", "Ada", "See the notes.") };
+        plan.attachments = vec![
+            Attachment::new("notiz.txt", "text/plain", b"Der Geheimvertrag Timelkam".to_vec()),
+            Attachment::new("orte.txt", "text/plain", b"Linz Wels".to_vec()),
+        ];
+        mb.add_message(plan).unwrap();
+        mb.add_message(Message { folder: inbox, ..message(0, "Lunch", "Kit", "Nothing attached.") }).unwrap();
+        crate::store::save(&path, &mb).unwrap();
+        path
+    }
+
+    /// The subjects a search for `query` finds, once the index holds the mailbox as it is.
+    fn found(s: &mut Session, query: &str) -> Vec<String> {
+        s.view.search = query.into();
+        s.view.scope = Scope::Everywhere;
+        s.wait_for_word_index();
+        let rows = s.rows();
+        let mut subjects: Vec<String> = rows.iter().map(|r| s.mailbox.message(r.id).unwrap().subject.clone()).collect();
+        subjects.sort();
+        subjects
+    }
+
+    /// Switched on, the next pass reads the messages with attachments again, and switched off,
+    /// their attachments' words leave the index: in the same session, not after a restart.
+    #[test]
+    fn switching_takes_effect_in_the_same_session() {
+        let tmp = Temp::new("attext-switch");
+        let mut s = session(&mailbox(&tmp));
+        assert!(found(&mut s, "geheimvertrag").is_empty());
+        s.words().unwrap().set_attext(true);
+        assert_eq!(found(&mut s, "geheimvertrag"), ["Plan"]);
+        assert_eq!(found(&mut s, "attachment:timelkam"), ["Plan"]);
+        s.words().unwrap().set_attext(false);
+        assert!(found(&mut s, "geheimvertrag").is_empty());
+        assert_eq!(found(&mut s, "lunch"), ["Lunch"], "the rest is as it was");
+    }
+
+    /// A phrase is looked for in each attachment's text: found there in order, not backwards,
+    /// not from one file into the next; and a word found only there counts beside a phrase
+    /// elsewhere.
+    #[test]
+    fn a_phrase_in_an_attachments_text_is_found_there() {
+        let tmp = Temp::new("attext-phrase");
+        let mut s = session(&mailbox(&tmp));
+        assert_eq!(found(&mut s, "lunch"), ["Lunch"]);
+        s.words().unwrap().set_attext(true);
+        assert_eq!(found(&mut s, "attachment:\"Geheimvertrag Timelkam\""), ["Plan"]);
+        assert_eq!(found(&mut s, "\"geheimvertrag timelkam\""), ["Plan"]);
+        assert!(found(&mut s, "attachment:\"Timelkam Geheimvertrag\"").is_empty());
+        assert!(found(&mut s, "attachment:\"Timelkam Linz\"").is_empty());
+        assert_eq!(found(&mut s, "linz \"see the notes\""), ["Plan"]);
+    }
+
+    /// A word index of its own beside `tmp`'s mailbox path, its background done, the switch on.
+    fn words_on(tmp: &Temp) -> Words {
+        let mut w = Words::open(&tmp.0.join("mailbox.mailcraft"), Vec::new());
+        w.wait();
+        w.set_attext(true);
+        w
+    }
+
+    /// A message with attachments that changed leaves the index while it waits for the
+    /// background to read it again: its old words don't answer a search meanwhile.
+    #[test]
+    fn a_changed_message_with_attachments_is_out_while_it_waits() {
+        let tmp = Temp::new("attext-deferred");
+        let mut w = words_on(&tmp);
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let inbox = mb.inbox().unwrap();
+        let mut m = Message { folder: inbox, ..message(0, "Lunch", "Ada", "") };
+        m.attachments = vec![Attachment::new("notiz.txt", "text/plain", b"Timelkam".to_vec())];
+        let id = mb.add_message(m).unwrap();
+        w.in_step(&mb, &|_| None);
+        w.wait();
+        assert!(w.lock().as_ref().unwrap().slot_of(id).is_some());
+        let mut changed = (**mb.messages.get(&id).unwrap()).clone();
+        changed.subject = "Supper".into();
+        mb.messages.insert(id, Arc::new(changed));
+        let step = w.in_step(&mb, &|_| None);
+        assert_eq!((step.removed, step.left), (1, 1), "{step:?}");
+        w.wait();
+        let guard = w.lock();
+        let index = guard.as_ref().unwrap();
+        assert_eq!(super::found(index, "supper", words::ALL), [id]);
+        assert!(super::found(index, "lunch", words::ALL).is_empty());
+    }
+
+    /// An attachment file kept on disk that can't be read: what was read is indexed, the message
+    /// isn't taken as done for good (another session reads it again), and this one doesn't read
+    /// it over and over.
+    #[test]
+    fn an_attachment_that_cant_be_read_is_tried_again_later() {
+        let tmp = Temp::new("attext-unread");
+        let mut w = words_on(&tmp);
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let inbox = mb.inbox().unwrap();
+        let mut m = Message { folder: inbox, ..message(0, "Plan", "Ada", "") };
+        let mut gone = Attachment::new("weg.txt", "text/plain", Vec::new());
+        gone.kept = Some(ContentRef { sha256: [7; 32], len: 2_000 });
+        m.attachments = vec![gone, Attachment::new("notiz.txt", "text/plain", b"Timelkam".to_vec())];
+        let id = mb.add_message(m).unwrap();
+        let m = mb.messages.get(&id).unwrap().clone();
+        w.in_step(&mb, &|_| None);
+        w.wait();
+        {
+            let guard = w.lock();
+            let index = guard.as_ref().unwrap();
+            assert_eq!(super::found(index, "timelkam", words::ALL), [id]);
+            assert!(!index.current(id, fingerprint_full(&m, true)), "not taken as done");
+            assert!(index.seen(&m));
+        }
+        let again = w.in_step(&mb, &|_| None);
+        assert_eq!((again.read, again.left), (0, 0), "not read over and over: {again:?}");
+    }
+
+    /// A file over the extraction's cap isn't read at all, so it isn't a read that failed; one
+    /// within it that can't be read is.
+    #[test]
+    fn a_file_over_the_cap_is_not_read() {
+        let tmp = Temp::new("attext-cap");
+        let reader = crate::store::Reader::new(&tmp.0.join("mailbox.mailcraft"));
+        let kept = |len: u64| {
+            let mut a = Attachment::new("gross.txt", "text/plain", Vec::new());
+            a.kept = Some(ContentRef { sha256: [9; 32], len });
+            Message { attachments: vec![a], ..Default::default() }
+        };
+        assert_eq!(attexts_of(&kept(crate::attext::MAX_INPUT as u64 + 1), &reader, true), (Vec::new(), true));
+        assert_eq!(attexts_of(&kept(100), &reader, true), (Vec::new(), false));
+        assert_eq!(attexts_of(&kept(100), &reader, false), (Vec::new(), true));
+    }
+}

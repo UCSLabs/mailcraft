@@ -256,3 +256,18 @@ proptest::proptest! {
         }
     }
 }
+
+/// #2166 review: a phrase is found in the text read of one attachment, in either keyword's
+/// reach, but not backwards and not from one file into the next.
+#[test]
+fn a_phrase_is_looked_for_in_each_attachments_text() {
+    let m = Message { subject: "Plan".into(), ..Default::default() };
+    let attexts = vec!["Der Geheimvertrag Timelkam".to_string(), "Linz Wels".to_string()];
+    let hit = |q: &str, attexts: &[String]| Query::parse(q).matches_within_full(&m, |_| 0, |_| None, || Some("".into()), attexts);
+    assert_eq!(hit("attachment:\"Geheimvertrag Timelkam\"", &attexts), Some(true));
+    assert_eq!(hit("\"Geheimvertrag Timelkam\"", &attexts), Some(true));
+    assert_eq!(hit("attachment:\"Timelkam Geheimvertrag\"", &attexts), Some(false));
+    assert_eq!(hit("attachment:\"Timelkam Linz\"", &attexts), Some(false));
+    // Without the text read, as before.
+    assert_eq!(hit("attachment:\"Geheimvertrag Timelkam\"", &[]), Some(false));
+}

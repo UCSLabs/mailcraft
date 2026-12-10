@@ -642,6 +642,14 @@ impl Index {
         self.by_id.get(&m.id).and_then(|s| self.slots.get(*s as usize)).is_some_and(|s| std::ptr::eq(s.seen.as_ptr(), Arc::as_ptr(m)))
     }
 
+    /// Nothing is taken as seen: each message is looked at again (its fingerprint worked out) at
+    /// the next pass. What a fingerprint covers changed (#2166).
+    pub fn forget_seen(&mut self) {
+        for s in &mut self.slots {
+            s.seen = Weak::new();
+        }
+    }
+
     /// `m` is what the index holds of it.
     pub fn note_seen(&mut self, m: &Arc<Message>) {
         if let Some(s) = self.by_id.get(&m.id).and_then(|s| self.slots.get_mut(*s as usize)) {
@@ -1015,24 +1023,40 @@ fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
 
 /// The text of `m`'s attachments' contents, from memory or from the content folder, as
 /// [`crate::attext`] reads it; empty with the option off, and a file that gives no text (a
-/// picture, a kind not read, a damaged one) gives none. The extraction's own caps bound each
-/// file; [`crate::attext::MAX_TEXT`] bounds what any one of them hands on.
-fn attexts_of(m: &Message, reader: &crate::store::Reader, on: bool) -> Vec<String> {
+/// picture, a kind not read, a damaged one, one over [`crate::attext::MAX_INPUT`], which isn't
+/// read at all) gives none. The extraction's own caps bound each file;
+/// [`crate::attext::MAX_TEXT`] bounds what any one of them hands on. `false` beside the texts:
+/// a file kept on disk couldn't be read, so what came back is not all there is (#2166 review).
+fn attexts_of(m: &Message, reader: &crate::store::Reader, on: bool) -> (Vec<String>, bool) {
     if !on {
-        return Vec::new();
+        return (Vec::new(), true);
     }
-    m.attachments
+    let mut complete = true;
+    let texts = m
+        .attachments
         .iter()
         .filter_map(|a| {
-            let bytes = match a.kept.as_ref() {
-                Some(r) => reader.read(r)?,
-                None => a.data.as_ref().clone(),
+            let text = match a.kept.as_ref() {
+                Some(r) if r.len > crate::attext::MAX_INPUT as u64 => return None,
+                Some(r) => {
+                    let Some(bytes) = reader.read(r) else {
+                        complete = false;
+                        return None;
+                    };
+                    crate::attext::text(&a.name, &a.mime, &bytes)
+                }
+                // In memory: borrowed, and `attext` turns away what is over its cap unread.
+                None => crate::attext::text(&a.name, &a.mime, &a.data),
             };
-            let text = crate::attext::text(&a.name, &a.mime, &bytes).ok()?;
-            (!text.trim().is_empty()).then_some(text)
+            text.ok().filter(|t| !t.trim().is_empty())
         })
-        .collect()
+        .collect();
+    (texts, complete)
 }
+
+/// Marks the fingerprint of a message whose attachment files couldn't all be read: never the
+/// fingerprint it has, so another session reads it again rather than taking it as done.
+const INCOMPLETE: u64 = 0x9e37_79b9_7f4a_7c15;
 
 impl Words {
     /// The word index of the mailbox file at `mailbox`, read from beside it in the background,
@@ -1059,7 +1083,24 @@ impl Words {
     /// this reads those again; the caller schedules it. Off, nothing is extracted and a
     /// message's words are what they always were.
     pub fn set_attext(&self, on: bool) {
-        self.shared.attext.store(on, Ordering::Relaxed);
+        if self.shared.attext.swap(on, Ordering::Relaxed) != on {
+            // What was seen was seen under the other setting: the next pass looks at every
+            // message again, and reads those whose fingerprint changed (#2166 review).
+            if let Some(index) = lock(&self.shared.index).as_mut() {
+                index.forget_seen();
+            }
+        }
+    }
+
+    /// Whether the text of attachments' contents is read into the index (#2166).
+    pub fn attext(&self) -> bool {
+        self.shared.attext.load(Ordering::Relaxed)
+    }
+
+    /// The text of `m`'s attachments' contents as the index reads it, from memory or from the
+    /// content folder; none with the option off. A phrase is looked for in it (#2166 review).
+    pub fn attachment_texts(&self, m: &Message) -> Vec<String> {
+        attexts_of(m, &crate::store::Reader::new(&self.mailbox), self.attext()).0
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).
@@ -1207,6 +1248,11 @@ impl Words {
                     // a message with attachments waits for it here, as hidden words kept on
                     // disk do.
                     if attext && !m.attachments.is_empty() {
+                        // Its words as they were are out of the index meanwhile (#2166 review).
+                        if index.slot_of(m.id).is_some() {
+                            index.remove(m.id);
+                            out.removed += 1;
+                        }
                         later.push(m.clone());
                         out.left += 1;
                         continue;
@@ -1326,13 +1372,18 @@ fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open:
             if shared.cancel.load(Ordering::Relaxed) {
                 break;
             }
-            docs.push((Doc::with_attexts(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), &attexts_of(&m, &reader, attext), fp), m));
+            let (attexts, complete) = attexts_of(&m, &reader, attext);
+            let fp = if complete { fp } else { fp ^ INCOMPLETE };
+            docs.push((Doc::with_attexts(&m, &text_of(&m, &reader), &hidden_of(&m, &reader), &attexts, fp), m));
         }
         {
             let mut guard = lock(&shared.index);
             let Some(index) = guard.as_mut() else { break };
+            // Read under a setting switched since: held, but not taken as seen, so the next pass
+            // looks at it again (#2166 review).
+            let same = shared.attext.load(Ordering::Relaxed) == attext;
             for (doc, m) in docs {
-                index.insert(doc, Some(&m));
+                index.insert(doc, same.then_some(&m));
             }
             index.flush();
         }
