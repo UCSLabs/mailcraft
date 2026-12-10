@@ -70,6 +70,9 @@ fn serve(state: &Arc<Mutex<Server>>) -> FakeHttp {
                         server.rules.push(rule.clone());
                         json_answer("201 Created", &rule.to_string())
                     }
+                    // As Graph does (checked on a real tenant, #2430): a list in a part that is
+                    // `null` or empty is refused, and a part given replaces the one there.
+                    ("PATCH", Some(_)) if refused_part(&json) => raw("400 Bad Request"),
                     ("PATCH", Some(id)) => match server.rules.iter_mut().find(|r| r["id"] == *id) {
                         Some(rule) => {
                             for (k, v) in json.as_object().cloned().unwrap_or_default() {
@@ -197,7 +200,7 @@ fn every_condition_exception_and_action_of_outlooks_is_read_whole_and_written_ba
     let entry = json!({
         "id": "A4", "displayName": "Everything", "sequence": 3, "isEnabled": true,
         "conditions": {
-            "senderContains": ["shop", "store"], "bodyOrSubjectContains": ["order"],
+            "senderContains": ["shop", "store"], "bodyOrSubjectContains": ["order"], "headerContains": ["X-Shop"],
             "fromAddresses": people(&["ann@example.org"]), "sentToAddresses": people(&["team@example.org", "ops@example.org"]),
             "sensitivity": "private", "withinSizeRange": {"minimumSize": 10, "maximumSize": 500},
             "isMeetingRequest": true, "isAutomaticReply": false, "categories": ["Red"],
@@ -211,6 +214,7 @@ fn every_condition_exception_and_action_of_outlooks_is_read_whole_and_written_ba
     for c in [
         Condition::FromContains(vec!["shop".into(), "store".into()]),
         Condition::SubjectOrBodyContains(vec!["order".into()]),
+        Condition::HeaderContains(vec!["X-Shop".into()]),
         Condition::From(vec!["ann@example.org".into()]),
         Condition::SentTo(vec!["team@example.org".into(), "ops@example.org".into()]),
         Condition::Sensitivity(Sensitivity::Private),
@@ -227,7 +231,7 @@ fn every_condition_exception_and_action_of_outlooks_is_read_whole_and_written_ba
     }
     // `false` is a part the rule doesn't have.
     assert!(!rule.conditions.contains(&Condition::AutomaticReply));
-    assert_eq!(rule.conditions.len(), 13);
+    assert_eq!(rule.conditions.len(), 14);
     assert_eq!(rule.exceptions.len(), 2);
     assert_eq!(rule.copy_to, "IMM-copies");
     assert_eq!(rule.actions, vec![Action::MarkRead]);
@@ -236,10 +240,11 @@ fn every_condition_exception_and_action_of_outlooks_is_read_whole_and_written_ba
     let again = rule_of(&json!({"id": "A4", "displayName": body["displayName"], "isEnabled": true, "conditions": body["conditions"],
         "exceptions": body["exceptions"], "actions": body["actions"]}))
     .unwrap();
-    assert_eq!((again.conditions.len(), again.exceptions.len()), (13, 2));
+    assert_eq!((again.conditions.len(), again.exceptions.len()), (14, 2));
     assert!(rule.conditions.iter().all(|c| again.conditions.contains(c)) && rule.exceptions.iter().all(|c| again.exceptions.contains(c)));
     assert_eq!((again.copy_to.as_str(), again.actions.as_slice()), ("IMM-copies", [Action::MarkRead].as_slice()));
     assert_eq!(body["conditions"]["fromAddresses"], json!([{"emailAddress": {"address": "ann@example.org"}}]));
+    assert_eq!(body["conditions"]["headerContains"], json!(["X-Shop"]));
     // Graph's sizes are in kilobytes (`sizeRange`), as a rule's are: 10 KB to 500 KB goes up as
     // 10 and 500, never as bytes.
     assert_eq!(body["conditions"]["withinSizeRange"], json!({"minimumSize": 10, "maximumSize": 500}));
@@ -536,4 +541,89 @@ fn a_read_that_skipped_folder_look_ups_past_the_most_isnt_whole() {
     assert!(rules_at(&server.url(""), TOKEN, &[]).unwrap().complete);
     s.lock().unwrap().rules = rules(super::MAX_FOLDER_LOOKUPS + 1);
     assert!(!rules_at(&server.url(""), TOKEN, &[]).unwrap().complete);
+}
+
+/// #1177 review: a change carrying the rule whole that the server can't take (a flag, say) is
+/// refused here, never sent as its switch alone: the server would take that, and the engine would
+/// count the rest of the change as sent.
+#[test]
+fn a_change_whose_rule_cannot_be_sent_is_refused_not_cut_to_its_switch() {
+    let s = state(vec![
+        json!({"id": "A", "displayName": "One", "sequence": 1, "isEnabled": true, "conditions": {"subjectContains": ["x"]}, "actions": {}}),
+    ]);
+    let server = serve(&s);
+    let mut flagged = news_rule();
+    flagged.actions.push(Action::Flag);
+    let op = RuleOp { kind: RuleOpKind::Update, rule: 1, id: "A".into(), enabled: Some(false), body: Some(flagged), ..Default::default() };
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(vec![op]));
+    assert_eq!(done.outcomes[0].result, RuleResult::Refused, "{:?}", done.outcomes[0]);
+    assert!(s.lock().unwrap().asked.is_empty(), "nothing goes to the server");
+    assert_eq!(s.lock().unwrap().rules[0]["isEnabled"], true);
+}
+
+/// #1177 second review: a change sends the parts it names alone.
+#[test]
+fn a_change_sends_only_the_parts_it_names() {
+    let s = state(vec![
+        json!({"id": "A", "displayName": "One", "sequence": 1, "isEnabled": true, "conditions": {"subjectContains": ["web"]}, "actions": {}}),
+    ]);
+    let server = serve(&s);
+    let op: RuleOp = serde_json::from_value(json!({"kind": "update", "rule": 1, "id": "A", "body": news_rule(), "parts": ["name"]})).unwrap();
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(vec![op]));
+    assert_eq!(done.outcomes[0].result, RuleResult::Done, "{:?}", done.outcomes[0]);
+    let there = s.lock().unwrap().rules[0].clone();
+    assert_eq!(there["displayName"], "News");
+    assert_eq!(there["conditions"], json!({"subjectContains": ["web"]}), "the conditions changed elsewhere stay");
+}
+
+/// #1177 third review: a part not sent isn't looked at: a rename goes even when another part of
+/// the rule is one the server couldn't take.
+#[test]
+fn a_part_not_sent_doesnt_stop_the_one_that_is() {
+    let s = state(vec![
+        json!({"id": "A", "displayName": "One", "sequence": 1, "isEnabled": true, "conditions": {"subjectContains": ["web"]}, "actions": {}}),
+    ]);
+    let server = serve(&s);
+    let mut flagged = news_rule();
+    flagged.actions.push(Action::Flag);
+    let op: RuleOp = serde_json::from_value(json!({"kind": "update", "rule": 1, "id": "A", "body": flagged, "parts": ["name"]})).unwrap();
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(vec![op]));
+    assert_eq!(done.outcomes[0].result, RuleResult::Done, "{:?}", done.outcomes[0]);
+    assert_eq!(s.lock().unwrap().rules[0]["displayName"], "News");
+}
+
+/// Whether a change gives `null` or an empty list in a rule's conditions, exceptions or actions,
+/// which Graph refuses.
+fn refused_part(body: &Value) -> bool {
+    ["conditions", "exceptions", "actions"]
+        .iter()
+        .filter_map(|part| body.get(part).and_then(Value::as_object))
+        .any(|part| part.values().any(|v| v.is_null() || v.as_array().is_some_and(Vec::is_empty)))
+}
+
+/// #2430: a part taken away from a rule goes from the server's rule too: the part is sent whole,
+/// with only what the rule has, as Graph takes it.
+#[test]
+fn a_part_taken_away_goes_from_the_servers_rule_too() {
+    let s = state(vec![json!({
+        "id": "A", "displayName": "News", "sequence": 3, "isEnabled": true,
+        "conditions": {"senderContains": ["news@example.org"], "hasAttachments": true},
+        "exceptions": {"bodyContains": ["unsubscribe"]},
+        "actions": {"markAsRead": true, "delete": true, "moveToFolder": "IMM-news", "stopProcessingRules": true}
+    })]);
+    let server = serve(&s);
+    let mut rule = news_rule();
+    rule.conditions = vec![Condition::FromContains(vec!["news@example.org".into()])];
+    rule.actions = vec![Action::MarkRead];
+    let op: RuleOp =
+        serde_json::from_value(json!({"kind": "update", "rule": 1, "id": "A", "body": rule, "parts": ["conditions", "exceptions", "actions"]}))
+            .unwrap();
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(vec![op]));
+    assert_eq!(done.outcomes[0].result, RuleResult::Done, "{:?}", done.outcomes[0]);
+    let there = rule_of(&s.lock().unwrap().rules[0]).unwrap();
+    assert_eq!(there.conditions, [Condition::FromContains(vec!["news@example.org".into()])]);
+    assert!(there.exceptions.is_empty(), "{:?}", there.exceptions);
+    assert_eq!(there.actions, [Action::MarkRead]);
+    assert_eq!(there.move_to, "IMM-news");
+    assert!(there.unknown.is_empty(), "{:?}", there.unknown);
 }

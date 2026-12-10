@@ -47,6 +47,56 @@ fn a_plain_refusal_is_redacted_and_never_retried_with_login() {
 }
 
 #[test]
+fn a_bad_plain_command_falls_back_to_login() {
+    // Some servers list AUTH=PLAIN but answer AUTHENTICATE with BAD: the capability is there,
+    // the command isn't. BAD says nothing about the password, so LOGIN is tried.
+    let mut stream = Script::new(greeting("AUTH=PLAIN", "A0001 BAD invalid command\r\nA0002 OK [CAPABILITY IMAP4rev1] welcome\r\n"));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    imap.authenticate_password("user@example.org", "invented").unwrap();
+    assert!(imap.is_authenticated());
+    assert!(!imap.password_was_refused());
+    assert_eq!(stream.sent(), "A0001 AUTHENTICATE PLAIN\r\nA0002 LOGIN \"user@example.org\" \"invented\"\r\n");
+    assert!(stream.finished());
+}
+
+#[test]
+fn a_bad_plain_response_after_a_continuation_is_not_retried_with_login() {
+    // A `+` shows the server implements AUTHENTICATE: BAD after the response is about the
+    // response, not a missing command, so LOGIN is not tried and the password is not sent again.
+    let payload = mailcraft_charset::base64::STANDARD.encode(b"\0user@example.org\0invented");
+    let mut stream = Script::new(greeting("AUTH=PLAIN", "+ continue\r\nA0001 BAD invalid response\r\n"));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    let error = imap.authenticate_password("user@example.org", "invented").unwrap_err();
+    assert!(matches!(error, ProtoError::Rejected(_)));
+    assert!(!imap.is_authenticated());
+    assert!(!imap.password_was_refused());
+    assert_eq!(stream.sent(), format!("A0001 AUTHENTICATE PLAIN\r\n{payload}\r\n"));
+    assert!(!stream.sent().contains(" LOGIN "));
+}
+
+#[test]
+fn a_bad_answer_to_an_inline_password_is_not_retried_with_login() {
+    // SASL-IR: the password went out with the command, so BAD is about it and LOGIN would only
+    // send it a second time.
+    let payload = mailcraft_charset::base64::STANDARD.encode(b"\0user@example.org\0invented");
+    let mut stream = Script::new(greeting("AUTH=PLAIN SASL-IR", "A0001 BAD invalid response\r\n"));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    let error = imap.authenticate_password("user@example.org", "invented").unwrap_err();
+    assert!(matches!(error, ProtoError::Rejected(_)));
+    assert!(!imap.is_authenticated());
+    assert_eq!(stream.sent(), format!("A0001 AUTHENTICATE PLAIN {payload}\r\n"));
+}
+
+#[test]
+fn a_bad_plain_command_is_not_retried_with_login_when_the_host_says_not_to() {
+    let mut stream = Script::new(greeting("AUTH=PLAIN", "A0001 BAD invalid command\r\n"));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    let error = imap.authenticate_password_with("user@example.org", "invented", false).unwrap_err();
+    assert!(matches!(error, ProtoError::Rejected(_)));
+    assert_eq!(stream.sent(), "A0001 AUTHENTICATE PLAIN\r\n");
+}
+
+#[test]
 fn a_refusal_before_the_challenge_sends_no_password() {
     let mut stream = Script::new(greeting("AUTH=PLAIN", "A0001 NO unavailable\r\n"));
     assert!(Imap::connect(&mut stream).unwrap().authenticate_password("user@example.org", "invented").is_err());
@@ -206,4 +256,44 @@ fn a_server_without_id_is_sent_no_id_command() {
         assert!(!stream.sent().contains(" ID "), "{caps}: {}", stream.sent());
         assert!(stream.finished());
     }
+}
+
+#[test]
+fn only_a_tagged_password_refusal_sets_the_retry_observation() {
+    for plain in [false, true] {
+        for (verdict, refused) in [
+            ("NO [AUTHENTICATIONFAILED] denied", true),
+            ("NO denied", true),
+            ("NO [UNAVAILABLE] sign-in service unavailable", false),
+            ("BAD invalid command", false),
+        ] {
+            let caps = if plain { "AUTH=PLAIN SASL-IR" } else { "" };
+            let mut stream = Script::new(greeting(caps, &format!("A0001 {verdict}\r\n")));
+            let mut imap = Imap::connect(&mut stream).unwrap();
+            let result = imap.authenticate_password("user@example.org", "invented");
+            assert!(result.is_err());
+            assert_eq!(imap.password_was_refused(), refused, "{verdict}");
+            if verdict.contains("UNAVAILABLE") {
+                assert!(matches!(result, Err(ProtoError::Rejected(_))));
+            }
+            assert!(imap.authenticate_password("user@example.org", "").is_err());
+            assert!(!imap.password_was_refused(), "a local error clears the previous observation");
+        }
+    }
+    let mut stream = Script::new(greeting("LOGINDISABLED", ""));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    assert!(imap.authenticate_password("user@example.org", "invented").is_err());
+    assert!(!imap.password_was_refused());
+    assert!(stream.sent().is_empty());
+}
+
+#[test]
+fn a_successful_password_authentication_clears_the_previous_refusal() {
+    let mut stream = Script::new(greeting("AUTH=PLAIN SASL-IR", "A0001 NO [AUTHENTICATIONFAILED] denied\r\nA0002 OK welcome\r\n"));
+    let mut imap = Imap::connect(&mut stream).unwrap();
+    assert!(imap.authenticate_password("user@example.org", "invented").is_err());
+    assert!(imap.password_was_refused());
+    imap.authenticate_password("user@example.org", "invented").unwrap();
+    assert!(!imap.password_was_refused());
+    assert!(imap.is_authenticated());
 }

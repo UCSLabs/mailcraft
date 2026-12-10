@@ -15,8 +15,11 @@ use mailcraft_model::{
 };
 use serde_json::{Value, json};
 
+use super::encrypting::SEALED_DRAFT;
 use super::followup::FollowUpPlan;
+use super::zimbra_mail::SENDING_NOT_BUILT;
 use super::{bad, base64_decode, done, fail, needs_compose, needs_message, source};
+use crate::session::SubjectStep;
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, InsertedSignature, Quote, Session, p};
 
 /// Largest single attachment and most attachments on one message.
@@ -52,6 +55,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "importance"?: "low"|"normal"|"high", "account"?: number, "from"?: string (the address it is from: the account's own, or one of its sender addresses, account.senderAddresses; "" for its own. Another account without `from` sends from that one's own)}"#)
             .when_writing(needs_compose),
+        CommandSpec::new("compose.replaceSubject", "Replace Subject Text", "Message", replace_subject)
+            .pure()
+            .params(r#"{"from": number, "to": number, "expected": string, "text": string} — replace the expected text at [from, to) in the Subject as one undo step (`compose.undo`). Offsets count characters. Each string is on one line and at most 256 characters. A stale range or different text leaves the Subject alone"#)
+            .when_writing(needs_compose),
         CommandSpec::new("compose.attach", "Attach File", "Message › Include", attach)
             .pure()
             .params(r#"{"path": string} | {"name": string, "data": base64}, "mime"?: string"#)
@@ -64,6 +71,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"id": number} — a contact, attached as a vCard (.vcf) file"#)
             .when_writing(needs_compose),
+        CommandSpec::new("compose.removeForwardHeaders", "Remove Forwarded Headers", "Message", remove_forward_headers)
+            .pure()
+            .when_writing(has_forward_headers),
         CommandSpec::new("compose.removeAttachment", "Remove Attachment", "Message › Include", remove_attachment).pure().params(r#"{"index": number}"#).when_writing(needs_compose),
         CommandSpec::new("compose.signature", "Signature", "Message › Include", signature).pure().params(r#"{"name"?: string} (default: the account's signature)"#).when_writing(needs_compose),
         CommandSpec::new("compose.signatureAsText", "Edit Signature as Text", "Message › Include", signature_as_text)
@@ -85,6 +95,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.readReceipt", "Request a Read Receipt", "Options › Tracking", read_receipt)
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a read receipt: `Disposition-Notification-To` naming its sender, or Exchange's flag for one. Kept with its draft. MailCraft only ever asks for receipts: it never answers a request in mail that comes in"#)
+            .when_writing(needs_compose),
+        CommandSpec::new("compose.deliveryReceipt", "Request a Delivery Receipt", "Options › Tracking", delivery_receipt)
+            .pure()
+            .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a delivery receipt. Kept with its draft, off until asked. A Microsoft account sets `isDeliveryReceiptRequested`; an Exchange server account sets `IsDeliveryReceiptRequested`; an IMAP account asks with SMTP delivery status notifications (RFC 3461) when the server offers them, and otherwise the message is sent and the owner is told. A JMAP account does not ask yet, and the owner is told when the message is sent. MailCraft only ever asks: it never answers a receipt that comes in"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.followUp", "Follow Up", "Message › Tags", super::followup::compose_follow_up)
             .pure()
@@ -210,16 +224,40 @@ fn compose_mut(s: &mut Session) -> Result<&mut Compose, CmdError> {
 /// own (#797; a signature that is gone is passed over), else the account's for new messages, or
 /// for replies and forwards when `reply`; `None` when that is none, or one with nothing in it.
 fn chosen_signature(s: &Session, account: Id, from: &str, name: Option<&str>, reply: bool) -> Option<Signature> {
+    if let Ok(mut warning) = s.signature_file_warning.lock() {
+        *warning = None;
+    }
     let a = s.mailbox.account(account);
     let own = a.and_then(|a| a.sender_address(from)).map(|x| x.signature.clone()).filter(|n| s.mailbox.signature(n).is_some());
     let name = name.map(str::to_string).or(own).or_else(|| a.map(|a| if reply { a.reply_signature().to_string() } else { a.signature.clone() }))?;
+    if let Some(load) = &s.signature_file {
+        match load(&name) {
+            Ok(Some(signature)) => {
+                return (!signature.plain().trim().is_empty() || !signature.pictures().is_empty() || signature.html().is_some()).then_some(signature);
+            }
+            Ok(None) => {}
+            Err(why) => {
+                if let Ok(mut warning) = s.signature_file_warning.lock() {
+                    *warning = Some(why);
+                }
+            }
+        }
+    }
     s.mailbox.signature(&name).filter(|sig| !sig.plain().trim().is_empty() || !sig.pictures().is_empty() || sig.html().is_some()).cloned()
+}
+
+fn signature_file_warning(s: &Session) -> String {
+    s.signature_file_warning.lock().ok().and_then(|mut w| w.take()).unwrap_or_default()
 }
 
 /// Put `sig` in the message as its signature (in place of the one there, else at `at`), or take
 /// it out; and remember what went in, to tell later whether the owner has edited it.
 fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<(), CmdError> {
+    let before = c.body.text().clone();
     c.body.put_signature(sig.map(Signature::body), at).map_err(|e| fail(e.to_string()))?;
+    if c.body.text() != &before {
+        c.note_body_edit();
+    }
     c.signature = match (sig, c.body.text().signature()) {
         (Some(sig), Some(text)) => Some(InsertedSignature {
             name: sig.name.clone(),
@@ -245,6 +283,24 @@ fn start_with(c: &mut Compose, sig: &Signature, at: usize) -> Result<(), CmdErro
 /// addresses (#797), whatever its letter case.
 fn is_owners(s: &Session, email: &str) -> bool {
     s.mailbox.accounts.iter().any(|a| a.sends_as(email))
+}
+
+/// Whether `email` is an address of the sign-in that mail in `account` is answered from: the
+/// account's own and its sender addresses, and for a shared mailbox and the account it is opened
+/// through, each other's. Reply All leaves these out and keeps the owner's other accounts as any
+/// other recipient, as Outlook does (#1874). Mail of an account that is gone: any of the owner's.
+fn answers_as(s: &Session, account: Id, email: &str) -> bool {
+    let Some(a) = s.mailbox.account(account) else { return is_owners(s, email) };
+    let sign_in = a.shared_of.unwrap_or(a.id);
+    s.mailbox.accounts.iter().any(|a| (a.id == sign_in || a.shared_of == Some(sign_in)) && a.sends_as(email))
+}
+
+/// Whether `email` is an address the account `account` sends from: its own, its sender
+/// addresses, and those of the shared mailboxes opened through it (mail sent as one is kept in
+/// the sender's own Sent Items). Mail in it from another of the owner's accounts is mail it
+/// received (#1727).
+fn sent_from(s: &Session, account: Id, email: &str) -> bool {
+    s.mailbox.accounts.iter().any(|a| (a.id == account || a.shared_of == Some(account)) && a.sends_as(email))
 }
 
 /// An address for an error message: short, and without control characters.
@@ -284,6 +340,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     let sig = chosen_signature(s, account, &from, None, false);
     let mut c = Compose {
         mode: ComposeMode::New,
+        signature_file_warning: signature_file_warning(s),
         account,
         from,
         to: text("to", link.to.join("; ")),
@@ -306,7 +363,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
 /// The message a command answers, forwards or opens again, whole: its body and its files in
 /// memory, fetched from where the mailbox keeps them when they weren't (`Session::content`).
 fn source_message(s: &Session, v: &Value) -> Result<Message, CmdError> {
-    let id = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     if s.mailbox.message(id).is_none() {
         return Err(failed!("no message with id {id}", id));
     }
@@ -316,7 +373,7 @@ fn source_message(s: &Session, v: &Value) -> Result<Message, CmdError> {
 /// The message a reply answers, with what the reply quotes of it in memory: its body and the
 /// pictures its HTML shows (`Session::loaded_for_reply`); its other files stay where they are.
 fn reply_source(s: &Session, v: &Value) -> Result<Message, CmdError> {
-    let id = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     if s.mailbox.message(id).is_none() {
         return Err(failed!("no message with id {id}", id));
     }
@@ -332,6 +389,20 @@ pub(super) fn prefixed(prefix: &str, subject: &str) -> String {
 /// The line that opens the quoted original in plain text, in English; a language has its own
 /// (`-----Message d'origine-----`), which a draft reopening knows too.
 const ORIGINAL: &str = "-----Original Message-----";
+
+/// Where a plain-text quoted original starts, in characters: the blank line before its opening
+/// line, in whichever interface language wrote it. `None` when the text has no such line. An HTML
+/// original is not in the body, so this is only for a quote written into the text.
+pub(super) fn plain_quote_start(text: &str) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for lang in mailcraft_i18n::Lang::ALL {
+        let marker = format!("\n\n{}", lang.t(ORIGINAL));
+        let Some(byte) = text.find(&marker) else { continue };
+        let chars = text.get(..byte).map_or(0, |head| head.chars().count());
+        best = Some(best.map_or(chars, |so_far| so_far.min(chars)));
+    }
+    best
+}
 
 /// The names of the header lines above a quoted original, with their colons, in the interface
 /// language: the recipient reads them as the owner's program wrote them (French puts a narrow
@@ -397,13 +468,52 @@ fn quoted(s: &Session, m: &Message) -> String {
 fn quote_text(marker: &str, quoted_html: &str) -> String {
     let text = mailcraft_html::quote_to_text(quoted_html);
     // (The rule above the header lines is for the eye.)
-    let text = text.trim_start_matches('-').trim();
+    let text = if after_generated_headers(quoted_html).is_some() { text.trim_start_matches('-') } else { &text };
+    let text = text.trim();
     format!("\n\n{marker}\n{text}\n")
 }
 
 /// Where the quoted original starts in the HTML MailCraft writes; what is above it is the
 /// owner's (a draft reopens on it).
 pub(crate) const QUOTE_MARK: &str = "<div id=\"mailcraft-quote\">";
+
+// The header values are escaped before they are written, so only MailCraft's
+// generated block can contain the closing delimiter before the original begins.
+const QUOTE_HEADER: &str = "<hr style=\"border:none;border-top:solid #E1E1E1 1.0pt\"><div>";
+const QUOTE_HEADER_END: &str = "</div><br>\r\n";
+// Put where the header lines were once they are removed: a sibling (it adds no nesting to the
+// original) that keeps matching markup at the start of the original from passing for them.
+const NO_HEADERS: &str = "<div id=\"mailcraft-no-headers\"></div>";
+
+fn forward_without_headers(q: &Quote) -> Option<&str> {
+    if !q.forward {
+        return None;
+    }
+    after_generated_headers(&q.html)
+}
+
+fn after_generated_headers(html: &str) -> Option<&str> {
+    let header = html.strip_prefix(QUOTE_MARK)?.strip_prefix(QUOTE_HEADER)?;
+    // (A draft that came back through IMAP or an import has its HTML's line ends made LF.)
+    let (_, original) = header.split_once(QUOTE_HEADER_END.trim_end())?;
+    original.strip_prefix("\r\n").or_else(|| original.strip_prefix('\n'))
+}
+
+fn has_forward_headers(s: &Session) -> Option<&'static str> {
+    s.compose.as_ref().and_then(|c| c.quote.as_ref()).and_then(forward_without_headers).is_none().then_some("No forwarded headers")
+}
+
+fn remove_forward_headers(s: &mut Session, _: &Value) -> CmdResult {
+    let marker = s.interface_language.t(ORIGINAL);
+    let c = compose_mut(s)?;
+    let Some(q) = &mut c.quote else { return Ok(json!({"removed": false})) };
+    let Some(rest) = forward_without_headers(q) else { return Ok(json!({"removed": false})) };
+    // The original stays at the depth it had, after a sentinel in the header lines' place.
+    q.html = format!("{QUOTE_MARK}{NO_HEADERS}{rest}");
+    q.text = quote_text(marker, &q.html);
+    c.dirty = true;
+    Ok(json!({"removed": true}))
+}
 
 /// The original under a reply or forward, in HTML: Outlook's header lines (written here, every
 /// value escaped) and the original's look, without anything in it that runs, embeds or tracks
@@ -414,7 +524,7 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     let e = mailcraft_html::escape;
     let [from, sent, to, cc, subject] = header_names(s).map(e);
     let mut out = String::from(QUOTE_MARK);
-    out.push_str("<hr style=\"border:none;border-top:solid #E1E1E1 1.0pt\"><div>");
+    out.push_str(QUOTE_HEADER);
     out.push_str(&format!("<b>{from}</b> {}<br>", e(&m.from.full())));
     out.push_str(&format!("<b>{sent}</b> {}<br>", e(&sent_on(s, m))));
     if !m.to.is_empty() {
@@ -423,7 +533,7 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     if !m.cc.is_empty() {
         out.push_str(&format!("<b>{cc}</b> {}<br>", e(&quoted_list(&m.cc))));
     }
-    out.push_str(&format!("<b>{subject}</b> {}</div><br>\r\n", e(&m.subject)));
+    out.push_str(&format!("<b>{subject}</b> {}{QUOTE_HEADER_END}", e(&m.subject)));
     let mut written = Written::of(m);
     out.push_str(&mailcraft_html::quotable_with_pictures(html, &mut |mime, picture| written.add(mime, picture), envs));
     out.push_str("\r\n</div>");
@@ -511,7 +621,8 @@ fn sniffed(bytes: &[u8]) -> Option<&'static str> {
 /// tells apart (when they can all be told: else the HTML, which is then quoted as nothing), beside
 /// a text part that says something. (Never the text part when the HTML shows
 /// something a pane might show: that at worst quotes less than was shown, never words that
-/// weren't.)
+/// weren't. Stricter than the pane's own choice, `mailcraft_html::shows_html`, on purpose: what
+/// is written from it goes to other people.)
 /// How message `m` was shown to the owner asking in `place`: its HTML (`None`: its text part),
 /// and the panes it was read in, as [`mailcraft_html::quotable_with_pictures`] takes them. As it
 /// was read there; else as every other place it was read in read it (the owner saw those); else
@@ -553,12 +664,21 @@ fn shown_pictures(m: &Message, html: &str) -> Vec<Attachment> {
     m.attachments.iter().filter(|a| mailcraft_model::shown::shown_in_place(&ids, a)).cloned().collect()
 }
 
-/// What a forward of `m` carries: all its files, those the quoted original (`quoted`, its HTML)
-/// draws as pictures of the text, however the sender labelled them (a signature picture sent as
-/// an attachment, in a message read in before that was told).
-fn forwarded_files(m: &Message, quoted: Option<&str>) -> Vec<Attachment> {
-    let drawn = quoted.map(|html| mailcraft_mime_model::drawn_parts(html, &m.attachments)).unwrap_or_default();
-    m.attachments.iter().enumerate().map(|(i, a)| Attachment { inline: a.inline || drawn.contains(&i), ..a.clone() }).collect()
+/// Partition a quoted original once, while opening it: only the actual parts the HTML
+/// draws belong to its pictures. Ordinary files keep their order and original metadata.
+/// Selecting by part index preserves the reader's priority when Content-IDs are repeated.
+fn quoted_parts(m: &Message, html: &str) -> (Vec<Attachment>, Vec<Attachment>) {
+    let drawn = mailcraft_mime_model::drawn_parts(html, &m.attachments);
+    let mut pictures = Vec::new();
+    let mut files = Vec::new();
+    for (index, part) in m.attachments.iter().enumerate() {
+        if drawn.contains(&index) {
+            pictures.push(Attachment { inline: true, ..part.clone() });
+        } else {
+            files.push(part.clone());
+        }
+    }
+    (pictures, files)
 }
 
 /// The `References` of an answer to `m`: its own, then its Message-ID. A long thread's stay
@@ -593,14 +713,39 @@ fn with_window(id: Id, v: &Value) -> Value {
     }
 }
 
+/// The account a message of `account`'s is answered, forwarded or sent again from: its own, but
+/// for an online archive's, which has no Drafts or Outbox and sends nothing: its owner's, whose
+/// server and sign-in it is (#1834 review).
+fn composing_account(s: &Session, account: Id) -> Id {
+    s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
+}
+
 fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     let place = read_in(v)?;
     // A forward carries every file; a reply only quotes the text and the pictures it shows.
-    let m = match mode {
+    let mut m = match mode {
         ComposeMode::Forward => source_message(s, v)?,
         _ => reply_source(s, v)?,
     };
+    // Only its headers and a preview are here (#653): a reply would quote the preview and a
+    // forward would send it as the message, without its files. Refused whether or not a host
+    // could fetch it (a message with its UID and folder can be): a headless run, the CLI, and
+    // MCP or control calls (`MailApp::execute` has no fetch hook) fetch nothing and get this
+    // refusal; they read or select the message so the app downloads it, then try again. Only
+    // the window's own run (ribbon, menu, shortcut: `MailApp::run`) fetches it first and runs
+    // the command again once it is whole (`Session::fetch_first_plan`); one moved within its
+    // account has no UID until the next Send/Receive, and offline nothing comes. Only for an
+    // IMAP account's message (#653 is about IMAP): a Microsoft, Exchange or JMAP account's was
+    // answered from its preview before, and its own download goes on as it did.
+    if m.unfetched && s.mailbox.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Imap) {
+        return Err(fail("this message isn't downloaded yet: open it once you're online, then reply to it or forward it"));
+    }
+    // (Answered from the account that sends: the copy here is this command's own.)
+    m.account = composing_account(s, m.account);
     let is_mine = |a: &Address| is_owners(s, &a.email);
+    // From the address the original was sent to (#797).
+    let from = reply_from(s, &m);
+    let is_from = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.from_address(&from).same_mailbox(a));
     let (to, cc) = match mode {
         ComposeMode::Forward => (Vec::new(), Vec::new()),
         _ => {
@@ -618,19 +763,29 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 add(&mut to, &[], a);
             }
             if to.is_empty() {
-                // A reply to a message I sent goes to the people I sent it to; else to the
-                // sender, also when Reply-To names nobody but the owner.
-                let fallback: &[Address] = if is_mine(&m.from) && !m.to.is_empty() { &m.to } else { std::slice::from_ref(&m.from) };
-                for a in fallback {
-                    add(&mut to, &[], a);
+                // A reply to a message sent from this account goes to the people it was sent to,
+                // less the address the reply is from; else to the sender, also when Reply-To
+                // names nobody but the owner, and when it came from another of his accounts
+                // (#1727).
+                let others: Vec<&Address> = m.to.iter().filter(|a| !is_from(a)).collect();
+                if sent_from(s, m.account, &m.from.email) && !others.is_empty() {
+                    for a in others {
+                        add(&mut to, &[], a);
+                    }
+                } else {
+                    add(&mut to, &[], &m.from);
                 }
             }
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
-                for a in m.to.iter().filter(|a| !is_mine(a)) {
+                // Less the addresses the reply is from, not those of the owner's other accounts;
+                // mail the owner sent skips every owner address, as before.
+                let own_sent = is_mine(&m.from);
+                let skip = |a: &Address| if own_sent { is_mine(a) } else { answers_as(s, m.account, &a.email) };
+                for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
                 }
-                for a in m.cc.iter().filter(|a| !is_mine(a)) {
+                for a in m.cc.iter().filter(|a| !skip(a)) {
                     add(&mut cc, &to, a);
                 }
             }
@@ -642,28 +797,35 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     // An original in HTML is carried below with its look; one in plain text is quoted in the body,
     // and so is one whose HTML the reading pane shows its text for.
     let (shown, envs) = as_shown(s, &m, place);
+    let mut attachments = Vec::new();
     let quote = match shown {
         Some(html) if quoting => {
             let (html, written) = quoted_html(s, &m, html, &envs);
             let text = quote_text(s.interface_language.t(ORIGINAL), &html);
-            // The pictures the quote still shows: not those of what was left out of it. (A
-            // forward carries the original's own as its attachments.) And those written into
-            // the original, which go with both (#602).
-            let mut pictures = if mode == ComposeMode::Forward { Vec::new() } else { shown_pictures(&m, &html) };
+            // A forward keeps ordinary files separate from the pictures belonging to the
+            // quoted original, so the attachment strip does not list the pictures again.
+            let mut pictures = if mode == ComposeMode::Forward {
+                let (pictures, files) = quoted_parts(&m, &html);
+                attachments = files;
+                pictures
+            } else {
+                shown_pictures(&m, &html)
+            };
             pictures.extend(written);
-            Some(Quote { text, html, pictures })
+            Some(Quote { text, html, pictures, forward: mode == ComposeMode::Forward })
         }
         _ => None,
     };
     let body = if quoting && quote.is_none() { quoted(s, &m) } else { String::new() };
-    // From the address the original was sent to (#797).
-    let from = reply_from(s, &m);
     let sig = chosen_signature(s, m.account, &from, None, true);
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
-    let attachments = if mode == ComposeMode::Forward { forwarded_files(&m, quote.as_ref().map(|q| q.html.as_str())) } else { Vec::new() };
+    if mode == ComposeMode::Forward && quote.is_none() {
+        attachments = m.attachments.clone();
+    }
     let mut c = Compose {
         mode,
+        signature_file_warning: signature_file_warning(s),
         source: Some(m.id),
         account: m.account,
         from,
@@ -677,6 +839,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         attachments,
         in_reply_to: if mode == ComposeMode::Forward { String::new() } else { m.message_id.clone() },
         references: if mode == ComposeMode::Forward { Vec::new() } else { references },
+        // A reply to or forward of an Encrypted message is Encrypted too, unless the owner turns it off (#30 R16).
+        encrypt: super::encrypting::was_encrypted(&m).then_some(true),
         ..Default::default()
     };
     if let Some(sig) = &sig {
@@ -694,7 +858,7 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
 /// still answers it, and marks it answered once sent). One in Deleted Items already, or of an
 /// account without one, stays where it is: this never deletes for good.
 fn reply_and_delete(s: &mut Session, v: &Value) -> CmdResult {
-    let id = p::message_strict(v)?.or(s.sel.focus()).ok_or_else(|| fail("select a message first"))?;
+    let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     // Mail a JMAP account's server has goes to Deleted Items only when the server has that folder
     // too: said before the reply is begun, not after.
     if s.mailbox.has_jmap_account()
@@ -795,7 +959,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
         attachments.push(Attachment { name, ..a });
     }
     let m = s.mailbox.message(focus).ok_or_else(|| failed!("no message with id {id}", id = focus))?;
-    let account = m.account;
+    let account = composing_account(s, m.account);
     // Several have no subject: one message's would name the others wrongly. The owner writes it.
     let subject = match ids {
         [_] => prefixed("FW", &m.subject),
@@ -803,11 +967,16 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
     };
     let from = reply_from(s, m);
     let sig = chosen_signature(s, account, &from, None, true);
+    // A forward of an Encrypted message is Encrypted too, as one attachment or several, as a reply
+    // or forward of one is (#30 R16, CodeRabbit on #1116).
+    let encrypt = ids.iter().any(|id| s.mailbox.message(*id).is_some_and(super::encrypting::was_encrypted));
     let mut c = Compose {
         mode: ComposeMode::Forward,
+        signature_file_warning: signature_file_warning(s),
         source: Some(focus),
         also: ids.iter().copied().filter(|id| *id != focus).collect(),
         as_attachment: true,
+        encrypt: encrypt.then_some(true),
         account,
         from,
         subject,
@@ -926,6 +1095,15 @@ fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
     if not_downloaded(&m) {
         return Err(too_large_to_download(&m));
     }
+    // Kept as Encrypted with no bytes of it here (a draft kept Encrypted, or a message sent
+    // Encrypted whose Encrypted bytes didn't come back): what it holds is a note, never the
+    // message, so it is not attached as one (CodeRabbit on #1116).
+    if m.sealed_draft && m.original_bytes().is_none() {
+        return Err(failed!(
+            "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment",
+            subject = subject_of(&m)
+        ));
+    }
     // What is attached goes to other people: a draft's Bcc, the owner's own marks on the
     // message (read, answered, flagged, categorised), and every header kept with it but those
     // known to come from the sender or the servers on the way, stay here.
@@ -1012,11 +1190,13 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if !m.draft {
         return Err(fail("that message isn't a draft"));
     }
-    // Only its headers are here: written over, the server's whole draft would be lost.
-    if m.unfetched {
-        return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
+    // (Some Bcc recipients had theirs from a run that stopped half way: sent again as written anew,
+    // it would go to them a second time, CodeRabbit on #1116.)
+    if !m.blind_sent.is_empty() {
+        return Err(failed!("some Bcc recipients have their copy of this message already, so it can't be written again"));
     }
-    // Open already, it is that one: two of it would each save over the other.
+    // Open already, it is that one: two of it would each save over the other. (One kept Encrypted
+    // and still being written holds what the owner wrote: it is shown.)
     let open = s.all_composing().find(|c| c.draft == Some(m.id)).map(|c| c.id);
     if let Some(open) = open {
         // (An agent's call doesn't take it from behind the owner's.)
@@ -1024,6 +1204,14 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
             s.show_compose(open);
         }
         return Ok(json!({"composing": true, "draft": m.id, "compose": open}));
+    }
+    // Kept Encrypted: what the owner wrote can't be read here until decrypting is built (part 6).
+    if m.sealed_draft {
+        return Err(fail(SEALED_DRAFT));
+    }
+    // Only its headers are here: written over, the server's whole draft would be lost.
+    if m.unfetched {
+        return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
     let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m) })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
@@ -1046,11 +1234,17 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if !is_owners(s, &m.from.email) {
         return Err(fail("only a message you sent can be sent again"));
     }
+    // An Encrypted message that was sent is kept as the Encrypted message: its text can't be had
+    // here until decrypting is built (part 6), and a new message made of it would be empty.
+    if super::encrypting::was_encrypted(&m) {
+        return Err(fail("this message was Encrypted when it was sent, and can't be sent again from here until MailCraft can decrypt"));
+    }
     if m.unfetched || m.incomplete || not_downloaded(&m) {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
     let c = reopened(s, &m);
-    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, ..c })?;
+    let account = composing_account(s, c.account);
+    let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
     s.view.module = crate::Module::Mail;
     Ok(json!({"composing": true, "from": m.id, "compose": compose}))
 }
@@ -1095,6 +1289,23 @@ fn read_receipt(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"readReceipt": on}))
 }
 
+/// Request a Delivery Receipt: on or off for the message being written, or the other way round.
+fn delivery_receipt(s: &mut Session, v: &Value) -> CmdResult {
+    p::only(v, &["value"])?;
+    let wanted = match v.get("value") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        Some(_) => return Err(bad("`value` is true or false")),
+    };
+    let c = compose_mut(s)?;
+    let on = wanted.unwrap_or(!c.delivery_receipt);
+    if c.delivery_receipt != on {
+        c.delivery_receipt = on;
+        c.dirty = true;
+    }
+    Ok(json!({"deliveryReceipt": on}))
+}
+
 /// Whether a draft or a sent message asked for a read receipt: as kept here, or as its header
 /// says (a draft that came down from an IMAP server's Drafts). Only for the owner's own message
 /// opened to write again; a request in mail that comes in is never read, nor answered.
@@ -1109,6 +1320,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
     // made fit to quote again: for what this program wrote, that changes nothing.
+    let mut quoted_files = None;
     let (own_html, quote) = match m.body.html.as_deref().and_then(|h| h.find(QUOTE_MARK).map(|at| (h, at))) {
         Some((html, at)) => {
             let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
@@ -1121,36 +1333,67 @@ fn reopened(s: &Session, m: &Message) -> Compose {
                 .find(|marker| m.body.text.contains(&format!("\n\n{marker}")))
                 .unwrap_or_else(|| s.interface_language.t(ORIGINAL));
             let text = quote_text(marker, &quoted);
-            let pictures = shown_pictures(m, &quoted);
-            (Some(html.get(..at).unwrap_or("").to_string()), Some(Quote { text, html: quoted, pictures }))
+            let (pictures, files) = quoted_parts(m, &quoted);
+            quoted_files = Some(files);
+            (
+                Some(html.get(..at).unwrap_or("").to_string()),
+                // (A draft of a forward says so, `answers_of`; one that says nothing, its original
+                // gone before it was saved, is taken for one: its pictures go rather than are lost.)
+                Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
+            )
         }
         None => (m.body.html.clone(), None),
     };
     // The pictures the owner put in the text come back where they were (#547), once each, checked
     // as a new one is; they are the text's, no longer attachments.
     let mut pictures: Vec<Picture> = Vec::new();
+    let mut taken: Vec<String> = Vec::new();
+    // A picture refused once is refused again, without its bytes copied and checked again for
+    // each time the HTML shows it, and each Content-ID is found without going through the
+    // attachments again (#2414): the HTML may show one picture millions of times.
+    let mut refused: HashSet<String> = HashSet::new();
+    let mut inline: HashMap<&str, &Attachment> = HashMap::new();
+    for a in m.attachments.iter().filter(|a| a.inline) {
+        inline.entry(a.content_id.as_str()).or_insert(a);
+    }
     let rich = own_html.as_deref().map(|html| {
         mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
-            let id: u32 = img.cid.strip_prefix(PICTURE_CID)?.split('.').next()?.parse().ok()?;
-            if pictures.iter().any(|p| p.id == id) {
-                return Some(id);
+            if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
+                return pictures.get(at).map(|p| p.id);
             }
-            let a = m.attachments.iter().find(|a| a.inline && a.content_id == img.cid)?;
-            let picture = mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)?;
+            if refused.contains(&img.cid) {
+                return None;
+            }
+            let picture = (|| {
+                let a = inline.get(img.cid.as_str())?;
+                // Signature pictures become ordinary body pictures on reopen. Allocate above every
+                // existing pic- id so a signature id cannot collide with one later in the document.
+                let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
+                    id.split('.').next()?.parse().ok()?
+                } else {
+                    img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
+                    let highest = m
+                        .attachments
+                        .iter()
+                        .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
+                        .chain(pictures.iter().map(|p| p.id))
+                        .max();
+                    highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
+                };
+                mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
+            })();
+            let Some(picture) = picture else {
+                refused.insert(img.cid.clone());
+                return None;
+            };
+            let id = picture.id;
             pictures.push(picture);
+            taken.push(img.cid.clone());
             Some(id)
         })
     });
-    let taken: Vec<String> = pictures
-        .iter()
-        .filter_map(|p| m.attachments.iter().find(|a| a.inline && a.content_id.starts_with(&format!("{PICTURE_CID}{}.", p.id))))
-        .map(|a| a.content_id.clone())
-        .collect();
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
-    let attachments: Vec<Attachment> = match &quote {
-        Some(q) => m.attachments.iter().filter(|a| !q.pictures.contains(a)).cloned().collect(),
-        None => m.attachments.clone(),
-    };
+    let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
     let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
     Compose {
         account: m.account,
@@ -1168,13 +1411,17 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         },
         pictures,
         picture_seq,
-        format: if m.body.html.is_some() { BodyFormat::Html } else { BodyFormat::Plain },
+        format: if m.body.html.is_some() && !(m.draft && m.draft_plain) { BodyFormat::Html } else { BodyFormat::Plain },
         quote,
         attachments,
         importance: m.importance,
         // A reminder kept with a draft is "if nobody replies" for the days it was given as, or the time.
         follow_up: m.follow_up.filter(|f| f.if_no_reply).map(|f| if f.days > 0 { FollowUpPlan::Days(f.days) } else { FollowUpPlan::At(f.at) }),
         read_receipt: asked_receipt(m),
+        // A delivery receipt is not a header: only what was kept with the message here.
+        delivery_receipt: m.delivery_receipt,
+        sign: m.sign,
+        encrypt: m.encrypt,
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
@@ -1211,19 +1458,51 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => None,
     };
+    let warning = swap.as_ref().map(|_| signature_file_warning(s));
+    // A message that would go Encrypted by its account's own setting stays to be Encrypted when it
+    // is moved to another account: never sent in the clear by a change of From alone, whoever
+    // made it (review of #1116). The owner turns Encrypt off themselves if they mean to.
+    // (Not when the new account would encrypt it by its own setting too: that setting goes on
+    // governing it. Judged on the message as this call leaves it, its recipients changed too.)
+    let encrypts = |s: &Session, c: &Compose| {
+        matches!(
+            crate::cmd::encrypting::will_encrypt(s, c),
+            crate::cmd::encrypting::Will::Encrypted { .. } | crate::cmd::encrypting::Will::Conflict { .. } | crate::cmd::encrypting::Will::Refused(_)
+        )
+    };
+    let moved = account.is_some_and(|a| a != was_account);
+    let was_encrypted = moved && s.compose.as_ref().is_some_and(|c| c.encrypt.is_none() && encrypts(s, c));
+    // So with Sign (#2410): one that would go Digitally signed by its account's Always (or is to
+    // be and can't be yet) stays to be signed; with no key in the new account, Send refuses it.
+    let signs = |s: &Session, c: &Compose| !matches!(crate::cmd::signing::will_sign(s, c), Ok(None));
+    let was_signed = moved && s.compose.as_ref().is_some_and(|c| c.sign.is_none() && signs(s, c));
     let c = compose_mut(s)?;
     let before = c.clone();
     if let Some(sig) = swap {
         put_signature(c, sig.as_ref(), 0)?;
+        c.signature_file_warning = warning.unwrap_or_default();
     }
-    for (key, field) in [("to", &mut c.to), ("cc", &mut c.cc), ("bcc", &mut c.bcc), ("replyTo", &mut c.reply_to), ("subject", &mut c.subject)] {
+    for (key, field) in [("to", &mut c.to), ("cc", &mut c.cc), ("bcc", &mut c.bcc), ("replyTo", &mut c.reply_to)] {
         if let Some(text) = p::str(v, key) {
             *field = text.replace(['\r', '\n'], " ");
         }
     }
+    // Typed by hand, the Subject is undone by the field, not `compose.undo`. A change that no
+    // longer matches a spelling replacement drops that step.
+    if let Some(text) = p::str(v, "subject") {
+        let text = text.replace(['\r', '\n'], " ");
+        if text != c.subject {
+            c.subject = text;
+            drop_broken_subject(c);
+        }
+    }
     // The body as plain text: what didn't change keeps its formatting.
     if let Some(text) = p::str(v, "body") {
+        let body_before = c.body.text().clone();
         c.body.set_plain(text).map_err(|e| fail(e.to_string()))?;
+        if c.body.text() != &body_before {
+            c.note_body_edit();
+        }
     }
     if let Some(i) = importance {
         c.importance = i;
@@ -1234,10 +1513,270 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(from) = from {
         c.from = from;
     }
+    if was_encrypted {
+        let after = c.clone();
+        if !encrypts(s, &after) {
+            compose_mut(s)?.encrypt = Some(true);
+        }
+    }
+    if was_signed {
+        let after = compose_mut(s)?.clone();
+        if !signs(s, &after) {
+            compose_mut(s)?.sign = Some(true);
+        }
+    }
+    let c = compose_mut(s)?;
     if *c != before {
         c.dirty = true;
     }
     done()
+}
+
+/// A spelling replacement in the Subject: one step of [`undo_writing`], and nothing if the
+/// characters at `[from, to)` are no longer `expected`.
+fn replace_subject(s: &mut Session, v: &Value) -> CmdResult {
+    p::only(v, &["from", "to", "expected", "text"])?;
+    let from = super::format::position(v, "from")?.ok_or_else(|| bad("`from` (number) is required"))?;
+    let to = super::format::position(v, "to")?.ok_or_else(|| bad("`to` (number) is required"))?;
+    let expected = p::req_str(v, "expected")?;
+    let text = p::req_str(v, "text")?.replace(['\r', '\n'], " ");
+    let span = to.saturating_sub(from);
+    if from >= to || expected.chars().count() != span || !plain_line(expected, false) || !plain_line(&text, true) {
+        return Err(bad("expected and replacement must be on one line"));
+    }
+    let c = compose_mut(s)?;
+    let Some(start) = char_byte(&c.subject, from) else {
+        return Err(fail("the text has changed at the place to replace"));
+    };
+    let Some(end) = char_byte(&c.subject, to) else {
+        return Err(fail("the text has changed at the place to replace"));
+    };
+    if c.subject.get(start..end) != Some(expected) {
+        return Err(fail("the text has changed at the place to replace"));
+    }
+    if expected == text {
+        return Ok(json!({"subject": c.subject}));
+    }
+    let mut next = String::new();
+    next.push_str(c.subject.get(..start).unwrap_or(""));
+    next.push_str(&text);
+    next.push_str(c.subject.get(end..).unwrap_or(""));
+    align_body(c);
+    c.subject_edits.redo.clear();
+    c.body.clear_redo();
+    c.body.end_typing();
+    let before = std::mem::replace(&mut c.subject, next);
+    c.subject_edits.undo.push(SubjectStep::Subject { before, after: c.subject.clone() });
+    cap_subject_steps(&mut c.subject_edits.undo);
+    c.dirty = true;
+    Ok(json!({"subject": c.subject}))
+}
+
+/// At most this many Subject replacements stay on the undo stack. Body steps are capped with the text.
+const MAX_SUBJECT_STEPS: usize = 100;
+
+fn plain_line(text: &str, allow_empty: bool) -> bool {
+    let mut count = 0usize;
+    for c in text.chars() {
+        if c.is_control() {
+            return false;
+        }
+        count = count.saturating_add(1);
+        if count > 256 {
+            return false;
+        }
+    }
+    allow_empty || count > 0
+}
+
+/// Byte index of character `chars`, or the end when `chars` is the length. `None` when past the end.
+fn char_byte(text: &str, chars: usize) -> Option<usize> {
+    let mut seen = 0usize;
+    for (index, _) in text.char_indices() {
+        if seen == chars {
+            return Some(index);
+        }
+        seen = seen.saturating_add(1);
+    }
+    (seen == chars).then_some(text.len())
+}
+
+/// Line body tokens up with steps the text can still undo.
+///
+/// A new step at the cap drops the oldest snapshot and the length stays the same, so the length
+/// alone cannot tell a new step from none. [`RichBody::undo_pushes`] counts steps as they are
+/// stored; the difference from the length is how many oldest steps the cap dropped.
+fn align_body(c: &mut Compose) {
+    let pushes = c.body.undo_pushes();
+    let len = c.body.undo_len();
+    let new_pushes = usize::try_from(pushes.saturating_sub(c.subject_edits.body_pushes)).unwrap_or(usize::MAX);
+    let removed = c.subject_edits.body_len.saturating_add(new_pushes).saturating_sub(len);
+    for _ in 0..removed {
+        let Some(index) = c.subject_edits.undo.iter().position(|step| matches!(step, SubjectStep::Body)) else {
+            break;
+        };
+        c.subject_edits.undo.remove(index);
+    }
+    // The cap keeps `len` snapshots. Markers past that cannot restore text.
+    for _ in 0..new_pushes.min(len) {
+        c.subject_edits.undo.push(SubjectStep::Body);
+    }
+    c.subject_edits.body_pushes = pushes;
+    c.subject_edits.body_len = len;
+}
+
+fn cap_subject_steps(steps: &mut Vec<SubjectStep>) {
+    let mut subjects = steps.iter().filter(|step| matches!(step, SubjectStep::Subject { .. })).count();
+    while subjects > MAX_SUBJECT_STEPS {
+        let Some(index) = steps.iter().position(|step| matches!(step, SubjectStep::Subject { .. })) else { break };
+        steps.remove(index);
+        subjects = subjects.saturating_sub(1);
+    }
+}
+
+/// The newest Subject step no longer matches what the line says: the owner typed over it.
+fn drop_broken_subject(c: &mut Compose) {
+    let undo_broken = c.subject_edits.undo.iter().rev().find_map(|step| match step {
+        SubjectStep::Subject { after, .. } => Some(after != &c.subject),
+        SubjectStep::Body => None,
+    });
+    if undo_broken == Some(true) {
+        c.subject_edits.undo.retain(|step| matches!(step, SubjectStep::Body));
+    }
+    let redo_broken = c.subject_edits.redo.iter().rev().find_map(|step| match step {
+        SubjectStep::Subject { before, .. } => Some(before != &c.subject),
+        SubjectStep::Body => None,
+    });
+    if redo_broken == Some(true) {
+        c.subject_edits.redo.retain(|step| matches!(step, SubjectStep::Body));
+    }
+}
+
+impl Compose {
+    /// The text gained a step, which clears Redo, including a Subject replacement undone just now.
+    pub(crate) fn note_body_edit(&mut self) {
+        self.subject_edits.redo.clear();
+    }
+}
+
+/// Whether `compose.undo` has a step while no signature is open: the text, or a Subject replacement.
+pub(super) fn writing_can_undo(s: &Session) -> bool {
+    let Some(c) = s.compose.as_ref() else { return false };
+    c.body.can_undo() || subject_can_undo(c)
+}
+
+/// Whether `compose.redo` has a step while no signature is open.
+pub(super) fn writing_can_redo(s: &Session) -> bool {
+    let Some(c) = s.compose.as_ref() else { return false };
+    c.body.can_redo() || subject_can_redo(c)
+}
+
+fn subject_can_undo(c: &Compose) -> bool {
+    c.subject_edits
+        .undo
+        .iter()
+        .rev()
+        .find_map(|step| match step {
+            SubjectStep::Subject { after, .. } => Some(after == &c.subject),
+            SubjectStep::Body => None,
+        })
+        .unwrap_or(false)
+}
+
+fn subject_can_redo(c: &Compose) -> bool {
+    c.subject_edits
+        .redo
+        .iter()
+        .rev()
+        .find_map(|step| match step {
+            SubjectStep::Subject { before, .. } => Some(before == &c.subject),
+            SubjectStep::Body => None,
+        })
+        .unwrap_or(false)
+}
+
+/// Undo the latest body edit or Subject replacement. A signature open in File › Signatures is the
+/// other command's, and is not handled here.
+pub(super) fn undo_writing(s: &mut Session) -> CmdResult {
+    let done = {
+        let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
+        align_body(c);
+        let mut done = false;
+        loop {
+            match c.subject_edits.undo.pop() {
+                Some(SubjectStep::Body) => {
+                    if super::format::step_compose_body(c, false) {
+                        c.subject_edits.redo.push(SubjectStep::Body);
+                        c.subject_edits.body_len = c.body.undo_len();
+                        c.dirty = true;
+                        done = true;
+                        break;
+                    }
+                }
+                Some(SubjectStep::Subject { before, after }) => {
+                    if c.subject != after {
+                        continue;
+                    }
+                    c.subject = before.clone();
+                    c.subject_edits.redo.push(SubjectStep::Subject { before, after });
+                    c.dirty = true;
+                    done = true;
+                    break;
+                }
+                None => break,
+            }
+        }
+        done
+    };
+    if !done {
+        return Err(fail("nothing to undo in the message"));
+    }
+    Ok(super::format::state(s))
+}
+
+/// Redo the latest undone body edit or Subject replacement.
+pub(super) fn redo_writing(s: &mut Session) -> CmdResult {
+    let done = {
+        let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
+        let mut done = false;
+        loop {
+            match c.subject_edits.redo.pop() {
+                Some(SubjectStep::Body) => {
+                    if super::format::step_compose_body(c, true) {
+                        c.subject_edits.undo.push(SubjectStep::Body);
+                        c.subject_edits.body_len = c.body.undo_len();
+                        c.dirty = true;
+                        done = true;
+                        break;
+                    }
+                }
+                Some(SubjectStep::Subject { before, after }) => {
+                    if c.subject != before {
+                        continue;
+                    }
+                    c.subject = after.clone();
+                    c.subject_edits.undo.push(SubjectStep::Subject { before, after });
+                    c.dirty = true;
+                    done = true;
+                    break;
+                }
+                None => {
+                    if super::format::step_compose_body(c, true) {
+                        c.subject_edits.undo.push(SubjectStep::Body);
+                        c.subject_edits.body_len = c.body.undo_len();
+                        c.dirty = true;
+                        done = true;
+                    }
+                    break;
+                }
+            }
+        }
+        done
+    };
+    if !done {
+        return Err(fail("nothing to redo in the message"));
+    }
+    Ok(super::format::state(s))
 }
 
 fn attach(s: &mut Session, v: &Value) -> CmdResult {
@@ -1281,12 +1820,15 @@ fn signature(s: &mut Session, v: &Value) -> CmdResult {
         return Err(failed!("no signature named \"{name}\"", name));
     }
     let reply = s.compose.as_ref().is_some_and(|c| is_response(c.mode));
-    let sig = chosen_signature(s, account, &from, p::str(v, "name"), reply)
-        .ok_or_else(|| fail("this account has no signature; add one in File › Options"))?;
+    let sig = chosen_signature(s, account, &from, p::str(v, "name"), reply);
+    let warning = signature_file_warning(s);
+    let sig =
+        sig.ok_or_else(|| if warning.is_empty() { fail("this account has no signature; add one in File › Options") } else { fail(warning.clone()) })?;
     let c = compose_mut(s)?;
     // In place of the one there, else where the caret is.
     let at = c.body.selection().head;
     put_signature(c, Some(&sig), at)?;
+    c.signature_file_warning = warning;
     c.dirty = true;
     done()
 }
@@ -1515,6 +2057,9 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
         read: true,
         importance: c.importance,
         read_receipt: c.read_receipt,
+        delivery_receipt: c.delivery_receipt,
+        sign: c.sign,
+        encrypt: c.encrypt,
         follow_up: c.follow_up.map(|plan| {
             let (at, days) = match plan {
                 FollowUpPlan::Days(d) => (now.saturating_add(i64::from(d).saturating_mul(86_400)), d),
@@ -1596,9 +2141,9 @@ fn picture_cid(p: &Picture, message_id: &str) -> String {
 const PICTURE_CID: &str = "pic-";
 
 /// What goes with the message: the attachments, and in HTML the pictures of the text, of the
-/// signature and of the quoted original.
+/// signature and of the quoted original (a forward's, in Plain Text, as ordinary files).
 fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
-    let mut all = c.attachments.clone();
+    let mut all = Vec::new();
     if c.format == BodyFormat::Html {
         // Only the pictures the text shows (one that was deleted stays for undo, not for sending).
         let held: std::collections::HashSet<u32> = c.body.text().pictures().into_iter().collect();
@@ -1623,11 +2168,20 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             kept: None,
         }));
     }
-    if c.format == BodyFormat::Html
-        && let Some(q) = &c.quote
-    {
-        all.extend(q.pictures.iter().map(|p| Attachment { inline: true, ..p.clone() }));
+    // A forward carries the whole original: in Plain Text, where nothing shows them in place, the
+    // pictures its quote drew go as ordinary files (#2424). A reply sends them only to show them.
+    if let Some(q) = &c.quote {
+        let inline = match c.format {
+            BodyFormat::Html => Some(true),
+            BodyFormat::Plain => q.forward.then_some(false),
+        };
+        if let Some(inline) = inline {
+            all.extend(q.pictures.iter().map(|p| Attachment { inline, ..p.clone() }));
+        }
     }
+    // Own pictures, then the quoted original, then ordinary files: a file that repeats a
+    // picture's Content-ID must not become the first matching part after saving a draft.
+    all.extend(c.attachments.iter().cloned());
     all
 }
 
@@ -1686,10 +2240,23 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     let saved =
         c.draft.and_then(|d| s.mailbox.message(d).cloned()).filter(|d| d.server_draft.is_some() && s.mailbox.keeps_drafts_on_server(d.account));
     let mut m = build_as(s, &c, true, saved.as_ref().map(|d| d.message_id.as_str()).filter(|id| !id.is_empty()))?;
+    // (A marker still finding a clear copy an earlier save may have left, the draft's kept here or
+    // one on the mailbox's list, is never this send's: the look would take its draft away. It is
+    // looked for by the list, and this one gets a marker of its own below, #2222.)
+    let mut retired = None;
     if let Some(d) = saved.as_ref().filter(|d| d.account == m.account) {
         (m.server, m.server_draft) = (d.server.clone(), d.server_draft.clone());
         if let Some(sd) = m.server_draft.as_mut() {
             (sd.pending, sd.saves) = (true, sd.saves.saturating_add(1));
+            let listed = s.mailbox.clear_markers.iter().any(|c| c.account == d.account && c.marker == sd.marker);
+            if !sd.marker.is_empty() && (listed || d.local_only) {
+                retired = Some(std::mem::take(&mut sd.marker));
+                // (Nor is the server's copy, which still carries that marker until this goes: a
+                // look during the wait would take the draft waiting to be sent. It goes as a new
+                // draft, the old copy taken away by the look, #2424.)
+                m.server = None;
+                sd.synced = None;
+            }
         }
     }
     let as_draft = m.server_draft.is_some();
@@ -1701,6 +2268,33 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
             &account,
             "which sends its mail: send this message from another account, or save it as a draft to send it from that version",
         ));
+    }
+    // Nor does a Zimbra account yet: its sending is not built, and the message would be filed as
+    // sent without having gone anywhere.
+    if account.kind == AccountKind::Zimbra {
+        return Err(failed!(
+            "{why}: send this message from another account, or save it as a draft",
+            why = mailcraft_i18n::Arg::words(SENDING_NOT_BUILT)
+        ));
+    }
+    // What it will be is decided now, from the account's setting as it stands and the owner's
+    // choice for this message (#30 R16a): signed with the key the account signs with, or refused
+    // here, never sent unsigned.
+    m.sign_with = super::signing::will_sign(s, &c).map_err(super::signing::send_refused)?;
+    // And what it is Encrypted to, or why it can't be: a recipient with no key stops the send and
+    // is named, never sent in the clear (R18).
+    match super::encrypting::will_encrypt(s, &c) {
+        super::encrypting::Will::Encrypted { to, .. } => {
+            m.encrypt_with = Some(to);
+            // Decided: a change of the account's setting before it goes doesn't take it back, and
+            // a key gone by then holds it rather than sending it in the clear.
+            m.encrypt = Some(true);
+        }
+        other => {
+            if let Some(e) = super::encrypting::send_refused(&other) {
+                return Err(e);
+            }
+        }
     }
     // An account that sends its mail queues the message for the next Send/Receive; a local one
     // has nowhere to send it, so it is filed as sent (and delivered to local accounts it names).
@@ -1731,11 +2325,16 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     // A draft begun elsewhere and sent here is queued here: it carries MailCraft's marker, as one
     // saved here does, so that it is the owner's to send and never taken for mail the server
     // itself put in the Outbox (`graph_send::from_server`).
+    if let Some(marker) = retired {
+        let until = s.now().saturating_add(mailcraft_model::sync::LATE_SAVE);
+        super::graph_drafts::add_marker(&mut s.mailbox, m.account, marker, until);
+    }
     let now = u64::try_from(s.now()).unwrap_or_default();
+    let tag = s.mailbox.draft_tag();
     if let Ok(going) = s.mailbox.message_mut(id)
         && let Some(sd) = going.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
-        sd.marker = super::graph_drafts::marker(id, now);
+        sd.marker = super::graph_drafts::marker(&tag, id, now);
     }
     if !queued {
         s.mailbox.mark_answered(id);
@@ -1787,6 +2386,15 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
+    // A draft is editable state, not the outgoing plain-text representation. Keep its pictures
+    // and positions without changing the format chosen by the owner. Send always uses build_as
+    // with the original Compose, so draft-only pictures never leak into a plain-text send.
+    if c.format == BodyFormat::Plain && c.has_pictures() {
+        let html = Compose { format: BodyFormat::Html, ..c.clone() };
+        m.body = body_of(&html, &m.message_id);
+        m.attachments = attachments_of(&html, &m.message_id);
+        m.draft_plain = true;
+    }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.
     m.answers = answers_of(s, &c).or_else(|| old.as_ref().and_then(|o| o.answers.clone()));
     m.folder = s.mailbox.folder_of_kind(m.account, FolderKind::Drafts).ok_or_else(|| fail("this account has no Drafts folder"))?;
@@ -1797,7 +2405,35 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         (m.server, m.server_draft, m.uid, m.synced) = (old.server.clone(), old.server_draft.clone(), old.uid, old.synced);
         (m.read, m.flag, m.flag_due, m.categories, m.pinned) = (old.read, old.flag, old.flag_due, old.categories.clone(), old.pinned);
     }
-    let graph = s.mailbox.keeps_drafts_on_server(m.account);
+    // A draft that is to be Encrypted stays on this computer, on every kind of account: what a
+    // server would be given of it is its clear text (R20). Here it is kept Encrypted to the owner's
+    // own key (what is kept of it is the Encrypted message, which can't be opened to edit until
+    // decrypting is built, part 6); where the host can't, it is kept as it was written, and the
+    // window says so. A clear copy an earlier save put on a server (in this account or the one it
+    // was written from before) is deleted there as a discarded draft is, and the draft made here
+    // again as a draft of this computer's alone; should it not be taken out here, it stays in Drafts
+    // as it is, and the window says so: never forgotten here while the server still has it.
+    m.local_only = super::encrypting::keeps_draft_here(s, &c);
+    let graph = s.mailbox.keeps_drafts_on_server(m.account) && !m.local_only;
+    let mut away_from_server = false;
+    let mut sealed = None;
+    if m.local_only {
+        away_from_server = old.as_ref().is_some_and(|o| !o.local_only && (o.server.is_some() || o.uid != 0));
+        // (Its marker stays when the server may have a copy this computer never heard of, a save
+        // whose answer never came: that copy is looked for by it, across a restart too, until it is
+        // found and taken away or found not to be there. Nothing else of the server's is kept.
+        // CodeRabbit on #1116.)
+        let leftover = m
+            .server_draft
+            .take()
+            .filter(|sd| !away_from_server && m.server.is_none() && !sd.marker.is_empty())
+            .map(|sd| mailcraft_model::sync::ServerDraft { pending: false, ..sd });
+        (m.server_draft, m.sealed_draft) = (leftover, false);
+        if away_from_server {
+            (m.server, m.uid, m.synced) = (None, 0, None);
+        }
+        sealed = Some(super::encrypting::seal_draft(s, &mut m).is_ok());
+    }
     if graph {
         // Begun as an answer to, or a forward of, a message its server has: made there as one.
         // Not a forward as an attachment: made as a forward, it would have the source's files
@@ -1814,6 +2450,25 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
                 Some(DraftOf { id, kind })
             });
         let mut sd = m.server_draft.take().unwrap_or_else(|| ServerDraft { of, ..Default::default() });
+        // Kept here until now, its marker still finding a clear copy an earlier save may have left:
+        // saved in the clear, it goes up with a marker of its own, the old one looked for by the
+        // mailbox's list (this draft never taken for that copy, CodeRabbit on #1116).
+        if let Some(was) = old.as_ref().filter(|o| o.local_only && !sd.marker.is_empty()).map(|o| o.id) {
+            let now = s.now();
+            super::graph_drafts::add_marker(
+                &mut s.mailbox,
+                m.account,
+                std::mem::take(&mut sd.marker),
+                now.saturating_add(mailcraft_model::sync::LATE_SAVE),
+            );
+            // (Made from the time, which may be the same second: never one still looked for.)
+            let (tag, seed) = (s.mailbox.draft_tag(), u64::try_from(now).unwrap_or_default());
+            let listed = |marker: &String| s.mailbox.clear_markers.iter().any(|c| c.marker == *marker);
+            sd.marker = (1..=mailcraft_model::sync::MAX_CLEAR_MARKERS as u64 + 1)
+                .map(|n| super::graph_drafts::marker(&tag, was, seed.wrapping_add(n)))
+                .find(|marker| !listed(marker))
+                .unwrap_or_default();
+        }
         // A draft the server had from elsewhere, edited here for the first time: what the server
         // had is what it was before.
         if sd.synced.is_none()
@@ -1823,28 +2478,47 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
         }
         sd.pending = true;
         sd.saves = sd.saves.saturating_add(1);
+        // Saved again: a clear copy is looked for afresh once it goes Encrypted again.
+        sd.clear_looked = false;
         m.server_draft = Some(sd);
     }
+    // (The copy a server has goes by being deleted there, as when a draft is discarded: what is made
+    // here is a new message with nothing of the server's. One that can't be deleted stays as it is,
+    // beside the new one.)
+    let replaced = match old.as_ref().map(|o| o.id) {
+        Some(d) if away_from_server => s.mailbox.remove_message(d).is_ok(),
+        _ => false,
+    };
+    let earlier_copy = away_from_server.then_some(replaced);
     let id = match old.as_ref().map(|o| o.id) {
-        Some(d) => {
+        Some(d) if !replaced && !away_from_server => {
             m.id = d;
             *s.mailbox.message_mut(d)? = m;
             d
         }
-        None => s.mailbox.add_message(m)?,
+        _ => s.mailbox.add_message(m)?,
     };
     let now = u64::try_from(s.now()).unwrap_or_default();
+    let tag = s.mailbox.draft_tag();
     if let Ok(m) = s.mailbox.message_mut(id)
         && let Some(sd) = m.server_draft.as_mut().filter(|sd| sd.marker.is_empty())
     {
-        sd.marker = super::graph_drafts::marker(id, now);
+        sd.marker = super::graph_drafts::marker(&tag, id, now);
     }
     let c = compose_mut(s)?;
     c.draft = Some(id);
+    c.draft_sealed = sealed;
+    if earlier_copy.is_some() {
+        c.clear_copy_deleted = earlier_copy;
+    }
     c.autosaved = autosaved;
     // (Whoever saved it, what the owner wrote in it stays theirs until it is closed, #494.)
     c.dirty = false;
-    Ok(json!({"draft": id}))
+    match earlier_copy {
+        // A copy saved before Encrypt was on, in the clear, is still on the server (#30 part 7).
+        Some(false) => Ok(json!({"draft": id, "clearCopyLeft": true})),
+        _ => Ok(json!({"draft": id})),
+    }
 }
 
 fn close(s: &mut Session, v: &Value) -> CmdResult {
@@ -2183,14 +2857,6 @@ fn seed_account(people: &mut HashMap<String, Candidate>, facts: &HashMap<String,
     offer_name(person, name, NameFrom::Account, false, 0);
 }
 
-/// Whether this name and address fit and, when they do not, the latest message they were on. That
-/// date is given to the address once every message is read, so it reaches a candidate that another
-/// name matched, before or after.
-struct Pair {
-    fits: bool,
-    last: Option<i64>,
-}
-
 fn read_messages(
     s: &Session,
     typed: &Typed,
@@ -2200,27 +2866,46 @@ fn read_messages(
 ) {
     let (junk, drafts, outgoing) = folder_sets(s);
     let now = s.now();
-    let mut matched: HashMap<(&str, &str), Pair> = HashMap::new();
-    for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
-            continue;
+    // How often the owner wrote to each address, and the one name each address is shown with,
+    // do not depend on what is typed: counted once per mailbox change (#1803).
+    let counts = send_counts(s, &junk, &drafts, &outgoing);
+    for (key, seen) in &counts.seen {
+        // A contact's or account's name stands over the one used most in mail.
+        let shown = facts
+            .get(key)
+            .map(|f| f.name.as_str())
+            .filter(|n| !n.is_empty())
+            .or_else(|| account_names.get(key).map(String::as_str))
+            .unwrap_or(&seen.name);
+        if people.contains_key(key) || typed.fits(shown, &seen.email) {
+            note_fit(people, facts, account_names, key, &seen.name, &seen.email, false, seen.last.min(now));
         }
-        let date = m.date.min(now);
-        // `From` on Sent Items or the Outbox is not a send: incoming mail chooses it, and a
-        // message the owner sent already has its copy there.
-        if outgoing.contains(&m.folder) {
-            for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
-                see_address(people, facts, account_names, typed, &mut matched, a.name.trim(), a.email.trim(), true, date);
+    }
+    // A name table that is full has left out addresses seen late: those are matched here, from
+    // the messages, under whatever name each message gives.
+    if counts.seen_full {
+        for m in s.mailbox.messages.values() {
+            if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
+                continue;
             }
-        } else {
-            for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
-                see_address(people, facts, account_names, typed, &mut matched, a.name.trim(), a.email.trim(), false, date);
+            let date = m.date.min(now);
+            let written = outgoing.contains(&m.folder);
+            // `From` on Sent Items or the Outbox is not a send: incoming mail chooses it.
+            let sources: Vec<&Address> =
+                if written { m.to.iter().chain(&m.cc).chain(&m.bcc).collect() } else { std::iter::once(&m.from).chain(&m.to).chain(&m.cc).collect() };
+            for a in sources {
+                let (name, email) = (a.name.trim(), a.email.trim());
+                if !is_valid_email(email) || !is_suggestable(email) || !typed.fits(name, email) {
+                    continue;
+                }
+                with_lower(email, |key| {
+                    if !counts.seen.contains_key(key) {
+                        note_fit(people, facts, account_names, key, name, email, written, date);
+                    }
+                });
             }
         }
     }
-    // How often the owner wrote to each address does not depend on what is typed: counted once
-    // per mailbox change (#1803).
-    let counts = send_counts(s, &junk, &drafts, &outgoing);
     // A table that is full has left out addresses first sent to late: those that fit the query
     // are counted here, from the messages, so a cap on the table never costs a match its sends.
     let mut left_out: HashMap<String, (u32, i64)> = HashMap::new();
@@ -2245,17 +2930,6 @@ fn read_messages(
         person.last_sent = Some(last);
         person.last_seen = Some(person.last_seen.map_or(last, |was| was.max(last)));
     }
-    for (&(_, email), pair) in &matched {
-        let Some(date) = pair.last else { continue };
-        if !is_valid_email(email) {
-            continue;
-        }
-        with_lower(email, |key| {
-            if let Some(person) = people.get_mut(key) {
-                see_last(person, date);
-            }
-        });
-    }
 }
 
 fn folder_sets(s: &Session) -> (HashSet<Id>, HashSet<Id>, HashSet<Id>) {
@@ -2279,22 +2953,6 @@ fn folder_sets(s: &Session) -> (HashSet<Id>, HashSet<Id>, HashSet<Id>) {
     (junk, drafts, outgoing)
 }
 
-/// Whether the pair fits, and whether it is kept in `matched`, where a miss is dated with `date`.
-fn recall<'a>(matched: &mut HashMap<(&'a str, &'a str), Pair>, typed: &Typed, name: &'a str, email: &'a str, date: i64) -> (bool, bool) {
-    if let Some(pair) = matched.get_mut(&(name, email)) {
-        if !pair.fits {
-            pair.last = Some(pair.last.map_or(date, |was| was.max(date)));
-        }
-        return (pair.fits, true);
-    }
-    let fits = typed.fits(name, email);
-    if matched.len() < MAX_SUGGEST_TRACKED {
-        matched.insert((name, email), Pair { fits, last: (!fits).then_some(date) });
-        return (fits, true);
-    }
-    (fits, false)
-}
-
 /// `email` in lower case, on the stack when it is ASCII and not over [`mailcraft_model::MAX_ADDRESS`].
 fn with_lower(email: &str, mut f: impl FnMut(&str)) {
     if email.is_ascii() && email.len() <= mailcraft_model::MAX_ADDRESS {
@@ -2316,6 +2974,71 @@ fn with_lower(email: &str, mut f: impl FnMut(&str)) {
 #[derive(Default)]
 pub(crate) struct SendCounts {
     by_address: HashMap<String, (u32, i64)>,
+    /// The one name each address that may be suggested is shown with, by lower-cased address.
+    seen: HashMap<String, Seen>,
+    /// `seen` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
+    seen_full: bool,
+}
+
+/// An address as mail names it: its first spelling, the name used with it most often (ties: the
+/// latest use), and the latest message it is on.
+struct Seen {
+    email: String,
+    name: String,
+    last: i64,
+}
+
+/// Names tallied per address while counting. More than this many different names for one address
+/// and a new one is not tallied (shortcut: a shared mailbox with more names than this, when one
+/// of them is the common one, is still found by the others).
+const MAX_NAMES_PER_ADDRESS: usize = 32;
+
+/// The longest local part an address a person writes to has (RFC 5321).
+const MAX_LOCAL_PART: usize = 64;
+
+/// Whether an address is one a person writes to, so it may be suggested: not an Exchange legacy
+/// address (`IMCEAEX-...`, one the server did not turn into SMTP) nor one with an absurd local part.
+fn is_suggestable(email: &str) -> bool {
+    let local = email.rsplit_once('@').map_or(email, |(local, _)| local);
+    local.len() <= MAX_LOCAL_PART && !email.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("imceaex-"))
+}
+
+struct Tally {
+    email: String,
+    names: Vec<(String, u32, i64)>,
+    last: i64,
+}
+
+fn tally(rows: &mut HashMap<String, Tally>, full: &mut bool, a: &Address, date: i64) {
+    let email = a.email.trim();
+    if !is_valid_email(email) || !is_suggestable(email) {
+        return;
+    }
+    let key = email.to_lowercase();
+    if !rows.contains_key(&key) {
+        if rows.len() >= MAX_SUGGEST_TRACKED {
+            *full = true;
+            return;
+        }
+        rows.insert(key.clone(), Tally { email: email.to_string(), names: Vec::new(), last: date });
+    }
+    let Some(row) = rows.get_mut(&key) else { return };
+    row.last = row.last.max(date);
+    let name = a.name.trim();
+    if name.is_empty() {
+        return;
+    }
+    // The spelling shown is the one a message with a name wrote.
+    if row.names.is_empty() {
+        row.email = email.to_string();
+    }
+    let lower = name.to_lowercase();
+    if let Some(n) = row.names.iter_mut().find(|n| n.0.to_lowercase() == lower) {
+        n.1 = n.1.saturating_add(1);
+        n.2 = n.2.max(date);
+    } else if row.names.len() < MAX_NAMES_PER_ADDRESS {
+        row.names.push((name.to_string(), 1, date));
+    }
 }
 
 impl SendCounts {
@@ -2356,9 +3079,19 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         return counts.clone();
     }
     let mut counts = SendCounts::default();
+    let mut tallies: HashMap<String, Tally> = HashMap::new();
     for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) || !outgoing.contains(&m.folder) {
+        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
             continue;
+        }
+        if !outgoing.contains(&m.folder) {
+            for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
+                tally(&mut tallies, &mut counts.seen_full, a, m.date);
+            }
+            continue;
+        }
+        for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
+            tally(&mut tallies, &mut counts.seen_full, a, m.date);
         }
         for_each_sent_address(m, |lower| {
             if let Some(row) = counts.by_address.get_mut(lower) {
@@ -2369,6 +3102,10 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
             }
         });
     }
+    for (key, row) in tallies {
+        let name = row.names.into_iter().max_by_key(|n| (n.1, n.2)).map(|n| n.0).unwrap_or_default();
+        counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
+    }
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {
         **guard = Some((key, counts.clone()));
@@ -2378,35 +3115,6 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
 
 fn see_last(person: &mut Candidate, date: i64) {
     person.last_seen = Some(person.last_seen.map_or(date, |was| was.max(date)));
-}
-
-fn see_address<'a>(
-    people: &mut HashMap<String, Candidate>,
-    facts: &HashMap<String, ContactFact>,
-    account_names: &HashMap<String, String>,
-    typed: &Typed,
-    matched: &mut HashMap<(&'a str, &'a str), Pair>,
-    name: &'a str,
-    email: &'a str,
-    sent: bool,
-    date: i64,
-) {
-    let name = name.trim();
-    let email = email.trim();
-    let (fits, kept) = recall(matched, typed, name, email, date);
-    if !fits && !sent && (kept || people.is_empty()) {
-        return;
-    }
-    if !is_valid_email(email) {
-        return;
-    }
-    with_lower(email, |key| {
-        if fits {
-            note_fit(people, facts, account_names, key, name, email, sent, date);
-        } else if !kept && let Some(person) = people.get_mut(key) {
-            see_last(person, date);
-        }
-    });
 }
 
 fn note_fit(

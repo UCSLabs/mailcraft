@@ -21,7 +21,8 @@ pub(super) fn check(t: &RichText) {
         assert!(p.list == ListKind::None || p.align == Align::Left, "a list item is left: {t:?}");
         for r in &p.runs {
             assert!(!r.text.is_empty(), "{t:?}");
-            assert!(r.text.chars().all(|c| c == '\t' || !c.is_control()), "{t:?}");
+            // A tab stays. Naming the manual line break matches `!is_control` for U+2028.
+            assert!(r.text.chars().all(|c| c == '\t' || c == LINE_BREAK || !c.is_control()), "{t:?}");
             assert_eq!(r.style.clone().clean(), r.style);
         }
         for w in p.runs.windows(2) {
@@ -44,6 +45,42 @@ fn plain_text_is_one_paragraph_per_line() {
     check(&t);
     assert_eq!(RichText::from_plain("").paragraphs().len(), 1);
     assert!(RichText::new().is_empty());
+}
+
+#[test]
+fn a_manual_line_break_stays_inside_its_paragraph() {
+    let typed = RichText::from_plain(&format!("one{LINE_BREAK}two"));
+    assert_eq!(typed.paragraphs().len(), 1);
+    assert_eq!(typed.text(), format!("one{LINE_BREAK}two"));
+    assert_eq!(typed.to_plain(), "one\ntwo");
+    // U+2028 is not a control character, so naming it in `clean_line` does not change the filter.
+    // The text an agent reads is a newline of the same length.
+    assert!(!LINE_BREAK.is_control());
+    assert_eq!(RichBody::new(typed.clone()).plain(), "one\ntwo");
+    assert_eq!(RichBody::new(typed.clone()).plain().chars().count(), typed.len());
+    check(&typed);
+    let mut t = RichText::from_plain("one");
+    let n = t.insert(t.len(), &LINE_BREAK.to_string(), &Style::default()).unwrap();
+    t.insert(n, "two", &Style::default()).unwrap();
+    assert_eq!(t.text(), typed.text());
+    check(&t);
+}
+
+#[test]
+fn backspace_after_a_manual_line_break_in_a_list_deletes_the_break() {
+    let mut b = RichBody::from_plain(&format!("Agenda{LINE_BREAK}see notes"));
+    b.toggle_list(ListKind::Numbered).unwrap();
+    let at = "Agenda".chars().count() + 1;
+    b.select(at, at).unwrap();
+    b.backspace().unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), "Agendasee notes");
+    // At the item's real start, Backspace still ends the list before it joins anything.
+    b.select(0, 0).unwrap();
+    b.backspace().unwrap();
+    assert_eq!(b.text().list_at(0), ListKind::None);
+    assert_eq!(b.text().text(), "Agendasee notes");
 }
 
 #[test]
@@ -269,6 +306,222 @@ fn huge_documents_are_capped() {
 }
 
 // ---- writing: RichBody ----
+
+#[test]
+fn auto_capitalization_counts_its_own_undo_step_without_counting_redo() {
+    let mut body = RichBody::default();
+    body.type_text("hello").unwrap();
+    assert_eq!(body.undo_pushes(), 1);
+    body.type_with_auto_capitalization(" ", "en").unwrap();
+    assert_eq!(body.plain(), "Hello ");
+    assert_eq!(body.undo_pushes(), 2);
+    assert!(body.undo());
+    assert_eq!(body.plain(), "hello ");
+    assert_eq!(body.undo_pushes(), 2);
+    assert!(body.redo());
+    assert_eq!(body.plain(), "Hello ");
+    assert_eq!(body.undo_pushes(), 2);
+}
+
+#[test]
+fn auto_capitalization_respects_sentence_endings_and_existing_word_case() {
+    for (before, typed, lang, expected) in [
+        ("ready？", "\n", "en", "Ready？\n"),
+        ("go！ ready。", " ", "en", "go！ Ready。 "),
+        ("iPhone", " ", "en", "iPhone "),
+        ("eBay", "\n", "en", "eBay\n"),
+        ("ijs", " ", "nl", "IJs "),
+        ("I ordered 2. please confirm", " ", "en", "I ordered 2. please confirm "),
+        ("I ordered 2. please", " ", "en", "I ordered 2. Please "),
+        ("2. item", " ", "en", "2. item "),
+        ("Sejdeme se 18. listopadu", " ", "cs-CZ", "Sejdeme se 18. listopadu "),
+        ("2026. november", " ", "hu_HU", "2026. november "),
+        ("Spotkajmy się 18. listopada", " ", "pl", "Spotkajmy się 18. listopada "),
+        ("Er kam am 18. des Monats", " ", "de", "Er kam am 18. des Monats "),
+        ("We met on Tuesday. please", " ", "cs", "We met on Tuesday. Please "),
+        ("Home vs. away", " ", "en", "Home vs. away "),
+        ("Acme Inc. reported", " ", "en", "Acme Inc. reported "),
+        ("See no. three", " ", "en", "See no. three "),
+        ("Wir warten ca. drei", " ", "de", "Wir warten ca. drei "),
+        ("Bitte ggf. nachfragen", " ", "de", "Bitte ggf. nachfragen "),
+        ("Die Anlage evtl. nachreichen", " ", "de", "Die Anlage evtl. nachreichen "),
+        ("J. user", " ", "en", "J. user "),
+    ] {
+        let mut body = RichBody::default();
+        body.type_text(before).unwrap();
+        body.type_with_auto_capitalization(typed, lang).unwrap();
+        assert_eq!(body.plain(), expected, "{before:?}");
+    }
+}
+
+#[test]
+fn auto_capitalization_distinguishes_abbreviations_from_standalone_no() {
+    for (typed, expected) in [
+        ("We need the dept. of finance ", "We need the dept. of finance "),
+        ("no. thanks ", "No. Thanks "),
+        ("See no. three ", "See no. three "),
+        ("I said no. thanks ", "I said no. Thanks "),
+        ("Ready? no. thanks ", "Ready? No. Thanks "),
+        ("Ready. no. thanks ", "Ready. No. Thanks "),
+        ("Visit the dept. no. three ", "Visit the dept. no. three "),
+        ("Done. thanks ", "Done. Thanks "),
+        ("She has a Ph.D. in physics ", "She has a Ph.D. in physics "),
+        ("He has an M.Sc. in chemistry ", "He has an M.Sc. in chemistry "),
+        ("A B.Sc. in mathematics ", "A B.Sc. in mathematics "),
+        ("A Sc.D. in biology ", "A Sc.D. in biology "),
+        ("Her Ph.D. is complete. thanks ", "Her Ph.D. is complete. Thanks "),
+        ("“no.” thanks ", "“No.” Thanks "),
+        ("Smith et al. showed the result. thanks ", "Smith et al. showed the result. Thanks "),
+        ("Smith ET AL. showed the result ", "Smith ET AL. showed the result "),
+        ("Read (et al. for details) ", "Read (et al. for details) "),
+        ("Ask Al. thanks ", "Ask Al. Thanks "),
+        ("I enjoy art. thanks ", "I enjoy art. Thanks "),
+        ("I see art. thanks ", "I see art. Thanks "),
+        ("I enjoy art. five galleries opened ", "I enjoy art. Five galleries opened "),
+        ("See art. five for details ", "See art. five for details "),
+        ("See art. twenty-one for details ", "See art. twenty-one for details "),
+        ("Art. iii of the agreement ", "Art. iii of the agreement "),
+        ("Under art. 5 of the agreement ", "Under art. 5 of the agreement "),
+    ] {
+        let mut body = RichBody::default();
+        for character in typed.chars() {
+            body.type_with_auto_capitalization(&character.to_string(), "en").unwrap();
+        }
+        assert_eq!(body.plain(), expected, "{typed:?}");
+    }
+}
+
+#[test]
+fn auto_capitalization_retains_edited_typing_without_reclassifying_paste() {
+    let mut body = RichBody::default();
+    for ch in "helloo".chars() {
+        body.type_with_auto_capitalization(&ch.to_string(), "en").unwrap();
+    }
+    body.backspace().unwrap();
+    body.type_with_auto_capitalization(" ", "en").unwrap();
+    assert_eq!(body.plain(), "Hello ");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "hello ");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "hello");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "helloo");
+    let mut pasted = RichBody::new(RichText::from_plain("helloo"));
+    pasted.select(6, 6).unwrap();
+    pasted.backspace().unwrap();
+    pasted.type_with_auto_capitalization(" ", "en").unwrap();
+    assert_eq!(pasted.plain(), "hello ");
+}
+
+#[test]
+fn auto_capitalization_scopes_es_to_italian_abbreviations() {
+    for (language, typed, expected) in [
+        ("de", "Das ist es. danke ", "Das ist es. Danke "),
+        ("es", "Así es. gracias ", "Así es. Gracias "),
+        ("it-IT", "Ad es. questo caso ", "Ad es. questo caso "),
+        ("it", "Per es. questo caso ", "Per es. questo caso "),
+    ] {
+        let mut body = RichBody::default();
+        for ch in typed.chars() {
+            body.type_with_auto_capitalization(&ch.to_string(), language).unwrap();
+        }
+        assert_eq!(body.plain(), expected, "{language}: {typed}");
+    }
+}
+
+#[test]
+fn auto_capitalization_handles_quoted_first_words_and_following_sentences() {
+    for (typed, expected) in [
+        ("„hallo welt.“ danke ", "„Hallo welt.“ Danke "),
+        ("„hallo.“ danke ", "„Hallo.“ Danke "),
+        ("„hallo.“\ndanke ", "„Hallo.“\nDanke "),
+        ("«hallo welt.» danke ", "«Hallo welt.» Danke "),
+        ("«hallo.» danke ", "«Hallo.» Danke "),
+        ("“hello.” thanks ", "“Hello.” Thanks "),
+        ("hallo welt. danke ", "Hallo welt. Danke "),
+    ] {
+        let mut body = RichBody::default();
+        for character in typed.chars() {
+            body.type_with_auto_capitalization(&character.to_string(), "de").unwrap();
+        }
+        assert_eq!(body.plain(), expected, "{typed:?}");
+    }
+}
+
+#[test]
+fn auto_capitalization_preserves_georgian_script_independently_of_writing_language() {
+    for language in ["ka", "ka-GE", "ka_GE", "en", "tr", "nl"] {
+        let typed = "გამარჯობა. როგორ ხარ? ყველაფერი კარგადაა!\nნახვამდის\n";
+        let mut body = RichBody::default();
+        for character in typed.chars() {
+            body.type_with_auto_capitalization(&character.to_string(), language).unwrap();
+        }
+        assert_eq!(body.plain(), typed, "{language}");
+    }
+    // Selecting Georgian does not suppress capitalization of another script.
+    let mut body = RichBody::default();
+    for character in "ქართული. hello world. thanks ".chars() {
+        body.type_with_auto_capitalization(&character.to_string(), "ka").unwrap();
+    }
+    assert_eq!(body.plain(), "ქართული. Hello world. Thanks ");
+}
+
+#[test]
+fn auto_capitalization_preserves_additional_ordinal_dates_in_typed_prose() {
+    for (language, typed) in [
+        ("da-DK", "Vi mødes den 18. november "),
+        ("nb-NO", "Vi møtes den 18. november "),
+        ("nn_NO", "Vi møtest den 18. november "),
+        ("no", "Vi møtes den 18. november "),
+        ("fi-FI", "Tapaamme 18. marraskuuta "),
+        ("sk-SK", "Stretneme sa 18. novembra "),
+    ] {
+        let mut body = RichBody::default();
+        for character in typed.chars() {
+            body.type_with_auto_capitalization(&character.to_string(), language).unwrap();
+        }
+        assert_eq!(body.plain(), typed, "{language}");
+        for character in "Done. thanks ".chars() {
+            body.type_with_auto_capitalization(&character.to_string(), language).unwrap();
+        }
+        assert!(body.plain().ends_with("Done. Thanks "), "{language}");
+    }
+}
+
+#[test]
+fn auto_capitalization_keeps_a_pasted_word_when_followed_by_typed_punctuation() {
+    let mut body = RichBody::default();
+    body.paste(&RichText::from_plain("ready")).unwrap();
+    body.type_with_auto_capitalization("!", "en").unwrap();
+    body.type_with_auto_capitalization("\n", "en").unwrap();
+    assert_eq!(body.plain(), "ready!\n");
+
+    body.type_with_auto_capitalization("ready", "en").unwrap();
+    body.type_with_auto_capitalization("!", "en").unwrap();
+    body.type_with_auto_capitalization("\n", "en").unwrap();
+    assert_eq!(body.plain(), "ready!\nReady!\n");
+}
+
+#[test]
+fn auto_capitalization_keeps_the_delimiter_when_the_table_uses_the_rest_of_storage() {
+    let cell = TableCell {
+        lines: vec![vec![CellText { text: "x".repeat(MAX_CHARS - 11), style: Style::default() }]],
+        header: false,
+        colspan: 1,
+        rowspan: 1,
+        background: None,
+        alignment: CellAlignment::Left,
+    };
+    let table = std::sync::Arc::new(PastedTable::new(1, vec![vec![cell]]).unwrap());
+    let text = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::table(table)], ListKind::None), Paragraph::default()]);
+    let mut body = RichBody::new(text);
+    body.select(2, 2).unwrap();
+    body.type_with_auto_capitalization("ßeta", "de").unwrap();
+    assert_eq!(body.text().storage_len(), MAX_CHARS - 1);
+    body.type_with_auto_capitalization(" ", "de").unwrap();
+    assert_eq!(body.text().storage_len(), MAX_CHARS);
+    assert_eq!(body.text().paragraphs()[1].text(), "ßeta ");
+}
 
 #[test]
 fn a_body_saved_as_plain_text_still_opens() {
@@ -560,6 +813,58 @@ fn failed_edits_change_nothing() {
     assert!(b.delete(1, 9).is_err());
     assert!(b.paste(&RichText::from_plain(&"x".repeat(MAX_CHARS))).is_err());
     assert_eq!(b, before);
+}
+
+#[test]
+fn writing_the_plain_text_back_keeps_a_manual_line_break() {
+    let mut b = RichBody::from_plain(&format!("one{LINE_BREAK}two"));
+    b.select(0, 3).unwrap();
+    b.toggle_bold().unwrap();
+    b.toggle_list(ListKind::Numbered).unwrap();
+    let seen = b.plain();
+    assert_eq!(seen, "one\ntwo");
+    // What an agent read, written back unchanged: still one item, the break still a break.
+    b.set_plain(&seen).unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}two"));
+    assert!(b.text().all(0, 3, |s| s.bold).unwrap());
+    // A change after the break keeps the break.
+    b.set_plain("one\nthree").unwrap();
+    assert_eq!(b.text().paragraphs().len(), 1);
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}three"));
+    // A newline in the part that changed starts a paragraph.
+    b.set_plain("one\nthree\nfour").unwrap();
+    assert_eq!(b.text().paragraphs().len(), 2);
+    assert_eq!(b.text().text(), format!("one{LINE_BREAK}three\nfour"));
+    assert_eq!(b.text().list_at(0), ListKind::Numbered);
+}
+
+#[test]
+fn a_paragraph_break_next_to_a_manual_break_keeps_its_newline() {
+    let mut t = RichText::from_plain(&format!("one{LINE_BREAK}\ntwo"));
+    assert_eq!(t.paragraphs().len(), 2);
+    // Written back unchanged: the manual break stays a break, and the paragraph stays a paragraph.
+    t.set_text("one\n\ntwo").unwrap();
+    assert_eq!(t.text(), format!("one{LINE_BREAK}\ntwo"));
+    // One newline left. It is the paragraph break; the manual break was the one beside it.
+    t.set_text("one\ntwo").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.text(), "one\ntwo");
+
+    let mut t = RichText::from_plain(&format!("one\n{LINE_BREAK}two"));
+    t.set_text("one\n\ntwo").unwrap();
+    assert_eq!(t.text(), format!("one\n{LINE_BREAK}two"));
+    t.set_text("one\ntwo").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.text(), "one\ntwo");
+
+    let mut t = RichText::from_plain(&format!("one{LINE_BREAK}\ntwo"));
+    t.set_text("one\n\nTWO").unwrap();
+    assert_eq!(t.paragraphs().len(), 2);
+    assert_eq!(t.paragraphs()[0].text(), format!("one{LINE_BREAK}"));
+    assert_eq!(t.paragraphs()[1].text(), "TWO");
 }
 
 #[test]
@@ -914,4 +1219,34 @@ fn a_font_read_from_a_file_that_isnt_one_costs_a_run_its_font_and_nothing_else()
     // An empty or absurd name is no font either, and `clean` lets it go.
     assert!(serde_json::from_str::<Style>(r#"{"font":""}"#).unwrap().clean().font.is_none());
     assert!(serde_json::from_str::<Style>(&format!(r#"{{"font":"{}"}}"#, "z".repeat(5000))).unwrap().clean().font.is_none());
+}
+
+/// A manual line break (Shift+Enter) ends a sentence's word and a typing step as Enter does (#2429).
+#[test]
+fn a_manual_line_break_capitalises_and_ends_the_typing_step_as_enter_does() {
+    for end in ["\n", &LINE_BREAK.to_string()] {
+        let mut body = RichBody::default();
+        for ch in "hello. world".chars() {
+            body.type_with_auto_capitalization(&ch.to_string(), "en").unwrap();
+        }
+        body.type_with_auto_capitalization(end, "en").unwrap();
+        assert!(body.plain().starts_with("Hello. World"), "{end:?}: {:?}", body.plain());
+        body.type_text("next").unwrap();
+        assert!(body.undo());
+        assert!(body.plain().starts_with("Hello. World") && !body.plain().contains("next"), "{end:?}: {:?}", body.plain());
+    }
+}
+
+/// Typed without capitalising, a manual line break is a typing step's end too: Undo takes back
+/// what came after it, then the break, each alone (#2429).
+#[test]
+fn a_manual_line_break_ends_a_plain_typing_step() {
+    let mut body = RichBody::default();
+    body.type_text("abc").unwrap();
+    body.type_text(&LINE_BREAK.to_string()).unwrap();
+    body.type_text("next").unwrap();
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc\n", "the break is kept");
+    assert!(body.undo());
+    assert_eq!(body.plain(), "abc");
 }

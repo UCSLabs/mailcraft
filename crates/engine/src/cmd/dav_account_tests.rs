@@ -199,3 +199,36 @@ fn an_account_that_only_lives_here_has_no_server_to_keep() {
     assert_eq!(a.kind, AccountKind::Local);
     assert!(a.dav.is_none());
 }
+
+/// An Exchange server account's calendar servers always have a password of their own: its mail
+/// password is never theirs, whatever the command was asked (#1971).
+#[test]
+fn an_exchange_server_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().kind = AccountKind::Exchange;
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
+}
+
+/// So do a JMAP account's when it signs in with a bearer token, which is no password for other
+/// servers; one that signs in with a password keeps the owner's choice (#1014).
+#[test]
+fn a_bearer_jmap_accounts_servers_always_have_their_own_password() {
+    for (bearer, separate) in [(true, true), (false, false)] {
+        let (mut s, id) = session();
+        let a = s.mailbox.account_mut(id).unwrap();
+        a.kind = AccountKind::Jmap;
+        a.jmap = Some(mailcraft_model::JmapServer { session: "https://jmap.example.org/session".into(), bearer });
+        s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+        assert_eq!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password, separate, "bearer: {bearer}");
+    }
+}
+
+/// And an account that signs in with OAuth: its token is no password for other servers (#2408).
+#[test]
+fn an_oauth_accounts_servers_always_have_their_own_password() {
+    let (mut s, id) = session();
+    s.mailbox.account_mut(id).unwrap().oauth = Some(mailcraft_model::OAuth::default());
+    s.run("account.davSet", &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "separatePassword": false})).unwrap();
+    assert!(s.mailbox.account(id).unwrap().dav.as_ref().unwrap().separate_password);
+}

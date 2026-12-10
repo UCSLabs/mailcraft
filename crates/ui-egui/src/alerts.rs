@@ -349,6 +349,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         }
         found.extend(arrivals::alerted(&app.session.mailbox, &fresh));
     }
+    found.retain(|arrival| app.session.mailbox.account(arrival.account).is_some_and(|a| !a.mute_desktop_mail));
     if !found.is_empty() {
         let focused = ctx.input(|i| i.focused);
         let on = app.ui.alert_new_mail;
@@ -402,6 +403,10 @@ pub fn open(app: &mut MailApp, ctx: &egui::Context, opens: Opens) {
                 // selection as they were; then the mail, from wherever the window was.
                 if app.run("mail.select", json!({"id": message, "elsewhere": true})).is_ok() {
                     let _ = app.execute("view.mail", json!({}));
+                    // (The owner's click on the notification, not a script's.)
+                    if !app.driven && !app.control_recent() {
+                        app.owner_picks(message);
+                    }
                     app.reveal_selection = true;
                 }
             } else if app.session.mailbox.folder(folder).is_some() {

@@ -339,13 +339,167 @@ fn the_subject_line_cuts_copies_and_pastes_through_its_menu() {
 }
 
 #[test]
+fn the_classic_composer_ribbon_copies_cuts_and_pastes_the_body() {
+    let board = Board::holding("replacement");
+    let mut h = writing("draft text", Some(&board));
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 10})).unwrap();
+    settle(&mut h, 4);
+    for command in ["edit.copy", "edit.cut", "edit.paste"] {
+        let at = h.state().hit.rect("ribbon", crate::ribbon::hit_id(command)).unwrap().center();
+        click(&mut h, at, PointerButton::Primary);
+        settle(&mut h, 4);
+        let body = match command {
+            "edit.copy" => "draft text",
+            "edit.cut" => "",
+            _ => "replacement",
+        };
+        assert_eq!(plain(&h), body, "{command}");
+    }
+    let held = board.0.borrow();
+    assert_eq!(held.put.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(), ["draft text", "draft text"]);
+    assert_eq!(held.reads, 1);
+}
+
+#[test]
+fn the_classic_composer_ribbon_uses_the_focused_header_field() {
+    for pop_out in [false, true] {
+        let board = Board::holding("replacement");
+        let mut h = writing("draft text", Some(&board));
+        h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+        h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+        let window = if pop_out { h.state_mut().execute("compose.popOut", json!({})).unwrap()["window"].as_u64().unwrap() } else { 0 };
+        for (field, original) in [
+            ("subject", "Plan for Friday"),
+            ("to", "to@lumen.example"),
+            ("cc", "cc@lumen.example"),
+            ("bcc", "bcc@lumen.example"),
+            ("replyTo", "reply@lumen.example"),
+        ] {
+            h.state_mut().execute("compose.set", json!({field: original})).unwrap();
+            h.state_mut().execute("compose.select", json!({"from": 0, "to": 5})).unwrap();
+            settle(&mut h, 4);
+            let text = |h: &Window| {
+                let draft = h.state().session.compose.as_ref().unwrap();
+                match field {
+                    "subject" => draft.subject.clone(),
+                    "to" => draft.to.clone(),
+                    "cc" => draft.cc.clone(),
+                    "bcc" => draft.bcc.clone(),
+                    _ => draft.reply_to.clone(),
+                }
+            };
+            let at = h.query_all_by_value(original).find(|n| n.accesskit_node().role() == Role::TextInput).unwrap().rect().center();
+            click(&mut h, at, PointerButton::Primary);
+            settle(&mut h, 2);
+            assert_eq!(offered(&h, "Cut"), Some(false), "{pop_out}/{field}: only the body has a selection");
+            assert_eq!(offered(&h, "Copy"), Some(false), "{pop_out}/{field}: only the body has a selection");
+            keys(&mut h, Modifiers::COMMAND, Key::A);
+            for command in ["edit.copy", "edit.cut", "edit.paste"] {
+                let at = h.state().hit.rect_in(window, "ribbon", crate::ribbon::hit_id(command)).unwrap().center();
+                click(&mut h, at, PointerButton::Primary);
+                if command != "edit.paste" {
+                    assert_eq!(copied_within(&mut h, 4).as_deref(), Some(original), "{pop_out}/{field}/{command}");
+                }
+                settle(&mut h, 4);
+                let expected = match command {
+                    "edit.copy" => original,
+                    "edit.cut" => "",
+                    _ => "replacement",
+                };
+                assert_eq!(text(&h), expected, "{pop_out}/{field}/{command}");
+                assert_eq!(plain(&h), "draft text", "{pop_out}/{field}/{command}");
+            }
+        }
+        let held = board.0.borrow();
+        assert_eq!(held.reads, 5);
+        assert!(held.put.is_empty(), "header text went through egui's clipboard, not the body's HTML clipboard");
+    }
+}
+
+#[test]
+fn switching_to_format_text_keeps_the_subject_for_ribbon_paste() {
+    let board = Board::holding("replacement");
+    let mut h = writing("draft text", Some(&board));
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    settle(&mut h, 4);
+    let at = subject_line(&h).center();
+    click(&mut h, at, PointerButton::Primary);
+    keys(&mut h, Modifiers::COMMAND, Key::A);
+    let tab = h.state().hit.rect_in(0, "ribbonTab", crate::ribbon::hit_id("Format Text")).unwrap().center();
+    click(&mut h, tab, PointerButton::Primary);
+    settle(&mut h, 2);
+    let paste = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("edit.paste")).unwrap().center();
+    click(&mut h, paste, PointerButton::Primary);
+    settle(&mut h, 4);
+    assert_eq!(subject(&h), "replacement");
+    assert_eq!(plain(&h), "draft text");
+}
+
+#[test]
+fn the_classic_font_size_menu_keeps_the_subject_for_ribbon_paste() {
+    let board = Board::holding("replacement");
+    let mut h = writing("draft text", Some(&board));
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    settle(&mut h, 4);
+    let at = subject_line(&h).center();
+    click(&mut h, at, PointerButton::Primary);
+    keys(&mut h, Modifiers::COMMAND, Key::A);
+    let size = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("fontSize")).unwrap().center();
+    click(&mut h, size, PointerButton::Primary);
+    settle(&mut h, 4);
+    let choice = h.get_by_label("✓ 36").rect().center();
+    assert!(choice.y > h.state().hit.rect_in(0, "ribbonBand", 0).unwrap().bottom());
+    click(&mut h, choice, PointerButton::Primary);
+    settle(&mut h, 4);
+    assert_eq!(h.state().session.compose.as_ref().unwrap().body.typing_style().size, Some(36));
+    let paste = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id("edit.paste")).unwrap().center();
+    click(&mut h, paste, PointerButton::Primary);
+    settle(&mut h, 4);
+    assert_eq!(subject(&h), "replacement");
+    assert_eq!(plain(&h), "draft text");
+}
+
+#[test]
+fn the_classic_composer_ribbon_only_uses_the_clipboard_while_its_body_is_visible() {
+    let board = Board::holding("replacement");
+    let mut h = writing("draft text", Some(&board));
+    h.state_mut().execute("ui.ribbonMode", json!({"value": "classic"})).unwrap();
+    h.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    h.state_mut().execute("compose.select", json!({"from": 0, "to": 10})).unwrap();
+    for module in ["view.calendar", "view.people", "view.tasks"] {
+        h.state_mut().execute(module, json!({})).unwrap();
+        settle(&mut h, 4);
+        for command in ["edit.copy", "edit.cut", "edit.paste"] {
+            let at = h.state().hit.rect_in(0, "ribbon", crate::ribbon::hit_id(command)).unwrap().center();
+            click(&mut h, at, PointerButton::Primary);
+            settle(&mut h, 4);
+        }
+        assert_eq!(plain(&h), "draft text", "{module}");
+        assert_eq!(board.0.borrow().reads, 0, "{module}");
+        assert!(board.0.borrow().put.is_empty(), "{module}");
+    }
+    let opened = h.state_mut().execute("compose.popOut", json!({})).unwrap();
+    let window = opened["window"].as_u64().unwrap();
+    settle(&mut h, 4);
+    let at = h.state().hit.rect_in(window, "ribbon", crate::ribbon::hit_id("edit.paste")).unwrap().center();
+    click(&mut h, at, PointerButton::Primary);
+    settle(&mut h, 4);
+    assert_eq!(plain(&h), "replacement");
+    assert_eq!(board.0.borrow().reads, 1);
+}
+
+#[test]
 fn a_password_field_offers_paste_alone() {
     let board = Board::holding(TYPED);
     let mut a = app(Some(&board));
     a.session.driver.set_auto_sync(false);
     let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false });
+    a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
     let mut h = window(a);
     settle(&mut h, 2);
     frame(&mut h, vec![Event::Text("typed first".into())]);
@@ -1486,7 +1640,7 @@ fn pasted(into: Into, board: &Board, menu: bool) -> (String, Option<Selection>, 
             let account = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"]
                 .as_u64()
                 .unwrap();
-            a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false });
+            a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
             let mut h = window(a);
             settle(&mut h, 2);
             if menu {
@@ -1608,7 +1762,10 @@ fn a_dialog_leaves_the_keyboard_to_its_fields_menu() {
             "Go to Date" => (Dialog::GoToDate { text: String::new(), error: String::new() }, Role::TextInput),
             _ => {
                 let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
-                (Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new(), shown: false }, Role::PasswordInput)
+                (
+                    Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new(), shown: false, outgoing: false },
+                    Role::PasswordInput,
+                )
             }
         };
         a.dialog = Some(dialog);
@@ -1956,6 +2113,29 @@ fn paste_text_only_is_the_bodys_alone_and_needs_the_hosts_clipboard() {
     menu_at(&mut h, line.center());
     assert_eq!(offered(&h, &paste()), Some(true));
     assert_eq!(offered(&h, PASTE_TEXT), None);
+    // Nor in a plain-text message, whose Paste brings the text alone already.
+    let board = Board::default();
+    formatted(&board);
+    let mut a = app(Some(&board));
+    a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
+    a.execute("compose.formatPlain", json!({})).unwrap();
+    a.execute("compose.set", json!({"body": "Plan for Friday"})).unwrap();
+    a.execute("compose.select", json!({"from": 0, "to": 4})).unwrap();
+    a.want_body_focus();
+    let mut h = window(a);
+    let start = body_start(&h);
+    menu_at(&mut h, start);
+    assert_eq!(offered(&h, &paste()), Some(true));
+    assert_eq!(offered(&h, PASTE_TEXT), None, "a plain-text message");
+    choose(&mut h, &paste());
+    settle(&mut h, 3);
+    let text = plain(&h);
+    assert!(text.starts_with("Agenda") && text.ends_with("next for Friday"), "{text:?}");
+    let body = rich(&h);
+    assert!(
+        !body.paragraphs().iter().flat_map(|p| &p.runs).any(|r| r.style.bold || r.style.italic || r.style.size.is_some()),
+        "Paste is the text alone"
+    );
 }
 
 #[test]

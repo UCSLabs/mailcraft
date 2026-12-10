@@ -174,8 +174,10 @@ fn a_forward_carries_every_attachment_and_the_original() {
     let id = newsletter(&mut s);
     run(&mut s, "mail.forward", json!({"id": id}));
     let c = compose(&s).clone();
-    assert!(c.quote.as_ref().is_some_and(|q| q.pictures.is_empty() && q.html.contains(BODY)));
-    assert_eq!(c.attachments.len(), 2);
+    let quote = c.quote.as_ref().unwrap();
+    assert!(quote.html.contains(BODY));
+    assert_eq!(quote.pictures.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["logo.png"]);
+    assert_eq!(c.attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["menu.pdf"]);
     run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
     let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.message(sent).unwrap().attachments.len(), 2);
@@ -308,10 +310,16 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         (Lang::Dutch, "-----Oorspronkelijk bericht-----", "Van: "),
         (Lang::Romanian, "-----Mesaj original-----", "De la: "),
         (Lang::Polish, "-----Oryginalna wiadomość-----", "Od: "),
+        (Lang::Slovenian, "-----Izvirno sporočilo-----", "Od: "),
         (Lang::Czech, "-----Původní zpráva-----", "Od: "),
         (Lang::Hungarian, "-----Eredeti üzenet-----", "Feladó: "),
         (Lang::ChineseSimplified, "-----原始邮件-----", "来自： "),
         (Lang::Georgian, "-----თავდაპირველი წერილი-----", "ვისგან: "),
+        (Lang::Japanese, "-----元のメッセージ-----", "差出人: "),
+        (Lang::Hebrew, "-----הודעה מקורית-----", "מאת: "),
+        (Lang::PortugueseBrazil, "-----Mensagem original-----", "De: "),
+        (Lang::PortuguesePortugal, "-----Mensagem original-----", "De: "),
+        (Lang::Turkish, "-----Özgün İleti-----", "Kimden: "),
     ];
     for (lang, marker, from) in markers {
         let mut s = session();

@@ -159,6 +159,10 @@ fn window_commands_validate() {
     a.services.system_locale = Some("pl-PL".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pl");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Polish);
+    // Slovenian too, and Automatic in Slovenia follows it.
+    a.services.system_locale = Some("sl-SI".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "sl");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Slovenian);
     // Czech too.
     a.services.system_locale = Some("cs-CZ".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "cs");
@@ -168,6 +172,31 @@ fn window_commands_validate() {
     a.services.system_locale = Some("ka-GE".into());
     assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ka");
     assert_eq!(a.session.interface_language, crate::i18n::Lang::Georgian);
+    // Japanese too, and Automatic in Japan follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "ja"})).unwrap()["inForce"], "ja");
+    a.services.system_locale = Some("ja-JP".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "ja");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Japanese);
+    // Hebrew too (including legacy `iw` tags).
+    assert_eq!(a.execute("ui.language", json!({"language": "he"})).unwrap()["inForce"], "he");
+    a.services.system_locale = Some("iw-IL".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "he");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Hebrew);
+    // Brazilian Portuguese too, and Automatic in Brazil follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "pt_BR"})).unwrap()["inForce"], "pt_BR");
+    a.services.system_locale = Some("pt-BR".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pt_BR");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::PortugueseBrazil);
+    // European Portuguese too, and Automatic in Portugal follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "pt_PT"})).unwrap()["inForce"], "pt_PT");
+    a.services.system_locale = Some("pt-PT".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "pt_PT");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::PortuguesePortugal);
+    // Turkish too, and Automatic in Turkey follows it.
+    assert_eq!(a.execute("ui.language", json!({"language": "tr"})).unwrap()["inForce"], "tr");
+    a.services.system_locale = Some("tr-TR".into());
+    assert_eq!(a.execute("ui.language", json!({"language": "auto"})).unwrap()["inForce"], "tr");
+    assert_eq!(a.session.interface_language, crate::i18n::Lang::Turkish);
     assert_eq!(a.execute("ui.language", json!({"language": "en"})).unwrap()["inForce"], "en");
     assert_eq!(a.execute("ui.interfaceSize", json!({"value": 9000})).unwrap()["value"], 200);
     assert!(a.execute("ui.interfaceSize", json!({"value": "big"})).is_err());
@@ -524,7 +553,7 @@ fn a_large_mailbox_lays_out() {
             a.session.mailbox.add_task(mailcraft_model::Task { title: format!("Task {i}"), ..Default::default() });
         }
     }
-    a.session.replace_mailbox(a.session.mailbox.clone());
+    a.session.replace_mailbox(a.session.mailbox.clone(), a.session.path.clone());
     let t0 = std::time::Instant::now();
     let a = frames(a, (1280.0, 800.0), 5);
     for id in ["view.people", "view.tasks", "view.calendar"] {

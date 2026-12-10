@@ -61,7 +61,10 @@ pub fn clean_sender_addresses(main: &str, list: &[SenderAddress]) -> Result<Vec<
             return Err(SenderProblem::TooMany);
         }
         let display_name = clean_name(&entry.display_name).unwrap_or_default();
-        let signature = clean_name(&entry.signature).unwrap_or_default();
+        // (One of the mailbox's signatures, found by the name it has, which one made earlier may
+        // have as the names' cleaning wouldn't leave it now, #454: only what no name has goes.)
+        let signature: String = entry.signature.trim().chars().filter(|c| !c.is_control()).take(crate::MAX_NAME).collect();
+        let signature = signature.trim().to_string();
         kept.push(SenderAddress { email, display_name, signature });
     }
     Ok(kept)

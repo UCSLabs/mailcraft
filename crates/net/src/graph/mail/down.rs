@@ -72,7 +72,7 @@ fn utc(t: mailcraft_model::time::Timestamp) -> String {
 }
 
 /// What is asked for of each message: what the message list needs (R3 spec S9).
-pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,changeKey,conversationId";
+pub(super) const FIELDS: &str = "receivedDateTime,sentDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,flag,categories,importance,parentFolderId,internetMessageId,hasAttachments,isDraft,isDeliveryReceiptRequested,changeKey,conversationId";
 /// A message's size on the server (`PidTagMessageSize`), which Graph gives only as an extended
 /// property: what "Download messages in full" is held against. Asked for of a message by its id,
 /// never of a delta, which refuses it.
@@ -568,7 +568,7 @@ fn expired(body: &[u8]) -> bool {
 
 /// A link of a page that may be followed (on Graph itself, where the token belongs), as it was
 /// given and as it is followed.
-fn link_of(graph: &Graph<'_>, json: &Value, name: &str) -> Option<(String, Url)> {
+pub(super) fn link_of(graph: &Graph<'_>, json: &Value, name: &str) -> Option<(String, Url)> {
     let link = json.get(name)?.as_str()?;
     let url = Url::parse_within(link, http::MAX_LONG_URL).ok().filter(|url| graph.base.same_server(url))?;
     Some((link.to_string(), url))
@@ -595,10 +595,10 @@ fn capped(value: &Value, name: &str, most: usize) -> String {
     text(value, name).chars().filter(|c| !c.is_control() || *c == ' ').take(most).collect()
 }
 
-fn address_of(value: &Value) -> Option<Address> {
+pub(super) fn address_of(value: &Value) -> Option<Address> {
     let at = value.get("emailAddress")?;
     let email = capped(at, "address", 320);
-    let name = capped(at, "name", 256);
+    let name = mailcraft_names::incoming(text(at, "name"), 256).unwrap_or_default();
     (!email.is_empty() || !name.is_empty()).then_some(Address { name, email })
 }
 
@@ -668,7 +668,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
     let server = ServerMessage {
         id,
         folder: folder.to_string(),
-        read: read.unwrap_or(false),
+        read,
         // Graph says neither of the marks a JMAP server keeps as keywords.
         answered: false,
         forwarded: false,
@@ -700,8 +700,10 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         sent: when("sentDateTime").unwrap_or(received),
         received,
         preview: capped(value, "bodyPreview", MAX_PREVIEW),
-        has_attachments: value.get("hasAttachments").and_then(Value::as_bool).unwrap_or(false),
+        has_attachments: value.get("hasAttachments").and_then(Value::as_bool),
         draft: value.get("isDraft").and_then(Value::as_bool),
+        // Absent when the listing didn't ask: a draft already here keeps what it has.
+        delivery_receipt: value.get("isDeliveryReceiptRequested").and_then(Value::as_bool),
         cut,
         categories_cut,
     })))
@@ -731,6 +733,47 @@ mod tests {
         }
         // A whole message whose isRead is text is read as it says.
         let whole = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z", "isRead": "true"});
-        assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read));
+        assert!(matches!(entry_of(&whole, "F"), Some(Entry::Message(m)) if m.server.read == Some(true)));
+    }
+
+    #[test]
+    fn a_listing_reads_whether_a_draft_asks_for_a_delivery_receipt() {
+        assert!(super::FIELDS.split(',').any(|field| field == "isDeliveryReceiptRequested"));
+        let message = |asked| {
+            json!({
+                "id": ID,
+                "parentFolderId": "F",
+                "receivedDateTime": "2027-01-15T08:00:00Z",
+                "isDraft": true,
+                "isDeliveryReceiptRequested": asked,
+            })
+        };
+        let asked = |value| match entry_of(&value, "F") {
+            Some(Entry::Message(m)) => Some(m.delivery_receipt),
+            _ => None,
+        };
+        assert_eq!(asked(message(true)), Some(Some(true)));
+        assert_eq!(asked(message(false)), Some(Some(false)));
+        // Left out: the listing didn't say, and a draft already here keeps what it has.
+        let silent = json!({"id": ID, "parentFolderId": "F", "receivedDateTime": "2027-01-15T08:00:00Z", "isDraft": true});
+        assert_eq!(asked(silent), Some(None));
+    }
+
+    /// Whether it has attachments, as Graph says it; not said, or not as it should be, it is
+    /// none, which changes nothing of what is kept (#575).
+    #[test]
+    fn has_attachments_is_what_graph_says_and_none_when_it_doesnt() {
+        let has = |value: serde_json::Value| {
+            let mut entry = json!({"id": ID, "receivedDateTime": "2027-01-15T08:00:00Z"});
+            entry["hasAttachments"] = value;
+            match entry_of(&entry, "F") {
+                Some(Entry::Message(m)) => m.has_attachments,
+                _ => panic!("{entry}"),
+            }
+        };
+        assert_eq!((has(json!(true)), has(json!(false))), (Some(true), Some(false)));
+        for nothing in [json!(null), json!("true"), json!(1)] {
+            assert_eq!(has(nothing.clone()), None, "{nothing}");
+        }
     }
 }

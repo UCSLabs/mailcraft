@@ -59,6 +59,14 @@ pub struct Origin {
     /// it here. The series leaves that day out, and this event is what happens on it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<Date>,
+    /// For one occurrence of a series that the server shows as an event of its own, with no
+    /// series to name (a JMAP account's, whose server expands the series, #1072): when the
+    /// series has it (Unix seconds; for a whole day, midnight UTC of the day), whenever it
+    /// happens now. It is what a `RECURRENCE-ID` names the occurrence by. Also, for an invitation
+    /// to one occurrence and the copy answering it keeps here: the instant its `RECURRENCE-ID`
+    /// names, when that is in UTC or in a zone that says when it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original: Option<Timestamp>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -287,7 +295,7 @@ fn tidy_rule(mut rule: Recurrence) -> Recurrence {
 /// Category names from outside: one line each, none empty, none twice, a few at most.
 pub(crate) fn names(list: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for name in list.iter().map(|name| line(name, MAX_NAME)).filter(|name| !name.is_empty()) {
+    for name in list.iter().filter_map(|name| category_name(name)) {
         if out.len() < MAX_ENTRIES && !out.iter().any(|have| crate::sync::same_category(have, &name)) {
             out.push(name);
         }
@@ -576,6 +584,10 @@ pub struct EventChange {
     pub series: String,
     #[serde(skip_serializing_if = "is_zero_time")]
     pub occurrence: Timestamp,
+    /// For such a change to one occurrence: the server's mark of the version of the series it was
+    /// made to ([`Origin::change_key`] of the series), which a server that keeps one checks.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The owner said yes to the mail this makes the server send: invitations to a new meeting,
     /// an update or a cancellation to the people invited, an answer to the organizer. A change
     /// that would make the server write to anybody is not sent without it.
@@ -839,6 +851,11 @@ pub struct EventOp {
     /// What the server calls the event, for a change or a deletion.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub remote: String,
+    /// The server's mark of the version of the event the change was made to
+    /// ([`Origin::change_key`]), for a change, a deletion or an answer: a server that keeps one
+    /// (Exchange Web Services) takes the change only while it still has that version.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub change_key: String,
     /// The mark a new event is made with ([`EventChange::token`]).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub token: String,
@@ -859,7 +876,10 @@ pub struct EventOp {
     /// off, with `comment` for them to read, rather than just deleted.
     #[serde(skip_serializing_if = "is_false")]
     pub cancel: bool,
-    /// For an answer: what it is, and whether the organizer is told (with `comment`).
+    /// For an answer: what it is, and whether the organizer is told (with `comment`). For a new
+    /// event, a change or a deletion: the owner said yes to the mail it makes the server send to
+    /// the people invited ([`EventChange::send`]); a server that is told whether to send it
+    /// (Exchange Web Services) sends nothing without it.
     #[serde(skip_serializing_if = "is_no_response")]
     pub response: Response,
     #[serde(skip_serializing_if = "is_false")]
@@ -876,12 +896,17 @@ pub struct EventOp {
     /// organizes it. A server may write to them for any change of it.
     #[serde(skip_serializing_if = "is_false")]
     pub meeting: bool,
+    /// How many times it was tried before and didn't come back done: a new event may be on the
+    /// server already (the answer to its making lost), and is looked for before it is made again.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tries: u32,
 }
 
 impl EventOp {
     /// Cut to size, as everything from outside is: an id that can't be one is none.
     pub fn tidy(&mut self) {
         self.remote = key(&self.remote);
+        self.change_key = key(&self.change_key);
         self.token = mark(&self.token);
         self.series = key(&self.series);
         self.calendar = key(&self.calendar);
@@ -1000,6 +1025,11 @@ pub struct EventOutcome {
     /// changed, and took the rest of the change without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_times: Option<bool>,
+    /// For a change this account made to a series (or to one day of it) that was done: the
+    /// series' version on the server once this change was made, when the server said it. What
+    /// else waits to be done to that series, made to the version before, is then made to it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub series_key: String,
 }
 
 impl EventOutcome {
@@ -1008,6 +1038,7 @@ impl EventOutcome {
         self.op.tidy();
         self.remote = key(&self.remote);
         self.change_key = key(&self.change_key);
+        self.series_key = key(&self.series_key);
         self.uid = line(&self.uid, MAX_KEY);
         self.error = line(&self.error, MAX_WHY);
         self.join_url = OnlineMeeting::clean_link(&self.join_url).unwrap_or_default();
@@ -1143,6 +1174,15 @@ pub fn opened_address(id: &str) -> Option<String> {
     crate::mailbox_address(id.strip_prefix(OPENED_PREFIX)?)
 }
 
+/// The id a Microsoft 365 group (a unified group) has in Microsoft Graph, when `id` is one: a GUID
+/// written as Graph writes it (`4f2a9c1e-7b3d-4e8a-9c5f-2d6b8e1a3c7f`, lower or upper case), so
+/// that it can stand as one segment of a path, `/groups/{id}/…` (#2353). `None` for anything else.
+pub fn group_id(id: &str) -> Option<String> {
+    let id = id.trim();
+    let fits = id.len() == 36 && id.bytes().enumerate().all(|(at, b)| if matches!(at, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() });
+    fits.then(|| id.to_ascii_lowercase())
+}
+
 /// Why a calendar that was asked for by address couldn't be read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1157,6 +1197,13 @@ pub enum OpenedWhy {
     NoPermission,
     /// It couldn't be asked just now (no connection, busy): nothing is known.
     Unreachable,
+    /// The address is a group's (Graph's `ErrorGroupIsUsedInNonGroupURI`) that isn't a Microsoft
+    /// 365 group with a calendar of its own: a distribution list, say (#2353).
+    IsGroup,
+    /// The address is a Microsoft 365 group's, and the account's sign-in doesn't carry the
+    /// permission to read groups (`Group.Read.All`), which an organisation's administrator gives
+    /// (#2353). It is kept, and read once the permission is there.
+    GroupPermission,
 }
 
 /// A calendar opened by address that the server wouldn't give, and why.
@@ -1194,6 +1241,10 @@ pub struct RemoteCalendar {
     /// The services a meeting in it may be held online with, when the server said.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub online_providers: Option<Vec<OnlineProvider>>,
+    /// For a calendar opened by the address of a Microsoft 365 group (#2353): the group's id in
+    /// Graph ([`group_id`]), which its calendar is read through. Empty for every other calendar.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group_id: String,
 }
 
 /// An account's calendars, as its server lists them.
@@ -1208,8 +1259,8 @@ pub struct CalendarsDownload {
     pub complete: bool,
     pub calendars: Vec<RemoteCalendar>,
     /// Calendars the owner opened by address that the server wouldn't give (#70): one that was
-    /// never read is taken off the list of those opened, with the reason said; one that was
-    /// read before stays as it is.
+    /// never read is taken off the list of those opened, with the reason said, unless it waits
+    /// for a permission or the server couldn't be asked; one that was read before stays as it is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<OpenedRefusal>,
 }
@@ -1236,9 +1287,15 @@ impl CalendarsDownload {
                 continue;
             }
             seen.push(calendar.id.clone());
-            calendar.name = line(&calendar.name, MAX_NAME);
-            calendar.group = line(&calendar.group, MAX_NAME);
+            // (A server knows a calendar by its id: its names are kept as names are, #454.)
+            calendar.name = crate::clean_name(&calendar.name).unwrap_or_default();
+            calendar.group = crate::clean_name(&calendar.group).unwrap_or_default();
             calendar.owner = calendar.owner.as_ref().and_then(|owner| owner.cleaned());
+            // (A group's id only on a calendar opened by address, and only one that is an id.)
+            calendar.group_id = match opened_address(&calendar.id) {
+                Some(_) => group_id(&calendar.group_id).unwrap_or_default(),
+                None => String::new(),
+            };
             if let Some(allowed) = &mut calendar.online_providers {
                 allowed.dedup();
                 allowed.truncate(8);
@@ -1276,8 +1333,8 @@ impl CategoriesDownload {
     pub fn tidy(&mut self) {
         let mut kept: Vec<Category> = Vec::new();
         for category in std::mem::take(&mut self.categories) {
-            let name = category_name(&category.name);
-            if name.is_empty() || kept.iter().any(|have| crate::sync::same_category(&have.name, &name)) {
+            let Some(name) = category_name(&category.name) else { continue };
+            if kept.iter().any(|have| crate::sync::same_category(&have.name, &name)) {
                 continue;
             }
             if kept.len() >= MAX_REMOTE_CATEGORIES {
@@ -1607,7 +1664,8 @@ impl FavoritesDownload {
         }
         for mut folder in listed {
             let deep = folder.path.len() > MAX_FAVORITE_DEPTH;
-            folder.path = folder.path.iter().map(|name| line(name, MAX_NAME)).collect();
+            // (Each name as the folder's own is kept, so that the folder is found by it, #454.)
+            folder.path = folder.path.iter().map(|name| crate::listed_folder_name(name).unwrap_or_default()).collect();
             // The special folders are found by what they are; any other by where it is.
             let nowhere = folder.path.is_empty() || folder.path.iter().any(String::is_empty) || deep;
             if nowhere && folder.kind == FolderKind::Custom {
@@ -1730,14 +1788,24 @@ pub(crate) fn key(text: &str) -> String {
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }
 
-/// One line of text from outside: line breaks and control characters read as spaces, and it is
-/// at most `max` characters long.
-/// A category's name as a server lists it, as it is kept here: one line, cut to size. A change
-/// sent there finds the category by this too (#661).
-pub fn category_name(name: &str) -> String {
-    line(name, MAX_NAME)
+/// A category's name as it is kept here, typed or as a server lists it: one line (a control
+/// character becomes a space), trimmed, at most [`MAX_NAME`] characters; `None` when nothing is
+/// left. A server finds a category by its name, so nothing else of it is changed: two spaces,
+/// or a character that shows nothing, stay as the server has them, which a name of a folder
+/// loses ([`crate::clean_name`]). A change sent there finds the category by this too (#661).
+pub fn category_name(name: &str) -> Option<String> {
+    let name = line(name, MAX_NAME);
+    (!name.is_empty()).then_some(name)
 }
 
+/// Whether [`category_name`] cuts `name`: as one line, trimmed, it is longer than [`MAX_NAME`]
+/// characters.
+pub fn is_category_name_cut(name: &str) -> bool {
+    line(name, usize::MAX).chars().nth(MAX_NAME).is_some()
+}
+
+/// One line of text from outside: line breaks and control characters read as spaces, and it is
+/// at most `max` characters long.
 pub(crate) fn line(text: &str, max: usize) -> String {
     let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let short: String = flat.trim().chars().take(max).collect();
@@ -1777,10 +1845,10 @@ pub fn forward_recipients(list: Vec<Address>) -> Vec<Address> {
     recipients(list)
 }
 
-/// Somebody an event names: with a name of one line and an address that is one. `None` when
-/// neither is left.
+/// Somebody an event names: with a name as names are kept ([`mailcraft_names::incoming`], #454)
+/// and an address that is one. `None` when neither is left.
 fn person(address: Address) -> Option<Address> {
-    let person = Address { name: line(&address.name, MAX_LINE), email: mailbox(&address.email) };
+    let person = Address { name: mailcraft_names::incoming(&address.name, MAX_LINE).unwrap_or_default(), email: mailbox(&address.email) };
     (!person.name.is_empty() || !person.email.is_empty()).then_some(person)
 }
 
@@ -1812,8 +1880,15 @@ mod tests {
 
     #[test]
     fn where_an_item_came_from_is_kept_with_it() {
-        let origin =
-            Origin { account: 3, id: "AAMk-1=".into(), change_key: "ck/1==".into(), series: "AAMk-0=".into(), guest: false, occurrence: None };
+        let origin = Origin {
+            account: 3,
+            id: "AAMk-1=".into(),
+            change_key: "ck/1==".into(),
+            series: "AAMk-0=".into(),
+            guest: false,
+            occurrence: None,
+            original: None,
+        };
         let event = Event { id: 7, title: "Review".into(), origin: origin.clone(), ..Default::default() };
         let json = serde_json::to_string(&event).unwrap();
         assert!(json.contains(r#""origin":{"account":3,"id":"AAMk-1=","changeKey":"ck/1==","series":"AAMk-0="}"#), "{json}");
