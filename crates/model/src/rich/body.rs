@@ -404,9 +404,16 @@ impl RichBody {
     /// Put a pasted document over the selection. Plain text takes the font and size text is
     /// typed in for this message ([`RichBody::set_base_look`]), as the text around it does.
     pub fn paste(&mut self, fragment: &RichText) -> Result<(), ModelError> {
+        let plain = *fragment == RichText::from_plain(&fragment.text());
+        self.paste_as(fragment, plain)
+    }
+
+    /// [`RichBody::paste`], told whether what was pasted was plain text: links found in plain
+    /// text are added before it arrives here, and it still takes the message's font and size.
+    pub fn paste_as(&mut self, fragment: &RichText, plain: bool) -> Result<(), ModelError> {
         let sel = self.selection;
         let mut fragment = std::borrow::Cow::Borrowed(fragment);
-        if self.base != (None, None) && *fragment == RichText::from_plain(&fragment.text()) {
+        if self.base != (None, None) && plain {
             let len = fragment.len();
             let owned = fragment.to_mut();
             if let Some(font) = self.base.0.clone() {

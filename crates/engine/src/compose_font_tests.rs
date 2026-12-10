@@ -187,6 +187,20 @@ fn pasted_plain_text_takes_the_font_and_pasted_formatting_keeps_its_own() {
 }
 
 #[test]
+fn pasted_plain_text_with_a_link_in_it_takes_the_font_too() {
+    let mut s = session();
+    run(&mut s, "file.options", json!({"composeFont": "Montserrat", "composeSize": 11}));
+    run(&mut s, "mail.new", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"text": "Visit https://example.org today"}));
+    let text = s.compose.as_ref().unwrap().body.text().clone();
+    assert!(text.style_at(10).link.is_some(), "the address is still made a link");
+    for at in [2, 10, 28] {
+        assert_eq!(look_at(&s, at), (Some(montserrat()), Some(11)), "{at}");
+    }
+}
+
+#[test]
 fn changing_selected_text_leaves_the_font_for_what_is_typed_elsewhere() {
     for (command, params) in [("format.font", json!({"value": null, "from": 0, "to": 2})), ("format.clear", json!({"from": 0, "to": 2}))] {
         let mut s = session();

@@ -922,11 +922,23 @@ fn compose_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
     row(ui, tl!("Font for new mail"), |ui| {
         let ctx = ui.ctx().clone();
         crate::fonts::ask(&ctx);
-        let shown = font.as_ref().map_or_else(|| own.to_string(), |f| f.key().to_string());
-        let r = egui::ComboBox::from_id_salt("opt_compose_font").selected_text(shown).height(320.0).show_ui(ui, |ui| {
+        let shown = font.as_ref().map_or_else(
+            || own.to_string(),
+            |f| mailcraft_model::rich::Built::from_key(f.key()).map_or_else(|| f.key().to_string(), |b| b.label().to_string()),
+        );
+        let chosen = font.as_ref().map(|f| f.key().to_string());
+        let r = egui::ComboBox::from_id_salt("opt_compose_font").selected_text(shown.clone()).height(320.0).show_ui(ui, |ui| {
             if ui.selectable_label(font.is_none(), own).clicked() {
                 let _ = app.run("file.options", json!({"composeFont": null}));
             }
+            // The six MailCraft has fallbacks for come first, as in the Font menu; the installed
+            // families after them leave these out.
+            for built in mailcraft_model::rich::Built::ALL {
+                if ui.selectable_label(chosen.as_deref() == Some(built.key()), built.label()).clicked() {
+                    let _ = app.run("file.options", json!({"composeFont": built.label()}));
+                }
+            }
+            ui.separator();
             let key = egui::Id::unique("mailcraft-compose-font-search");
             let mut query: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
             crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut query).hint_text(tl!("Find a font")).char_limit(64).desired_width(190.0)));
@@ -936,7 +948,6 @@ fn compose_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
                 return;
             };
             let needle = query.trim().to_lowercase();
-            let chosen = font.as_ref().map(|f| f.key().to_string());
             for family in index.menu().iter().filter(|family| needle.is_empty() || family.folded.contains(&needle)).take(200) {
                 if ui.selectable_label(chosen.as_deref() == Some(family.folded.as_str()), family.name.as_str()).clicked() {
                     let value = format!("{}, {}", family.name, crate::fonts::generic_family(&ctx, &family.folded));
@@ -944,11 +955,17 @@ fn compose_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
                 }
             }
         });
+        // (Its name for a screen reader: the row's label is painted.)
+        r.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Font for new mail"));
+            info.current_text_value = Some(shown.clone());
+            info
+        });
         app.hit.add("optComposeFont", 0, r.response.rect);
     });
     row(ui, tl!("Size for new mail"), |ui| {
         let shown = size.map_or_else(|| own.to_string(), |n| n.to_string());
-        let r = egui::ComboBox::from_id_salt("opt_compose_size").selected_text(shown).show_ui(ui, |ui| {
+        let r = egui::ComboBox::from_id_salt("opt_compose_size").selected_text(shown.clone()).show_ui(ui, |ui| {
             if ui.selectable_label(size.is_none(), own).clicked() {
                 let _ = app.run("file.options", json!({"composeSize": null}));
             }
@@ -957,6 +974,11 @@ fn compose_options(app: &mut MailApp, ui: &mut Ui, _t: &Tokens) {
                     let _ = app.run("file.options", json!({"composeSize": n}));
                 }
             }
+        });
+        r.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Size for new mail"));
+            info.current_text_value = Some(shown.clone());
+            info
         });
         app.hit.add("optComposeSize", 0, r.response.rect);
     });
