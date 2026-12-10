@@ -3403,7 +3403,7 @@ msgstr "קטגוריות מהשרת של {address}. מבקש את הרשאתכם
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
 msgid "Categories from {address}'s server. Checking whether MailCraft may change them…"
-msgstr "קטגוריות מהשרת של {address}. בודק אם MailCraft רשאי לשנות אותן…"
+msgstr "קטגוריות מהשרת של {address}. בדיקה אם MailCraft רשאי לשנות אותן…"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -3451,7 +3451,7 @@ msgstr "קטגוריות: מבקש את הרשאתכם…"
 #: crates/ui-egui/src/category_sync.rs
 #, fuzzy
 msgid "Categories: checking…"
-msgstr "קטגוריות: בודק…"
+msgstr "קטגוריות: בדיקה…"
 
 #. interface
 #: crates/ui-egui/src/category_sync.rs
@@ -13227,7 +13227,7 @@ msgstr "בשרת"
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "On the server · Searching…"
-msgstr "בשרת · מחפש…"
+msgstr "בשרת · חיפוש…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -21381,7 +21381,7 @@ msgstr "תעודת האבטחה של השרת מיועדת לשם של שרת א
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "The server's certificate isn't trusted, so nothing was sent to it."
-msgstr "האישור של השרת אינו מהימן, ולכן לא נשלח אליו דבר."
+msgstr "תעודת השרת אינה מהימנה, ולכן לא נשלח אליו דבר."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -21856,7 +21856,7 @@ msgstr "היה גם טקסט שלא הוצפן ושאף אחד לא חתם על�
 #, fuzzy
 msgid "There was also {n} file that wasn't encrypted. It is listed first, marked not encrypted."
 msgid_plural "There were also {n} files that weren't encrypted. They are listed first, marked not encrypted."
-msgstr[0] "היה גם קובץ {n} שלא הוצפן. הוא מופיע ראשון, מסומן כלא מוצפן."
+msgstr[0] "היה גם {n} קובץ שלא הוצפן. הוא מופיע ראשון, מסומן כלא מוצפן."
 msgstr[1] "היו גם {n} קבצים שלא הוצפנו. הם מופיעים ראשונים, מסומנים כלא מוצפנים."
 
 #. interface
@@ -23523,7 +23523,7 @@ msgstr "יש להקליד שם בתיבת החיפוש כדי לחפש ברשי�
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Type the account's password with Send/Receive first, then change your automatic replies."
-msgstr "יש להקליד תחילה את סיסמת החשבון בשליחה/קבלה, ולאחר מכן לשנות את התשובות האוטומטיות."
+msgstr "יש ללחוץ על „שליחה/קבלה”, להקליד את סיסמת החשבון ורק לאחר מכן לשנות את התשובות האוטומטיות."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24051,13 +24051,13 @@ msgstr "יש להמתין לסיום התצוגה המקדימה של הקובץ
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Waiting"
-msgstr "ממתין"
+msgstr "המתנה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Waiting for MailCraft's Google registration"
-msgstr "ממתין לרישום של MailCraft ב־Google"
+msgstr "המתנה לרישום של MailCraft ב־Google"
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -24075,7 +24075,7 @@ msgstr "ההמתנה לאישור הופסקה באופן בלתי צפוי"
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
 msgid "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again"
-msgstr "ממתין לאישור לשינוי אנשי הקשר של חשבון זה בשרת: קובץ › מידע › בקשה מחדש"
+msgstr "המתנה לאישור לשינוי אנשי הקשר של חשבון זה בשרת: קובץ › מידע › בקשה מחדש"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -27578,7 +27578,7 @@ msgstr "לא ניתן לקרוא את התעודה הדיגיטלית"
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "the certificate has a critical extension that isn't known here, so it isn't used"
-msgstr "לאישור יש הרחבה קריטית שאינה מוכרת כאן, ולכן אין בו שימוש"
+msgstr "לתעודה יש הרחבה קריטית שאינה מוכרת כאן, ולכן אין בה שימוש"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
