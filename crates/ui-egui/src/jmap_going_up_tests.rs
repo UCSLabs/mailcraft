@@ -83,7 +83,7 @@ fn a_change_and_a_message_go_with_a_run_that_is_due_by_itself_and_the_answers_ar
     app.poll_sync();
     assert!(app.syncing());
     assert!(app.session.mailbox.message(lunch).is_none() && outbox(&app, ada) == 0);
-    assert!(app.session.mailbox.message(one).and_then(|m| m.server.as_ref()).is_some_and(|server| server.read));
+    assert!(app.session.mailbox.message(one).and_then(|m| m.server.as_ref()).is_some_and(|server| server.read == Some(true)));
     let row = |app: &MailApp| app.session.sync_progress.accounts.iter().find(|r| r.account == ada).map(|r| r.sent);
     assert_eq!(row(&app), Some(1));
     tx.send(last(&job, JmapMailResult { whole: true, ..Default::default() })).unwrap();
@@ -243,6 +243,36 @@ fn a_run_that_sent_as_many_as_a_run_sends_is_followed_at_once_by_one_for_the_res
     assert!(!app.syncing());
     assert_eq!((outbox(&app, ada), app.waiting_to_go(ada)), (1, 1), "one of {} still waits", all.len());
     // What is left is not something the server turned down: the next look starts a run for it.
+    app.session.driver.round.push_checked = 0.0;
+    app.auto_sync();
+    app.auto_sync();
+    let [(job, _tx)]: [_; 1] = taken(&jobs).try_into().ok().unwrap();
+    assert_eq!(job.request.sends.len(), 1);
+}
+
+#[test]
+fn a_delivery_receipt_notice_does_not_hold_back_what_is_still_queued() {
+    let (mut app, accounts, jobs) = window(&["ada@example.org"]);
+    let ada = accounts[0];
+    with_mail(&mut app, ada, &jobs);
+    let most = mailcraft_model::sync::MAX_SENDS;
+    let _all: Vec<Id> = (0..=most).map(|n| written(&mut app, ada, &format!("Note {n}"))).collect();
+    app.session.driver.set_auto_sync(true);
+    app.session.prefs.sync_minutes = 0;
+    app.auto_sync();
+    app.auto_sync();
+    let [(job, tx)]: [_; 1] = taken(&jobs).try_into().ok().unwrap();
+    assert_eq!(job.request.sends.len(), most);
+    // The send went. The notice is not a refusal, so the one still queued goes at once.
+    if let Some(id) = job.request.sends.first().map(|up| up.message) {
+        app.session.mailbox.message_mut(id).unwrap().delivery_receipt = true;
+    }
+    let sent = |message: Id| SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+    let sent: Vec<SendDone> = job.request.sends.iter().map(|up| sent(up.message)).collect();
+    tx.send(last(&job, JmapMailResult { whole: true, sent, ..Default::default() })).unwrap();
+    app.poll_sync();
+    assert!(!app.syncing());
+    assert!(app.session.sync_status.contains("without a delivery receipt"), "{}", app.session.sync_status);
     app.session.driver.round.push_checked = 0.0;
     app.auto_sync();
     app.auto_sync();

@@ -155,11 +155,13 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
     let ink = if overdue { t.overdue } else { t.text };
-    // A message under its open conversation starts its first text a step further in (#503).
+    // A message under its open conversation starts its first text a step further in (#503);
+    // a conversation's own row starts past its arrow in the first cell (#2475).
     let mut indent = if under { super::UNDER_INDENT } else { 0.0 };
-    for (column, cell) in cells(&app.session.prefs.columns, rect) {
+    for (i, (column, cell)) in cells(&app.session.prefs.columns, rect).into_iter().enumerate() {
         let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
-        let mut left = cell.min.x + 7.0;
+        let arrow_end = if i == 0 && members > 1 { rect.min.x + super::TEXT_LEFT } else { cell.min.x };
+        let mut left = (cell.min.x + 7.0).max(arrow_end);
         let text = match column {
             Column::From => {
                 left += std::mem::take(&mut indent);
@@ -207,7 +209,10 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             _ => None,
         };
         if let Some(icon) = icon {
-            icons::paint(&p, Rect::from_center_size(cell.center(), vec2(14.0, 14.0)), icon, ink, t.accent);
+            let cx = cell.center().x.max(arrow_end + 7.0);
+            if cx + 7.0 <= cell.max.x {
+                icons::paint(&p, Rect::from_center_size(pos2(cx, cell.center().y), vec2(14.0, 14.0)), icon, ink, t.accent);
+            }
         }
         // The server says its sender's checks failed, or its name hides another address (#508):
         // the mark the list without columns shows, before the name.
