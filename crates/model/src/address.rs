@@ -179,11 +179,21 @@ pub fn format_list_capped(list: &[Address], max: usize) -> (String, usize) {
 
 /// [`format_list_capped`] as names are shown (#454): each person by [`Address::shown_full`], a
 /// name at most `name_chars` characters, one that shows nothing at all left out; at most `max` of
-/// them, and how many more there were.
+/// them, and how many more there were. Nothing and no count when nobody on the whole list shows
+/// anything.
 pub fn shown_list_capped(list: &[Address], max: usize, name_chars: usize) -> (String, usize) {
     let shown = list.get(..max).unwrap_or(list);
     let line = shown.iter().map(|who| who.shown_full(name_chars)).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("; ");
-    (line, list.len().saturating_sub(shown.len()))
+    let rest = list.get(shown.len()..).unwrap_or_default();
+    // (The rest is looked at only when the first ones all show nothing.)
+    if line.is_empty() && rest.iter().all(|who| who.shown_full(name_chars).is_empty()) {
+        return (String::new(), 0);
+    }
+    // (The count is of everybody past the first ones, somebody who shows nothing among them
+    // included, on purpose. Such an entry, with no address and a name of nothing but characters
+    // that show nothing, is only in a line a sender made up so; there it makes the count a little
+    // high and hides nobody, which isn't worth one more rule here.)
+    (line, rest.len())
 }
 
 /// Text between quotes with each `\x` read as `x`.

@@ -59,6 +59,19 @@ fn a_printed_message_names_its_people_as_names_are_shown() {
     let c = s.compose.as_ref().unwrap();
     let quoted = c.quote.as_ref().map_or_else(|| c.body.plain(), |q| q.text.clone());
     assert!(quoted.contains("To: bo@example.org; Ann Lee <ann@example.org>") && !quoted.contains("Cc:"), "{quoted}");
+
+    // Nor when there are more of them than a line names: no line, and no count of nobody.
+    let mut m = s.mailbox.message(id).unwrap().clone();
+    m.id = 0;
+    m.to = vec![who("\u{200b}", ""); 201];
+    m.cc = vec![who("\u{200b}", ""); 101];
+    let crowd = s.mailbox.add_message(m).unwrap();
+    let docs = s.print_docs(&Request { ids: vec![crowd], ..Request::default() }).unwrap();
+    assert!(docs[0].fields.iter().all(|(label, _)| label != "To:" && label != "Cc:"), "{:?}", docs[0].fields);
+    s.run("mail.reply", &json!({"id": crowd})).unwrap();
+    let c = s.compose.as_ref().unwrap();
+    let quoted = c.quote.as_ref().map_or_else(|| c.body.plain(), |q| q.text.clone());
+    assert!(!quoted.contains("To:") && !quoted.contains("Cc:"), "{quoted}");
 }
 
 #[test]

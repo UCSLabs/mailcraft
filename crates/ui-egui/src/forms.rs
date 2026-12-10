@@ -1485,7 +1485,7 @@ mod event {
             let shown = |text: &str| crate::forms::kit::shown(text, 120);
             let mut name = shown(&who.name);
             if name.is_empty() && known && look_up {
-                name = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| shown(&c.name())).unwrap_or_default();
+                name = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(120)).unwrap_or_default();
             }
             if name.is_empty() {
                 name = shown(&who.email);

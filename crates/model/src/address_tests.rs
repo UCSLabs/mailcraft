@@ -52,4 +52,11 @@ fn a_name_beside_its_address_is_shown_cleaned() {
     let list = [who("Ann\u{200b}", "ann@example.org"), who("\u{200b}", ""), who("Bo\nRay", "bo@example.org"), who("", "cy@example.org")];
     assert_eq!(shown_list_capped(&list, 10, 200), ("Ann <ann@example.org>; Bo Ray <bo@example.org>; cy@example.org".to_string(), 0));
     assert_eq!(shown_list_capped(&list, 1, 200), ("Ann <ann@example.org>".to_string(), 3));
+
+    // Nobody on the whole list shows anything: no names and no count. Somebody past the first
+    // ones who does is counted.
+    let mut blank = vec![who("\u{200b}", ""); 101];
+    assert_eq!(shown_list_capped(&blank, 100, 200), (String::new(), 0));
+    blank.push(who("", "dee@example.org"));
+    assert_eq!(shown_list_capped(&blank, 100, 200), (String::new(), 2));
 }
