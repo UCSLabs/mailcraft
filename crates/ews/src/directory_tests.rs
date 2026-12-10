@@ -3,7 +3,7 @@
 //! What the calendar operations read and write: the shapes of `FindItem`, `FindFolder` and a
 //! calendar item, held to what the model keeps.
 
-use mailcraft_model::remote::{EventFields, RemoteEventKind};
+use mailcraft_model::remote::{EventFields, EventTime, EventZones, RemoteEventKind};
 
 use super::*;
 use crate::reply::Reply;
@@ -261,6 +261,37 @@ fn a_new_event_s_parts_are_in_the_schema_s_order() {
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{written}");
     // A series counts from its own first day, a day as the schema has it.
     assert!(written.contains("<t:StartDate>2027-01-15</t:StartDate>") && written.contains("<t:DaysOfWeek>Friday</t:DaysOfWeek>"), "{written}");
+}
+
+/// The zone written to a server is named as the server names it: an Exchange server refuses the
+/// IANA name ("A time zone with the specified ID could not be found."), and a zone read from the
+/// server (a Windows name) goes out unchanged. A zone Windows has no name for goes as it came.
+#[test]
+fn a_written_event_names_its_zone_as_the_server_does() {
+    let event = RemoteEvent { title: "Stand".into(), start: 1_800_000_000, end: 1_800_003_600, ..RemoteEvent::default() };
+    let written = calendar_item(&event, "Europe/Berlin", None).unwrap().write();
+    assert!(
+        written.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && written.contains(r#"<t:EndTimeZone Id="W. Europe Standard Time""#),
+        "{written}"
+    );
+    assert!(!written.contains("Europe/Berlin"), "{written}");
+    let read_back = calendar_item(&event, "W. Europe Standard Time", None).unwrap().write();
+    assert!(read_back.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{read_back}");
+    let unknown = calendar_item(&event, "Mars/Olympus_Mons", None).unwrap().write();
+    assert!(unknown.contains(r#"<t:StartTimeZone Id="Mars/Olympus_Mons""#), "{unknown}");
+    let time = Some(EventTime { start: 1_800_000_000, end: 1_800_003_600, all_day: false });
+    // A change names the zone the server has for the event when it knows one; else the clock
+    // the send/receive runs by, said the server's way too.
+    let fields = EventFields {
+        time,
+        zones: Some(EventZones { start: "W. Europe Standard Time".into(), end: "W. Europe Standard Time".into() }),
+        ..EventFields::default()
+    };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#), "{changed}");
+    let fields = EventFields { time, ..EventFields::default() };
+    let changed = update_event(&fields, "id-1", "key-1", false, "Europe/Berlin").unwrap().write();
+    assert!(changed.contains(r#"<t:StartTimeZone Id="W. Europe Standard Time""#) && !changed.contains("Europe/Berlin"), "{changed}");
 }
 
 /// A contacts listing gives ids and counts what it put in the page, whatever it was; the request
