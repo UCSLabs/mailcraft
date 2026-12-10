@@ -882,7 +882,7 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
-    async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
+    pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut offset = 0u32;
         let mut capped = false;
@@ -917,9 +917,9 @@ impl<E: HttpExchange> Run<'_, E> {
             for contact in page.ids {
                 if repeated.as_deref().is_some_and(|last| last == contact.0.as_str()) {
                     // (The entry the page before ended with: the step back asked for it again.
-                    // Its newer version stands, when the listing says one — the entry sits at
-                    // the end of what was taken (#1365 review).)
-                    if let Some(prior) = ids.last_mut().filter(|prior| prior.0 == contact.0) {
+                    // Its newer version stands, when the listing says one — looked up by id,
+                    // since a shift can move other entries behind it first (#1365 review).)
+                    if let Some(prior) = ids.iter_mut().rev().find(|prior| prior.0 == contact.0) {
                         prior.1.clone_from(&contact.1);
                     }
                     continue;
@@ -953,7 +953,26 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        Ok((ids, listed))
+        // (A listing that shifted between pages can name a contact again from further back than
+        // the expected repeat at the page end: one entry per id, and the newer version's key
+        // stands - a second entry would read the contact twice and spend a second place of the
+        // run's room on it, where another contact could still have fit (#1365 review).)
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut once: Vec<(String, String)> = Vec::with_capacity(ids.len());
+        for (id, key) in ids {
+            match at.get(&id) {
+                Some(&place) => {
+                    if let Some(prior) = once.get_mut(place) {
+                        prior.1.clone_from(&key);
+                    }
+                }
+                None => {
+                    at.insert(id.clone(), once.len());
+                    once.push((id, key));
+                }
+            }
+        }
+        Ok((once, listed))
     }
 
     /// The account's own books the first pass left short, after the picked public books had

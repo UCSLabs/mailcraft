@@ -121,6 +121,9 @@ struct PublicServer {
     fallback_share: bool,
     /// `pf-stall` lists no entries and never says it is the last page.
     stalled_book: bool,
+    /// The own book `o-shift`: the second page shifts back past the seam and names two
+    /// entries again - one of them at a newer version.
+    own_shift: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -179,6 +182,7 @@ impl PublicServer {
             batch_two_pages: false,
             fallback_share: false,
             stalled_book: false,
+            own_shift: false,
             shifted_book: false,
             old_at_cap: false,
             busy_at_cap: false,
@@ -424,6 +428,19 @@ impl HttpExchange for PublicServer {
         } else if find_item && self.stalled_book && body.contains("Id=\"pf-stall\"") {
             // (A page that lists nothing and never says it is the last: the walk can't advance.)
             Some(items_raw("", 0, false))
+        } else if find_item && self.own_shift && body.contains("Id=\"o-shift\"") {
+            // (The own book, three to a page: the second page shifts back past the seam and
+            // names o-1 and o-2 again, o-2 at a newer version.)
+            let off: u32 = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
+            if off == 0 {
+                let page: String = (0..3).map(|i| format!("<t:Contact><t:ItemId Id=\"o-{i}\" ChangeKey=\"K1\"/></t:Contact>")).collect();
+                Some(items_raw(&page, 4, false))
+            } else {
+                let page = "<t:Contact><t:ItemId Id=\"o-1\" ChangeKey=\"K1\"/></t:Contact>\
+                            <t:Contact><t:ItemId Id=\"o-2\" ChangeKey=\"K2\"/></t:Contact>\
+                            <t:Contact><t:ItemId Id=\"o-3\" ChangeKey=\"K1\"/></t:Contact>";
+                Some(items_raw(page, 4, true))
+            }
         } else if body.contains("<m:GetItem") && self.turned_tight && body.contains("Id=\"ev-u\"") {
             // (The view's batch: the new appointment, and the turned one as a single.)
             Some(response(
@@ -1793,6 +1810,32 @@ fn a_copy_that_fails_the_byte_budget_gives_the_masters_place_back() {
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::SeriesMaster, "the master came back, the oversize copy didn't");
     assert_eq!(turned.change_key, "K1", "the listing's version of the master");
     assert!(!download.complete, "the copy the budget refused waits for the next read");
+}
+
+#[test]
+fn a_shifted_own_listing_names_each_contact_once() {
+    // (The own book shifts between its pages and names contacts again from further back than
+    // the seam: one entry per id, the newer version's key standing. A second entry would read
+    // the contact twice and spend a second place of the run's room where another contact could
+    // still have fit - and the listing stays not whole all the same (#1365 review).)
+    let server = PublicServer { own_shift: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("o-shift").unwrap(),
+        change_key: None,
+        display_name: "Own shifted".to_owned(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: String::new(),
+        rights: mailcraft_model::Rights::Read,
+    };
+    let (ids, listed) = crate::standin::block_on(run.list_book(&folder, None)).unwrap().ok().unwrap();
+    let held: Vec<(&str, &str)> = ids.iter().map(|(id, key)| (id.as_str(), key.as_str())).collect();
+    assert_eq!(held, [("o-0", "K1"), ("o-1", "K1"), ("o-2", "K2"), ("o-3", "K1")], "one entry per contact, the newer key standing");
+    assert!(!listed, "the shift keeps the listing not whole");
+    nothing_written(&server);
 }
 
 #[test]
