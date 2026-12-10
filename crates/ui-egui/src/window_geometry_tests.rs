@@ -62,15 +62,12 @@ fn a_window_started_hidden_keeps_the_saved_geometry_until_it_is_shown() {
     let raw = input_with_size(nothing.clone(), content);
     assert_eq!(WindowGeometry::track(None, &raw, 1.0).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
     // Started hidden and not shown yet: what was saved before stays, default or not.
-    assert_eq!(WindowGeometry::track_unless_hidden(true, Some(false), Some(saved()), &nothing, content), Some(saved()));
-    assert_eq!(WindowGeometry::track_unless_hidden(true, None, None, &nothing, content), None);
+    assert_eq!(WindowGeometry::track_unless_hidden(true, Some(false), Some(saved()), &raw, 1.0), Some(saved()));
+    assert_eq!(WindowGeometry::track_unless_hidden(true, None, None, &raw, 1.0), None);
     // Shown, so the window's own geometry is tracked again.
-    assert_eq!(
-        WindowGeometry::track_unless_hidden(false, Some(true), Some(saved()), &nothing, content).map(|g| (g.width, g.height)),
-        Some((1440.0, 920.0))
-    );
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(true), Some(saved()), &raw, 1.0).map(|g| (g.width, g.height)), Some((1440.0, 920.0)));
     // Where the system doesn't say whether the window is visible, it is taken as visible.
-    assert_eq!(WindowGeometry::track_unless_hidden(false, None, Some(saved()), &nothing, content), WindowGeometry::track(Some(saved()), &raw, 1.0));
+    assert_eq!(WindowGeometry::track_unless_hidden(false, None, Some(saved()), &raw, 1.0), WindowGeometry::track(Some(saved()), &raw, 1.0));
 }
 
 #[test]
@@ -79,9 +76,19 @@ fn a_window_the_system_says_is_not_visible_keeps_the_saved_geometry() {
     // had already unmapped the window: it is still not on screen, so its drawn size is not saved.
     let nothing = egui::ViewportInfo::default();
     let content = egui::vec2(1440.0, 920.0);
-    let _raw = input_with_size(nothing.clone(), content);
-    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), Some(saved()), &nothing, content), Some(saved()));
-    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), None, &nothing, content), None);
+    let raw = input_with_size(nothing.clone(), content);
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), Some(saved()), &raw, 1.0), Some(saved()));
+    assert_eq!(WindowGeometry::track_unless_hidden(false, Some(false), None, &raw, 1.0), None);
+}
+
+#[test]
+fn track_unless_hidden_applies_zoom() {
+    // With zoom 2.0, a 400 × 260 content size is saved as 800 × 520.
+    let nothing = egui::ViewportInfo::default();
+    let content = egui::vec2(400.0, 260.0);
+    let raw = input_with_size(nothing.clone(), content);
+    let g = WindowGeometry::track_unless_hidden(false, Some(true), Some(saved()), &raw, 2.0);
+    assert_eq!(g.map(|g| (g.width, g.height)), Some((800.0, 520.0)));
 }
 
 #[test]

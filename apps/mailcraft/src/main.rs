@@ -273,7 +273,7 @@ impl eframe::App for App {
         // unmapped it, and clearing the hidden start does not put it back on screen.
         let started_hidden = self.6.started_hidden();
         let visible = frame.winit_window().and_then(|w| w.is_visible());
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(started_hidden, visible, prev, i.viewport(), i.viewport_rect().size()));
+        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(started_hidden, visible, prev, &i.raw, ctx.zoom_factor()));
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {

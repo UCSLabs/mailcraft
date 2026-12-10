@@ -80,20 +80,11 @@ impl WindowGeometry {
     /// says isn't visible (`visible`, as the window reports it: clearing the hidden start does not
     /// by itself put a window that is still unmapped back on screen). `None` where the system
     /// doesn't say (Wayland), which counts as visible.
-    pub fn track_unless_hidden(
-        started_hidden: bool,
-        visible: Option<bool>,
-        prev: Option<Self>,
-        info: &egui::ViewportInfo,
-        content_size: egui::Vec2,
-    ) -> Option<Self> {
+    pub fn track_unless_hidden(started_hidden: bool, visible: Option<bool>, prev: Option<Self>, raw: &egui::RawInput, zoom: f32) -> Option<Self> {
         if started_hidden || visible == Some(false) {
             return prev;
         }
-        let mut raw = egui::RawInput::default();
-        raw.viewports.insert(egui::ViewportId::ROOT, info.clone());
-        raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, content_size));
-        Self::track(prev, &raw, 1.0)
+        Self::track(prev, raw, zoom)
     }
 
     /// `None` for a size that isn't positive and finite. Otherwise the size is clamped to
