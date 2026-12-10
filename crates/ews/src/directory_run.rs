@@ -470,10 +470,11 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The public folders' calendars and books the owner picked, and their listing when asked.
         if mailbox.is_none() {
-            let said = out.errors.len();
-            self.public_folders(request, out, &mut room, &mut events_room).await?;
-            // (Anything the public folders left out is said, and keeps the list short of whole.)
-            only_room &= out.errors.len() == said;
+            // (Only the calendars the public phase left short keep the list short of whole for
+            // the retry: the books' troubles are said, but say nothing about the calendar
+            // inventory (#1365 review).)
+            let cal_short = self.public_folders(request, out, &mut room, &mut events_room).await?;
+            only_room &= !cal_short;
         }
         // (The share of events kept for the public calendars is no longer needed: what they left
         // goes to the own calendars it cut short.)
@@ -1298,7 +1299,21 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             for item in page.items {
+                // (A window later in the walk that names an item already walked: only a matching,
+                // nonempty version says the copy read a moment ago still stands. A newer key or a
+                // missing one says it may be stale — the reused copy gives its room back and the
+                // item is read again; one still on the unread list is read fresh anyway (#1365
+                // review).)
                 if !seen.insert(item.id.clone()) {
+                    let stale =
+                        reused.iter().position(|event| event.id == item.id && (item.change_key.is_empty() || event.change_key != item.change_key));
+                    if let Some(at) = stale {
+                        let held = reused.swap_remove(at);
+                        room.give_back(std::slice::from_ref(&held));
+                        if !listed.contains(&item.id) {
+                            listed.push(item.id.clone());
+                        }
+                    }
                     continue;
                 }
                 if listed.len().saturating_add(reused.len()) >= left {

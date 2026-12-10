@@ -113,7 +113,7 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
-    ) -> Result<(), Asked> {
+    ) -> Result<bool, Asked> {
         // (Where requests about the public folders go, when the server says.)
         let hierarchy = if request.browse_public || !request.public.is_empty() { self.hierarchy_route(request).await? } else { None };
         // (The listing the owner asked for comes first: a picked folder that keeps ending the run
@@ -254,7 +254,10 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         room: &mut ContactsRoom,
         events: &mut EventsRoom,
-    ) -> Result<(), Asked> {
+    ) -> Result<bool, Asked> {
+        // (Whether the calendars of the picked folders were left short here: said apart from the
+        // books' troubles, which say nothing about the calendar inventory (#1365 review).)
+        let mut cal_said = false;
         // (How many picked books still wait for their contacts: each gets a share of the run's
         // contact room, so a large one can't leave the later picks empty (#1270 review).)
         let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
@@ -308,6 +311,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.errors.push(
                             "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
                         );
+                        cal_said = true;
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
@@ -359,9 +363,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.)
-                        Err(_) => out
-                            .errors
-                            .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned()),
+                        Err(_) => {
+                            out.errors
+                                .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
+                            cal_said = true;
+                        }
                     }
                 }
                 PublicFolderKind::Contacts => {
@@ -435,6 +441,7 @@ impl<E: HttpExchange> Run<'_, E> {
             out.errors.push(format!(
                 "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
             ));
+            cal_said = true;
         }
         // (Rounds over the books whose share of the room ran out: capacity the other picks left
         // unused reaches them, each round listing its book again and keeping the contacts earlier
@@ -567,7 +574,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 "Couldn't read all of {partial} address book(s) in the public folders: only part of them is here, and nothing of the rest is taken for gone"
             ));
         }
-        Ok(())
+        Ok(cal_said)
     }
 
     /// The contacts of one public address book, and whether they are all of them: the ids are

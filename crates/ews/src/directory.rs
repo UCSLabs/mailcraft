@@ -274,12 +274,16 @@ impl GetCalendarItems {
         let messages = reply.messages("GetItem")?;
         let mut out: Vec<Got> = messages
             .iter()
-            .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(self.ids.iter())
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_calendar)
+                    // (An item under another id than was asked for is not this one's answer: it
+                    // may not stand in for the asked item, and the read of the asked one isn't
+                    // whole (#1365 review).)
+                    .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
                 Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => Got::Gone,
                 Err(_) => Got::Failed,

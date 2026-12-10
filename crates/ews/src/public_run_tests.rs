@@ -90,6 +90,15 @@ struct PublicServer {
     /// Answer the second lookup of the Contacts folder, and the listing after the picked books,
     /// with a different physical folder `pf-main2` standing under the Contacts name.
     moved_default: bool,
+    /// Answer the read of `ev-1` with an item under another id: `ev-x` in its response place.
+    wrong_item: bool,
+    /// Answer the picked calendar `pf-stale` so a later view window names `ev-s` at a newer
+    /// version than the first one lists and the probe read.
+    stale_reuse: bool,
+    /// Say it is denied to every listing of the picked book `pf-m-0`.
+    deny_book: bool,
+    /// Say it is denied to every view of the picked calendar `pf-holidays`.
+    deny_calendar: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -137,6 +146,10 @@ impl PublicServer {
             busy: false,
             deny_contact_root: false,
             moved_default: false,
+            wrong_item: false,
+            stale_reuse: false,
+            deny_book: false,
+            deny_calendar: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -280,6 +293,49 @@ impl HttpExchange for PublicServer {
             // (The second inventory, made once the picked books have had their turn: the server
             // turns the mailbox listing away.)
             Some(refused("FindFolder", "ErrorAccessDenied"))
+        } else if find_item
+            && ((self.deny_book && body.contains("Id=\"pf-m-0\""))
+                || (self.deny_calendar && body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"")))
+        {
+            Some(refused("FindItem", "ErrorAccessDenied"))
+        } else if find_item && self.stale_reuse && body.contains("Id=\"pf-stale\"") && !body.contains("<m:CalendarView") {
+            // (The plain list, id and version only.)
+            Some(items("<t:CalendarItem><t:ItemId Id=\"ev-s\" ChangeKey=\"K1\"/></t:CalendarItem>"))
+        } else if find_item && self.stale_reuse && body.contains("<m:CalendarView") && body.contains("Id=\"pf-stale\"") {
+            // (The first view page isn't the last and names the item at its old version; the
+            // first half-window after it names it at a newer one — an edit between the reads.)
+            let views = self.asked().iter().filter(|b| b.contains("<m:CalendarView") && b.contains("Id=\"pf-stale\"")).count();
+            let page = |key: &str| {
+                format!(
+                    "<t:CalendarItem><t:ItemId Id=\"ev-s\" ChangeKey=\"{key}\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                     <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>"
+                )
+            };
+            if views == 1 {
+                Some(items_raw(&page("K1"), 1, false))
+            } else if views == 2 {
+                Some(items_raw(&page("K2"), 1, true))
+            } else {
+                Some(items_raw("", 0, true))
+            }
+        } else if body.contains("<m:GetItem") && self.stale_reuse && body.contains("Id=\"ev-s\"") {
+            // (The first read finds the old version, the second — after the newer listing — the
+            // edited one.)
+            let n = self.asked().iter().filter(|b| b.contains("<m:GetItem") && b.contains("Id=\"ev-s\"")).count();
+            let key = if n <= 1 { "K1" } else { "K2" };
+            Some(response(
+                "GetItem",
+                &format!(
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-s\" ChangeKey=\"{key}\"/><t:Subject>Stand</t:Subject>\
+                     <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                     <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-s</t:UID></t:CalendarItem></m:Items>\
+                     </m:GetItemResponseMessage>"
+                ),
+            ))
+        } else if body.contains("<m:GetItem") && self.wrong_item && body.contains("Id=\"ev-1\"") {
+            // (The answer's response place brings another item than was asked.)
+            Some(response("GetItem", &event_whole().replace("Id=\"ev-1\"", "Id=\"ev-x\"")))
         } else if body.contains("<m:GetFolder")
             && self.moved_default
             && body.contains("Id=\"contacts\"")
@@ -1418,6 +1474,71 @@ fn a_second_default_folder_under_the_contacts_name_adds_nothing_to_the_first_boo
     assert!(!ids.contains("c-z-1"), "the moved default's contact is no part of the first book: {}", own.contacts.len());
     assert!(!own.contacts.is_empty() && !own.complete, "the first pass's contacts stand, still cut short");
     nothing_written(&server);
+}
+
+#[test]
+fn a_calendar_item_under_another_id_than_was_asked_fails_that_read() {
+    // (A response place that brings another appointment than was asked is not an answer for the
+    // asked one: it may not stand in for it, and a download that accepted it could remove the
+    // cached appointment the server still lists (#1365 review).)
+    let server = PublicServer { wrong_item: true, ..PublicServer::new() };
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert!(events.events.iter().all(|e| e.id != "ev-x"), "an item under another id stands in for nothing");
+    assert!(!events.complete, "the asked appointment is unread: the download isn't whole");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_later_view_entry_at_a_newer_version_renews_the_reused_copy() {
+    // (A truncated view walks its windows in turn. The first names an appointment at the version
+    // the probe read, and the copy is taken over; a later window names it at a newer one — an
+    // edit between the reads. The stale copy must give its place back and the appointment be
+    // read again (#1365 review).)
+    let server = PublicServer { stale_reuse: true, ..PublicServer::new() };
+    let public = vec![picked("pf-stale", "Edited while read", PublicFolderKind::Calendar)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let events = result.events.iter().find(|d| d.calendar == "pf-stale").unwrap();
+    let held: Vec<(&str, &str)> = events.events.iter().map(|e| (e.id.as_str(), e.change_key.as_str())).collect();
+    assert_eq!(held, [("ev-s", "K2")], "the newer version the walk saw is what comes down: {events:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_failed_public_book_says_nothing_about_the_calendar_inventory() {
+    // (The books' troubles are said, but the calendar list's wholeness may not hang on them: a
+    // book that can't be read leaves the retry's hold on the calendar inventory unbroken, or a
+    // calendar list that came whole would still keep cached calendars the server no longer
+    // names (#1365 review).)
+    let server = PublicServer { shares: true, deny_book: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(1);
+    let mut events = crate::directory_run::EventsRoom::keeping_back(0);
+    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    assert!(!cal_short, "a book the server turns away is no short in the calendar inventory");
+    assert!(!out.errors.is_empty(), "and its trouble is still said");
+}
+
+#[test]
+fn a_failed_public_calendar_keeps_the_calendar_inventory_short() {
+    // (The other side of the same line: a calendar the run couldn't read is a short in the
+    // calendar inventory, and the retry must not call the list whole over it (#1365 review).)
+    let server = PublicServer { deny_calendar: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::keeping_back(1);
+    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    assert!(cal_short, "a calendar that couldn't be read keeps the inventory short");
+    assert!(out.errors.iter().any(|e| e.contains("calendar")), "and is said: {:?}", out.errors);
 }
 
 #[test]
