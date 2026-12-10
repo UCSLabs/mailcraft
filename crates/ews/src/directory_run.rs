@@ -834,7 +834,17 @@ impl<E: HttpExchange> Run<'_, E> {
             download.email = request.email.clone();
             download.group.clone_from(&short.group);
             match at.and_then(|at| out.events.get_mut(at)) {
-                Some(old) if download.complete || download.events.len() > old.events.len() => *old = download,
+                // (A complete retry stands for the whole stretch and replaces. An incomplete one
+                // may hold more events than the cut read yet have lost one of them - its answer
+                // says nothing about where that one went, so it replaces only when every held
+                // event is in it too (#1365 review).)
+                Some(old)
+                    if download.complete
+                        || (download.events.len() > old.events.len()
+                            && old.events.iter().all(|held| download.events.iter().any(|fresh| fresh.id == held.id))) =>
+                {
+                    *old = download
+                }
                 Some(_) => continue,
                 None => out.events.push(download),
             }

@@ -1220,10 +1220,14 @@ fn a_wide_public_tree_spends_the_folder_budget_rather_than_the_request_cap() {
     // (The walk was cut where its budget ran out: folders stayed unlooked at, and the listing
     // says so instead of passing as the whole tree (#1365 review).)
     assert!(result.public_partial);
-    let public = server.asked().iter().filter(|b| b.contains("publicfoldersroot") || b.contains("Id=\"pf-")).count();
-    // (Pages of two hundred folders spend the budget of folders to look at after ten of them; the
-    // walk ends there, rather than asking once more for every folder it had queued, up to the cap.)
-    assert!(public <= MAX_LOOKED_AT / PAGE as usize + 2, "{public} requests");
+    let roots = server.asked().iter().filter(|b| b.contains("publicfoldersroot")).count();
+    let children = server.asked().iter().filter(|b| b.contains("Id=\"pf-")).count();
+    // (Pages of two hundred folders spend the budget of two thousand folders to look at after
+    // ten of them - and a reader that stopped at the result cap after two pages would pass a
+    // mere upper bound. The budget, not the cap, must end the walk: all ten root pages asked,
+    // and no descent into their children.)
+    assert_eq!(roots, MAX_LOOKED_AT / PAGE as usize, "the walk spends the look budget to its last folder: {roots} root pages");
+    assert_eq!(children, 0, "the budget was spent on root pages: no child is asked about");
     nothing_written(&server);
 }
 
@@ -1894,6 +1898,13 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
         crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the room's places are filled");
     assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
+    let asked_26th = server
+        .sent
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .any(|(_, body, _, _)| body.contains("<m:GetItem") && body.contains("Id=\"c-b2-25\""));
+    assert!(!asked_26th, "the id past the room's places is never asked for");
     let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =

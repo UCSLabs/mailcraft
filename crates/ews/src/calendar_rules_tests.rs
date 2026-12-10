@@ -980,6 +980,48 @@ fn a_retry_in_a_room_the_public_ones_filled_credits_its_old_charge() {
     assert!(out.events[0].complete);
 }
 
+/// A retry can bring more events than the cut read kept and still have lost one of them: its
+/// answer says nothing about where that one went, so the events fetched stand until a complete
+/// read speaks - the first sync would otherwise lose an event the same run had fetched (#1365
+/// review).
+#[test]
+fn an_incomplete_retry_that_dropped_a_held_event_keeps_the_old_download() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let three = format!("{}{}{}", named("a"), named("b"), named("c"));
+    // The retry's view names all three; the answer gives b and c - a comes back as gone, so the
+    // read is incomplete even though two events stand where the cut read had one.
+    let server = Script::new(&[view(""), view(&three), whole(&[None, Some(single("b")), Some(single("c"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert!(server.asked().iter().any(|sent| sent.contains("<m:FindItem")), "the retry was made");
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the event the retry lost stands until a complete read speaks"
+    );
+    assert!(!out.events[0].complete);
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]
