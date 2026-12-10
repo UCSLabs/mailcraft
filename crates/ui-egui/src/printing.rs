@@ -48,6 +48,9 @@ pub struct Job {
     /// The pages, as `1-3,5`; `None` for all.
     pub pages: Option<String>,
     pub two_sided: bool,
+    /// Two-sided, turned over on the short edge (for pages read in landscape, or a pad
+    /// flipped up) rather than the long one (#32).
+    pub short_edge: bool,
     pub color: bool,
     /// `A4` or `Letter`.
     pub paper: &'static str,
@@ -267,6 +270,7 @@ pub struct PrintDialog {
     /// The margins chosen, as an index into [`Margins::ALL`].
     margins: usize,
     two_sided: bool,
+    short_edge: bool,
     color: bool,
     /// The print on each paper of [`Paper::ALL`], in each calendar style, as far as it has been
     /// laid out.
@@ -362,6 +366,7 @@ impl PrintDialog {
             landscape,
             margins: Margins::ALL.iter().position(|(m, _)| *m == request_margins).unwrap_or(0),
             two_sided: false,
+            short_edge: false,
             color: true,
             laid: std::array::from_fn(|_| None),
             sent: false,
@@ -593,6 +598,16 @@ impl PrintDialog {
                 ui.vertical(|ui| {
                     let b = ui.checkbox(&mut self.two_sided, tl!("Print on both sides"));
                     app.hit.add("printTwoSided", 0, b.rect);
+                    // Which edge the sheet turns over on (#32), while both sides are printed.
+                    if self.two_sided {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            let long = ui.radio_value(&mut self.short_edge, false, tl!("Flip on long edge"));
+                            app.hit.add("printLongEdge", 0, long.rect);
+                            let short = ui.radio_value(&mut self.short_edge, true, tl!("Flip on short edge"));
+                            app.hit.add("printShortEdge", 0, short.rect);
+                        });
+                    }
                     let c = ui.checkbox(&mut self.color, tl!("Print in colour"));
                     app.hit.add("printColor", 0, c.rect);
                 });
@@ -677,6 +692,7 @@ impl PrintDialog {
                     copies: self.copies.clamp(1, MAX_COPIES),
                     pages: (!self.all_pages).then(|| self.range.split_whitespace().collect::<String>()),
                     two_sided: self.two_sided,
+                    short_edge: self.two_sided && self.short_edge,
                     color: self.color,
                     paper: self.chosen_paper().name(),
                 };

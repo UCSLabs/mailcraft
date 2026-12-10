@@ -158,6 +158,21 @@ fn narrow_margins_are_offered_and_print() {
 }
 
 #[test]
+fn both_sides_can_turn_over_on_the_short_edge() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printTwoSided");
+    settle(&mut h);
+    press(&mut h, "printShortEdge");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let job = &jobs.lock().unwrap()[0];
+    assert!(job.two_sided && job.short_edge);
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();
