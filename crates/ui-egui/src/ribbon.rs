@@ -2387,11 +2387,7 @@ pub(crate) fn highlight_menu(ui: &mut Ui, app: &mut MailApp) {
 fn entry(ui: &mut Ui, app: &mut MailApp, item: &Item) {
     let Some((id, params)) = &item.command else { return };
     let (key, enabled) = (control_shortcut_text(app, item.key, id), usable(app, ui.ctx(), item));
-    let mut button = egui::Button::new(item.name()).selected(item.checked).min_size(vec2(190.0, 0.0));
-    if !key.is_empty() {
-        button = button.shortcut_text(key);
-    }
-    if ui.add_enabled(enabled, button).clicked() {
+    if crate::widgets::menu_button(ui, enabled, &item.name(), &key, Some(item.checked)).clicked() {
         run_ribbon_command(app, ui, id, params);
         ui.close();
     }
@@ -2886,18 +2882,23 @@ fn classic_picker(app: &mut MailApp, ui: &mut Ui, item: &Item, menu: Menu, width
 fn classic_cells(app: &mut MailApp, ui: &mut Ui, group: &Group, items: &[&Item], stage: Stage) {
     let rtl = crate::rtl::is_rtl();
     if !group.classic_rows.is_empty() {
+        let packed_w = if rtl { fit::packed_width(group, stage) } else { 0.0 };
         stack(ui, |ui| {
             for row in fit::packed_rows(group) {
-                ui.horizontal(|ui| {
-                    let ordered: Vec<&Item> = if rtl { row.into_iter().rev().collect() } else { row };
-                    for item in ordered {
+                let add_row = |ui: &mut Ui| {
+                    for item in row {
                         if let Some((menu, width)) = fit::picker(item, stage) {
                             classic_picker(app, ui, item, menu, width);
                         } else {
                             classic_small(app, ui, item, false, Some(fit::packed_icon_width(item, stage)));
                         }
                     }
-                });
+                };
+                if rtl {
+                    ui.allocate_ui_with_layout(vec2(packed_w, 22.0), egui::Layout::right_to_left(egui::Align::Center), add_row);
+                } else {
+                    ui.horizontal(add_row);
+                }
             }
         });
         return;
@@ -2974,8 +2975,7 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
             ui.add_space(pad);
         }
         if plan.note {
-            crate::rtl::column(ui, |ui| {
-                ui.set_max_size(vec2(tab.note_width, CONTENT_H));
+            ui.allocate_ui_with_layout(vec2(tab.note_width, CONTENT_H), crate::rtl::column_layout(), |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(tl!(tab.note)).color(t.text_dim).size(11.5)).wrap());
             });
             ui.add_space(fit::NOTE_GAP);

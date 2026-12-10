@@ -127,7 +127,22 @@ fn the_classic_ribbon_groups_and_pickers_mirror_in_hebrew() {
     let compose_hit = &h.state().hit;
     let font_box = compose_hit.rect("ribbon", hit_id("font")).expect("font picker");
     let font_size = compose_hit.rect("ribbon", hit_id("fontSize")).expect("fontSize picker");
+    let bold_btn = compose_hit.rect("ribbon", hit_id("format.bold")).expect("format.bold");
+    let highlight_btn = compose_hit.rect("ribbon", hit_id("highlight")).expect("highlight");
     assert!(font_box.min.x > font_size.max.x, "font ({font_box:?}) sits right of fontSize ({font_size:?})");
+    assert!((font_box.max.x - bold_btn.max.x).abs() < 1.0, "packed rows share right edge: font {font_box:?} vs bold {bold_btn:?}");
+    assert!((font_box.max.x - highlight_btn.max.x).abs() < 1.0, "packed rows share right edge: font {font_box:?} vs highlight {highlight_btn:?}");
+
+    // Tabs with an explanatory note (e.g. Help) keep groups at finite x inside the ribbon band.
+    h.state_mut().execute("ui.tab", json!({"tab": "Help"})).unwrap();
+    h.run_steps(2);
+    let help_hit = &h.state().hit;
+    let help_band = help_hit.rect("ribbonBand", 0).expect("Help ribbonBand");
+    let help_grp = help_hit.rect("ribbonGroup", hit_id("Help")).expect("Help group");
+    assert!(
+        help_grp.min.x.is_finite() && help_grp.max.x.is_finite() && help_grp.min.x >= help_band.min.x && help_grp.max.x <= help_band.max.x,
+        "Help group ({help_grp:?}) stays finite inside band ({help_band:?})"
+    );
 
     // Narrow classic ribbon places `…` left of shown groups.
     let mut narrow_app = app("he");
@@ -162,4 +177,55 @@ fn popup_menus_open_within_the_window_in_hebrew() {
     let popup = hc.state().hit.rect("ribbonPopup", 0).expect("Rules popup bounds");
     let screen = hc.ctx.content_rect();
     assert!(popup.min.x >= screen.min.x - 1.0 && popup.max.x <= screen.max.x + 1.0, "popup {popup:?} stays within {screen:?}");
+}
+
+#[test]
+fn context_menu_items_place_label_right_of_shortcut_in_hebrew() {
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Hebrew);
+    let label = tl!("Copy").to_owned();
+    let shortcut = crate::widgets::key_text("Mod+C");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut output = None;
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                crate::rtl::body(ui, |ui| {
+                    let _ = crate::text_menu::menu_item(ui, true, "Copy", "Mod+C");
+                });
+            });
+        });
+        out.textures_delta.clear();
+        output = Some(out);
+    }
+    let out = output.unwrap();
+    let a11y = out.platform_output.accesskit_update.as_ref().expect("accesskit update");
+    let expected_a11y = format!("{label} {shortcut}");
+    assert!(a11y.nodes.iter().any(|(_, node)| node.label() == Some(expected_a11y.as_str())), "expected accessible button label {expected_a11y:?}");
+    let mut label_x = None;
+    let mut shortcut_x = None;
+    fn collect_text(shape: &egui::epaint::Shape, label: &str, shortcut: &str, lx: &mut Option<f32>, sx: &mut Option<f32>) {
+        match shape {
+            egui::epaint::Shape::Text(ts) => {
+                let text = ts.galley.text();
+                if text == label {
+                    *lx = Some(ts.pos.x);
+                } else if text == shortcut {
+                    *sx = Some(ts.pos.x);
+                }
+            }
+            egui::epaint::Shape::Vec(v) => {
+                for s in v {
+                    collect_text(s, label, shortcut, lx, sx);
+                }
+            }
+            _ => {}
+        }
+    }
+    for cs in &out.shapes {
+        collect_text(&cs.shape, &label, &shortcut, &mut label_x, &mut shortcut_x);
+    }
+    let (lx, sx) = (label_x.expect("painted label"), shortcut_x.expect("painted shortcut"));
+    assert!(lx > sx, "RTL menu item label ({lx}) should sit right of shortcut ({sx})");
 }

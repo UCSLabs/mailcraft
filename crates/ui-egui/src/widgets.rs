@@ -224,11 +224,36 @@ pub(crate) fn fold_frame(ui: &mut Ui, icon: &str, title: &str) -> Response {
     resp
 }
 
+/// A menu-row button with its label at the reading edge and any shortcut at the trailing edge.
+pub(crate) fn menu_button(ui: &mut Ui, enabled: bool, label: &str, shortcut: &str, selected: Option<bool>) -> Response {
+    let mut button = egui::Button::new(label).min_size(vec2(190.0, 0.0));
+    if let Some(on) = selected {
+        button = button.selected(on);
+    }
+    let rtl = crate::rtl::is_rtl();
+    if rtl {
+        button = if shortcut.is_empty() { button.left_text(()) } else { button.left_text(egui::RichText::new(shortcut).weak()) };
+    } else if !shortcut.is_empty() {
+        button = button.shortcut_text(shortcut);
+    }
+    let resp = ui.add_enabled(enabled, button);
+    if rtl && !shortcut.is_empty() {
+        resp.widget_info(|| {
+            let accessible = format!("{label} {shortcut}");
+            match selected {
+                Some(on) => egui::WidgetInfo::selected(egui::Role::Button, enabled, on, accessible),
+                None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible),
+            }
+        });
+    }
+    resp
+}
+
 /// A menu item that runs a command; shows its shortcut and greys out when it can't run.
 pub fn mi(ui: &mut Ui, app: &mut MailApp, label: &str, id: &str, params: Value) {
     let sc = shortcut_text(app, id);
     let enabled = app.enabled(id);
-    let resp = ui.add_enabled(enabled, egui::Button::new(tl!(label)).shortcut_text(sc).min_size(vec2(190.0, 0.0)));
+    let resp = menu_button(ui, enabled, tl!(label), &sc, None);
     if resp.clicked() {
         let _ = app.run(id, params);
         ui.close();
