@@ -1097,6 +1097,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
             if out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+                // (Capacity is why this batch isn't asked for - the same reason a refusal
+                // inside a batch says so. A read whose last requested batch filled the room
+                // exactly never reaches here, and stays whole (#1365 review).)
+                out_of_room |= room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes);
                 whole = false;
                 break;
             }
@@ -1141,6 +1145,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     log::info!("ews contacts: a batch of contacts couldn't be read whole; read one at a time");
                     let mut any = false;
                     for id in get.ids() {
+                        // (No room left for another: the ids from here on couldn't be kept even
+                        // when read - a capacity stop, not a hole, and not one unit of the
+                        // run-wide one-at-a-time budget spent on a request nothing of this run
+                        // could hold, which a later book with room still needs (#1365 review).)
+                        if room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+                            out_of_room = true;
+                            break;
+                        }
                         // (Past what is asked so in a run: the rest isn't read, nor whole. A
                         // later pass within the run would run past the same budget: a hole.)
                         let Some(left) = self.one_at_a_time.checked_sub(1) else {

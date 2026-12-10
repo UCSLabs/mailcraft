@@ -322,6 +322,20 @@ impl<E: HttpExchange> Run<'_, E> {
                         cal_said = true;
                         continue;
                     }
+                    // (A server that hands out one folder id twice - this pick's id standing for
+                    // one of the account's own calendars too: taking the pick would put a second
+                    // descriptor under the own one's id, and the engine, which keeps the own
+                    // descriptor, would take the public download for that calendar's - turning
+                    // the owner's own calendar read-only and dropping the appointments a public
+                    // download of that id doesn't hold. The pick is refused, the list says it
+                    // isn't whole, and the calendar inventory stays held (#1365 review).)
+                    if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) {
+                        list.complete = false;
+                        out.errors
+                            .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
+                        cal_said = true;
+                        continue;
+                    }
                     list.calendars.push(RemoteCalendar {
                         id: picked.id.clone(),
                         name,
@@ -682,6 +696,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 break;
             }
             if page.last || moved == 0 {
+                // (A page that lists nothing and doesn't end the listing: the walk can't
+                // advance, and the server hasn't said the book is empty - a hole in the
+                // listing. Relisting this run would meet the same page, so the book isn't
+                // worth another round; an empty page that says it is the last stays whole
+                // (#1365 review).)
+                junk |= moved == 0 && !page.last;
                 listed = page.last;
                 break;
             }

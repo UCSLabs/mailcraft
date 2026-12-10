@@ -113,6 +113,14 @@ struct PublicServer {
     /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
     /// the byte budget - the master that stepped aside must still come back if it fits.
     turned_big: bool,
+    /// Answer any `GetItem` for `c-b2-<n>` with those contacts: a read over many ids, so a
+    /// room smaller than their count stops at a batch boundary.
+    batch_two_pages: bool,
+    /// Answer a batch `GetItem` of `c-x-<n>` with an answer the reader won't take, and a
+    /// single one with the contact: the read falls back to one at a time.
+    fallback_share: bool,
+    /// `pf-stall` lists no entries and never says it is the last page.
+    stalled_book: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -168,6 +176,9 @@ impl PublicServer {
             denied_child_page: false,
             turned_tight: false,
             turned_big: false,
+            batch_two_pages: false,
+            fallback_share: false,
+            stalled_book: false,
             shifted_book: false,
             old_at_cap: false,
             busy_at_cap: false,
@@ -389,6 +400,30 @@ impl HttpExchange for PublicServer {
                 .map(|k| format!("<t:Contact><t:ItemId Id=\"c-s-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Shifty {k}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.batch_two_pages && body.contains("Id=\"c-b2-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-b2-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-b2-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Batchy {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.fallback_share && body.contains("Id=\"c-x-") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-x-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            if ids.len() > 1 {
+                // (The batch's answer is one the reader won't take: the read falls back to one
+                // at a time.)
+                Some("<broken".to_owned())
+            } else {
+                let n = ids.first().map(String::as_str).unwrap_or("?");
+                Some(contacts_whole(&[format!(
+                    "<t:Contact><t:ItemId Id=\"c-x-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"
+                )]))
+            }
+        } else if find_item && self.stalled_book && body.contains("Id=\"pf-stall\"") {
+            // (A page that lists nothing and never says it is the last: the walk can't advance.)
+            Some(items_raw("", 0, false))
         } else if body.contains("<m:GetItem") && self.turned_tight && body.contains("Id=\"ev-u\"") {
             // (The view's batch: the new appointment, and the turned one as a single.)
             Some(response(
@@ -1758,6 +1793,122 @@ fn a_copy_that_fails_the_byte_budget_gives_the_masters_place_back() {
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::SeriesMaster, "the master came back, the oversize copy didn't");
     assert_eq!(turned.change_key, "K1", "the listing's version of the master");
     assert!(!download.complete, "the copy the budget refused waits for the next read");
+}
+
+#[test]
+fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
+    // (Twenty-six ids and room for twenty-five: the first batch fills the room exactly and the
+    // second is never asked for - capacity is the reason, and the read says so. Twenty-five ids
+    // with room for twenty-five fill it with their last batch and stay whole (#1365 review).)
+    let server = PublicServer { batch_two_pages: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let ids: Vec<(String, String)> = (0..26).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let (kept, whole, out_of_room, hole) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+    assert_eq!(kept.len(), 25, "the room's places are filled");
+    assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
+    let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let (kept, whole, out_of_room, hole) =
+        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+    assert_eq!(kept.len(), 25, "the last batch filled the room exactly");
+    assert!(whole && !out_of_room && !hole, "a read that ends with its last batch is whole: {whole} {out_of_room} {hole}");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_fallback_read_with_the_share_full_sends_no_further_request() {
+    // (The batch answer had to be read one at a time, and the first contact fills the book's
+    // byte share exactly: the next id can't be kept even when read, so no request goes out and
+    // no unit of the run-wide one-at-a-time budget is spent - a later book still needs them
+    // (#1365 review).)
+    let server = PublicServer { fallback_share: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let ids: Vec<(String, String)> = (0..3).map(|i| (format!("c-x-{i}"), "K1".to_owned())).collect();
+    // (The book's share: exactly what the first contact holds.)
+    let first = mailcraft_model::remote::RemoteContact {
+        id: "c-x-0".to_owned(),
+        change_key: "K1".to_owned(),
+        display_name: "Person 0".to_owned(),
+        ..Default::default()
+    };
+    let share = crate::directory_run::kept_bytes(&first);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let (kept, whole, out_of_room, hole) =
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share)).unwrap().ok().unwrap();
+    assert_eq!(kept.len(), 1, "the first contact fills the book's share");
+    assert!(!whole && out_of_room && !hole, "a capacity stop, not a fetch hole: {whole} {out_of_room} {hole}");
+    let extra = server
+        .sent
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .filter(|(_, body, _, _)| body.contains("Id=\"c-x-1\"") && !body.contains("Id=\"c-x-2\""))
+        .count();
+    assert_eq!(extra, 0, "no single request for an id the share can't hold");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_book_that_lists_nothing_and_never_ends_is_not_relisted() {
+    // (A page lists nothing and doesn't say it is the last: the walk can't advance and the
+    // server hasn't said the book is empty - a hole in the listing. Another round would meet
+    // the same page, so the book isn't worth relisting (#1365 review).)
+    let server = PublicServer { stalled_book: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-stall", "Stalled book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-stall")).expect("the stalled pick is told");
+    assert!(!book.complete, "a listing that stops without ending isn't whole");
+    let listed =
+        server.sent.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter(|(_, body, _, _)| body.contains("Id=\"pf-stall\"")).count();
+    assert_eq!(listed, 1, "the run knows relisting meets the same page: {listed} listings");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_public_calendar_under_an_own_calendars_id_is_refused() {
+    // (One folder id from two stores: the engine keeps the own descriptor and would take the
+    // public download for that calendar's - the owner's own calendar turned read-only and its
+    // cached appointments gone when the public download doesn't hold them. The pick is refused
+    // before its descriptor or its events (#1365 review).)
+    let server = PublicServer::new();
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    let mut out = mailcraft_model::sync::EwsDirectoryResult {
+        calendars: Some(mailcraft_model::remote::CalendarsDownload {
+            account: request.account,
+            email: request.email.clone(),
+            complete: true,
+            calendars: vec![mailcraft_model::remote::RemoteCalendar {
+                id: "pf-holidays".to_owned(),
+                name: "My own holidays".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::new();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    let list = out.calendars.unwrap();
+    assert_eq!(
+        list.calendars.len(),
+        1,
+        "the own descriptor stands alone: {:?}",
+        list.calendars.iter().map(|c| (&c.id, &c.group)).collect::<Vec<_>>()
+    );
+    assert_eq!(list.calendars[0].group, "", "the own one, not the public group");
+    assert!(out.events.iter().all(|d| d.calendar != "pf-holidays"), "no public download under the own calendar's id");
+    assert!(!list.complete, "the list says it isn't whole");
+    assert!(out.errors.iter().any(|e| e.contains("own calendars")), "the refusal is said: {:?}", out.errors);
+    nothing_written(&server);
 }
 
 #[test]
