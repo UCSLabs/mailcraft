@@ -17,6 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("mail.select", "Select Message", "Mail", select)
             .reads()
             .params(r#"{"id": number} | {"ids": [number] ([] selects nothing)}, "extend"?: bool (add to the selection), "range"?: bool (select up to it), "copy"?: number (which of its rows, arranged by categories), "open"?: bool (it is being opened in a window of its own: marked read as File › Options says, even with the reading pane off; when it is the selection already, the selection is left as it is), "elsewhere"?: bool (opened from outside the list, as from a task: shown in its folder, in the All tab, with no search)"#),
+        CommandSpec::new("mail.markShownRead", "Mark Shown Message Read", "Mail", mark_shown_read).reads().params(r#"{} — marks the message the reading pane shows read, once File › Options' seconds (`readDelay`) have passed since it was selected (the window runs it; `marked` says whether it was). Nothing changes when the pane no longer shows it alone, it is read already, or no message waits"#),
         CommandSpec::new("mail.selectAll", "Select All", "Folder › Actions", select_all).reads().key("Mod+A"),
         CommandSpec::new("mail.next", "Next Message", "Mail", next).reads().key("ArrowDown / Shift+ArrowDown").params(EXTEND),
         CommandSpec::new("mail.previous", "Previous Message", "Mail", previous).reads().key("ArrowUp / Shift+ArrowUp").params(EXTEND),
@@ -287,17 +288,48 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 /// mailbox, and is a reading command, which takes no copy of it.
 /// Only when the reading pane shows it, or `open` says it is opened some other way (in a window
 /// of its own, #1734): with the pane off, selecting reads nothing.
+/// When File › Options waits some seconds first (#1757), a message in the reading pane is not
+/// marked now but waits ([`Session::read_waiting`]) for the host to run `mail.markShownRead`;
+/// one opened in a window of its own is marked at once.
 pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     // Shown, read or not: its header lines are looked at once the command is done (#1751).
     // (A collapsed group's row stands for no message, and shows and opens none, #929.)
     let folded = s.on_collapsed_group();
     let shown = s.sel.messages.len() == 1 && !folded && (open || s.view.reading_pane != crate::session::Pane::Off);
     s.shown = s.sel.focus().filter(|_| shown);
-    if !s.prefs.mark_read_on_open || s.sel.messages.len() != 1 || folded || (!open && s.view.reading_pane == crate::session::Pane::Off) {
-        s.opened = None;
-        return;
+    s.opened = None;
+    s.waiting_read = None;
+    let Some(unread) = shown_unread(s, open) else { return };
+    if open || s.prefs.read_delay == 0 {
+        s.opened = Some(unread);
+    } else {
+        s.read_waits = s.read_waits.wrapping_add(1);
+        s.waiting_read = Some((unread, s.read_waits));
     }
-    s.opened = s.sel.focus().filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.read && !m.draft));
+}
+
+/// The one message selected, when it is unread and the reading pane shows it (or `open` says it
+/// is opened in a window of its own), and File › Options marks such a message read.
+fn shown_unread(s: &Session, open: bool) -> Option<Id> {
+    if !s.prefs.mark_read_on_open
+        || s.sel.messages.len() != 1
+        || s.on_collapsed_group()
+        || (!open && s.view.reading_pane == crate::session::Pane::Off)
+    {
+        return None;
+    }
+    s.sel.focus().filter(|id| s.mailbox.message(*id).is_some_and(|m| !m.read && !m.draft))
+}
+
+/// The message waiting in the reading pane (#1757) is marked read, when Mail is in view and its
+/// pane still shows it, alone and unread, and File › Options still marks it. Otherwise nothing
+/// changes. Either way it waits no more.
+fn mark_shown_read(s: &mut Session, _: &Value) -> CmdResult {
+    let Some((waiting, _)) = s.waiting_read.take() else { return done() };
+    let in_mail = s.view.module == crate::session::Module::Mail;
+    let marked = shown_unread(s, false).filter(|id| in_mail && *id == waiting);
+    s.opened = marked;
+    Ok(json!({"marked": marked.is_some()}))
 }
 
 fn select_all(s: &mut Session, _: &Value) -> CmdResult {
@@ -954,6 +986,8 @@ fn mark_read(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn mark_unread(s: &mut Session, v: &Value) -> CmdResult {
+    let ids = targets(s, v)?;
+    keep_unread(s, &ids);
     each(s, v, |m| m.read = false)
 }
 
@@ -961,7 +995,18 @@ fn toggle_read(s: &mut Session, v: &Value) -> CmdResult {
     // Like the ribbon button: if anything is unread, mark all read; else mark all unread.
     let ids = targets(s, v)?;
     let any_unread = ids.iter().filter_map(|id| s.mailbox.message(*id)).any(|m| !m.read);
+    if !any_unread {
+        keep_unread(s, &ids);
+    }
     each(s, v, |m| m.read = any_unread)
+}
+
+/// A message marked unread on purpose stays unread: it no longer waits to be marked read when
+/// its seconds in the reading pane are up (#1757).
+fn keep_unread(s: &mut Session, ids: &[Id]) {
+    if s.waiting_read.is_some_and(|(id, _)| ids.contains(&id)) {
+        s.waiting_read = None;
+    }
 }
 
 fn mark_all_read(s: &mut Session, v: &Value) -> CmdResult {

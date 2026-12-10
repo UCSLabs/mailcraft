@@ -12,8 +12,9 @@
 //! the dialog hosts ([`crate::forms::Form`]) under a bar of commands of its own. Everything they
 //! do, they do by running a command.
 //!
-//! A window follows what it shows: a message that is moved stays open (it is the same message),
-//! one that is gone for good, or a mailbox that is replaced, closes it.
+//! A window follows what it shows: a message moved elsewhere stays open unless it was moved by
+//! this window's Archive or Move button. One that is gone for good, or a mailbox that is replaced,
+//! closes it.
 //!
 //! Any number of appointments can be open at a time (up to [`MAX_WINDOWS`] windows in all),
 //! each in a window of its own: the fields of a form are told apart by the window it is in
@@ -1572,11 +1573,12 @@ enum Action {
 }
 
 /// A message window's action keys and, when visible, its toolbar. Returns `true` if the action
-/// deleted the message and the window should close.
+/// filed or deleted the message and the window should close.
 fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: bool, toolbar: bool) -> bool {
     let flagged = m.flag == FlagStatus::Flagged;
     let mut row: Vec<(&str, &str, &'static str, Action, &'static str)> =
         crate::reading::ACTIONS.iter().map(|(icon, label, command)| (*icon, *label, *command, Action::Run(command), hit_kind(command))).collect();
+    row.push(("archive", "Archive", "mail.archive", Action::Run("mail.archive"), "windowArchive"));
     row.push(("flag", if flagged { "Clear Flag" } else { "Flag" }, "mail.toggleFlag", Action::Flag, "windowFlag"));
     let (icon, label, command) =
         if m.read { ("markUnread", "Mark as unread", "mail.markUnread") } else { ("markRead", "Mark as read", "mail.markRead") };
@@ -1599,11 +1601,12 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
             }
         }
     }
+    let mut moved = false;
     if toolbar {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
             for (n, (icon, label, command, action, kind)) in row.iter().enumerate() {
-                if n == 3 || n == 4 || n == 6 {
+                if n == 3 || n == 5 || n == 7 {
                     ui.add_space(8.0);
                 }
                 let key = crate::widgets::shortcut_text(app, command);
@@ -1615,8 +1618,23 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
                 if button.clicked() {
                     asked = Some(*action);
                 }
+                if n == 4 {
+                    let move_label = format!("{} ▾", tl!("Move to Folder"));
+                    let move_button = crate::widgets::icon_text_button(ui, "move", &move_label, true).on_hover_text(tl!("Move to Folder"));
+                    if !own_keys {
+                        app.hit.add("windowMove", m.id, move_button.rect);
+                    }
+                    egui::Popup::menu(&move_button).show(|ui| {
+                        crate::ribbon::folder_menu_all_for_message(ui, app, m.id, |app, folder| {
+                            moved = app.run("mail.move", json!({"ids": [m.id], "folder": folder})).is_ok();
+                        });
+                    });
+                }
             }
         });
+    }
+    if moved {
+        return true;
     }
     let Some(action) = asked else { return false };
     let ctx = ui.ctx().clone();
@@ -1635,6 +1653,7 @@ fn actions(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, id: u64, own_keys: 
             let _ = app.run(if m.read { "mail.markUnread" } else { "mail.markRead" }, json!({"ids": [m.id]}));
             false
         }
+        Action::Run("mail.archive") => app.run("mail.archive", json!({"ids": [m.id]})).is_ok(),
         // Its window opens in the main window, where the dialogs are: looked at there.
         Action::Details => {
             let _ = app.run("mail.details", json!({"id": m.id}));
@@ -1677,12 +1696,15 @@ fn hit_kind(command: &str) -> &'static str {
         "mail.reply" => "windowReply",
         "mail.replyAll" => "windowReplyAll",
         "mail.forward" => "windowForward",
+        "mail.archive" => "windowArchive",
         _ => "windowDelete",
     }
 }
 
 #[cfg(test)]
 mod attachment_shortcuts_tests;
+#[cfg(test)]
+mod message_actions_tests;
 
 #[cfg(test)]
 mod tests {

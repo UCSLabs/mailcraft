@@ -15,8 +15,8 @@ use mailcraft_model::sync::{
     Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage, summary_line_in,
 };
 use mailcraft_model::{
-    Account, AccountKind, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth, OAuthProvider,
-    Pending, Queued, Rgb, Security, Server, ZimbraServer, clean_name,
+    Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth,
+    OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
 };
 use serde_json::{Value, json};
 
@@ -33,10 +33,15 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
         CommandSpec::new("account.move", "Move Account", "Folder Pane", move_account).params(r#"{"id": number, "before"?: number | null} — puts the account in another place in the folder pane, as dragging its name there does (#702): right before the account `before` names, or last without one. The shared mailboxes opened through it move with it; a shared mailbox can't be moved by itself, nor named as `before`. The order is kept in the mailbox and followed by the folder pane, File › Info, the From list of a new message, the list of calendars, Junk E-mail Options, Signatures, Rules and Alerts, the accounts of Tasks, account.list, folder.list, file.account and file.info (Send/Receive keeps the order the accounts were added in); the default account, which new mail is written from, stays the one it was. Answers {"moved": bool, "order": [id] (the accounts as the folder pane lists them, shared mailboxes included)}"#),
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
+        CommandSpec::new("account.oauthDefaults", "OAuth Built-in Settings", "File › Info", oauth_defaults)
+            .pure()
+            .params(r#"{"provider": "microsoft"|"google"|"custom", "tenant"?: string} — the values a sign-in with that provider uses when an account says nothing else: its identity provider (issuer), sign-in, token and revocation addresses, scopes, SASL mechanism, whether the client id is the build's own, and the mail servers its token is for (none for custom: an own provider's token goes to the account's own servers). For the OAuth Settings dialog and agents. Never a secret. Changes nothing. Answers {"provider", "issuer", "authorizeUrl", "tokenUrl", "revokeUrl", "scopes", "mechanism", "builtInClient", "hosts"}"#),
+        CommandSpec::new("account.oauthRestoreDefaults", "Restore Default OAuth Settings", "File › Info", oauth_restore_defaults)
+            .params(r#"{"id": number} — an account that signs in on its provider's page goes back to the values built in: a Microsoft or Google account to the build's client id and any free redirect port (its tenant stays); an account with its own identity provider to no extra scopes, the mechanism chosen by what the server offers and any free redirect port (its addresses and client id stay). Answers {"id": id, "oauth": the settings}"#),
         CommandSpec::new("account.setDefault", "Set as Default Account", "File › Info", set_default).params(r#"{"id": number} — makes the account the default one (#775): new mail is written from it when no account is in view, and its Inbox opens at the start. It is kept in the mailbox; until one is chosen, or once the chosen one is removed, the default is the first account added. A shared mailbox, an online archive and an account that can't send mail (one on this computer only, or with no outgoing server) are refused. Moving accounts in the folder pane doesn't change it. Answers {"changed": bool, "default": id}"#),
         CommandSpec::new("account.preset", "Suggest Account Settings", "File › Info", preset)
             .pure()
-            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho"|"infomaniak", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
+            .params(r#"{"email": string, "provider"?: "microsoft"|"google", "service"?: "microsoft365"|"outlook.com"|"google"|"yahoo"|"icloud"|"fastmail"|"aol"|"zoho"|"infomaniak", "mx"?: [string] (the domain's mail exchangers, when the host looked them up), "found"?: {"incoming"?: {"host": string, "port"?: number, "security": "tls"|"starttls", "via": "srv"|"autoconfig"|"ispdb"}, "outgoing"?: same, "username"?: string (the found incoming server's, as its source wrote it: %EMAILADDRESS%, %EMAILLOCALPART% or %EMAILDOMAIN% stand for the address or its parts; taken only with an incoming server found by autoconfig or ispdb), "oauthIssuer"?: string (the identity provider the found incoming server's document names for an OAuth 2.0 sign-in: answered back as `oauthIssuer` for the owner to confirm, never signed in with by itself)} (what the host found for the domain: its SRV records (RFC 6186, #1063), the autoconfig document it publishes, or Mozilla's ISP database (#1112); taken only when the domain and its exchangers name no provider this program knows, and a server without encryption is never taken)} — answers the servers and sign-in an address usually takes, with `via` saying where they came from (domain, mx, asked, srv, autoconfig, ispdb, or guess), `known` whether they are a provider's own, and `outside` on a server that was found and isn't in the address's own domain (the owner is asked before a password goes there, #1063, #1112); what is found or guessed is for the owner to confirm; changes nothing"#),
         CommandSpec::new("sync.request", "Send/Receive All Folders", "Send / Receive", request)
             .pure()
             .key("F9")
@@ -49,7 +54,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google", "clientId"?: string, "tenant"?: string, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "skipSentAppend"?: bool (an IMAP account: leave saving copies of sent messages to the server; off unless turned on), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google"|"custom" (custom: the owner's own identity provider, an OpenID Connect or OAuth 2.0 server in front of their own IMAP and SMTP servers; an IMAP account only; with `auth` password, microsoft and google are ignored, like `clientId` and `tenant`, and custom is refused), "clientId"?: string (required for custom: the client registered there for MailCraft), "tenant"?: string, "issuer"?: string|null (custom: the identity provider's https:// address, from which its sign-in addresses are found), "authorizeUrl"?: string|null, "tokenUrl"?: string|null, "revokeUrl"?: string|null (custom: its sign-in, token and revocation addresses, https:// ones, as found from the issuer or typed), "scopes"?: string|null (custom: what the tokens are asked for besides openid email offline_access, separated by spaces), "mechanism"?: "auto"|"oauthbearer"|"xoauth2" (custom: how the mail servers are given the token; auto: OAUTHBEARER when the server offers it, else XOAUTH2), "clientAuth"?: "basic"|"post" (custom: how a client secret goes to the token and revocation addresses: basic, the default, in the Authorization header as RFC 6749 §2.3.1 has every provider take it; post, in the form, for a provider that lists only that), "issuerInResponse"?: bool (custom: the provider says its page names itself, `iss`, when it sends the owner back, RFC 9207; then an answer without it is refused, and one naming another issuer always is), "baseScopes"?: string|null (custom: which of openid email offline_access the tokens are asked for, when the provider lists its scopes and lacks some of them, as Discover finds; null: all three), "redirectPort"?: number|null (custom: the port on this computer the provider's page sends the owner back to; null: any free one; refused for microsoft and google, whose sign-ins always take any free port), "hasSecret"?: bool (custom: whether a client secret for it is kept in the system's credential store; the window sets it with the secret), "asCustom"?: bool (with an address, scopes or a mechanism for a Microsoft or Google account: set it up for an own identity provider instead, starting from the values it had; without it such a change is refused), — a client secret is never a parameter, nor is any token: they are kept in the system's credential store, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -105,15 +110,46 @@ fn sign_in(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         }
         Some(_) => return Err(bad("`auth` is password or oauth2")),
     }
+    // A secret is never a setting: it is kept in the system's credential store, set in the window.
+    if v.get("clientSecret").is_some() {
+        return Err(bad(
+            "the client secret is never a parameter: it is entered in the window's OAuth Settings and kept in the system's credential store",
+        ));
+    }
     let provider = match p::str(v, "provider") {
-        Some(name) => Some(OAuthProvider::parse(name).ok_or_else(|| bad("`provider` is microsoft or google"))?),
+        Some(name) => Some(OAuthProvider::parse(name).ok_or_else(|| bad("`provider` is microsoft, google or custom"))?),
         None => None,
     };
-    let (client_id, tenant) = (word("clientId", 200)?, word("tenant", 64)?);
+    // A client id is any visible ASCII its provider issued (RFC 6749 Appendix A.1: `mailcraft:desktop`,
+    // say; it is encoded wherever it is sent); a tenant goes into an address, and stays a word.
+    let client_id = match p::str(v, "clientId").map(str::trim) {
+        Some(id) if id.len() > 200 || !id.bytes().all(|b| b.is_ascii_graphic()) => {
+            return Err(bad("`clientId` is letters, digits and punctuation, at most 200 of them"));
+        }
+        id => id.map(str::to_string),
+    };
+    let tenant = word("tenant", 64)?;
     let directory = directory_of(v)?;
+    let own = own_provider_fields(v)?;
+    let as_custom = match v.get("asCustom") {
+        None => false,
+        Some(Value::Bool(yes)) => *yes,
+        Some(_) => return Err(bad("`asCustom` is true or false")),
+    };
     if let Some(o) = a.oauth.as_mut() {
         if let Some(provider) = provider {
             o.provider = provider;
+            // (An own identity provider's addresses are none of Microsoft's or Google's.)
+            if provider != OAuthProvider::Custom {
+                *o = OAuth {
+                    provider,
+                    client_id: std::mem::take(&mut o.client_id),
+                    tenant: std::mem::take(&mut o.tenant),
+                    directory: o.directory,
+                    // (Their sign-ins take any free port: a port of an own provider's isn't kept.)
+                    ..OAuth::default()
+                };
+            }
         }
         if let Some(client_id) = client_id {
             o.client_id = client_id;
@@ -124,8 +160,217 @@ fn sign_in(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         if let Some(directory) = directory {
             o.directory = directory;
         }
+        if own.changes_built_in() && o.provider != OAuthProvider::Custom {
+            // Microsoft's and Google's addresses, scopes and mechanism are built in: an account
+            // with its own is set up for an own identity provider, and only when asked to be
+            // (the window asks the owner first), with the values it had as a start.
+            if !as_custom {
+                return Err(bad(format!(
+                    "{}'s addresses, scopes and mechanism are built in: to use others, set up the account for your own identity provider (`asCustom`: true)",
+                    o.provider.label()
+                )));
+            }
+            let used = o.effective();
+            let extra = used
+                .scopes
+                .split_ascii_whitespace()
+                .filter(|s| !mailcraft_model::oauth::CUSTOM_SCOPE.split(' ').any(|c| c == *s))
+                .collect::<Vec<_>>()
+                .join(" ");
+            *o = OAuth {
+                provider: OAuthProvider::Custom,
+                client_id: used.client_id,
+                issuer: used.issuer,
+                authorize: used.authorize,
+                token: used.token,
+                revoke: used.revoke,
+                scopes: extra,
+                mechanism: used.mechanism,
+                client_auth: used.client_auth,
+                redirect_port: o.redirect_port,
+                ..OAuth::default()
+            };
+        }
+        // The redirect port is an own identity provider's alone: Microsoft's and Google's sign-ins
+        // always take any free port on this computer (RFC 8252 §7.3), so one set for them would
+        // be shown and never used (#1844 review). (`null`, for any free one, is taken for each.)
+        if let Some(port) = own.redirect_port {
+            if port.is_some() && o.provider != OAuthProvider::Custom {
+                return Err(bad(format!(
+                    "`redirectPort` is for an account that signs in with your own identity provider (`provider`: \"custom\"): {}'s sign-in always takes any free port",
+                    o.provider.label()
+                )));
+            }
+            o.redirect_port = port;
+        }
+        own.apply(o);
+        o.check().map_err(|why| bad(why.to_string()))?;
+    } else if own.changes_built_in() || provider == Some(OAuthProvider::Custom) {
+        // (`provider` microsoft or google on a password account is ignored, as it always was, like
+        // `clientId` and `tenant`; an own identity provider is only ever a sign-in on its page,
+        // #1844 review.)
+        return Err(bad("these settings are for an account that signs in on its provider's page (`auth`: \"oauth2\")"));
     }
     Ok(())
+}
+
+/// What a command says of an own identity provider's settings: each `None` when it doesn't say.
+#[derive(Default)]
+struct OwnProvider {
+    issuer: Option<String>,
+    authorize: Option<String>,
+    token: Option<String>,
+    revoke: Option<String>,
+    scopes: Option<String>,
+    mechanism: Option<SaslChoice>,
+    client_auth: Option<ClientAuth>,
+    issuer_in_response: Option<bool>,
+    base_scopes: Option<Option<String>>,
+    redirect_port: Option<Option<u16>>,
+    has_secret: Option<bool>,
+}
+
+impl OwnProvider {
+    /// Whether it says anything that Microsoft's and Google's accounts have built in.
+    fn changes_built_in(&self) -> bool {
+        self.issuer.is_some()
+            || self.authorize.is_some()
+            || self.token.is_some()
+            || self.revoke.is_some()
+            || self.scopes.is_some()
+            || self.mechanism.is_some()
+            || self.client_auth.is_some()
+            || self.issuer_in_response.is_some()
+            || self.base_scopes.is_some()
+    }
+
+    fn apply(self, o: &mut OAuth) {
+        for (given, field) in [
+            (self.issuer, &mut o.issuer),
+            (self.authorize, &mut o.authorize),
+            (self.token, &mut o.token),
+            (self.revoke, &mut o.revoke),
+            (self.scopes, &mut o.scopes),
+        ] {
+            if let Some(given) = given {
+                *field = given;
+            }
+        }
+        if let Some(mechanism) = self.mechanism {
+            o.mechanism = mechanism;
+        }
+        if let Some(client_auth) = self.client_auth {
+            o.client_auth = client_auth;
+        }
+        if let Some(named) = self.issuer_in_response {
+            o.issuer_in_response = named;
+        }
+        if let Some(base) = self.base_scopes {
+            o.base_scopes = base;
+        }
+        if let Some(has_secret) = self.has_secret {
+            o.has_secret = has_secret;
+        }
+    }
+}
+
+/// An own identity provider's settings from a command's params, each checked as text (what can
+/// be used is for [`OAuth::check`] to say once they are all in).
+fn own_provider_fields(v: &Value) -> Result<OwnProvider, CmdError> {
+    let text = |key: &str, max: usize| -> Result<Option<String>, CmdError> {
+        match v.get(key) {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(String::new())),
+            Some(Value::String(text)) if text.len() <= max => Ok(Some(text.trim().to_string())),
+            Some(_) => Err(bad(format!("`{key}` is a string of at most {max} bytes, or null for none"))),
+        }
+    };
+    let mechanism = match p::str(v, "mechanism") {
+        Some(name) => Some(SaslChoice::parse(name).ok_or_else(|| bad("`mechanism` is auto, oauthbearer or xoauth2"))?),
+        None if v.get("mechanism").is_some_and(|m| !m.is_null()) => return Err(bad("`mechanism` is auto, oauthbearer or xoauth2")),
+        None => None,
+    };
+    let client_auth = match v.get("clientAuth") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(name)) => Some(ClientAuth::parse(name).ok_or_else(|| bad("`clientAuth` is basic or post"))?),
+        Some(_) => return Err(bad("`clientAuth` is basic or post")),
+    };
+    let issuer_in_response = match v.get("issuerInResponse") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(named)) => Some(*named),
+        Some(_) => return Err(bad("`issuerInResponse` is true or false")),
+    };
+    let base_scopes = match v.get("baseScopes") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(base)) if base.len() <= mailcraft_model::oauth::CUSTOM_SCOPE.len() => Some(Some(base.trim().to_string())),
+        Some(_) => return Err(bad("`baseScopes` is some of openid email offline_access, or null for all of them")),
+    };
+    let redirect_port = match v.get("redirectPort") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(port) => match port.as_u64() {
+            Some(port @ 1..=65_535) => Some(Some(port as u16)),
+            _ => return Err(bad("`redirectPort` is a port from 1 to 65535, or null for any free one")),
+        },
+    };
+    let max = mailcraft_model::oauth::MAX_ENDPOINT;
+    Ok(OwnProvider {
+        issuer: text("issuer", max)?,
+        authorize: text("authorizeUrl", max)?,
+        token: text("tokenUrl", max)?,
+        revoke: text("revokeUrl", max)?,
+        scopes: text("scopes", mailcraft_model::oauth::MAX_SCOPES)?,
+        mechanism,
+        client_auth,
+        issuer_in_response,
+        base_scopes,
+        redirect_port,
+        has_secret: match v.get("hasSecret") {
+            None => None,
+            Some(Value::Bool(has)) => Some(*has),
+            Some(_) => return Err(bad("`hasSecret` is true or false")),
+        },
+    })
+}
+
+/// `account.oauthDefaults`: what a provider's sign-in uses when the account says nothing else.
+fn oauth_defaults(_: &mut Session, v: &Value) -> CmdResult {
+    let provider = OAuthProvider::parse(p::req_str(v, "provider")?).ok_or_else(|| bad("`provider` is microsoft, google or custom"))?;
+    let tenant: String = p::str(v, "tenant").unwrap_or_default().chars().take(64).collect();
+    let used = provider.defaults(&tenant);
+    Ok(json!({
+        "provider": provider.code(),
+        "issuer": used.issuer,
+        "authorizeUrl": used.authorize,
+        "tokenUrl": used.token,
+        "revokeUrl": used.revoke,
+        "scopes": used.scopes,
+        "mechanism": used.mechanism.code(),
+        "clientAuth": used.client_auth.code(),
+        "builtInClient": used.built_in_client,
+        "hosts": used.hosts,
+    }))
+}
+
+/// `account.oauthRestoreDefaults`: an account's sign-in back to the values built in.
+fn oauth_restore_defaults(s: &mut Session, v: &Value) -> CmdResult {
+    let id = p::req_id(v, "id")?;
+    let a = s.mailbox.account_mut(id)?;
+    let o = a.oauth.as_mut().ok_or_else(|| bad("the account signs in with a password: it has no OAuth settings"))?;
+    match o.provider {
+        OAuthProvider::Microsoft | OAuthProvider::Google => {
+            o.client_id.clear();
+            o.redirect_port = None;
+        }
+        OAuthProvider::Custom => {
+            o.scopes.clear();
+            o.mechanism = SaslChoice::Auto;
+            o.redirect_port = None;
+        }
+    }
+    let oauth = o.clone();
+    Ok(json!({"id": id, "oauth": oauth}))
 }
 
 /// Which kind of Microsoft account a command says it is (`directory`), when it says.
@@ -149,7 +394,7 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
         _ => return Err(bad(format!("\"{email}\" isn't an e-mail address"))),
     };
     let asked = match p::str(v, "provider") {
-        Some(name) => Some(OAuthProvider::parse(name).ok_or_else(|| bad("`provider` is microsoft or google"))?),
+        Some(name) => Some(OAuthProvider::parse(name).ok_or_else(|| bad("`provider` is microsoft, google or custom"))?),
         None => None,
     };
     // The owner says whose the account is: that settles it.
@@ -167,6 +412,8 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
         // Explicitly choosing Google OAuth beats an app-password provider preset.
         // Ordinary discovery without that choice keeps the password flow.
         (Some(OAuthProvider::Google), own) => (Some(provider::google(own.is_some_and(|p| p.service == "Gmail"))), "asked"),
+        // An own identity provider: the servers are found as for a domain nobody here knows.
+        (Some(OAuthProvider::Custom), _) => (None, "asked"),
         _ if named.is_some() => (named, "asked"),
         // Said to be Microsoft's: Outlook.com when the domain is, work or school mail otherwise.
         (Some(OAuthProvider::Microsoft), own) => {
@@ -188,6 +435,14 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
             username = found_username(p::str(records, "username").unwrap_or_default(), &email, &domain);
         }
     }
+    // The identity provider a domain's document names for its incoming server, offered for the
+    // owner to confirm (an own provider's sign-in starts only when they ask for it).
+    let oauth_issuer = v
+        .get("found")
+        .and_then(|records| p::str(records, "oauthIssuer"))
+        .map(str::trim)
+        .filter(|issuer| !known && issuer.starts_with("https://") && !issuer.contains(['?', '#']) && mailcraft_model::oauth::endpoint(issuer).is_ok())
+        .map(|issuer| issuer.chars().take(mailcraft_model::oauth::MAX_ENDPOINT).collect::<String>());
     let preset = found.unwrap_or_else(|| provider::guess(&domain));
     let via_of = |server: &Option<(Server, Via)>| server.as_ref().map(|(_, via)| via.code()).unwrap_or("guess");
     let (incoming_via, outgoing_via) = (via_of(&incoming), via_of(&outgoing));
@@ -206,12 +461,13 @@ fn preset(_: &mut Session, v: &Value) -> CmdResult {
         "known": known,
         "via": via,
         "service": preset.service,
-        "auth": if preset.oauth.is_some() { "oauth2" } else { "password" },
-        "provider": preset.oauth.map(OAuthProvider::code),
+        "auth": if preset.oauth.is_some() || asked == Some(OAuthProvider::Custom) { "oauth2" } else { "password" },
+        "provider": if asked == Some(OAuthProvider::Custom) { Some(OAuthProvider::Custom.code()) } else { preset.oauth.map(OAuthProvider::code) },
         "username": username,
         "incoming": server(incoming.as_ref().map(|(s, _)| s).unwrap_or(&preset.incoming), if known { via } else { incoming_via }),
         "outgoing": server(outgoing.as_ref().map(|(s, _)| s).unwrap_or(&preset.outgoing), if known { via } else { outgoing_via }),
         "note": preset.note,
+        "oauthIssuer": oauth_issuer,
     }))
 }
 
@@ -271,6 +527,8 @@ fn found_username(template: &str, email: &str, domain: &str) -> String {
 }
 
 fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
+    // (What a kept client secret is kept under, before the change.)
+    let kept_for = secret_kept_under(a);
     let line = |k: &str| p::str(v, k).map(|t| t.replace(['\r', '\n'], " ").trim().chars().take(254).collect::<String>());
     if let Some(e) = line("email") {
         a.email = e;
@@ -421,6 +679,26 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
         }
     }
+    // Microsoft's and Google's sign-ins take any free port: none is kept for them, not even one
+    // an older version stored or one an account made Microsoft's keeps (#1844 review).
+    if let Some(o) = a.oauth.as_mut().filter(|o| o.provider != OAuthProvider::Custom) {
+        o.redirect_port = None;
+    }
+    // An own identity provider is for an IMAP account's servers alone.
+    if a.signs_in_with_own_provider() && a.kind != AccountKind::Imap {
+        return Err(bad("only an account with IMAP and SMTP servers signs in with your own identity provider"));
+    }
+    // Never with Microsoft's or Google's mail servers: a token from an own provider is never sent
+    // there (their sign-in comes from their own providers), so such an account would never
+    // synchronise (#1844 review).
+    if a.signs_in_with_own_provider()
+        && let Some(host) = a.microsoft_or_google_server()
+    {
+        let host: String = host.trim().chars().take(254).collect();
+        return Err(bad(format!(
+            "{host} is Microsoft's or Google's mail server, which never takes a sign-in with your own identity provider: change the incoming and outgoing servers to your own too"
+        )));
+    }
     // An account of a kind that may have no calendar and contacts server (one that only lives
     // here, a Zimbra account) has none, nor one that had such a kind: settings kept unused never
     // come into use, unshown, with another kind (#2280).
@@ -434,6 +712,14 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     }
     if !a.outgoing_own_sign_in {
         a.outgoing_username.clear();
+    }
+    match v.get("skipSentAppend") {
+        None => {}
+        Some(Value::Bool(skip)) => a.skip_sent_append = *skip,
+        Some(_) => return Err(bad("`skipSentAppend` is true or false")),
+    }
+    if a.kind != AccountKind::Imap {
+        a.skip_sent_append = false;
     }
     if let Some(value) = goa {
         let linked: mailcraft_model::GoaAccount = serde_json::from_value(value.clone()).map_err(|_| bad("`goa` has an id and provider"))?;
@@ -456,7 +742,28 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
     if a.name.is_empty() {
         a.name = a.email.clone();
     }
+    // A client secret kept for settings that changed is not found under the new ones (the window
+    // deletes it from the credential store when the address, a mail server or the provider's
+    // settings change): it has to be given again, and the account says so rather than that one
+    // is kept, unless the change comes with it (#1844 review).
+    if kept_for.is_some()
+        && secret_kept_under(a) != kept_for
+        && v.get("hasSecret").and_then(Value::as_bool) != Some(true)
+        && let Some(o) = a.oauth.as_mut()
+    {
+        o.has_secret = false;
+    }
     Ok(())
+}
+
+/// What an own identity provider's client secret is kept under in the credential store, as the
+/// window names it (`mailcraft_host::secrets::secret_key` and the window's clean-up after an edit):
+/// the kind of account, its address, its incoming and outgoing servers, and the provider's
+/// settings. `None` when the account keeps none.
+fn secret_kept_under(a: &Account) -> Option<(AccountKind, String, Option<(String, u16)>, Option<(String, u16)>, String, String)> {
+    let o = a.oauth.as_ref().filter(|o| o.provider == OAuthProvider::Custom && o.has_secret)?;
+    let server = |s: &Option<Server>| s.as_ref().map(|s| (s.host.trim().to_ascii_lowercase(), s.port));
+    Some((a.kind, a.email.trim().to_ascii_lowercase(), server(&a.incoming), server(&a.outgoing), o.tenant.clone(), o.binding()))
 }
 
 /// Whether a change made in the online archive `archive` waits to go up that taking it away would
@@ -653,6 +960,16 @@ pub fn servers_text(a: &Account) -> String {
         }
         None => mail,
     }
+}
+
+/// [`servers_text`], and for an account that signs in with its own identity provider where its
+/// sign-in and tokens go: its sign-in page, token and revocation addresses, client, identity
+/// provider and scopes, as an agent's `account.add` names them. What a mailbox file's accounts are
+/// shown with before anything of them is used (`file.open`, `ui.confirmServers`, Confirm Servers):
+/// a file can point an account's token address anywhere, so it is named there (#1844 review).
+pub fn connects_text(a: &Account) -> String {
+    let servers = servers_text(a);
+    if a.signs_in_with_own_provider() { format!("{servers}{}", crate::agent::sign_in_said(None, a)) } else { servers }
 }
 
 /// Where an account's mail goes, in words ([`servers_text`]).
@@ -1191,7 +1508,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))

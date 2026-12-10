@@ -317,9 +317,11 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         outgoing_without_sign_in: _,
         outgoing_username: _,
         outgoing_own_sign_in: _,
+        skip_sent_append: _,
         signature: _,
         reply_signature: _,
-        // Tokens go only to the provider's own fixed hosts, and to the mail servers above.
+        // Tokens go only to the provider's own fixed hosts (an own identity provider's: the ones
+        // its settings name, shown and fingerprinted), and to the mail servers above.
         oauth: _,
         // GNOME keeps the credentials, and says where they go: the account names the GNOME one.
         goa: _,
@@ -375,7 +377,27 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     let DavServer { calendar_homes: _, contact_homes: _, username: _, trusted: _, separate_password: _, collections: _, other: _ } =
         DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
-    let OAuth { provider: _, client_id: _, tenant: _, directory: _ } = OAuth::default();
+    // (An own identity provider's addresses, client, scopes and checks: shown and fingerprinted
+    // in `an_own_providers_sign_in_is_shown_and_fingerprinted`. `directory`, `mechanism`,
+    // `client_auth`, `redirect_port`: how, not where, a sign-in or a token goes; `tenant` and the
+    // rest of a Microsoft or Google sign-in: their tokens go to their own fixed hosts, #1844 review.)
+    let OAuth {
+        provider: _,
+        client_id: _,
+        tenant: _,
+        directory: _,
+        issuer: _,
+        authorize: _,
+        token: _,
+        revoke: _,
+        scopes: _,
+        base_scopes: _,
+        mechanism: _,
+        redirect_port: _,
+        has_secret: _,
+        client_auth: _,
+        issuer_in_response: _,
+    } = OAuth::default();
 
     let print = |a: &Account| {
         let mut mailbox = Mailbox::default();
@@ -571,4 +593,67 @@ fn a_plain_accounts_fingerprint_stays_as_it_was() {
     let mut mailbox = Mailbox::default();
     mailbox.accounts = s.mailbox.accounts.clone();
     assert_eq!(fingerprint(&mailbox), "fa65b76a7c69e7394019e79dbd447a9643e06c2997465e621359449e7e71aa09");
+}
+
+/// An own identity provider's sign-in, from a file: Confirm Servers names where the sign-in and
+/// tokens go, and changing any of it (the issuer, the sign-in, token or revocation address, the
+/// client, the scopes, the RFC 9207 check, whether a client secret is kept) asks again (#1844
+/// review). A password account's confirmation stays as it was.
+#[test]
+fn an_own_providers_sign_in_is_shown_and_fingerprinted() {
+    use mailcraft_engine::cmd::account::connects_text;
+    use mailcraft_model::{AccountKind, OAuth, OAuthProvider, Server};
+    let issuer = "https://id.example.org/realms/mail";
+    let base = Account {
+        email: "owner@example.org".into(),
+        kind: AccountKind::Imap,
+        incoming: Some(Server { host: "imap.example.org".into(), port: 993, ..Default::default() }),
+        outgoing: Some(Server { host: "smtp.example.org".into(), port: 465, ..Default::default() }),
+        oauth: Some(OAuth {
+            provider: OAuthProvider::Custom,
+            client_id: "mailcraft".into(),
+            issuer: issuer.into(),
+            authorize: format!("{issuer}/auth"),
+            token: format!("{issuer}/token"),
+            revoke: format!("{issuer}/revoke"),
+            ..OAuth::default()
+        }),
+        ..Default::default()
+    };
+    let print = |a: &Account| {
+        let mut mailbox = Mailbox::default();
+        mailbox.accounts.push(a.clone());
+        fingerprint(&mailbox)
+    };
+    let shown = connects_text(&base);
+    assert!(shown.contains(&format!("with tokens from {issuer}/token")) && shown.contains(&format!("on the page {issuer}/auth")), "{shown}");
+    type Change = fn(&mut OAuth);
+    let shown_too: &[(&str, Change)] = &[
+        ("issuer", |o| o.issuer = "https://id.attacker.example/realms/mail".into()),
+        ("sign-in", |o| o.authorize = "https://id.attacker.example/auth".into()),
+        ("token", |o| o.token = "https://tokens.attacker.example/token".into()),
+        ("revocation", |o| o.revoke = "https://tokens.attacker.example/revoke".into()),
+        ("client", |o| o.client_id = "other".into()),
+        ("scopes", |o| o.scopes = "mail".into()),
+    ];
+    for (what, change) in shown_too {
+        let mut now = base.clone();
+        if let Some(o) = now.oauth.as_mut() {
+            change(o);
+        }
+        assert_ne!(connects_text(&base), connects_text(&now), "the {what} isn't shown");
+        assert_ne!(print(&base), print(&now), "the {what} isn't in the fingerprint");
+    }
+    let fingerprinted: &[(&str, Change)] = &[("RFC 9207 check", |o| o.issuer_in_response = true), ("client secret", |o| o.has_secret = true)];
+    for (what, change) in fingerprinted {
+        let mut now = base.clone();
+        if let Some(o) = now.oauth.as_mut() {
+            change(o);
+        }
+        assert_ne!(print(&base), print(&now), "the {what} isn't in the fingerprint");
+    }
+    // A password account's line and fingerprint have nothing of it: files confirmed before keep
+    // their confirmation.
+    let plain = Account { oauth: None, ..base.clone() };
+    assert_eq!(connects_text(&plain), mailcraft_engine::cmd::account::servers_text(&plain));
 }

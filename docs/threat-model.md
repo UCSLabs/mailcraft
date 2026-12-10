@@ -775,14 +775,24 @@ A malicious or vulnerable dependency, GitHub Action or build step.
 - **Workflows:** every third-party action is pinned to a full commit SHA, kept current by Dependabot
   with a week's cooldown; checkouts don't keep credentials; workflows get read-only permissions
   unless a job needs more; the release passes its signing secrets by name, not `inherit`.
-- **Release signing:** the signing secrets are kept in the protected `release` environment (version
-  tags only, a maintainer's approval), and only the jobs that sign a pushed version tag, and the
-  one that makes the release, run in it; a dry run started by hand, on any ref, is unsigned and
-  gets no secrets. A pushed tag is built and signed only when its commit is on `main` and `ci-ok`
-  passed on it (checked by the first job, which the others need). Dependencies are compiled in a
+- **Release signing:** the signing secrets are kept in the protected `release` environment, which
+  accepts the branch `main` only and has required reviewers (the release allow-list), so each job
+  in it waits for one of them to approve it. That approval is the boundary: GitHub enforces it
+  outside the repository, while the workflows, the allow-list and `cargo xtask workflows` are
+  repository code that anything merged to `main` can change. Only the jobs that sign, and the one
+  that makes the release, run in it, on a release run alone. No tag starts a build: a release run
+  is started by hand on `main` by someone on the allow-list (`packaging/ci/release-gate.sh`, a
+  second check), and only when CI's own `ci-ok` passed on its commit and its version is not
+  published (checked by the first job, which the others need); every job that signs runs the
+  same gate first, so a re-run by anyone else stops too. A test build is unsigned and gets no
+  secrets. The draft has no tag; only a repository admin can publish it (the `v*` tag ruleset),
+  and immutable releases keep a published release as it was. The tag and the notes are not public
+  before Publish; the run's log and summary are, and its artifacts for at most a day. A stolen
+  account on the allow-list can start a run and approve it itself, so it could sign a draft of
+  `main`, but not publish it unless it is also an admin's. Dependencies are compiled in a
   step with no signing secret in its environment (Windows and macOS builds, and `xtask`, which
   signs the checksums), and the secrets reach only the step that signs; release builds use no build
-  cache. The workflow makes a draft release, which a maintainer publishes by hand.
+  cache. The workflow makes a draft release, which an admin publishes by hand.
   [zizmor](https://docs.zizmor.sh/) checks the workflows on every change to them, and
   [OpenSSF Scorecard](https://scorecard.dev/) scores the repository weekly.
 - **Build tools:** the shared workflows are pinned to full commit SHAs too, and every tool the
