@@ -273,13 +273,39 @@ impl eframe::App for App {
         // unmapped it, and clearing the hidden start does not put it back on screen.
         let started_hidden = self.6.started_hidden();
         let visible = frame.winit_window().and_then(|w| w.is_visible());
-        self.0.ui.window = ctx.input(|i| WindowGeometry::track_unless_hidden(started_hidden, visible, prev, &i.raw, ctx.zoom_factor()));
+        // The window's size, position and zoom come straight from winit, not from `ctx.input()`:
+        // egui holds its frame write lock while `logic` runs, and `ctx.input()` would re-take the
+        // read lock and deadlock (#deadlock). `WindowGeometry::track_unless_hidden` keeps the saved
+        // geometry while the window is not on screen (start hidden in the tray, or the window
+        // system reports it as not visible).
+        let zoom = frame.winit_window().map(|w| w.scale_factor() as f32).unwrap_or(1.0);
+        let raw = frame.winit_window().map(|w| {
+            let scale = w.scale_factor() as f64;
+            let size = w.inner_size().to_logical(scale);
+            let size = egui::vec2(size.width, size.height);
+            let pos = w.outer_position().map(|p| p.to_logical(scale)).map(|p| egui::pos2(p.x, p.y)).unwrap_or(egui::Pos2::ZERO);
+            let mut info = egui::ViewportInfo::default();
+            info.inner_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+            info.outer_rect = Some(egui::Rect::from_min_size(pos, size));
+            info.monitor_size = w.available_monitors().next().map(|m| {
+                let m = m.size().to_logical(scale);
+                egui::vec2(m.width, m.height)
+            });
+            let mut raw = egui::RawInput::default();
+            raw.viewport_id = egui::ViewportId::ROOT;
+            raw.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size));
+            raw.viewports.insert(egui::ViewportId::ROOT, info);
+            raw
+        });
+        if let Some(raw) = raw.as_ref() {
+            self.0.ui.window = WindowGeometry::track_unless_hidden(started_hidden, visible, prev, raw, zoom);
+        }
         // A window restored onto a monitor that is gone is moved onto the main one (#719): the
         // monitors are asked for only until that check is done.
         if self.1.is_some() {
             let (monitors, current) = connected_monitors(frame);
             if let Some(pos) = take_rescue(&mut self.1, &monitors, current) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition((pos.to_vec2() / ctx.zoom_factor()).to_pos2()));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition((pos.to_vec2() / zoom).to_pos2()));
             }
         }
         // A window of its own about to open is put on a monitor that is connected (#286).
