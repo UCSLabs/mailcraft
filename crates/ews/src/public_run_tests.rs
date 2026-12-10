@@ -102,6 +102,14 @@ struct PublicServer {
     /// On `pf-turn`: the listing's read finds a series master, the view and the second read
     /// find the same id as a single appointment - it turned between the reads.
     turned_single: bool,
+    /// Answer the second page of the branch `pf-team` as denied, after the first one answered.
+    denied_child_page: bool,
+    /// On `pf-turn` beside `turned_single`: the view names another appointment before the
+    // turned one, so the room left after the first copy is exactly the master's charge.
+    turned_tight: bool,
+    /// On `pf-shift`: a contact is deleted while the book is read - the second page shifts
+    /// back past the seam and names an entry again from further back than its last one.
+    shifted_book: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -154,6 +162,9 @@ impl PublicServer {
             deny_book: false,
             deny_calendar: false,
             turned_single: false,
+            denied_child_page: false,
+            turned_tight: false,
+            shifted_book: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -265,7 +276,16 @@ impl HttpExchange for PublicServer {
         }
         let find_folder = body.contains("<m:FindFolder");
         let find_item = body.contains("<m:FindItem");
-        let answer = if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
+        let answer = if find_folder && self.denied_child_page && body.contains("Id=\"pf-team\"") {
+            // (The branch answers one page of its children and won't have anything to do with
+            // the next.)
+            let n = self.asked().iter().filter(|b| b.contains("<m:FindFolder") && b.contains("Id=\"pf-team\"")).count();
+            if n <= 1 {
+                Some(folders_raw(&folder("pf-holidays", "Holidays", "IPF.Appointment", 0), 2, false))
+            } else {
+                Some(refused("FindFolder", "ErrorAccessDenied"))
+            }
+        } else if find_folder && self.endless && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-")) {
             let n = self.asked().len();
             Some(folders(&folder(&format!("pf-{n}"), &format!("Level {n}"), "IPF.Appointment", 1)))
         } else if find_folder && self.empty_page && body.contains("publicfoldersroot") {
@@ -337,6 +357,56 @@ impl HttpExchange for PublicServer {
                      </m:GetItemResponseMessage>"
                 ),
             ))
+        } else if find_item && self.shifted_book && body.contains("Id=\"pf-shift\"") {
+            // (Three to a page, six named in all: the second page, after the shift, names its
+            // first two entries again from the first page and brings one new one.)
+            let n = self.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-shift\"")).count();
+            if n <= 1 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-s-a\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-s-b\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-s-c\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    6,
+                    false,
+                ))
+            } else {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-s-b\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-s-c\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-s-d\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    6,
+                    true,
+                ))
+            }
+        } else if body.contains("<m:GetItem") && self.shifted_book && body.contains("Id=\"c-s-") {
+            let names: Vec<&str> = ["a", "b", "c", "d"].into_iter().filter(|k| body.contains(&format!("Id=\"c-s-{k}\""))).collect();
+            let xml: Vec<String> = names
+                .iter()
+                .map(|k| format!("<t:Contact><t:ItemId Id=\"c-s-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Shifty {k}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if body.contains("<m:GetItem") && self.turned_tight && body.contains("Id=\"ev-u\"") {
+            // (The view's batch: the new appointment, and the turned one as a single.)
+            Some(response(
+                "GetItem",
+                "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:CalendarItem><t:ItemId Id=\"ev-u\" ChangeKey=\"K1\"/><t:Subject>Phone</t:Subject>\
+                 <t:Start>2026-07-02T08:00:00Z</t:Start><t:End>2026-07-02T09:00:00Z</t:End>\
+                 <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-u</t:UID></t:CalendarItem></m:Items>\
+                 </m:GetItemResponseMessage>\
+                 <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Subject>Stand</t:Subject>\
+                 <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                 <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-t</t:UID></t:CalendarItem></m:Items>\
+                 </m:GetItemResponseMessage>",
+            ))
+        } else if find_item && self.turned_tight && body.contains("<m:CalendarView") && body.contains("Id=\"pf-turn\"") {
+            Some(items(
+                "<t:CalendarItem><t:ItemId Id=\"ev-u\" ChangeKey=\"K1\"/><t:Start>2026-07-02T08:00:00Z</t:Start>\
+                 <t:End>2026-07-02T09:00:00Z</t:End></t:CalendarItem>\
+                 <t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                 <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
+            ))
         } else if find_item && self.turned_single && body.contains("Id=\"pf-turn\"") && !body.contains("<m:CalendarView") {
             // (The plain list, id and version only.)
             Some(items("<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/></t:CalendarItem>"))
@@ -347,18 +417,19 @@ impl HttpExchange for PublicServer {
                  <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
             ))
         } else if body.contains("<m:GetItem") && self.turned_single && body.contains("Id=\"ev-t\"") {
-            // (The first read finds the series; by the second the rule has gone and the item
-            // comes back as a single appointment.)
+            // (The first read finds the series; the second finds it turned to a single; a
+            // third - a re-read in the same run, after the turn was noticed - still answers the
+            // master, so only the run's own accounting may settle which face stands.)
             let n = self.asked().iter().filter(|b| b.contains("<m:GetItem") && b.contains("Id=\"ev-t\"")).count();
-            if n <= 1 {
+            if n != 2 {
                 Some(response(
                     "GetItem",
                     "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
                      <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/><t:Subject>Stand</t:Subject>\
                      <t:Start>2026-06-01T08:00:00Z</t:Start><t:End>2026-06-01T09:00:00Z</t:End>\
                      <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:UID>uid-t</t:UID>\
-                     <t:Recurrence><t:DailyRecurrence><t:DaysOfWeek>Monday</t:DaysOfWeek></t:DailyRecurrence>\
-                     <t:RecurrenceRange><t:StartDate>2026-06-01T00:00:00Z</t:StartDate></t:RecurrenceRange></t:Recurrence>\
+                     <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:DailyRecurrence>\
+                     <t:NoEndRecurrence><t:StartDate>2026-06-01T00:00:00Z</t:StartDate></t:NoEndRecurrence></t:Recurrence>\
                      </t:CalendarItem></m:Items></m:GetItemResponseMessage>",
                 ))
             } else {
@@ -1571,6 +1642,62 @@ fn a_public_book_says_when_the_run_read_it() {
     let free = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-m-0")).expect("the empty pick is told");
     assert_eq!(free.read_at, 777, "the public download carries the run's start time");
     nothing_written(&server);
+}
+
+#[test]
+fn a_shifted_book_listing_keeps_one_entry_per_contact() {
+    // (A contact is deleted while the book is read and the listing shifts: a page names an
+    // entry again that this listing already holds from further back than its last one. One
+    // entry per id - a repeat may not take a second place in the read (#1365 review).)
+    let server = PublicServer { shifted_book: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-shift", "Shifting book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-shift")).expect("the picked book is told");
+    let ids: Vec<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(book.contacts.len(), 4, "four entries for four contacts: {ids:?}");
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), 4, "one entry per contact: {ids:?}");
+    assert!(!book.complete, "a shifted listing is not whole");
+    nothing_written(&server);
+}
+
+#[test]
+fn a_child_that_stops_answering_between_pages_leaves_the_listing_short() {
+    // (A branch of the public tree answers one page of its children and won't have anything to
+    // do with the next: what the pages after would have brought stays unseen, and the listing
+    // may not read as the whole tree over it (#1365 review).)
+    let server = PublicServer { denied_child_page: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let (folders, cut) = crate::standin::block_on(run.list_public()).unwrap().ok().unwrap();
+    assert!(cut, "one branch's pages stopped mid-way: the tree isn't said whole");
+    assert!(folders.iter().any(|f| f.id == "pf-holidays"), "what the answered pages brought stands: {folders:?}");
+    nothing_written(&server);
+}
+
+#[test]
+fn the_copy_of_a_turned_appointment_may_take_the_masters_room() {
+    // (Room for two events: the listing's read gives one to the master. The view names a new
+    // appointment and the turned one: the new copy takes the last free place, and the copy of
+    // the turned appointment fits only once the master's charge steps aside for it. The copy
+    // takes the place; the master stands in no room another copy has paid for (#1365 review).)
+    let server = PublicServer { turned_single: true, turned_tight: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-turn", "Turned", PublicFolderKind::Calendar)];
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
+    let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| panic!("the turned appointment is here: {:?}", download.events));
+    assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::Single, "the copy took the master's room");
+    assert_eq!(turned.change_key, "K2", "the newer version stands");
+    assert!(!download.complete, "which it is waits for the next listing");
 }
 
 #[test]

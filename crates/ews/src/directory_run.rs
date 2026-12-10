@@ -208,6 +208,12 @@ impl EventsRoom {
         EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN, reserve_events: 0, reserve_bytes: 0, full: false }
     }
 
+    /// The tests' room: exactly `events` events and `bytes` bytes, nothing kept back.
+    #[cfg(test)]
+    pub(crate) fn for_tests(events: usize, bytes: usize) -> EventsRoom {
+        EventsRoom { events, bytes, ..EventsRoom::new() }
+    }
+
     /// The run's room with a quarter kept back for the picked public calendars: own calendars
     /// are read first on every run, and full ones would otherwise leave the picks unread for
     /// good (#1365 review). [`EventsRoom::release`] hands it over.
@@ -1337,6 +1343,17 @@ impl<E: HttpExchange> Run<'_, E> {
         if !read_already.is_empty() {
             room.give_back(&read_already);
         }
+        // (An id the view has this read bring that the listing's read holds as a master: the
+        // copy read now stands in the master's place, so the master's charge steps aside first
+        // and the copy is tested against the room the master pays for. A copy that isn't kept
+        // brings its master back below; one that is kept takes the place for good (#1365
+        // review).)
+        let (stepped, rest): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
+            download.events.drain(..).partition(|event| matches!(event.kind, RemoteEventKind::SeriesMaster) && listed.contains(&event.id));
+        if !stepped.is_empty() {
+            room.give_back(&stepped);
+        }
+        download.events = rest;
         let (mut events, all_read, _) = self.read_whole(&listed, room, &|_| true).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -1401,21 +1418,22 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (An appointment that turned from recurring to single between the listing's read and
         // the view: the copy the view brought has the id of a master this read holds, and a
-        // download may not hold two events of one id while it says it is whole. The master
-        // stands no longer as the item's current face: it gives its place to the newer copy
-        // and its room back, and the read says it isn't whole until a listing settles which
-        // it is — the next read brings the settled version (#1365 review).)
+        // download may not hold two events of one id while it says it is whole. The copy keeps
+        // the place - the master stepped aside for it and does not come back - and the read
+        // says it isn't whole until a listing settles which it is; the next read brings the
+        // settled version (#1365 review).)
         let turned: std::collections::HashSet<String> = kept.iter().map(|event| event.id.clone()).filter(|id| read_masters.contains(id)).collect();
         if !turned.is_empty() {
             download.complete = false;
-            let (stale, rest): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
-                download.events.into_iter().partition(|event| matches!(event.kind, RemoteEventKind::SeriesMaster) && turned.contains(&event.id));
-            download.events = rest;
-            if !stale.is_empty() {
-                room.give_back(&stale);
-                if budget_stop {
-                    room.full = true;
-                }
+        }
+        // (A master whose copy didn't come stands again where the room still pays for it;
+        // where the read's other copies took the room it stepped aside for, it waits for the
+        // next read and the download says it isn't whole (#1365 review).)
+        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id)) {
+            if room.spend(&master) {
+                download.events.push(master);
+            } else {
+                download.complete = false;
             }
         }
         download.events.extend(kept);

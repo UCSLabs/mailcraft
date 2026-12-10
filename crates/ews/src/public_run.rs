@@ -173,8 +173,16 @@ impl<E: HttpExchange> Run<'_, E> {
                     Ok(page) => page,
                     // (The last request allowed brought no page: what was found stands.)
                     Err(Asked::Bad | Asked::Code(_)) if self.sends >= self.send_cap => return Ok((found, true)),
-                    // (A folder below the top that the owner may not look into is passed over.)
-                    Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => break,
+                    // (A folder below the top that the owner may not look into is passed over.
+                    // One that answered some pages and stops mid-way leaves what the pages after
+                    // would have brought unseen: the listing isn't the whole tree, and says so
+                    // (#1365 review).)
+                    Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => {
+                        if offset > 0 {
+                            cut = true;
+                        }
+                        break;
+                    }
                     Err(other) => return Err(other),
                 };
                 // (What the server listed, entries it wouldn't take included: that is what its
@@ -648,6 +656,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         prior.1.clone_from(&id.1);
                         continue;
                     }
+                }
+                // (A listing that shifted between pages can name an entry again that this
+                // listing already holds from further back than the last one's repeat above:
+                // one entry per id, and the newer version's key stands - no second slot under
+                // the cap (#1365 review).)
+                if let Some(prior) = ids.iter_mut().chain(changed.iter_mut()).find(|(known, _)| *known == id.0) {
+                    prior.1.clone_from(&id.1);
+                    continue;
                 }
                 if let Some(held) = seen.get(id.0.as_str()) {
                     // (Held already: read again only when it isn't known to be in this version,
