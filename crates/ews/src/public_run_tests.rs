@@ -266,15 +266,18 @@ impl HttpExchange for PublicServer {
             Some(refused("FindFolder", "ErrorServerBusy"))
         } else if find_folder && self.own_books && body.contains("Id=\"msgfolderroot\"") {
             // (Two hundred fifty own books, each empty: the folder cap of one run's lists is full.)
-            // (With `late_book` one place is left for the default folder, and `pf-late` comes
-            // beside the rest once the own contacts have been read.)
+            // (With `late_book` one named book makes way for `pf-late` once the own contacts have
+            // been read: each inventory then fits a listing on its own, and only the two together
+            // are over the cap — a reader that dropped the first and capped the second alone
+            // would still call the whole thing whole (#1365 review).)
             let late = self.late_book && self.asked().iter().any(|earlier| earlier.contains("Id=\"c-w-"));
             let count = if self.late_book { 249 } else { 250 };
-            let mut many: String = (0..count).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
+            let named = if late { count - 1 } else { count };
+            let mut many: String = (0..named).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
             if late {
                 many.push_str(&folder("pf-late", "Late book", "IPF.Contact", 0));
             }
-            Some(folders_raw(&many, count + u32::from(late), true))
+            Some(folders_raw(&many, count, true))
         } else if find_folder
             && self.late_book
             && body.contains("Id=\"msgfolderroot\"")
@@ -311,15 +314,18 @@ impl HttpExchange for PublicServer {
             let many: String = (0..100).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
             Some(folders_raw(&many, 100, true))
         } else if find_folder && self.cap_full && body.contains("publicfoldersroot") {
-            // (301 calendar folders over two pages: one more than a listing keeps.)
-            let off: u32 = body
+            // (301 calendar folders over two pages: one more than a listing keeps. The page is a
+            // slice of the fixed set at the asked offset: a walk that steps to a wrong offset
+            // sees the folders around it shift, not a fresh block that fills the listing the
+            // same way (#1365 review).)
+            let off: usize = body
                 .split("Offset=\"")
                 .nth(1)
                 .and_then(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
                 .unwrap_or(0);
-            let (n, last) = if off == 0 { (200u32, false) } else { (101u32, true) };
-            let many: String = (0..n).map(|i| folder(&format!("pf-cap-{}", off + i), &format!("Cal {}", off + i), "IPF.Appointment", 0)).collect();
-            Some(folders_raw(&many, 301, last))
+            let end = off.saturating_add(200).min(301);
+            let many: String = (off..end).map(|i| folder(&format!("pf-cap-{i}"), &format!("Cal {i}"), "IPF.Appointment", 0)).collect();
+            Some(folders_raw(&many, 301, end >= 301))
         } else if find_folder && self.deep_whole && (body.contains("publicfoldersroot") || body.contains("Id=\"pf-w-")) {
             // (One chain down to the last level, where the folder is a calendar without children.)
             if body.contains("publicfoldersroot") {
@@ -481,7 +487,9 @@ impl HttpExchange for PublicServer {
         } else if find_item && self.edge_group && body.contains("Id=\"pf-one") {
             // (Two pages over three entries with a distribution list at their seam: the step
             // back re-lists the group, so the second page leads with it and not with a
-            // contact — only the raw page bounds match here (#1270 review).)
+            // contact — only the raw page bounds match here (#1270 review). The seam page
+            // stands at one offset only: a walk that steps elsewhere sees it vanish (#1365
+            // review).)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             if off == 0 {
                 Some(items_raw(
@@ -491,13 +499,15 @@ impl HttpExchange for PublicServer {
                     3,
                     false,
                 ))
-            } else {
+            } else if off == 2 {
                 Some(items_raw(
                     "<t:Grouped><t:ItemId Id=\"g-e-1\" ChangeKey=\"K1\"/></t:Grouped>\
                      <t:Contact><t:ItemId Id=\"c-e-3\" ChangeKey=\"K1\"/></t:Contact>",
                     3,
                     true,
                 ))
+            } else {
+                Some(items_raw("", 3, true))
             }
         } else if body.contains("<m:GetItem") && self.edge_group && body.contains("Id=\"c-e-") {
             let ids: Vec<String> =
@@ -510,7 +520,7 @@ impl HttpExchange for PublicServer {
         } else if find_item && self.edge_groupless && body.contains("Id=\"pf-one") {
             // (The same seam as `edge_group`, only this distribution list carries no id: the
             // page after leads with an entry the walk can't name, so the boundary can't be
-            // checked (#1270 review).)
+            // checked (#1270 review). As there, the seam page stands at one offset only.)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             if off == 0 {
                 Some(items_raw(
@@ -520,13 +530,15 @@ impl HttpExchange for PublicServer {
                     3,
                     false,
                 ))
-            } else {
+            } else if off == 2 {
                 Some(items_raw(
                     "<t:Grouped><t:DisplayName>Sales team</t:DisplayName></t:Grouped>\
                      <t:Contact><t:ItemId Id=\"c-g-3\" ChangeKey=\"K1\"/></t:Contact>",
                     3,
                     true,
                 ))
+            } else {
+                Some(items_raw("", 3, true))
             }
         } else if body.contains("<m:GetItem") && self.edge_groupless && body.contains("Id=\"c-g-") {
             let ids: Vec<String> =
@@ -538,7 +550,8 @@ impl HttpExchange for PublicServer {
             Some(contacts_whole(&xml))
         } else if find_item && self.held_overlap && body.contains("Id=\"pf-held") {
             // (Two contacts over two pages, the second leading with the first page's last —
-            // the step back — and naming that overlap at a newer version (#1365 review).)
+            // the step back — and naming that overlap at a newer version (#1365 review). The
+            // overlap page stands at the step-back offset alone: elsewhere it vanishes.)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             if off == 0 {
                 Some(items_raw(
@@ -546,8 +559,10 @@ impl HttpExchange for PublicServer {
                     2,
                     false,
                 ))
-            } else {
+            } else if off == 1 {
                 Some(items_raw("<t:Contact><t:ItemId Id=\"c-h-2\" ChangeKey=\"K2\"/></t:Contact>", 2, true))
+            } else {
+                Some(items_raw("", 2, true))
             }
         } else if find_item && self.tight && body.contains("Id=\"pf-t") {
             // (Three books against the run's room: the first two fill their share exactly and
@@ -758,7 +773,13 @@ fn nothing_of_the_public_folders_is_asked_for_unless_the_owner_picked_one_or_ask
     let server = PublicServer::new();
     let result = run(&server, &request());
     assert!(!result.public_browsed && result.public_listing.is_none());
-    assert!(server.asked().iter().all(|b| !b.contains("publicfoldersroot") && !b.contains("Id=\"pf-")));
+    // (The Autodiscover body names neither the root nor a folder — an unconditional hierarchy
+    // lookup would slip past a body filter alone (#1365 review).)
+    assert!(
+        server.asked().iter().all(|b| !b.contains("publicfoldersroot") && !b.contains("Id=\"pf-") && !b.contains("GetUserSettingsRequestMessage")),
+        "{:?}",
+        server.asked()
+    );
 }
 
 #[test]
@@ -947,12 +968,21 @@ fn a_public_calendar_is_read_for_its_own_stretch_and_the_accounts_for_the_one_on
     assert_eq!((events.from, events.to), (public_from, public_to));
     let views: Vec<String> = server.asked().into_iter().filter(|body| body.contains("CalendarView")).collect();
     let start = |at: i64| format!("StartDate=\"{}\"", mailcraft_time::format_iso_utc(at));
-    assert!(views.iter().any(|body| body.contains("pf-holidays") && body.contains(&start(public_from))), "{views:?}");
+    let end = |at: i64| format!("EndDate=\"{}\"", mailcraft_time::format_iso_utc(at));
+    // (Both dates of each request, not just the download's own from and to: a public view sent
+    // with the account's end date would leave the later days unread (#1365 review).)
+    assert!(
+        views.iter().any(|body| body.contains("pf-holidays") && body.contains(&start(public_from)) && body.contains(&end(public_to))),
+        "{views:?}"
+    );
     // (At least one own view must stand there: a `.all()` over none would pass a regression
     // that read only the picked public calendar (#1270 review).)
     let own: Vec<&String> = views.iter().filter(|body| !body.contains("pf-holidays")).collect();
     assert!(!own.is_empty(), "the account's own calendars are read as well: {views:?}");
-    assert!(own.iter().all(|body| body.contains(&start(1_794_000_000))), "the account's own calendar is read for the stretch on screen: {views:?}");
+    assert!(
+        own.iter().all(|body| body.contains(&start(1_794_000_000)) && body.contains(&end(1_796_000_000))),
+        "the account's own calendar is read for the stretch on screen: {views:?}"
+    );
     nothing_written(&server);
 }
 
@@ -976,6 +1006,12 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
     // the listing says it was cut (#1365 review).)
     assert_eq!(listing.len(), mailcraft_model::MAX_PUBLIC_LISTING);
     assert!(result.public_partial);
+    // (The pages step by their listed count onto the seam and no further: the fixture slices
+    // its fixed set at the asked offset, so any other offset shifts the page contents and
+    // this listing's ids (#1365 review).)
+    let asked = server.asked();
+    let pages: Vec<&String> = asked.iter().filter(|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot")).collect();
+    assert!(!pages.is_empty() && pages.iter().all(|b| b.contains("Offset=\"0\"") || b.contains("Offset=\"200\"")), "{pages:?}");
     nothing_written(&server);
 }
 
@@ -1502,12 +1538,28 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     let tree = ("tree@example.org".to_owned(), "hierarchy@example.org".to_owned());
     let items = ("items@example.org".to_owned(), "items@example.org".to_owned());
     assert!(with(&|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot")).iter().all(|f| *f == tree));
+    // (The level below the root is asked for too, and carries the same headers: a route that
+    // reached only the first request would drop the walk into un routed requests (#1365
+    // review).)
+    assert!(with(&|b| b.contains("<m:FindFolder") && b.contains("Id=\"pf-team\"")).iter().all(|f| *f == tree), "the nested level is routed too");
     assert!(with(&|b| b.contains("0x6698")).iter().all(|f| *f == tree));
     assert!(with(&|b| b.contains("<m:FindItem") && b.contains("pf-holidays")).iter().all(|f| *f == items));
+    // (The whole read travels with the listing it came from (#1365 review).)
+    assert!(with(&|b| b.contains("<m:GetItem") && b.contains("ev-1")).iter().all(|f| *f == items), "the whole read is routed too");
     let none = (String::new(), String::new());
     assert!(with(&|b| b.contains("msgfolderroot")).iter().all(|f| *f == none), "the account's own requests");
-    // Autodiscover is asked at the account's own server and nowhere else.
-    assert!(sent.iter().filter(|(url, ..)| url.contains("/autodiscover/")).all(|(url, ..)| url.starts_with("http://127.0.0.1/")));
+    // Autodiscover is asked at the account's own server and nowhere else: both request types
+    // are named by body, so one sent to another URL — and answered there by the fixture's
+    // body-first routing — cannot slip past this check (#1365 review).
+    let settings: Vec<&String> = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).map(|(url, ..)| url).collect();
+    let replica: Vec<&String> = sent.iter().filter(|(_, body, ..)| body.contains("<EMailAddress>")).map(|(url, ..)| url).collect();
+    assert!(
+        !settings.is_empty() && !replica.is_empty(),
+        "both kinds of autodiscover are asked: {:?}",
+        sent.iter().map(|(u, ..)| u).collect::<Vec<_>>()
+    );
+    assert!(settings.iter().all(|url| url.as_str() == "http://127.0.0.1/autodiscover/autodiscover.svc"), "{settings:?}");
+    assert!(replica.iter().all(|url| url.as_str() == "http://127.0.0.1/autodiscover/autodiscover.xml"), "{replica:?}");
     nothing_written(&server);
 }
 

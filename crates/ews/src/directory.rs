@@ -482,11 +482,16 @@ impl GetContactItems {
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(&self.ids)
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_contact)
+                    // (The item that came back is the one that was asked for: an answer naming
+                    // another one is no answer for this, and the merge may not replace or drop
+                    // the copy held on the strength of it (#1365 review).)
+                    .filter(|contact| contact.id == *asked)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
                 Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
                 Err(_) => GotContact::Failed,

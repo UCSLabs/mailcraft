@@ -958,6 +958,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
+        // (A removal authority needs a whole list on both halves: this one cut short, a cached
+        // book the first inventory missed and this one never reached would look gone while it
+        // stands. Its contacts are still read below; only the removal waits for a whole
+        // inventory (#1365 review).)
+        if !whole_books {
+            out.contact_listed.clear();
+        }
         // (The two together can name more books than a result may: then nothing is said of what
         // is gone, rather than the whole result being refused or a cut list removing books.)
         out.contact_listed.retain(|p| p.books.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS);
@@ -1213,6 +1220,9 @@ impl<E: HttpExchange> Run<'_, E> {
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
         let by_uid: std::collections::HashMap<String, String> =
             masters.iter().filter(|event| !event.uid.is_empty()).map(|event| (event.uid.clone(), event.id.clone())).collect();
+        // (The series this read already holds whole: a master the view names besides these came
+        // in after the listing, and is not the one already kept.)
+        let read_masters: std::collections::HashSet<String> = masters.iter().map(|event| event.id.clone()).collect();
         let mut download = EventsDownload {
             account: 0,
             email: String::new(),
@@ -1333,6 +1343,14 @@ impl<E: HttpExchange> Run<'_, E> {
             if at < cut && event.kind != RemoteEventKind::SeriesMaster {
                 kept.push(event);
             } else {
+                if event.kind == RemoteEventKind::SeriesMaster && !read_masters.contains(&event.id) {
+                    // (An appointment that turned recurring after the listing above: its master
+                    // stands in no list this download is checked against, and dropping it whole
+                    // would leave a complete download that misses the appointment — the merge
+                    // would take the copy kept here for gone. The master is the listing's to
+                    // bring; this read stays incomplete until it does (#1365 review).)
+                    download.complete = false;
+                }
                 dropped.push(event);
             }
         }

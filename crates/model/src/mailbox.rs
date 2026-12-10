@@ -6318,24 +6318,26 @@ impl Mailbox {
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
         // computer: its cached events share that number with the mailbox's own and no calendar
-        // number tells them apart. An unpicked mirror's cached events go with the mirror when
-        // exactly one mirror of an Exchange account was saved that way and the events name that
-        // account; an account with two such mirrors stays ambiguous, and appointments naming no
-        // account stay the mailbox's own (#1365 review).)
-        let exchange_ids: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
-        let zero_mirrors: Vec<Id> = self
-            .calendars
-            .iter()
-            .filter(|c| {
-                c.id == 0
-                    && c.group == crate::PUBLIC_GROUP
-                    && exchange_ids.contains(&c.origin.account)
-                    && !shown.contains(&(c.origin.account, c.origin.id.clone()))
-            })
-            .map(|c| c.origin.account)
-            .collect();
-        for account in zero_mirrors.iter().filter(|acc| zero_mirrors.iter().filter(|other| other == acc).count() == 1) {
-            let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && e.origin.account == *account).map(|(id, _)| *id).collect();
+        // number tells them apart. Events under 0 go with an unpicked mirror of an Exchange
+        // account only when every calendar saved under that number for that account is one the
+        // repair removes: a picked mirror or an ordinary calendar of the account keeps its
+        // appointments, and under 0 nobody can tell whose they were. Appointments naming no
+        // account stay the mailbox's own — and so do those naming account 0, which is the
+        // mailbox's own until the account repair gives a saved account its number (#1365
+        // review).)
+        let exchange_ids: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange && a.id != 0).map(|a| a.id).collect();
+        let mut zero_owners: HashMap<Id, (usize, usize)> = HashMap::new();
+        for c in self.calendars.iter().filter(|c| c.id == 0) {
+            let count = zero_owners.entry(c.origin.account).or_default();
+            count.0 += 1;
+            let stale = c.group == crate::PUBLIC_GROUP
+                && exchange_ids.contains(&c.origin.account)
+                && !shown.contains(&(c.origin.account, c.origin.id.clone()));
+            count.1 += usize::from(stale);
+        }
+        let going: HashSet<Id> = zero_owners.iter().filter(|(_, (all, stale))| *stale > 0 && stale == all).map(|(account, _)| *account).collect();
+        if !going.is_empty() {
+            let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && going.contains(&e.origin.account)).map(|(id, _)| *id).collect();
             for id in gone {
                 let _ = self.remove_event(id);
             }
@@ -6375,6 +6377,16 @@ impl Mailbox {
             // number finds no calendar and lets the change through unchecked (#1365 review).)
             for c in &mut self.event_changes {
                 if let Some(base) = c.base.as_mut()
+                    && let Some(new) = renamed.get(&base.calendar)
+                {
+                    base.calendar = *new;
+                }
+            }
+            // (A confirmation of a deletion keeps the calendar's number in its saved copy too:
+            //  the download that finds the event gone confirms the check only under that number
+            //  (#1365 review).)
+            for check in &mut self.event_checks {
+                if let Some(base) = check.base.as_mut()
                     && let Some(new) = renamed.get(&base.calendar)
                 {
                     base.calendar = *new;

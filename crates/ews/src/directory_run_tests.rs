@@ -182,6 +182,64 @@ fn an_overlapping_long_event_does_not_hide_the_next_appointment() {
     assert!(main.events.iter().any(|e| e.id == "short"));
 }
 
+/// The stand-in an appointment turns recurring in: the listing still names it single, the view
+/// read brings it back a series master.
+struct TurnedSeries(crate::standin::StandIn);
+
+impl crate::http::HttpExchange for TurnedSeries {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") {
+            let whole = r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-2"/><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+             <t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End>\
+             <t:Recurrence><t:DailyRecurrence><t:DaysInterval>1</t:DaysInterval></t:DailyRecurrence><t:NoEndRecurrence/></t:Recurrence></t:CalendarItem>"#;
+            let messages = format!(
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{whole}</m:Items></m:GetItemResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+        }
+        if body.contains("<m:FindItem") && body.contains("000100") {
+            // (000100 is this stand-in's Calendar folder id.)
+            let items = if body.contains("<m:CalendarView") {
+                // The view names the series' master by now.
+                r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-2"/></t:CalendarItem>"#
+            } else {
+                // The listing was taken before it turned.
+                r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-1"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem>"#
+            };
+            let reply = crate::standin::response(
+                "FindItem",
+                &format!(
+                    r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+                ),
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// A master that came in between the listing and the view is no part of this download — and
+/// dropping it whole may not leave the download complete, or the merge would take the
+/// appointment for gone (#1365 review).
+#[test]
+fn a_master_the_listing_missed_leaves_the_download_incomplete() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = TurnedSeries(crate::standin::StandIn::new());
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        calendars: true,
+        from: mailcraft_time::iso_to_timestamp("2026-11-01T00:00:00Z", 0).unwrap(),
+        to: mailcraft_time::iso_to_timestamp("2026-11-03T00:00:00Z", 0).unwrap(),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.is_empty(), "{}", result.errors.join("; "));
+    let main = result.events.iter().find(|d| d.calendar.is_empty()).expect("the calendar was read");
+    assert!(!main.complete, "a master the listing missed would make the merge delete — the download stays incomplete");
+    assert!(!main.events.iter().any(|e| e.kind == RemoteEventKind::SeriesMaster), "the master is still the listing's to bring");
+}
+
 /// The stand-in, with every request about the calendar refused.
 struct CalendarRefused(crate::standin::StandIn);
 

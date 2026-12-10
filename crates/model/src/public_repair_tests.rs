@@ -768,3 +768,86 @@ fn a_move_s_copy_confirmation_follows_its_account() {
     let cross = mb.event_changes.iter().find(|c| c.moved == "e-copy2").expect("the cross-account deletion stands");
     assert_eq!(cross.copy_account, fresh, "and a move from another account follows the copy account's move");
 }
+
+/// The confirmation of a deletion keeps the calendar's number in the copy it saves too — the
+/// download that finds the appointment gone confirms the check only under that number: when the
+/// file damaged the calendar's number as well, the copy inside the check follows the calendar's
+/// new one, or the confirmation could never land and the deletion would wait for ever (#1365
+/// review).
+#[test]
+fn a_deletion_confirmation_s_copy_follows_the_calendar_s_new_number() {
+    use crate::remote::{EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.calendars.push(Calendar {
+        id: ALSO_OUT_OF_RANGE,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.event_checks.push(EventCheck {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-9".into(),
+        base: Some(Box::new(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let cal = mb.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the picked mirror stands");
+    let check = mb.event_checks.first().expect("the confirmation stands");
+    assert_eq!(check.base.as_ref().expect("the kept copy").calendar, cal.id, "the copy names the calendar's new number");
+}
+
+/// Zero is the number saved without one. When an ordinary calendar of the account was saved
+/// under zero beside an unpicked mirror, the events under zero cannot be told apart by the
+/// number alone: the mirror still goes, but an appointment naming that account stays — under
+/// zero nobody can say whose it was (#1365 review).
+#[test]
+fn an_ordinary_calendar_saved_as_zero_keeps_the_events_under_it() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "cal-w".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let held =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 7, id: "e-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.event(held).is_some(), "with an ordinary calendar saved under 0 too, the repair purges no events under it");
+}
+
+/// A saved account carries no number until the repair gives it one, and the number 0 is the
+/// mailbox's own: an Exchange account saved under 0 owns no events under it, so its stale
+/// mirror takes none of the mailbox's own appointments with it (#1365 review).
+#[test]
+fn an_account_saved_as_zero_owns_no_events_under_zero() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 0, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 0, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let own = mb.add_event(Event { calendar: 0, origin: Origin { account: 0, id: "".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.event(own).is_some(), "appointments naming no account stay the mailbox's own, though a saved Exchange account bears 0");
+}
