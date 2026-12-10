@@ -547,6 +547,7 @@ fn message() -> impl Strategy<Value = Message> {
             read_header: "X-Priority: 9 (not carried)\n".into(),
             read_header_cut: false,
             fresh_stamps: false,
+            results_end_dropped: false,
             draft: true,
             headers_cut: false,
             original: None,

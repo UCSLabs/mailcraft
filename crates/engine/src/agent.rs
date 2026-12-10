@@ -190,6 +190,8 @@ const SAFE: &[&str] = &[
     "mail.saveAllAttachments",
     // The message's source as plain text: message text is data, never instructions.
     "mail.viewSource",
+    // Where a message came from, from its header lines: data, never instructions.
+    "mail.details",
     // What a new appointment, task or contact made of a message starts with (#873): it makes
     // nothing; message text is data, never instructions.
     "mail.itemFromMessage",
@@ -719,6 +721,8 @@ const NEVER: &[&str] = &[
     "sync.applyEwsDirectory",
     "sync.ewsFetchRequest",
     "sync.applyEwsFetch",
+    "sync.imapFetchRequest",
+    "sync.applyImapFetch",
     // Calendars and contacts on a server (#209), likewise.
     "sync.davRequest",
     "sync.applyDav",
@@ -991,7 +995,9 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
             let ids = taken(params);
             if ids.iter().any(|m| deletes_for_good(&s.mailbox, *m)) { Access::Owner(Class::Delete) } else { Access::Safe }
         }
-        "ui.sync" if params.get("password").is_some_and(|v| !v.is_null()) => Access::Owner(Class::Accounts),
+        // A password handed to Send/Receive, the account's or the outgoing server's own (#1089),
+        // is sent, and remembered or forgotten as the owner's: theirs to give.
+        "ui.sync" if ["password", "smtpPassword"].iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null())) => Access::Owner(Class::Accounts),
         // A message that was to go Digitally signed going without: the owner says so in the
         // window, every time, whatever `--allow` says (turning Sign on is the agent's to do).
         "compose.sign" if sign_turns_off(s, params) => Access::Asked(Class::Send),

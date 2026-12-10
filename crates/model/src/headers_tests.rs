@@ -8,7 +8,7 @@ use std::sync::Arc;
 use proptest::prelude::*;
 
 use crate::headers::{
-    self, HeaderBlock, HeaderLine, MAX_BLOCK_LINES, MAX_HEADER_BLOCK, WORKING, is_working, is_working_name, may_stay, merge, split,
+    self, HeaderBlock, HeaderLine, MAX_BLOCK_LINES, MAX_HEADER_BLOCK, WORKING, is_working, is_working_name, may_stay, merge, split, stay_as_split,
 };
 use crate::{Mailbox, Message};
 
@@ -280,14 +280,25 @@ proptest! {
     fn split_then_merge_is_what_was_split(list in proptest::collection::vec((prop::sample::select(vec!["Received", "List-Id", "X-A", "Sender", "x-mailcraft-z", "DKIM-Signature", "Authentication-Results"]), "[ -~]{0,40}"), 0..40)) {
         let all: Vec<(String, String)> = list.into_iter().map(|(n, v)| (n.to_string(), v)).collect();
         let (working, block) = split(all.clone());
-        prop_assert!(working.iter().all(|(n, v)| may_stay(n, v)));
+        // What stays may stay, or ends a run of `Authentication-Results` (#2393).
+        let ends = |list: &[(String, String)], at: usize| at > 0 && list.get(at - 1).is_some_and(|(n, _)| n == "Authentication-Results") && list.get(at).is_some_and(|(n, _)| n != "Authentication-Results");
+        prop_assert!(working.iter().enumerate().all(|(at, (n, v))| may_stay(n, v) || ends(&working, at)));
+        // And loading it again doesn't split it again (#2393 review).
+        prop_assert!(stay_as_split(&working));
+        // Every line that ends such a run stays.
+        let enders = (0..all.len()).filter(|at| ends(&all, *at)).count();
+        prop_assert_eq!(enders, (0..working.len()).filter(|at| ends(&working, *at)).count());
         // Of the trace, only the topmost hops stay, down to the first that is no hop to the
-        // mailbox store (a hop at Exchange Online's edge aside).
-        let hops: Vec<&String> = all.iter().filter(|(n, _)| n == "Received").map(|(_, v)| v).collect();
-        let down_to = hops.iter().position(|v| !crate::auth_results::is_delivery_hop(v)).map_or(hops.len(), |at| at + 1);
+        // mailbox store (a hop at Exchange Online's edge aside), and one that ends a run.
+        let hops: Vec<(usize, &String)> = all.iter().enumerate().filter(|(_, (n, _))| n == "Received").map(|(at, (_, v))| (at, v)).collect();
+        let down_to = hops.iter().position(|(_, v)| !crate::auth_results::is_delivery_hop(v)).map_or(hops.len(), |at| at + 1);
         let kept: Vec<&String> = working.iter().filter(|(n, _)| n == "Received").map(|(_, v)| v).collect();
-        let expected: Vec<&String> =
-            hops.iter().enumerate().filter(|(at, v)| *at < down_to || crate::auth_results::is_exchange_online_edge(v)).map(|(_, v)| *v).collect();
+        let expected: Vec<&String> = hops
+            .iter()
+            .enumerate()
+            .filter(|(i, (at, v))| *i < down_to || crate::auth_results::is_exchange_online_edge(v) || ends(&all, *at))
+            .map(|(_, (_, v))| *v)
+            .collect();
         prop_assert_eq!(kept, expected);
         prop_assert_eq!(merge(&working, &block.lines()), all);
     }
@@ -457,4 +468,15 @@ fn every_name_the_program_reads_stays_on_the_message() {
 fn the_constants_the_scan_knows_are_the_ones_in_the_code() {
     assert_eq!(constant("NOT_DOWNLOADED"), Some(crate::NOT_DOWNLOADED));
     assert_eq!(headers::OWN_PREFIX, "X-MailCraft-");
+}
+
+/// #2393 review: lines as a split leaves them are not split again as a mailbox is loaded; a line
+/// that may not stay and ends no run of `Authentication-Results` is.
+#[test]
+fn only_lines_a_split_would_not_leave_are_split_again() {
+    let l = |n: &str, v: &str| (n.to_string(), v.to_string());
+    assert!(stay_as_split(&[l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("Received", "x")]));
+    assert!(!stay_as_split(&[l("Authentication-Results", "a; spf=pass"), l("X-A", "1"), l("X-B", "2")]));
+    assert!(!stay_as_split(&[l("X-A", "1")]));
+    assert!(stay_as_split(&[]));
 }

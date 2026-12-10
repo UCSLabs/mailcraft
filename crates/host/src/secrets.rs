@@ -122,9 +122,10 @@ pub fn legacy_secret_key_for(kind: &str, account: &mailcraft_model::Account) -> 
         .then(|| legacy_secret_key(kind, &account.email))
 }
 
-/// The name an account's secret of `kind` (`password` or `refresh`) is kept under in the credential
-/// store: bound to the address and to the server it is for, so that a secret remembered for one
-/// server is never handed to another.
+/// The name an account's secret of `kind` (`password`, `refresh` or `smtp`) is kept under in the
+/// credential store: bound to the address and to the server it is for, so that a secret remembered
+/// for one server is never handed to another. (`smtp` is the outgoing server's own password,
+/// #1089; it is also bound to the name that server knows the owner by.)
 pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
     let address = a.email.trim().to_ascii_lowercase();
     let server = |s: &Option<mailcraft_model::Server>| match s {
@@ -162,6 +163,14 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
             Some(pin) => format!("{kind}:{address}|zimbra-v2={url}|user={user}|pin={pin}"),
             None => format!("{kind}:{address}|zimbra-v2={url}|user={user}"),
         }
+    } else if kind == "smtp" {
+        // The outgoing server's own password (#1089), bound to that server and to the name it
+        // knows the owner by: one kept for another server or another name is never sent.
+        let esc = |s: &str| s.replace('%', "%25").replace('|', "%7C");
+        // (No name of its own, no outgoing password: the name the incoming server uses is not
+        // part of this key, so changing it never reaches the outgoing server's entry.)
+        let user = if a.outgoing_own_sign_in { esc(&a.outgoing_login().trim().to_ascii_lowercase()) } else { String::new() };
+        format!("smtp:{address}|imap={}|smtp={}|user={user}", server(&a.incoming), server(&a.outgoing))
     } else {
         format!("{kind}:{address}|imap={}|smtp={}", server(&a.incoming), server(&a.outgoing))
     }
