@@ -837,15 +837,17 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (A complete retry stands for the whole stretch and replaces. An incomplete one
                 // may hold more events than the cut read yet have lost one of them - its answer
                 // says nothing about where that one went, so it replaces only when every held
-                // event is in it too (#1365 review).)
-                Some(old)
-                    if download.complete
-                        || (download.events.len() > old.events.len()
-                            && old.events.iter().all(|held| download.events.iter().any(|fresh| fresh.id == held.id))) =>
-                {
-                    *old = download
+                // event is in it too (#1365 review), looked up in one set made of the retry's
+                // ids (#1270 review).)
+                Some(old) => {
+                    let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
+                    if !(download.complete
+                        || (download.events.len() > old.events.len() && old.events.iter().all(|held| fresh.contains(held.id.as_str()))))
+                    {
+                        continue;
+                    }
+                    *old = download;
                 }
-                Some(_) => continue,
                 None => out.events.push(download),
             }
             // (What is left goes on; that this read stopped is its own.)
