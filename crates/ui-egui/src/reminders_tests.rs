@@ -210,3 +210,56 @@ fn a_dismissed_server_reminder_stays_dismissed_when_a_read_gives_it_a_new_id_her
     refresh(&mut app);
     assert!(app.reminders.showing.is_empty(), "the dismissal follows the server's item, not the local id");
 }
+
+/// The sample's events taken out, and `events` put in: their ids here.
+fn only(app: &mut MailApp, events: Vec<mailcraft_model::Event>) -> Vec<u64> {
+    let old: Vec<u64> = app.session.mailbox.events.keys().copied().collect();
+    for id in old {
+        app.session.mailbox.remove_event(id).unwrap();
+    }
+    events.into_iter().map(|e| app.session.mailbox.add_event(e).unwrap()).collect()
+}
+
+fn invitation(uid: &str, origin: &str) -> mailcraft_model::Event {
+    use mailcraft_time::DateTime;
+    let start = DateTime::from_timestamp(NOW, 0);
+    mailcraft_model::Event {
+        title: "Invited meeting".into(),
+        start,
+        end: start.add_minutes(30),
+        reminder_minutes: Some(15),
+        uid: uid.into(),
+        origin: mailcraft_model::Origin { account: if origin.is_empty() { 0 } else { 1 }, id: origin.into(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// #2432: a server's event moved to another calendar keeps its dismissal.
+#[test]
+fn a_dismissed_reminder_stays_dismissed_when_its_event_moves_to_another_calendar() {
+    let mut app = app();
+    let ids = only(&mut app, vec![invitation("meeting-uid", "remote-1")]);
+    let id = ids[0];
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut app);
+    assert_eq!(dismiss(&mut app, Some((id, &start))), 1);
+    assert!(app.reminders.showing.is_empty());
+    let other = app.session.mailbox.event(id).unwrap().calendar + 1;
+    app.session.mailbox.event_mut(id).unwrap().calendar = other;
+    refresh(&mut app);
+    assert!(app.reminders.showing.is_empty(), "the move brought the dismissed reminder back");
+}
+
+/// #2432: an invitation's UID is the sender's to choose: two kept here only, with the same UID
+/// and start, are dismissed one by one.
+#[test]
+fn local_invitations_sharing_a_uid_are_dismissed_one_by_one() {
+    let mut app = app();
+    let ids = only(&mut app, vec![invitation("same-uid", ""), invitation("same-uid", "")]);
+    let start = mailcraft_time::DateTime::from_timestamp(NOW, 0).iso();
+    refresh(&mut app);
+    assert_eq!(app.reminders.showing.len(), 2);
+    assert_eq!(dismiss(&mut app, Some((ids[0], &start))), 1);
+    let left: Vec<u64> = app.reminders.showing.iter().map(|r| r.event).collect();
+    assert_eq!(left, vec![ids[1]], "one invitation's dismissal took the other's too");
+}

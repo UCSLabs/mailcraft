@@ -869,6 +869,8 @@ fn accounts_that_sign_in_on_the_providers_page() {
         ("avery%tag@lumen.example", "%EMAILLOCALPART%", "avery%tag"),
         ("%EMAILDOMAIN%@lumen.example", "%EMAILLOCALPART%", "%EMAILDOMAIN%"),
         ("avery@lumen.example", "%EMAILLOCALPART%+mail@%EMAILDOMAIN%", "avery+mail@lumen.example"),
+        // Characters that show nothing, or turn the text round, are not part of a user name.
+        ("avery@lumen.example", "\u{202e}%EMAILLOCALPART%\u{200b}\u{2066}", "avery"),
     ] {
         let filled = run(
             &mut s,
@@ -999,6 +1001,36 @@ fn accounts_that_sign_in_on_the_providers_page() {
     // Without `auth`, the sign-in settings alone don't turn a password account into another kind.
     run(&mut s, "account.edit", json!({"id": id, "tenant": "consumers", "provider": "microsoft"}));
     assert_eq!(s.mailbox.account(id).unwrap().oauth, None);
+}
+
+#[test]
+fn an_imap_accounts_sent_append_preference_is_kept() {
+    let mut s = session();
+    let id = run(
+        &mut s,
+        "account.add",
+        json!({
+            "email": "avery@mail.example",
+            "incoming": {"host": "imap.mail.example"},
+            "outgoing": {"host": "smtp.mail.example"}
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let original = s.mailbox.account(id).unwrap();
+    assert!(!original.skip_sent_append);
+    assert!(serde_json::to_value(original).unwrap().get("skipSentAppend").is_none());
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": true}));
+    assert!(s.run("account.edit", &json!({"id": id, "skipSentAppend": "false"})).is_err());
+    let listed = run(&mut s, "account.list", json!({}));
+    let row = listed["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap();
+    assert_eq!(row["skipSentAppend"], true);
+    let saved = serde_json::to_value(&s.mailbox).unwrap();
+    s.mailbox = serde_json::from_value(saved).unwrap();
+    assert!(cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": false}));
+    assert!(!cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
 }
 
 #[test]
@@ -3454,6 +3486,9 @@ fn hostile_params_never_panic() {
         json!({"id": 1, "name": "", "title": "", "category": "", "query": "\"\"\"", "by": "nothing", "value": "nothing", "response": "maybe"}),
         json!({"name": "\u{0}\r\n/\\..", "title": "x".repeat(100_000), "category": "\u{202e}", "to": "a@b,;;<<>>\"", "subject": "\r\nBcc: x@example.org", "body": "\u{0}"}),
         json!({"start": "9999-12-31T23:59", "end": "0001-01-01", "date": "9999-12-31", "due": "0000-00-00", "from": "9999-01-01", "to": "0001-01-01", "occurrence": "x", "minutes": 1e300, "reminder": -1}),
+        // A print of the calendar's last days (#2431): no day past 9999-12-31 to step to.
+        json!({"what": "calendar", "from": "9999-12-01", "to": "9999-12-31", "style": "agenda", "start": "9999-11-15", "weeks": 6}),
+        json!({"what": "calendar", "from": "9999-11-15", "to": "9999-12-31", "style": "month"}),
         json!({"title": "t", "start": "2026-10-14T10:00", "recurrence": {"freq": "daily", "interval": 4294967295u32, "count": 4294967295u32, "byDay": ["xx", 5], "nth": 99, "until": "0001-01-01"}}),
         json!({"data": "!!!!", "name": "../../etc/passwd", "path": "\u{0}", "mime": "\r\n"}),
         // A folder named as a kind or a path (#1200): the branch that reads the text, walks the

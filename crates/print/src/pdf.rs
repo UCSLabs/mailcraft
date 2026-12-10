@@ -6,10 +6,10 @@
 use pdf_writer::types::{ActionType, AnnotationType, CidFontType, FontFlags, LineCapStyle, SystemInfo, TextRenderingMode, UnicodeCmap};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 
-use crate::Options;
 use crate::font::FaceSet;
 use crate::layout::{Op, Page};
 use crate::picture::{Data, Pictures, deflate};
+use crate::{Error, Options};
 use mailcraft_html::{LineStyle, Rgb};
 
 struct Ids(i32);
@@ -57,7 +57,7 @@ pub(crate) fn uri(url: &str) -> Option<String> {
     out.is_ascii().then_some(out)
 }
 
-pub(crate) fn write(pages: &[Page], faces: &mut FaceSet, pictures: &Pictures, options: &Options) -> Vec<u8> {
+pub(crate) fn write(pages: &[Page], faces: &mut FaceSet, pictures: &Pictures, options: &Options) -> Result<Vec<u8>, Error> {
     let mut pdf = Pdf::new();
     let mut ids = Ids(0);
     let catalog = ids.next();
@@ -209,7 +209,9 @@ pub(crate) fn write(pages: &[Page], faces: &mut FaceSet, pictures: &Pictures, op
         let cmap = ids.next();
         let base = format!("{}MailCraftFont{n}", tag(n));
         let scale = 1000.0 / used.units_per_em.max(1.0);
-        let subset = subsetter::subset(used.face.data(), used.face.index(), &used.remapper).unwrap_or_default();
+        // A face that can't be cut down to its glyphs is an error, never an empty font file in
+        // a PDF whose text doesn't show (#2431).
+        let subset = subsetter::subset(used.face.data(), used.face.index(), &used.remapper).map_err(|_| Error::Font)?;
 
         pdf.type0_font(type0).base_font(Name(base.as_bytes())).encoding_predefined(Name(b"Identity-H")).descendant_font(cid).to_unicode(cmap);
 
@@ -289,5 +291,5 @@ pub(crate) fn write(pages: &[Page], faces: &mut FaceSet, pictures: &Pictures, op
             }
         }
     }
-    pdf.finish()
+    Ok(pdf.finish())
 }

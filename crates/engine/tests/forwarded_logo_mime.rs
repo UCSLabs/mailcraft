@@ -200,10 +200,10 @@ fn a_plain_forward_keeps_its_quoted_logo_for_switching_back_to_html() {
         if restore_html {
             assert_wire(message, &expected);
         } else {
+            // In Plain Text a forward carries the logo too, as an ordinary file (#2424).
             assert!(message.body.html.is_none());
-            let files: Vec<_> = expected.into_iter().filter(|(_, _, inline)| !inline).collect();
-            assert_eq!(message.attachments.len(), files.len());
-            for (name, data, _) in files {
+            assert_eq!(message.attachments.len(), expected.len());
+            for (name, data, _) in expected {
                 let part = message.attachments.iter().find(|a| a.name == name).unwrap();
                 assert_eq!(part.data.as_slice(), data.as_slice());
                 assert!(!part.inline);

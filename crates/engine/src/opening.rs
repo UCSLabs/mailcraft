@@ -709,11 +709,16 @@ pub fn blocked_message(name: &str) -> String {
 /// [`save_name`] and [`export_name`]), and so is an attachment where it is shown, so that the
 /// name seen is the name written.
 pub fn file_name(name: &str) -> String {
+    file_name_or(name, "attachment")
+}
+
+/// [`file_name`], with `fallback` for a name with nothing in it.
+pub fn file_name_or(name: &str, fallback: &str) -> String {
     let leaf = name.rsplit(['/', '\\']).next().unwrap_or_default();
     // Explorer reads a comma as the end of an argument and a semicolon is no better: neither
     // stays in a name an opener may be handed. (Names of exported files keep them, see [`export_name`].)
     let out = clean(&leaf.replace([',', ';'], "_"));
-    if out.is_empty() { "attachment".to_string() } else { out }
+    if out.is_empty() { fallback.to_string() } else { out }
 }
 
 /// The name an attachment is saved under (Save As): its [`file_name`], with `.bin` after it when

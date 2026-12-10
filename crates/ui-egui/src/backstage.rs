@@ -238,6 +238,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Accounts"), t);
     // (Each shared mailbox right under the account it is opened through, a little in: #70.)
     let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
+    let own_accounts = accounts.iter().filter(|a| !a.is_shared()).count();
     for a in &accounts {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
         let r = if a.is_shared() { Rect::from_min_max(pos2(row.min.x + 24.0, row.min.y), row.max) } else { row };
@@ -317,6 +318,34 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 .clicked()
         {
             let _ = app.run("account.remove", json!({"id": a.id}));
+        }
+        // Which account new mail is written from, and the way to choose another (#775): with two
+        // accounts of the owner's at least, on each that can be the default.
+        if own_accounts > 1 {
+            let mb = &app.session.mailbox;
+            let line = if mb.default_account().is_some_and(|d| d.id == a.id) {
+                Some(true)
+            } else if mb.default_refusal(a).is_none() {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some(is_default) = line {
+                crate::rtl::line(ui, |ui| {
+                    ui.add_space(36.0);
+                    if is_default {
+                        ui.label(egui::RichText::new(tl!("Default account")).font(regular(11.5)).color(t.text_dim))
+                            .on_hover_text(tl!("New mail is written from this account when no other account is in view"));
+                    } else if ui
+                        .link(tl!("Set as default"))
+                        .on_hover_text(tl!("Write new mail from this account when no other account is in view"))
+                        .clicked()
+                    {
+                        let _ = app.run("account.setDefault", json!({"id": a.id}));
+                    }
+                });
+                ui.add_space(4.0);
+            }
         }
         // Whether the owner's permission for a shared mailbox's calendars was given (#70); Ask
         // again is on the line of the account it is opened through.
@@ -405,6 +434,16 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             download_in_full(app, ui, a);
             // How far back mail is kept in full (#143), beside it.
             crate::rtl::line(ui, |ui| {
+                ui.add_space(12.0);
+                ui.label(tl!("Mail to keep offline:"));
+                crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
+            });
+            ui.add_space(8.0);
+        }
+        // An IMAP account keeps a window of its mail too (#653): its messages come whole from
+        // its server when they are opened.
+        if a.kind == AccountKind::Imap {
+            ui.horizontal(|ui| {
                 ui.add_space(12.0);
                 ui.label(tl!("Mail to keep offline:"));
                 crate::keep_offline::slider(app, ui, a.id, a.keep_offline);
@@ -1102,6 +1141,30 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.checkbox(&mut mark, tl!("Mark a message as read when it is opened in the reading pane")).changed() {
         set(app, json!({"markReadOnOpen": mark}));
     }
+    // How long it stays in the pane first (#1757): greyed while nothing is marked.
+    ui.add_enabled_ui(mark, |ui| {
+        let label = tl!("Mark it as read");
+        let when = |n: u32| if n == 0 { tl!("At once").to_string() } else { tln!(n, "After {n} second", "After {n} seconds") };
+        row(ui, label, |ui| {
+            let mut choices = vec![0u32, 2, 5, 10, 30, 60];
+            if !choices.contains(&prefs.read_delay) {
+                choices.push(prefs.read_delay);
+                choices.sort_unstable();
+            }
+            let combo = egui::ComboBox::from_id_salt("opt_read_delay").selected_text(when(prefs.read_delay)).show_ui(ui, |ui| {
+                for n in choices {
+                    if ui.selectable_label(n == prefs.read_delay, when(n)).clicked() {
+                        set(app, json!({"readDelay": n}));
+                    }
+                }
+            });
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, mark, label);
+                info.current_text_value = Some(when(prefs.read_delay));
+                info
+            });
+        });
+    });
     let mut quote = prefs.quote_on_reply;
     if ui.checkbox(&mut quote, tl!("Include the original message when replying")).changed() {
         set(app, json!({"quoteOnReply": quote}));

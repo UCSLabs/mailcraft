@@ -233,7 +233,9 @@ impl EwsDirectoryResult {
     /// Whether this answer is within what is taken in, or why not.
     pub fn check(&self) -> Result<(), &'static str> {
         const TOO_MANY: &str = "has more in it than is taken in";
-        if self.email.len() > crate::EwsServer::MAX_USERNAME || self.url.len() > crate::EwsServer::MAX_URL {
+        // (Counted in characters, as a mail run's are, #2416.)
+        let too_long = |name: &str| name.chars().take(crate::EwsServer::MAX_USERNAME + 1).count() > crate::EwsServer::MAX_USERNAME;
+        if too_long(&self.email) || too_long(&self.username) || self.url.len() > crate::EwsServer::MAX_URL {
             return Err("names an account or a server that is too long");
         }
         if self.errors.len() > MAX_EWS_ERRORS || self.errors.iter().any(|e| e.chars().take(MAX_EWS_ERROR + 1).count() > MAX_EWS_ERROR) {
@@ -345,6 +347,11 @@ pub struct EwsMailRequest {
     pub hierarchy: String,
     /// Which folders are read.
     pub scope: EwsScope,
+    /// The folder on screen when the run was asked for (its server id; empty for none): in a run
+    /// of every folder it is read right after the Inbox, as the folder the owner is looking at
+    /// comes first. A host may say a later one while the run is under way.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub on_screen: String,
     /// Where each folder's mail goes on from; a folder that isn't here is read from its start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<EwsFolderState>,
@@ -503,6 +510,11 @@ pub struct EwsFolderDeltas {
     /// The ids of the folders deleted.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<String>,
+    /// Of `deleted`, the folders the server still has that the list leaves out: its Outbox while
+    /// it is empty (#747). What only this computer has in such a folder here goes to a folder on
+    /// this computer, so that the folder isn't kept for it and made on the server again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     /// The state the run began from was lost (the server no longer knew it, or there was none): this
     /// is every folder the server has, and a folder of the account that isn't in `changed` is
     /// removed when the run ends. Otherwise it is a delta and nothing is removed for not being in it.
@@ -602,6 +614,10 @@ pub struct EwsMailResult {
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
+    /// The sends that were to be Digitally signed or Encrypted and couldn't be: not sent, and held
+    /// in the Outbox with why, as an IMAP run's are (#2424).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsigned: Vec<crate::signing::Unsigned>,
     /// What became of each look for clear copies ([`EwsMailRequest::clear_copies`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cleared: Vec<crate::sync::ClearCopies>,
@@ -732,6 +748,7 @@ impl EwsMailResult {
             || self.messages.len() > super::MAX_MESSAGE_CHANGES
             || self.drafts.len() > MAX_EWS_PAGE_MESSAGES
             || self.sent.len() > MAX_EWS_PAGE_MESSAGES
+            || self.unsigned.len() > MAX_EWS_PAGE_MESSAGES
             || self.placed.len() > MAX_EWS_PAGE_MESSAGES
         {
             return Err(TOO_MANY);
@@ -786,6 +803,7 @@ impl EwsMailResult {
                 || folders.deleted.len() > MAX_LISTED_FOLDERS
                 || folders.well_known.len() > MAX_LISTED_FOLDERS
                 || folders.unreadable_in.len() > MAX_LISTED_FOLDERS
+                || folders.left_out.len() > MAX_LISTED_FOLDERS
             {
                 return Err(TOO_MANY);
             }
@@ -794,6 +812,7 @@ impl EwsMailResult {
             if folders.changed.iter().any(odd)
                 || !folders.deleted.iter().all(|id| id_ok(id))
                 || !folders.well_known.iter().all(|id| id_ok(id))
+                || !folders.left_out.iter().all(|id| id_ok(id))
                 || !folders.unreadable_in.iter().all(parent_ok)
             {
                 return Err(ODD_ID);
@@ -835,12 +854,14 @@ impl EwsMailResult {
         self.messages.extend(piece.messages);
         self.drafts.extend(piece.drafts);
         self.sent.extend(piece.sent);
+        self.unsigned.extend(piece.unsigned);
         self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
         if let Some(more) = piece.folders {
             let folders = self.folders.get_or_insert_with(EwsFolderDeltas::default);
             folders.changed.extend(more.changed);
             folders.deleted.extend(more.deleted);
+            folders.left_out.extend(more.left_out);
             folders.afresh |= more.afresh;
             folders.unreadable_in.extend(more.unreadable_in);
             folders.unreadable_anywhere |= more.unreadable_anywhere;
@@ -904,6 +925,7 @@ impl std::fmt::Debug for EwsMailRequest {
             .field("trusted", &!self.trusted.is_empty())
             .field("list_folders", &self.list_folders)
             .field("scope", &self.scope.describe())
+            .field("on_screen", &!self.on_screen.is_empty())
             .field("changes", &self.changes.len())
             .field("messages", &self.messages.len())
             .field("drafts", &self.drafts.len())

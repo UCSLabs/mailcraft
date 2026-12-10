@@ -307,3 +307,14 @@ fn inbox_check_keeps_precedence_and_manual_sync_names_the_renewal() {
     app.drive_server_search();
     assert_eq!(one.try_recv().unwrap().unwrap(), "first-access");
 }
+
+/// A shared mailbox can't renew a sign-in of its own (its token comes with its owner's Graph
+/// runs): without one it is not connected, which is no fault of the owner's sign-in (#2432).
+#[test]
+fn a_shared_mailbox_without_a_token_is_not_connected() {
+    let (mut app, a, _, jobs) = app();
+    let shared = app.execute("account.addSharedMailbox", json!({"account": a, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let why = request(&mut app, shared).try_recv().unwrap().unwrap_err();
+    assert_eq!(why, "Not connected");
+    assert!(jobs.lock().unwrap().is_empty());
+}
