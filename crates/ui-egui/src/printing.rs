@@ -370,7 +370,14 @@ impl PrintDialog {
         });
         // The paper asked for, else the one printed on last (#32), else the region's.
         let kept = &app.ui.print;
-        let asked = request.paper.or_else(|| kept.sheet()).unwrap_or_else(|| app.session.print_paper());
+        // An orientation asked for without a paper turns the paper printed on last.
+        let asked = match (params.get("paper").is_some(), params.get("orientation").and_then(Value::as_str)) {
+            (false, Some(side @ ("portrait" | "landscape"))) => {
+                let sheet = kept.sheet().unwrap_or_else(|| app.session.print_paper()).upright();
+                if side == "landscape" { sheet.turned() } else { sheet }
+            }
+            _ => request.paper.or_else(|| kept.sheet()).unwrap_or_else(|| app.session.print_paper()),
+        };
         // The margins asked for, else the ones printed with last.
         let request_margins =
             if params.get("margins").is_some() { request.margins } else { Margins::named(&kept.margins).unwrap_or(request.margins) };

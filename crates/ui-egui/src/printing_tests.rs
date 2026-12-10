@@ -202,6 +202,36 @@ fn the_next_print_starts_as_the_last_one_was_made() {
 }
 
 #[test]
+fn an_orientation_asked_for_wins_over_the_one_printed_with_last() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    for choice in ["printLegal", "printLandscape"] {
+        press(&mut h, choice);
+        settle(&mut h);
+    }
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 1);
+    settle(&mut h);
+    // Portrait asked for: the Legal kept, upright.
+    h.state_mut().run("file.print", json!({"orientation": "portrait"})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 2);
+    settle(&mut h);
+    // Landscape asked for: the Legal kept, on its side.
+    h.state_mut().run("file.print", json!({"orientation": "landscape"})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 3);
+    let jobs = jobs.lock().unwrap();
+    assert_eq!(jobs[1].paper, "Legal");
+    assert!(String::from_utf8_lossy(&jobs[1].pdf).contains("/MediaBox [0 0 612 1008]"));
+    assert_eq!(jobs[2].paper, "Legal");
+    assert!(String::from_utf8_lossy(&jobs[2].pdf).contains("/MediaBox [0 0 1008 612]"));
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();
