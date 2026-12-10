@@ -46,8 +46,9 @@ const MAX_RUN_BYTES: usize = 256 * 1024 * 1024;
 /// Most messages downloaded in such a run, however small.
 const MAX_RUN_MESSAGES: usize = 100_000;
 /// The largest message that is downloaded whole. Of a larger one only the header is, and a note
-/// takes the place of its text ([`too_large`]).
-const MAX_MESSAGE: u64 = 25 * 1024 * 1024;
+/// takes the place of its text ([`too_large`]). The model knows it too: a message larger on the
+/// server is never thinned to its preview, since it could not be downloaded again (#653).
+pub(crate) const MAX_MESSAGE: u64 = mailcraft_model::MAX_IMAP_MESSAGE;
 /// Most messages of a Gmail account's Inbox whose Gmail category is read in one run, the newest
 /// (#911); older ones keep what they had.
 const MAX_GMAIL_SORTED: usize = 200_000;
@@ -403,10 +404,33 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     if let Some(username) = &request.smtp_username {
         smtp_account.username = username.clone();
     }
-    let smtp_secret = request.smtp_password.as_deref().unwrap_or_else(|| request.secret());
+    let smtp_secret = match request.smtp_password.as_deref() {
+        Some(password) => password,
+        // An outgoing server with a sign-in of its own is never given the account's password:
+        // it is asked for, rather than sent to a server it was not kept for (#1089).
+        None if smtp_account.outgoing_own_sign_in => {
+            run.failed(said!("Couldn't send mail"), &NetError::Config(said!("enter a password to sign in")));
+            return sent;
+        }
+        None => request.secret(),
+    };
     let mut smtp = match open_smtp_configured(&smtp_account, smtp_secret, &run.limits.patience, Some(run.cancel), request.smtp_password.is_some()) {
-        Ok(smtp) => smtp,
+        Ok(smtp) => {
+            run.out.smtp_signed_in = Some(true);
+            smtp
+        }
         Err(e) => {
+            // A refusal of the outgoing server's own password is not the account password's
+            // refusal: the window forgets the right one (#1089).
+            if e.is_refused_sign_in() && (request.smtp_password.is_some() || smtp_account.outgoing_own_sign_in) {
+                run.out.smtp_auth_refused = Some(true);
+                // A sign-in of the outgoing server's own is not the incoming server's: its refusal
+                // is said, never counted as the account's (`auth_refused` stays the incoming one's).
+                if smtp_account.outgoing_own_sign_in {
+                    run.out.problem(because(said!("Couldn't send mail"), &e));
+                    return sent;
+                }
+            }
             run.failed(said!("Couldn't send mail"), &e);
             return sent;
         }
@@ -420,6 +444,12 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     for (at, message) in request.outbox.iter().enumerate() {
         if run.cancelled() {
             break;
+        }
+        // Only a preview is here: it would go out as the message (#653). The mailbox doesn't ask
+        // for one, and nothing is sent that it didn't.
+        if message.only_a_part_here() {
+            run.out.problem(said!("Couldn't send \"{subject}\": it isn't downloaded yet", subject = subject_said(message)));
+            continue;
         }
         // Dated once, so that the copy kept on the server says what the one that went says.
         let message = dated(message);
@@ -439,9 +469,20 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
         }
         run.asked = run.asked.saturating_add(1);
         let mut went = Vec::new();
-        let outcome = deliver_all(&mut smtp, &request.account, &message, &mut went).map_err(|e| relay_hint(&request.account, e));
+        // Whether a delivery receipt went with the copies that were accepted, including when a
+        // later copy fails and the send as a whole does not.
+        let mut receipt = false;
+        let outcome = deliver_all(&mut smtp, &request.account, &message, &mut went, &mut receipt).map_err(|e| relay_hint(&request.account, e));
         match outcome {
-            Ok(()) => {
+            Ok(receipt) => {
+                // The message went. A delivery receipt that the server can't give is said, and
+                // is not a failure of the send.
+                if message.delivery_receipt && !receipt {
+                    run.out.problem(said!(
+                        "Sent \"{subject}\" without a delivery receipt: the outgoing server doesn't offer them",
+                        subject = subject_said(&message)
+                    ));
+                }
                 run.out.sent.push(message.id);
                 if filed_there {
                     run.out.filed.push(message.id);
@@ -450,7 +491,20 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
             }
             Err(e) => {
-                // The Bcc recipients whose message went stay told: the next try sends only the rest.
+                // Copies that went stay told: the next try sends only the rest, and does not say
+                // again that those copies could not ask for a delivery receipt.
+                if message.delivery_receipt && !receipt && !went.is_empty() {
+                    run.out.problem(match went.len() {
+                        1 => said!(
+                            "A Bcc copy of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them",
+                            subject = subject_said(&message)
+                        ),
+                        _ => said!(
+                            "Bcc copies of \"{subject}\" went without a delivery receipt: the outgoing server doesn't offer them",
+                            subject = subject_said(&message)
+                        ),
+                    });
+                }
                 if !went.is_empty() {
                     run.out.blind_sent.push((message.id, went));
                 }
@@ -646,7 +700,8 @@ fn open_imap_attempt<'a>(
         if expected_plain.is_some_and(|expected| expected != plain) {
             return Err(NetError::Config(said!("the server changed its password authentication methods; try again later")));
         }
-        let result = imap.authenticate_password(user, secret);
+        // Only the first attempt may fall back to LOGIN: a retry after a refusal keeps the mechanism.
+        let result = imap.authenticate_password_with(user, secret, expected_plain.is_none());
         *password_refused = imap.password_was_refused().then_some(plain);
         result?;
     }
@@ -1006,6 +1061,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     };
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others);
+    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -1263,6 +1319,89 @@ fn unchanged(state: &FolderState, now: FolderStatus, limit: u32) -> bool {
         && (was.messages, was.uid_next, was.unseen, was.limit) == (now.messages, now.uid_next, now.unseen, limit)
 }
 
+/// Of the gaps a folder's reading goes by ([`FolderState::uid_gaps`], #2384), what the limit
+/// still leaves out: the stretches of the messages the server lists in them that aren't here
+/// (`here`), each from its first UID to its last. A message here ends a stretch, so that once it
+/// leaves the folder here it isn't asked for again. `None`, saying nothing, with no gaps.
+pub(crate) fn still_left_out(gaps: &[(u32, u32)], present: &BTreeMap<u32, &Fetched>, here: impl Fn(u32) -> bool) -> Option<Vec<(u32, u32)>> {
+    if gaps.is_empty() {
+        return None;
+    }
+    let mut gaps = gaps.to_vec();
+    gaps.sort_unstable();
+    let mut left = Vec::new();
+    // How far the gaps have been gone through, so that overlapping ones don't count a message twice.
+    let mut after = 0u32;
+    for (first, last) in gaps {
+        let from = first.max(after.saturating_add(1));
+        after = after.max(last);
+        if from > last {
+            continue;
+        }
+        let mut stretch: Option<(u32, u32)> = None;
+        for uid in present.range(from..=last).map(|(uid, _)| *uid) {
+            if here(uid) {
+                left.extend(stretch.take());
+            } else {
+                stretch = Some((stretch.map_or(uid, |(first, _)| first), uid));
+            }
+        }
+        left.extend(stretch);
+    }
+    cap_gaps(&mut left);
+    Some(left)
+}
+
+/// How many stretches a folder keeps of what the limit left out (#2384): a server that withholds
+/// every other message of a gap would otherwise leave one stretch for each, kept for good and gone
+/// through on every reading.
+// lean: past the cap the oldest stretches are dropped (that mail doesn't come down when the limit
+// grows, as before #2384); merging across mail here instead would bring back what left it here.
+pub(crate) const MAX_GAPS: usize = 1000;
+
+/// Drop the oldest (lowest) stretches of sorted `left` past [`MAX_GAPS`].
+fn cap_gaps(left: &mut Vec<(u32, u32)>) {
+    left.drain(..left.len().saturating_sub(MAX_GAPS));
+}
+
+/// `gaps` sorted, with overlapping ones joined and backwards ones (from a hostile file) left out,
+/// for [`in_gaps`].
+pub(crate) fn merged_gaps(mut gaps: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
+    gaps.retain(|&(first, last)| first <= last);
+    gaps.sort_unstable();
+    let mut merged: Vec<(u32, u32)> = Vec::with_capacity(gaps.len());
+    for (first, last) in gaps {
+        match merged.last_mut() {
+            Some(prev) if first <= prev.1 => prev.1 = prev.1.max(last),
+            _ => merged.push((first, last)),
+        }
+    }
+    merged
+}
+
+/// Whether `uid` lies in one of `gaps`, as [`merged_gaps`] gives them: one binary search.
+pub(crate) fn in_gaps(gaps: &[(u32, u32)], uid: u32) -> bool {
+    let at = gaps.partition_point(|&(_, last)| last < uid);
+    gaps.get(at).is_some_and(|&(first, _)| first <= uid)
+}
+
+/// What a message that came this run leaves of the stretches [`still_left_out`] gives (#2384):
+/// it ends the stretch it was in, which goes on, if at all, from the messages the server lists on
+/// either side of it. One search for each message, so the gaps of mail that comes down batch by
+/// batch aren't gone through again for every batch.
+pub(crate) fn came_down(left: &mut Option<Vec<(u32, u32)>>, present: &BTreeMap<u32, &Fetched>, uid: u32) {
+    let Some(left) = left else { return };
+    let at = left.partition_point(|&(_, last)| last < uid);
+    let Some(&(first, last)) = left.get(at) else { return };
+    if uid < first {
+        return;
+    }
+    let below = present.range(first..uid).next_back().map(|(&below, _)| (first, below));
+    let above = if uid < last { present.range(uid + 1..=last).next().map(|(&above, _)| (above, last)) } else { None };
+    left.splice(at..=at, below.into_iter().chain(above));
+    cap_gaps(left);
+}
+
 /// Tell Gmail's API of the moves between Gmail's categories made here ([`SyncRequest::gmail_moves`],
 /// #911), [`MAX_GMAIL_MOVES`] at most, in one `batchModify` for each category moved to: the moves
 /// of each batch it takes go back as moved (Gmail answers a batch as a whole, so a message it no
@@ -1490,6 +1629,74 @@ fn too_large(header: Fetched, size: u64, largest: u64) -> Message {
     message
 }
 
+/// How much of a message older than the mail to keep offline comes down (#653): its header and
+/// the start of its text, for its preview. A header longer than this (Gmail's run to a few
+/// kilobytes) has the header alone fetched as well.
+const START_BYTES: u32 = 16 * 1024;
+
+/// What is kept of a message older than the mail to keep offline (#653), of which the start
+/// came: read as far as it goes, and marked not fetched, for the mailbox to keep its headers and
+/// a preview of its text. Its attachments, when its header says it has any (`multipart/mixed`)
+/// or the start shows one, are on the server.
+fn only_the_start(start: Start, size: u64) -> Message {
+    // All of it came only when the server ended it before the bytes asked for. The size the
+    // server says is not taken for it: some (Exchange's) say a guess, and one said too small
+    // would have a message cut short here kept as whole, and its server's copy deleted when it
+    // is moved out of its account. A size said that is more than the start (`size` 0: none
+    // said) is a reason to doubt a short reply, as a reply cut short in some other way would be
+    // taken for the whole: a wrong size only errs towards a preview, which is fetched when opened.
+    let says_more = size > u64::from(START_BYTES);
+    let whole = !start.header_alone && !says_more && start.fetched.body.as_ref().is_some_and(|b| b.len() < START_BYTES as usize);
+    let mixed = start.fetched.body.as_deref().is_some_and(is_mixed);
+    let mut message = message_from(start.fetched);
+    if whole {
+        return message;
+    }
+    message.attachments_on_server = mixed || message.has_attachments();
+    message.unfetched = true;
+    // (Its start alone is no original of it, #30: it comes with the whole message when opened.)
+    message.original = None;
+    message
+}
+
+/// The start of a message ([`start_of`]).
+struct Start {
+    fetched: Fetched,
+    /// Its header alone came, which ran on past the start: none of its text is here.
+    header_alone: bool,
+}
+
+/// Where the header of a message whose first bytes are `raw` ends (after the empty line), if it
+/// does within them.
+fn header_end(raw: &[u8]) -> Option<usize> {
+    raw.windows(4).position(|w| w == b"\r\n\r\n").map(|at| at + 4).or_else(|| raw.windows(2).position(|w| w == b"\n\n").map(|at| at + 2))
+}
+
+/// The start of message `uid` ([`START_BYTES`]); when its header runs on past that, the header
+/// alone, whose fields are all there.
+fn start_of(imap: &mut Imap<Stream<'_>>, uid: u32) -> Result<Option<Start>, ProtoError> {
+    let start = imap.uid_fetch_start(uid, START_BYTES)?;
+    let cut = start.as_ref().and_then(|f| f.body.as_deref()).is_some_and(|b| b.len() >= START_BYTES as usize && header_end(b).is_none());
+    if cut && let Some(header) = imap.uid_fetch_header(uid)? {
+        return Ok(Some(Start { fetched: header, header_alone: true }));
+    }
+    Ok(start.map(|fetched| Start { fetched, header_alone: cut }))
+}
+
+/// Whether the message whose first bytes are `raw` says in its header that it is
+/// `multipart/mixed`: as a rule, a text with files attached.
+fn is_mixed(raw: &[u8]) -> bool {
+    let end = header_end(raw).unwrap_or(raw.len());
+    let header = String::from_utf8_lossy(raw.get(..end).unwrap_or(raw));
+    // Folded lines joined: a field's value may go on on the next line.
+    let unfolded = header.replace("\r\n ", " ").replace("\r\n\t", " ").replace("\n ", " ").replace("\n\t", " ");
+    unfolded.lines().any(|line| {
+        line.split_once(':').is_some_and(|(name, value)| {
+            name.trim().eq_ignore_ascii_case("content-type") && value.trim_start().to_ascii_lowercase().starts_with("multipart/mixed")
+        })
+    })
+}
+
 /// One server mailbox being synchronised.
 struct FolderSync<'a> {
     mailbox: &'a Mailbox,
@@ -1539,7 +1746,10 @@ impl FolderSync<'_> {
     /// for it. Messages left out because only so many are taken (`max_new`) are below the count
     /// from the first piece on, as they are when the run goes through, and below how far down
     /// the mailbox is read (`uid_from`), which only the last piece moves: when the limit grows
-    /// to take them in, they are asked for.
+    /// to take them in, they are asked for. Those of mail that came all at once to a folder read
+    /// before, more of it than the limit takes, are above `uid_from` and soon below the count: a
+    /// gap (`uid_gaps`), said with every piece from the first, keeps them apart from the mail
+    /// that left the folder here, and they too are asked for when the limit grows (#2384).
     fn run<'r>(&self, imap: &mut Imap<Stream<'r>>, run: &mut Run<'r>) -> bool {
         let name = shown(&self.remote);
         let label = label(&self.remote);
@@ -1560,6 +1770,7 @@ impl FolderSync<'_> {
         }
         let uid_seen = self.state.filter(|_| !reset).map_or(0, |s| s.uid_seen);
         let uid_from = self.state.filter(|_| !reset).map_or(0, |s| s.uid_from);
+        let uid_gaps = self.state.filter(|_| !reset).map_or(&[][..], |s| s.uid_gaps.as_slice());
 
         // Gmail's ids for its Inbox alone (#911); its labels for every folder of it (#1153).
         let listing = if self.gmail {
@@ -1585,11 +1796,22 @@ impl FolderSync<'_> {
         let present: BTreeMap<u32, &Fetched> = listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| (m.uid, m)).collect();
         let mut alive = true;
         // What to download, in UID order: what isn't here of the newest the limit allows (of
-        // all, without one), above how far the mailbox was read or below how far down. So what
-        // a smaller limit left out comes down once it is raised, and what left the folder here
-        // without a word to the server (moved to another account) doesn't come back.
+        // all, without one), above how far the mailbox was read, below how far down, or in a gap
+        // the limit left between the two. So what a smaller limit left out comes down once it is
+        // raised, and what left the folder here without a word to the server (moved to another
+        // account) doesn't come back.
         let older = if self.max_new > 0 { present.len().saturating_sub(self.max_new) } else { 0 };
         let oldest = present.keys().nth(older).copied();
+        // Mail that came all at once to a folder read before, more of it than the limit takes
+        // (#2384): what of it is older than the newest the limit allows lies above how far the
+        // mailbox was read, and would be below it, with the mail that left the folder here, once
+        // the run moves past it. Kept as a gap, it comes down when the limit grows.
+        let opened = match oldest {
+            Some(oldest) if older > 0 && uid_from != 0 && oldest > uid_seen.saturating_add(1) => Some((uid_seen + 1, oldest - 1)),
+            _ => None,
+        };
+        let gaps = merged_gaps(uid_gaps.iter().copied().chain(opened).collect());
+        let in_gap = |uid: u32| in_gaps(&gaps, uid);
         let wanted: Vec<u32> = present
             .keys()
             .skip(older)
@@ -1597,7 +1819,7 @@ impl FolderSync<'_> {
             .filter(|uid| {
                 // Numbered anew, what was counted of the old numbers means nothing (#1581).
                 let counted = !reset && self.failing(*uid);
-                (*uid > uid_seen || *uid < uid_from || counted) && !known.contains(uid) && (reset || !self.given_up(*uid))
+                (*uid > uid_seen || *uid < uid_from || in_gap(*uid) || counted) && !known.contains(uid) && (reset || !self.given_up(*uid))
             })
             .collect();
         // Classify incoming mail before it is handed over, so that Gmail tabs and Primary-only
@@ -1630,6 +1852,7 @@ impl FolderSync<'_> {
             uid_validity: selected.uid_validity,
             uid_seen: below,
             uid_from: 0,
+            uid_gaps: None,
             new: Vec::new(),
             flags: known.iter().filter_map(|uid| present.get(uid).map(|m| remote_flags(m))).collect(),
             removed: match self.state {
@@ -1679,13 +1902,32 @@ impl FolderSync<'_> {
         let mut refused: Vec<u32> = Vec::new();
         let mut suspects: Vec<u32> = Vec::new();
         let mut handed = false;
-        let sizes = if alive { self.sizes(imap, &wanted, run, &mut alive) } else { BTreeMap::new() };
+        // What of the gaps the limit still leaves out: each message that comes ends a stretch.
+        // Its bounds come from every message listed: one marked as deleted (not fetched while
+        // marked) stays in its stretch, so it still comes down once the mark is taken off.
+        let listed_all: BTreeMap<u32, &Fetched> = listed.iter().map(|m| (m.uid, m)).collect();
+        let mut left = still_left_out(&gaps, &listed_all, |uid| known.contains(&uid));
+        // Mail to keep offline (#653): never of Drafts or the Outbox.
+        let since = run.request.keep_since.filter(|_| !matches!(self.kind, FolderKind::Drafts | FolderKind::Outbox));
+        let (sizes, arrived) = match since {
+            _ if !alive => (BTreeMap::new(), BTreeMap::new()),
+            Some(_) => self.sizes_and_dates(imap, &wanted, run, &mut alive),
+            None => (self.sizes(imap, &wanted, run, &mut alive), BTreeMap::new()),
+        };
         let total = wanted.len();
         // The bytes of the messages waiting to be handed over.
         let mut waiting = 0usize;
         let mut buffered = BTreeMap::new();
         // Keep the regular piece boundary when ready messages are sent ahead of a group.
         let mut delivered_early = 0;
+        let is_old = |uid: u32| {
+            let draft = present.get(&uid).is_some_and(|m| has(&m.flags, "\\Draft"));
+            !draft && since.is_some_and(|since| arrived.get(&uid).is_some_and(|at| *at < since))
+        };
+        // Where in `wanted` the messages older than the mail to keep offline are, listed once: a
+        // group of whole messages never reaches past one (#653).
+        let olds: Vec<usize> =
+            if since.is_some() { wanted.iter().enumerate().filter(|(_, uid)| is_old(**uid)).map(|(i, _)| i).collect() } else { Vec::new() };
         // Newest first, so that when a run is cut short the latest mail is what is already here.
         for (at, uid) in wanted.iter().rev().copied().enumerate() {
             if !alive || run.cancelled() {
@@ -1694,9 +1936,14 @@ impl FolderSync<'_> {
                 break;
             }
             let size = sizes.get(&uid).copied().unwrap_or(0);
-            // Of a message too large to take, the header is.
+            // Older than the mail to keep offline, and no draft: its header and the start of its
+            // text, whatever its size (#653).
+            // Of a message too large to take, the header is, with a note, however old: it could
+            // not be fetched whole when opened either.
             let large = size > run.limits.largest;
-            let fits = large || usize::try_from(size).unwrap_or(usize::MAX) <= run.limits.bytes;
+            let old = !large && is_old(uid);
+            let taken = if old { u64::from(START_BYTES).min(size.max(1)) } else { size };
+            let fits = large || usize::try_from(taken).unwrap_or(usize::MAX) <= run.limits.bytes;
             if run.limits.messages == 0 || run.limits.bytes == 0 || !fits {
                 // Enough for one run; not a problem, the rest comes with the next one.
                 missed = Some(uid);
@@ -1706,12 +1953,16 @@ impl FolderSync<'_> {
             if at != 0 && run.body_batches && buffered.is_empty() {
                 let slots = run.limits.batch_messages.saturating_sub(delta.new.len() + delivered_early).min(run.limits.messages).min(BATCH_MESSAGES);
                 let bytes = run.limits.batch_bytes.saturating_sub(waiting).min(run.limits.bytes).min(BATCH_BYTES);
-                let remainder = wanted.get(..total.saturating_sub(at)).unwrap_or_default();
+                let end = total.saturating_sub(at);
+                // Only what comes whole: the group stops above the newest message older than the
+                // mail to keep offline, whose start alone is fetched, on its own (#653).
+                let start = olds.partition_point(|&i| i < end).checked_sub(1).and_then(|k| olds.get(k)).map_or(0, |i| i + 1);
+                let remainder = wanted.get(start..end).unwrap_or_default();
                 let batch = body_batch(remainder, &sizes, slots, bytes, run.limits.largest);
                 if batch.len() >= MIN_BODY_BATCH {
                     if !delta.new.is_empty() {
                         delivered_early += delta.new.len();
-                        give_mail_piece(run, imap, &mut delta, SyncStep::new(SyncStage::Reading, &label, at, total));
+                        give_mail_piece(run, imap, &mut delta, &left, SyncStep::new(SyncStage::Reading, &label, at, total));
                         waiting = 0;
                         if run.cancelled() {
                             missed = wanted.first().copied();
@@ -1735,9 +1986,14 @@ impl FolderSync<'_> {
                 }
             }
             let fetched = match buffered.remove(&uid) {
-                Some(fetched) => Ok(Some(fetched)),
+                Some(fetched) => Ok(Some(Start { fetched, header_alone: false })),
                 None => {
-                    let fetched = if large { imap.uid_fetch_header(uid) } else { imap.uid_fetch_message(uid) };
+                    let fetched = if old {
+                        start_of(imap, uid)
+                    } else {
+                        let whole = if large { imap.uid_fetch_header(uid) } else { imap.uid_fetch_message(uid) };
+                        whole.map(|f| f.map(|fetched| Start { fetched, header_alone: large }))
+                    };
                     if fetched.is_ok() {
                         // Only a new server response shows that the replacement connection works.
                         blamed.append(&mut suspects);
@@ -1746,13 +2002,19 @@ impl FolderSync<'_> {
                 }
             };
             match fetched {
-                Ok(Some(fetched)) => {
+                Ok(Some(start)) => {
                     handed = true;
-                    let bytes = fetched.body.as_ref().map_or(0, Vec::len);
+                    let bytes = start.fetched.body.as_ref().map_or(0, Vec::len);
                     run.limits.messages = run.limits.messages.saturating_sub(1);
                     run.limits.bytes = run.limits.bytes.saturating_sub(bytes);
                     waiting = waiting.saturating_add(bytes);
-                    let mut message = if large { too_large(fetched, size, run.limits.largest) } else { message_from(fetched) };
+                    let mut message = if old {
+                        only_the_start(start, size)
+                    } else if large {
+                        too_large(start.fetched, size, run.limits.largest)
+                    } else {
+                        message_from(start.fetched)
+                    };
                     if self.labels {
                         message.gmail_labels = present.get(&uid).and_then(|m| m.gmail_labels.as_deref()).map(tidy_labels).unwrap_or_default();
                     }
@@ -1760,6 +2022,7 @@ impl FolderSync<'_> {
                         message.gmail_category = sorted.get(&uid).copied();
                         message.gmail_id = present.get(&uid).and_then(|m| m.gmail_id).unwrap_or(0);
                     }
+                    came_down(&mut left, &listed_all, uid);
                     delta.new.push(message);
                 }
                 // Gone between the listing and now, as a rule (looked into below).
@@ -1802,7 +2065,7 @@ impl FolderSync<'_> {
             let due = (buffered.is_empty() || next_waits) && !delta.new.is_empty() && run.handed_over.elapsed() >= run.limits.batch_wait;
             // The last of them go with what ends the mailbox, below.
             if at + 1 < total && (full || due) {
-                give_mail_piece(run, imap, &mut delta, SyncStep::new(SyncStage::Reading, &label, at + 1, total));
+                give_mail_piece(run, imap, &mut delta, &left, SyncStep::new(SyncStage::Reading, &label, at + 1, total));
                 delivered_early = 0;
                 waiting = 0;
             }
@@ -1846,6 +2109,7 @@ impl FolderSync<'_> {
             (_, Some(oldest)) if uid_from == 0 || oldest < uid_from => oldest,
             _ => uid_from,
         };
+        delta.uid_gaps = left;
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
         // Newer mail than the folder's last reading that the limit left out (#1884): a copy another
@@ -2076,6 +2340,38 @@ impl FolderSync<'_> {
         there
     }
 
+    /// [`FolderSync::sizes`], with when each message arrived (`INTERNALDATE`), for the mail to
+    /// keep offline (#653). One whose date the server won't say comes whole.
+    fn sizes_and_dates(
+        &self,
+        imap: &mut Imap<Stream<'_>>,
+        wanted: &[u32],
+        run: &mut Run,
+        alive: &mut bool,
+    ) -> (BTreeMap<u32, u64>, BTreeMap<u32, Timestamp>) {
+        let (Some(first), Some(last)) = (wanted.first(), wanted.last()) else { return (BTreeMap::new(), BTreeMap::new()) };
+        match imap.uid_fetch_sizes_dates(&format!("{first}:{last}")) {
+            Ok(listed) => {
+                let mut sizes = BTreeMap::new();
+                let mut dates = BTreeMap::new();
+                for (uid, size, date) in listed {
+                    sizes.insert(uid, size);
+                    if let Some(at) = date.as_deref().and_then(internal_date) {
+                        dates.insert(uid, at);
+                    }
+                }
+                (sizes, dates)
+            }
+            Err(e) => {
+                let e = NetError::from(e);
+                if e.is_fatal() {
+                    *alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&self.remote)), &e);
+                }
+                (BTreeMap::new(), BTreeMap::new())
+            }
+        }
+    }
+
     /// Which of Gmail's categories each message of a Gmail account's Inbox is in (#911): four of
     /// Gmail's own searches (`X-GM-RAW "category:social"` and the rest), each over sets of at most
     /// [`MAX_GMAIL_FOUND`] of the messages the server listed, marked as deleted or not, so that no
@@ -2140,7 +2436,7 @@ impl FolderSync<'_> {
     }
 }
 
-fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut FolderDelta, step: SyncStep) {
+fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut FolderDelta, gaps: &Option<Vec<(u32, u32)>>, step: SyncStep) {
     let rest = FolderDelta {
         id: delta.id,
         remote: delta.remote.clone(),
@@ -2150,6 +2446,8 @@ fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut Folde
         ..Default::default()
     };
     let mut batch = std::mem::replace(delta, rest);
+    // Every piece says the gaps after what it brought (#2384).
+    batch.uid_gaps = gaps.clone();
     batch.new.sort_by_key(|m| m.uid);
     run.out.folders.push(batch);
     run.hand_over_in(imap, step);
@@ -2233,6 +2531,10 @@ mod size_tests;
 #[cfg(test)]
 #[path = "sync_drawn_tests.rs"]
 mod drawn_tests;
+
+#[cfg(test)]
+#[path = "sync_window_tests.rs"]
+mod window_tests;
 
 #[cfg(test)]
 #[path = "sync_many_folders_tests.rs"]

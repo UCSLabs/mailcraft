@@ -44,7 +44,7 @@ fn a_leaf_crate_runs_its_own_tests_and_its_dependents() {
     assert_eq!(p.selected, ["mailcraft-ui-egui"]);
     assert_eq!(p.filter(), format!("rdeps(=mailcraft-ui-egui) | {}", always()));
     assert!(p.rust && !p.linux_only);
-    assert_eq!(p.matrix(), ALL_OS);
+    assert_eq!(p.matrix(), NO_MACOS);
     // The UI isn't part of the phone binding.
     assert!(!p.android_rust && !p.android_app);
     assert!(p.why.iter().any(|w| w == "crates/ui-egui/src/reading.rs -> mailcraft-ui-egui"), "{:?}", p.why);
@@ -83,7 +83,7 @@ fn the_root_manifest_and_other_global_files_run_everything() {
         let p = pr(&["crates/ui-egui/src/a.rs", f]);
         assert!(p.full.as_deref().is_some_and(|r| r.contains(f)), "{f}: {:?}", p.full);
         assert_eq!(p.filter(), "", "{f}");
-        assert_eq!(p.matrix(), ALL_OS, "{f}");
+        assert_eq!(p.matrix(), NO_MACOS, "{f}");
         assert!(p.rust && p.android_rust, "{f}");
     }
     // A member's own manifest is that member's.
@@ -124,17 +124,17 @@ fn the_label_and_every_other_event_run_everything() {
         let p = plan(event, false, None, &workspace());
         assert!(p.full.as_deref().is_some_and(|r| r.contains(event)), "{event}");
         assert_eq!(p.filter(), "");
-        assert_eq!(p.matrix(), ALL_OS);
+        assert_eq!(p.matrix(), NO_MACOS);
         assert!(p.rust && p.android_app && p.android_rust, "{event}");
     }
 }
 
 #[test]
-fn the_merge_queue_runs_everything_on_linux_alone() {
+fn the_merge_queue_alone_runs_everything_on_every_system() {
     let p = plan("merge_group", false, None, &workspace());
     assert!(p.full.is_some());
     assert_eq!(p.filter(), "");
-    assert_eq!(p.matrix(), LINUX_ONLY);
+    assert_eq!(p.matrix(), ALL_OS);
     assert!(p.rust && p.android_app && p.android_rust);
 }
 
@@ -161,7 +161,7 @@ fn a_translation_runs_on_linux_alone() {
     // Code beside it puts the other systems back.
     let p = pr(&["crates/i18n/po/de.po", "crates/i18n/src/lib.rs"]);
     assert!(!p.linux_only);
-    assert_eq!(p.matrix(), ALL_OS);
+    assert_eq!(p.matrix(), NO_MACOS);
 }
 
 #[test]

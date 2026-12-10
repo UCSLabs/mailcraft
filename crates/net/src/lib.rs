@@ -57,6 +57,8 @@ pub mod idle;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(not(target_arch = "wasm32"))]
+mod imap_fetch;
+#[cfg(not(target_arch = "wasm32"))]
 mod kept;
 #[cfg(not(target_arch = "wasm32"))]
 mod kinds;
@@ -129,6 +131,7 @@ mod native {
         AutodiscoverTargets, DavRecords, DavService, SrvTarget, autodiscover_hosts, autodiscover_hosts_at, autodiscover_targets,
         autodiscover_targets_at, lookup_autodiscover, lookup_autodiscover_at, lookup_dav, lookup_dav_at,
     };
+    pub use crate::imap_fetch::{fetch_imap, fetch_imap_in};
     pub use crate::pinned::pin_check_under_way;
     pub use crate::send::send;
     pub use crate::sync::{sync, sync_with, sync_with_password_retry, token_may_go_to};
@@ -321,7 +324,14 @@ mod native {
     /// `secret` is the account's password, or the access token of an account that signs in with
     /// OAuth ([`Account::oauth`]).
     pub fn test_account(account: &Account, secret: &str) -> Result<(), NetError> {
-        check_account(account, secret).map_err(|(_, error)| error)
+        test_account_with(account, secret, None)
+    }
+
+    /// [`test_account`], with the password the outgoing server signs in with when it has one of
+    /// its own ([`Account::outgoing_own_sign_in`], #1089). `None` is the account's password only
+    /// when the outgoing server has no sign-in of its own; one that has requires its password.
+    pub fn test_account_with(account: &Account, secret: &str, outgoing_secret: Option<&str>) -> Result<(), NetError> {
+        check_account_with(account, secret, outgoing_secret).map_err(|(_, error)| error)
     }
 
     /// Which of an account's mail servers a check of the account stopped at.
@@ -336,6 +346,11 @@ mod native {
     /// [`test_account`], saying which server the error came from (none for an account with no
     /// servers to check): setup asks about a certificate for the server that showed it (#1413).
     pub fn check_account(account: &Account, secret: &str) -> Result<(), (Option<MailServer>, NetError)> {
+        check_account_with(account, secret, None)
+    }
+
+    /// [`test_account_with`], saying which server the error came from.
+    pub fn check_account_with(account: &Account, secret: &str, outgoing_secret: Option<&str>) -> Result<(), (Option<MailServer>, NetError)> {
         if account.incoming.is_none() && account.outgoing.is_none() {
             return Err((None, NetError::Config(said!("the account has no mail servers to check"))));
         }
@@ -344,7 +359,15 @@ mod native {
             let _ = imap.logout();
         }
         if account.outgoing.is_some() {
-            let smtp = crate::send::open_smtp(account, secret).map_err(|e| (Some(MailServer::Outgoing), e.without(secret)))?;
+            // A sign-in of the outgoing server's own is never given the account's password: it is
+            // asked for, rather than sent to a server it was not kept for (#1089).
+            if account.outgoing_own_sign_in && outgoing_secret.is_none() {
+                return Err((Some(MailServer::Outgoing), NetError::Config(said!("enter a password to sign in"))));
+            }
+            let smtp_secret = outgoing_secret.unwrap_or(secret);
+            let smtp =
+                crate::send::open_smtp_configured(account, smtp_secret, &crate::transport::Patience::default(), None, outgoing_secret.is_some())
+                    .map_err(|e| (Some(MailServer::Outgoing), e.without_all(&[secret, smtp_secret])))?;
             let _ = smtp.quit();
         }
         Ok(())
@@ -353,6 +376,10 @@ mod native {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod password_tests;
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod dsn_tests;
 
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]

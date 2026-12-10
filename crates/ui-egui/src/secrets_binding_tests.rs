@@ -436,7 +436,9 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
     let allowed: &[(&str, &str, usize)] = &[
         ("lib.rs", "legacy_secret_key(", 2),
         ("secret_read.rs", "legacy_secret_key_for(", 1),
-        ("lib.rs", "secret_cache.get(", 2),
+        // The account's password and the outgoing server's own (#1089), each looked at before it
+        // is written (`keep_password_sent`, `keep_outgoing_password_sent`).
+        ("lib.rs", "secret_cache.get(", 3),
         ("secret_read.rs", "secret_cache.contains_key(", 2),
         // A subscribed calendar's address is kept like a password (#209): found again by the name
         // that holds its host (`subscribed_address`), and moved into memory for the session when

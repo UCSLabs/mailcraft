@@ -95,23 +95,52 @@ fn a_first_password_refusal_reconnects_once_after_a_delay_without_replaying_smtp
 
 #[test]
 fn a_failed_replacement_preserves_the_first_refusal_but_an_initial_service_failure_does_not_invent_one() {
-    for (replies, refused, expected_connections) in [
-        (vec![REFUSAL, REFUSAL], true, 2),
-        (vec![REFUSAL, "DROP"], true, 2),
-        (vec![REFUSAL, "NO [UNAVAILABLE] sign-in service unavailable"], true, 2),
-        (vec![REFUSAL, "BAD unsupported authentication"], true, 2),
-        (vec!["NO [UNAVAILABLE] sign-in service unavailable"], false, 1),
-        (vec!["BAD unsupported authentication"], false, 1),
+    for (replies, refused, expected_connections, expected_errors) in [
+        (vec![REFUSAL, REFUSAL], true, 2, 1),
+        (vec![REFUSAL, "DROP"], true, 2, 1),
+        (vec![REFUSAL, "NO [UNAVAILABLE] sign-in service unavailable"], true, 2, 1),
+        // The password went out inline (SASL-IR): BAD is about it, so no LOGIN sends it again.
+        (vec![REFUSAL, "BAD unsupported authentication"], true, 2, 1),
+        (vec!["NO [UNAVAILABLE] sign-in service unavailable"], false, 1, 1),
+        (vec!["BAD unsupported authentication"], false, 1, 1),
     ] {
         let imap = peer(&replies, true);
         let (result, _) = run(&request(imap.port), limits(Duration::from_millis(1)), &AtomicBool::new(false), false);
         assert_eq!(imap.world().connections, expected_connections);
         assert_eq!(result.auth_refused, Some(refused), "{:?}", result.errors);
-        assert_eq!(result.errors.len(), 1);
+        assert_eq!(result.errors.len(), expected_errors, "{:?}", result.errors);
         if refused {
             assert!(result.errors[0].contains("synthetic refusal"), "{:?}", result.errors);
         }
         assert!(!format!("{result:?}").contains(PASSWORD));
+    }
+}
+
+#[test]
+fn a_bad_answer_falls_back_to_login_only_before_the_password_went_out_and_never_on_the_retry() {
+    // SASL-IR: the password went out with the command, so a BAD never leads to LOGIN.
+    let imap = peer(&["BAD unsupported authentication"], true);
+    let (result, _) = run(&request(imap.port), limits(Duration::ZERO), &AtomicBool::new(false), false);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(!imap.world().log.iter().any(|line| line.contains(" LOGIN ")));
+    // Without SASL-IR, a BAD before the `+` on the first attempt falls back to LOGIN.
+    let imap = peer(&["EARLY BAD unsupported authentication"], true);
+    imap.world().sasl_ir = false;
+    let (result, _) = run(&request(imap.port), limits(Duration::ZERO), &AtomicBool::new(false), false);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    assert_eq!(result.auth_refused, Some(false));
+    assert_eq!(imap.world().log.iter().filter(|line| line.contains(" LOGIN ")).count(), 1);
+    // A refusal, then the same BAD on the retry: the refusal stands and the mechanism never changes.
+    for sasl_ir in [true, false] {
+        let bad = if sasl_ir { "BAD unsupported authentication" } else { "EARLY BAD unsupported authentication" };
+        let imap = peer(&[REFUSAL, bad], true);
+        imap.world().sasl_ir = sasl_ir;
+        let (result, _) = run(&request(imap.port), limits(Duration::ZERO), &AtomicBool::new(false), false);
+        assert_eq!(imap.world().connections, 2);
+        assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+        assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+        assert!(result.errors[0].contains("synthetic refusal"), "{:?}", result.errors);
+        assert!(!imap.world().log.iter().any(|line| line.contains(" LOGIN ")));
     }
 }
 

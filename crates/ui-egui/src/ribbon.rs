@@ -363,6 +363,9 @@ pub(crate) struct Item {
     pub size: Size,
     /// It is something that stays on, and it is on.
     pub checked: bool,
+    /// It is something that stays on (set by [`Item::checked`]): a screen reader has it as a check
+    /// box, on or off, not as a plain button.
+    toggle: bool,
     /// Simplified row: which stretch of the row it is in. The stretches follow one another with a
     /// rule between them, and in each the controls keep the order they are described in.
     pub section: u8,
@@ -391,6 +394,7 @@ impl Item {
             menu: None,
             size,
             checked: false,
+            toggle: false,
             section: 9,
             rank: 5,
             plain: false,
@@ -440,7 +444,17 @@ impl Item {
     }
 
     fn checked(self, checked: bool) -> Item {
-        Item { checked, ..self }
+        Item { checked, toggle: true, ..self }
+    }
+
+    /// What a screen reader is told it is: a check box with its state when it stays on, a button
+    /// otherwise.
+    fn widget_info(&self, on: bool) -> egui::WidgetInfo {
+        if self.toggle {
+            egui::WidgetInfo::selected(egui::Role::CheckBox, on, self.checked, self.name())
+        } else {
+            egui::WidgetInfo::labeled(egui::Role::Button, on, self.name())
+        }
     }
 
     /// Its place in the simplified row, and how much it matters there.
@@ -960,6 +974,7 @@ fn align_items(look: &Look, section: u8) -> [Item; 3] {
 fn message(app: &MailApp) -> Tab {
     let importance = app.session.compose.as_ref().map(|c| c.importance);
     let read_receipt = app.session.compose.as_ref().is_some_and(|c| c.read_receipt);
+    let delivery_receipt = app.session.compose.as_ref().is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let look = look_now(app);
     let painting = app.session.doc().is_some_and(|(b, _)| b.painter().is_some());
@@ -1024,11 +1039,20 @@ fn message(app: &MailApp) -> Tab {
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(4, 6),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(4, 6),
                 Item::small("clock", "Delay Delivery", "Do not deliver before a date and time", "compose.delay", no()).checked(delayed).at(4, 6),
             ],
         )
         .classic_rows(&[
-            &["compose.highImportance", "compose.readReceipt"],
+            &["compose.highImportance", "compose.readReceipt", "compose.deliveryReceipt"],
             &["compose.lowImportance", "compose.replyTo"],
             &["composeFollowUp", "compose.delay"],
         ]),
@@ -1066,6 +1090,7 @@ fn message(app: &MailApp) -> Tab {
 fn options(app: &MailApp) -> Tab {
     let compose = app.session.compose.as_ref();
     let read_receipt = compose.is_some_and(|c| c.read_receipt);
+    let delivery_receipt = compose.is_some_and(|c| c.delivery_receipt);
     let delayed = crate::send_later::delay_is_on(app);
     let sign = compose
         .is_some_and(|c| app.session.mailbox.account(c.account).or(app.session.mailbox.default_account()).is_some_and(|a| a.signing.signs(c.sign)));
@@ -1078,6 +1103,13 @@ fn options(app: &MailApp) -> Tab {
     });
     Tab::of(vec![
         g(
+            "Show Fields",
+            vec![
+                Item::big("people", "Cc", "ui.showCc", no()).checked(app.ui.show_cc).at(3, 3),
+                Item::big("hidePassword", "Bcc", "ui.showBcc", no()).checked(app.ui.show_bcc).at(3, 3),
+            ],
+        ),
+        g(
             "Encrypt",
             vec![
                 Item::big("digitalSign", "Sign", "compose.sign", no()).checked(sign).at(0, 1),
@@ -1088,7 +1120,15 @@ fn options(app: &MailApp) -> Tab {
             "Tracking",
             vec![
                 Item::pending("compose.voting", "Use Voting Buttons", 1),
-                Item::pending("compose.deliveryReceipt", "Request a Delivery Receipt", 1),
+                Item::small(
+                    "delivery",
+                    "Request a Delivery Receipt",
+                    "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet",
+                    "compose.deliveryReceipt",
+                    no(),
+                )
+                .checked(delivery_receipt)
+                .at(1, 3),
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
                     .at(1, 3),
@@ -1483,12 +1523,13 @@ fn folder_matches(list: &[FolderRow], query: &str) -> Vec<usize> {
 pub(crate) enum FolderScope {
     /// The account in view's folders, as rules, Move Folder and a message file's menu take them.
     ThisAccount,
-    /// The folders of the account whose rules are the focused message's account's, for Always
-    /// Move Messages From, whose rule it makes (else the account in view's): a search of every
+    /// The folders of the account whose rules are the given message's account's (none: the focused
+    /// one's), for Always Move Messages From, whose rule it makes (else the account in view's): the
+    /// message right-clicked may not be the focused one, and a search of every
     /// mailbox keeps another account's folder in view. An online archive's are its owner's
     /// (#2276), as the rule is theirs, and the archive's folders are read anew each time
     /// MailCraft starts, so a rule would lose one.
-    RulesOwner,
+    RulesOwner(Option<Id>),
     /// Every account's folders, for Move to Folder: mail reaches another account's server too
     /// (#451). Not an online archive's, unless every message selected may go there (#1834
     /// review: [`mailcraft_model::Mailbox::moves_into`]).
@@ -1549,8 +1590,8 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
     let in_view = account_in_view(app);
     let mut accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
-        FolderScope::RulesOwner => {
-            let whose = app.session.focused_message().map(|m| m.account).or(in_view);
+        FolderScope::RulesOwner(message) => {
+            let whose = message.and_then(|id| mb.message(id)).or_else(|| app.session.focused_message()).map(|m| m.account).or(in_view);
             whose.and_then(|id| mb.account(mb.rules_owner(id))).into_iter().collect()
         }
         FolderScope::EveryAccount | FolderScope::CopyTargets => {
@@ -1708,10 +1749,10 @@ pub fn folder_menu(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp
     folder_menu_scope(ui, app, FolderScope::ThisAccount, pick);
 }
 
-/// The same for Always Move Messages From: the folders of the account whose rule it makes, the
-/// focused message's, an online archive's owner's for one of the archive's messages (#2276).
-fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::RulesOwner, pick);
+/// The same for Always Move Messages From: the folders of the account whose rule it makes,
+/// `message`'s, an online archive's owner's for one of the archive's messages (#2276).
+fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, message: Id, pick: impl FnMut(&mut MailApp, Id)) {
+    folder_menu_scope(ui, app, FolderScope::RulesOwner(Some(message)), pick);
 }
 
 /// The same for Move to Folder, whose folders are every account's: a message moved from one
@@ -1810,6 +1851,42 @@ fn new_items(ui: &mut Ui, app: &mut MailApp) {
     mi(ui, app, "Folder…", "folder.new", json!({}));
 }
 
+/// Home › Rules, and Rules on a message's right-click menu (#2257): Create Rule… and Always Move
+/// Messages From This Sender for `message` (none: the two are left out), then Run Rules Now and
+/// Manage Rules….
+pub(crate) fn rules_menu(ui: &mut Ui, app: &mut MailApp, message: Option<Id>) {
+    let mb = &app.session.mailbox;
+    // A draft has no sender to build a rule from yet.
+    if let Some((id, shared)) =
+        message.and_then(|id| mb.message(id)).filter(|m| !m.draft).map(|m| (m.id, mb.account(m.account).is_some_and(|a| a.is_shared())))
+    {
+        // A shared mailbox's rules are its own, which this version doesn't make: one for the
+        // owner's account would move the owner's own mail into the shared mailbox.
+        if shared {
+            let why = tl!("A shared mailbox's rules are its own: this version doesn't make them");
+            ui.add_enabled(false, egui::Button::new(tl!("Create Rule…")).min_size(vec2(190.0, 0.0))).on_disabled_hover_text(why);
+            ui.add_enabled(false, egui::Button::new(tl!("Always Move Messages From This Sender")).min_size(vec2(190.0, 0.0)))
+                .on_disabled_hover_text(why);
+        } else {
+            // The New rule offering the message's sender, subject and address, to tick.
+            if plain_item(ui, tl!("Create Rule…")) {
+                let _ = app.run("ui.dialog", json!({"name": "rules", "message": id}));
+            }
+            ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
+                folder_menu_rules(ui, app, id, |app, folder| {
+                    // The New rule filled in, for the owner to see and add, where it is kept too.
+                    let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder, "id": id}));
+                });
+            });
+        }
+        ui.separator();
+    }
+    mi(ui, app, "Run Rules Now", "rules.run", json!({}));
+    if plain_item(ui, tl!("Manage Rules…")) {
+        let _ = app.run("ui.dialog", json!({"name": "rules"}));
+    }
+}
+
 /// A menu item that isn't a command of its own: `true` when it is chosen.
 fn plain_item(ui: &mut Ui, label: &str) -> bool {
     let chosen = ui.add(egui::Button::new(label).min_size(vec2(190.0, 0.0))).clicked();
@@ -1884,29 +1961,9 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
         }
         Menu::Rules => {
             // The sender is the one of the message being read, which a collapsed group's row is
-            // not (#929): the item would open the dialog with nothing to build a rule from.
-            if app.session.reading().is_some() {
-                // A shared mailbox's rules are its own, which this version doesn't make: one for
-                // the owner's account would move the owner's own mail into the shared mailbox.
-                let mb = &app.session.mailbox;
-                let shared = app.session.sel.focus().and_then(|m| mb.message(m)).and_then(|m| mb.account(m.account)).is_some_and(|a| a.is_shared());
-                if shared {
-                    ui.add_enabled(false, egui::Button::new(tl!("Always Move Messages From This Sender")).min_size(vec2(190.0, 0.0)))
-                        .on_disabled_hover_text(tl!("A shared mailbox's rules are its own: this version doesn't make them"));
-                } else {
-                    ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
-                        folder_menu_rules(ui, app, |app, folder| {
-                            // The New rule filled in, for the owner to see and add, where it is kept too.
-                            let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder}));
-                        });
-                    });
-                }
-                ui.separator();
-            }
-            mi(ui, app, "Run Rules Now", "rules.run", json!({}));
-            if plain_item(ui, tl!("Manage Rules…")) {
-                let _ = app.run("ui.dialog", json!({"name": "rules"}));
-            }
+            // not (#929): the items would open the dialog with nothing to build a rule from.
+            let reading = app.session.reading();
+            rules_menu(ui, app, reading);
         }
         Menu::Junk => junk_menu(ui, app),
         Menu::OpenCalendar => {
@@ -2533,6 +2590,9 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     if on {
         bg(ui, main_rect, &main, item.checked, t);
     }
+    if item.toggle {
+        main.widget_info(|| item.widget_info(on));
+    }
     let (ink, accent, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
     let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
     icons::paint(ui.painter(), icon, item.icon, ink, accent);
@@ -2661,6 +2721,10 @@ fn classic_big(app: &mut MailApp, ui: &mut Ui, item: &Item) {
         (Some((command, params)), _) => {
             let on = usable(app, ui.ctx(), item);
             let (resp, text) = big_frame(ui, item.icon, label, on, item.checked, false);
+            // (Only one that stays on is named: tests find a dialog's items by name.)
+            if item.toggle {
+                resp.widget_info(|| item.widget_info(on));
+            }
             app.hit.add("ribbon", hit_id(item.key), resp.rect);
             app.hit.add("ribbonLabel", hit_id(item.key), text);
             let resp = command_tooltip(app, resp, &item.tip_text(), item.key, command);
@@ -2695,7 +2759,7 @@ fn classic_small(app: &mut MailApp, ui: &mut Ui, item: &Item, labelled: bool, wi
         Some(width) => widgets::small_frame_with_width(ui, item.icon, label, on, item.checked, menu, width),
         None => small_frame(ui, item.icon, label, on, item.checked, menu),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &name));
+    resp.widget_info(|| item.widget_info(on));
     app.hit.add("ribbon", hit_id(item.key), resp.rect);
     match (&item.command, item.menu) {
         (_, Some(Menu::RecentAttachments)) => {

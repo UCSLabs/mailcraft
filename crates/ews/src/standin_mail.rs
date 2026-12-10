@@ -36,6 +36,7 @@ const FIELD_URIS: &[&str] = &[
     "item:HasAttachments",
     "item:IsDraft",
     "item:Attachments",
+    "message:IsDeliveryReceiptRequested",
 ];
 
 /// A message of the mailbox.
@@ -80,6 +81,8 @@ pub struct Item {
     pub reply_to: Vec<(String, String)>,
     /// It asks for a read receipt (`IsReadReceiptRequested`).
     pub read_receipt: bool,
+    /// It asks for a delivery receipt (`IsDeliveryReceiptRequested`).
+    pub delivery_receipt: bool,
     /// The body, and whether it is HTML.
     pub body: (bool, String),
     /// The flag's status as the server has it: `NotFlagged`, `Flagged` or `Complete`.
@@ -176,6 +179,7 @@ impl State {
             cc: Vec::new(),
             reply_to: Vec::new(),
             read_receipt: false,
+            delivery_receipt: false,
             received: when.clone(),
             sent: when,
             read,
@@ -409,7 +413,9 @@ impl State {
             asked(&mut xml, &["item:DateTimeReceived", "item:Size", "item:Importance", "item:DateTimeSent"]);
             xml.push_str(&format!("<t:HasAttachments>{}</t:HasAttachments><t:IsAssociated>false</t:IsAssociated>", item.attachments));
             asked(&mut xml, &["message:From", "message:InternetMessageId"]);
-            xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            }
             if element == "MeetingRequest" {
                 xml.push_str(&people("Organizer", std::slice::from_ref(&item.from)));
             }
@@ -427,7 +433,10 @@ impl State {
                 item.attachments
             ));
             xml.push_str(&people("From", std::slice::from_ref(&item.from)));
-            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId><t:IsRead>{}</t:IsRead>", escape(&item.message_id), item.read));
+            xml.push_str(&format!("<t:InternetMessageId>{}</t:InternetMessageId>", escape(&item.message_id)));
+            if !self.omits_read_in_default || wants("message:IsRead") {
+                xml.push_str(&format!("<t:IsRead>{}</t:IsRead>", item.read));
+            }
         } else {
             // `IdOnly`: what is asked for by name, and nothing else.
             asked(
@@ -461,6 +470,9 @@ impl State {
         }
         if wants("item:Flag") {
             xml.push_str(&format!("<t:Flag><t:FlagStatus>{}</t:FlagStatus></t:Flag>", if item.flagged { item.flag.as_str() } else { "NotFlagged" }));
+        }
+        if wants("message:IsDeliveryReceiptRequested") {
+            xml.push_str(&format!("<t:IsDeliveryReceiptRequested>{}</t:IsDeliveryReceiptRequested>", item.delivery_receipt));
         }
         if wants("item:ConversationId") {
             xml.push_str(&format!("<t:ConversationId Id=\"{}\"/>", escape(&item.conversation_id())));

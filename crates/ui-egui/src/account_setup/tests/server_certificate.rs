@@ -31,12 +31,12 @@ fn certificate(outgoing: bool) -> AccountCheckRefusal {
 
 /// A host that answers each check with the next of `answers`, in turn. The log is each account it
 /// was handed, with its secret.
-fn checks_in_turn(app: &mut MailApp, answers: Vec<Result<(), AccountCheckRefusal>>) -> Log<(Account, String)> {
-    let asked: Log<(Account, String)> = Default::default();
+fn checks_in_turn(app: &mut MailApp, answers: Vec<Result<(), AccountCheckRefusal>>) -> Log<(Account, String, Option<String>)> {
+    let asked: Log<(Account, String, Option<String>)> = Default::default();
     let log = asked.clone();
     let answers = Arc::new(Mutex::new(std::collections::VecDeque::from(answers)));
-    app.services.test_account = Some(Box::new(move |account, secret| {
-        log.lock().unwrap().push((account, secret));
+    app.services.test_account = Some(Box::new(move |account, secret, outgoing| {
+        log.lock().unwrap().push((account, secret, outgoing));
         let (tx, rx) = mpsc::channel();
         if let Some(answer) = answers.lock().unwrap().pop_front() {
             tx.send(answer).unwrap();
@@ -171,11 +171,11 @@ fn back_from_the_second_certificate_forgets_the_first() {
 fn cancel_while_checking_and_back_from_the_password_forget_the_pins() {
     let mut a = app(false);
     // The second check is never answered (its sender is kept open): the page stays on Checking.
-    let asked: Log<(Account, String)> = Default::default();
+    let asked: Log<(Account, String, Option<String>)> = Default::default();
     let (log, open_senders) = (asked.clone(), Arc::new(Mutex::new(Vec::new())));
-    a.services.test_account = Some(Box::new(move |account, secret| {
+    a.services.test_account = Some(Box::new(move |account, secret, outgoing| {
         let mut log = log.lock().unwrap();
-        log.push((account, secret));
+        log.push((account, secret, outgoing));
         let (tx, rx) = mpsc::channel();
         if log.len() == 1 {
             tx.send(Err(certificate(false))).unwrap();

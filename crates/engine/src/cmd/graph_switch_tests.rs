@@ -429,3 +429,16 @@ fn a_switched_account_has_no_calendar_and_contacts_server_of_its_own() {
     assert!(s.mailbox.calendars.iter().find(|c| c.id == calendar).is_some_and(|c| c.origin.is_local() && c.rights.can_edit()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A `Kept from` folder whose name differs only in non-ASCII case is the same folder to the
+/// mailbox, so it is used again rather than refused as taken (#747).
+#[test]
+fn a_kept_folder_named_alike_in_unicode_case_is_used_again() {
+    let mut mb = Mailbox::with_local_account("Ada", "ada@example.org");
+    let local = mb.local_account();
+    let there = mb.add_folder(local, None, "Kept from ada@BÜCHER.example").unwrap();
+    let of = Account { email: "ada@bücher.example".into(), ..Default::default() };
+    assert_eq!(kept_folder_again(&mut mb, &of).unwrap().folder, there);
+    let next = kept_folder(&mut mb, &of).unwrap().folder;
+    assert_eq!(mb.folder(next).unwrap().name, "Kept from ada@bücher.example (2)");
+}

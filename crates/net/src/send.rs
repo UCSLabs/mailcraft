@@ -126,7 +126,9 @@ pub(crate) fn open_smtp_configured<'a>(
 ) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
-    let user = account.login();
+    // An account that signs in on the provider's page shows the token under the account's name;
+    // any other may give the outgoing server a name of its own (#1089).
+    let user = if account.oauth.is_some() { account.login() } else { account.outgoing_login() };
     if account.oauth.is_some() {
         if user.is_empty() {
             return Err(NetError::Config(said!("the account has no user name or e-mail address to sign in with")));
@@ -157,8 +159,15 @@ pub(crate) fn open_smtp_configured<'a>(
         smtp = Smtp::resume(transport::upgrade(plain, &host, Some(tls)).map_err(|e| transport::with_certificate(e, &verifier))?);
         offered = smtp.hello(&name)?;
     }
-    if require_password && (!offered.auth_plain && !offered.auth_login || secret.is_empty() || user.is_empty()) {
-        return Err(NetError::Config(said!("GNOME requires SMTP authentication, but this server does not offer a supported sign-in.")));
+    if require_password {
+        if secret.is_empty() || user.is_empty() {
+            return Err(NetError::Config(said!("Type the outgoing server's password")));
+        }
+        if !offered.auth_plain && !offered.auth_login {
+            return Err(NetError::Config(said!(
+                "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+            )));
+        }
     }
     if account.oauth.is_some() {
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
@@ -245,15 +254,15 @@ pub(crate) fn asks_for_sign_in(said: &str) -> bool {
     !lower.contains("starttls") && (reply.first() == Some(&"530") || names("authenticat") || names("relay") || words().any(|word| word == "auth"))
 }
 
-/// Hand one message to an open session.
-pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<(), NetError> {
+/// Hand one message to an open session. When the message asks for a delivery receipt and the
+/// server offered DSN, the request goes with it (RFC 3461). Returns whether it did.
+pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message: &Message) -> Result<bool, NetError> {
     let message = dated(message);
     // Bcc recipients are in the envelope only.
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
     let bytes = mailcraft_mime_model::write_to_send(&message, &options);
     let recipients: Vec<&str> = envelope.recipients.iter().map(String::as_str).collect();
-    smtp.send(&envelope.from, &recipients, &bytes)?;
-    Ok(())
+    Ok(smtp.send_with(&envelope.from, &recipients, &bytes, message.delivery_receipt)?)
 }
 
 /// Hand a message to an open session, and the message each of its Bcc recipients is given of
@@ -261,24 +270,37 @@ pub(crate) fn deliver(smtp: &mut Smtp<Stream<'_>>, envelope: &Envelope, message:
 /// keys), each to them alone. The Bcc recipients whose message went are put in `went` as it goes,
 /// also when a later one fails: a message cut off part way is sent again to the rest alone, never
 /// to them twice. A message to Bcc recipients alone has none but theirs.
-pub(crate) fn deliver_all(smtp: &mut Smtp<Stream<'_>>, account: &Account, message: &Message, went: &mut Vec<String>) -> Result<(), NetError> {
+///
+/// `receipt` is whether a delivery receipt went with what was accepted. On success that is the
+/// message; on failure it is the copies that did go, or false when none did. The same server
+/// answers for every copy.
+pub(crate) fn deliver_all(
+    smtp: &mut Smtp<Stream<'_>>,
+    account: &Account,
+    message: &Message,
+    went: &mut Vec<String>,
+    receipt: &mut bool,
+) -> Result<bool, NetError> {
     let envelope = Envelope::of(account, message)?;
+    *receipt = false;
     for (address, copy) in message.blind_messages(false) {
         if mailcraft_mime_model::body_not_encrypted(&copy) {
             return Err(NetError::Config(said!("it was to be Encrypted and wasn't, so it wasn't sent")));
         }
-        deliver(smtp, &envelope.to_one(&address)?, &copy)?;
+        *receipt = deliver(smtp, &envelope.to_one(&address)?, &copy)?;
         went.push(address);
     }
     if envelope.recipients.is_empty() {
-        return Ok(());
+        return Ok(*receipt);
     }
-    deliver(smtp, &envelope, message)
+    *receipt = deliver(smtp, &envelope, message)?;
+    Ok(*receipt)
 }
 
 /// Send one message through the account's outgoing server.
 ///
-/// `secret` is the account's password, or the access token of an account that signs in with
+/// `secret` is the account's password (the outgoing server's own when it has one,
+/// [`Account::outgoing_own_sign_in`], #1089), or the access token of an account that signs in with
 /// OAuth ([`Account::oauth`]).
 pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), NetError> {
     // A message that can't be sent is found out before any connection is made.
@@ -290,7 +312,7 @@ pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), Ne
         return Err(NetError::Config(said!("a message Encrypted for Bcc recipients is sent by Send/Receive, which keeps track of who has theirs")));
     }
     let mut smtp = open_smtp(account, secret).map_err(|e| e.without(secret))?;
-    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new()).map_err(|e| relay_hint(account, e).without(secret));
+    let sent = deliver_all(&mut smtp, account, message, &mut Vec::new(), &mut false).map(|_| ()).map_err(|e| relay_hint(account, e).without(secret));
     let _ = smtp.quit();
     sent
 }
