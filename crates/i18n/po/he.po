@@ -9857,6 +9857,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr "מדלג על {count} הודעות מתוך ״{name}״ שהורדתן נכשלה ב־{tries} ניסיונות; ״ניסיון חוזר להודעות שדולגו״ ינסה להוריד אותן שוב"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Let me set up my account manually"

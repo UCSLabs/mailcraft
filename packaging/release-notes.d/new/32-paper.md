@@ -1,0 +1,1 @@
+- Print offers Legal and A5 paper beside A4 and Letter, in File › Print and for `file.print` and `file.saveAsPdf` (`"paper": "legal"` or `"a5"`); the printer is told the paper chosen ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

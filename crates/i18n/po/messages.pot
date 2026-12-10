@@ -8175,6 +8175,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Let me set up my account manually"
 msgstr ""
