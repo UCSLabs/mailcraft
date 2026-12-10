@@ -276,6 +276,21 @@ impl EventsRoom {
         true
     }
 
+    /// Take the room of an event back that stepped aside for its copy: the capacity decides
+    /// here, not the stop flag - the room the step aside freed is real room, and a copy that
+    /// failed for the byte budget must not cost the master its place. The stop flag stays for
+    /// what comes after; the caller keeps saying the read isn't whole when the copy failed
+    /// (#1270 review).
+    fn restore(&mut self, event: &RemoteEvent) -> bool {
+        let bytes = event_bytes(event);
+        if self.events <= self.reserve_events || bytes > self.bytes.saturating_sub(self.reserve_bytes) {
+            return false;
+        }
+        self.events = self.events.saturating_sub(1);
+        self.bytes = self.bytes.saturating_sub(bytes);
+        true
+    }
+
     /// Whether no event at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
@@ -1430,7 +1445,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // where the read's other copies took the room it stepped aside for, it waits for the
         // next read and the download says it isn't whole (#1365 review).)
         for master in stepped.into_iter().filter(|master| !turned.contains(&master.id)) {
-            if room.spend(&master) {
+            if room.restore(&master) {
                 download.events.push(master);
             } else {
                 download.complete = false;

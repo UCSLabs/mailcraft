@@ -110,6 +110,9 @@ struct PublicServer {
     /// On `pf-shift`: a contact is deleted while the book is read - the second page shifts
     /// back past the seam and names an entry again from further back than its last one.
     shifted_book: bool,
+    /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
+    /// the byte budget - the master that stepped aside must still come back if it fits.
+    turned_big: bool,
     /// Answer the 200th listing of the public folders as a version the server doesn't know.
     old_at_cap: bool,
     /// Say it is busy to the 197th to 200th listing of the public folders.
@@ -164,6 +167,7 @@ impl PublicServer {
             turned_single: false,
             denied_child_page: false,
             turned_tight: false,
+            turned_big: false,
             shifted_book: false,
             old_at_cap: false,
             busy_at_cap: false,
@@ -407,6 +411,38 @@ impl HttpExchange for PublicServer {
                  <t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
                  <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>",
             ))
+        } else if body.contains("<m:GetItem") && self.turned_big && body.contains("Id=\"ev-t\"") {
+            // (The first read finds the series; every read after finds the same id as a single
+            // so big that its copy fails the byte budget. Whether the master that stepped aside
+            // comes back then depends on the room's capacity, not on its stop flag - and the
+            // run's re-read, which meets the same oversize answer, may not settle the download
+            // whole over it.)
+            let n = self.asked().iter().filter(|b| b.contains("<m:GetItem") && b.contains("Id=\"ev-t\"")).count();
+            if n <= 1 {
+                Some(response(
+                    "GetItem",
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/><t:Subject>Stand</t:Subject>\
+                     <t:Start>2026-06-01T08:00:00Z</t:Start><t:End>2026-06-01T09:00:00Z</t:End>\
+                     <t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:UID>uid-t</t:UID>\
+                     <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:DailyRecurrence>\
+                     <t:NoEndRecurrence><t:StartDate>2026-06-01T00:00:00Z</t:StartDate></t:NoEndRecurrence></t:Recurrence>\
+                     </t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                ))
+            } else {
+                let big = "S".repeat(10_000);
+                Some(response(
+                    "GetItem",
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Subject>Stand</t:Subject>\
+                         <t:Start>2026-07-01T08:00:00Z</t:Start><t:End>2026-07-01T09:00:00Z</t:End>\
+                         <t:CalendarItemType>Single</t:CalendarItemType><t:UID>uid-t</t:UID>\
+                         <t:Body BodyType=\"Text\">{big}</t:Body></t:CalendarItem></m:Items>\
+                         </m:GetItemResponseMessage>"
+                    ),
+                ))
+            }
         } else if find_item && self.turned_single && body.contains("Id=\"pf-turn\"") && !body.contains("<m:CalendarView") {
             // (The plain list, id and version only.)
             Some(items("<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K1\"/></t:CalendarItem>"))
@@ -1698,6 +1734,30 @@ fn the_copy_of_a_turned_appointment_may_take_the_masters_room() {
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::Single, "the copy took the master's room");
     assert_eq!(turned.change_key, "K2", "the newer version stands");
     assert!(!download.complete, "which it is waits for the next listing");
+}
+
+#[test]
+fn a_copy_that_fails_the_byte_budget_gives_the_masters_place_back() {
+    // (The turned single is so big that its copy doesn't fit the byte budget: the room says
+    // stop. The master that stepped aside still fits the room it freed - the stop flag must
+    // not cost it its place, or the first sync would bring neither face of the id (#1270
+    // review).)
+    let server = PublicServer { turned_single: true, turned_big: true, ..PublicServer::new() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("pf-turn", "Turned", PublicFolderKind::Calendar)];
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(2, 4096);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events)).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
+    let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| {
+        panic!("the master stands again where the copy didn't fit: {:?}", download.events.iter().map(|e| (&e.id, e.kind)).collect::<Vec<_>>())
+    });
+    assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::SeriesMaster, "the master came back, the oversize copy didn't");
+    assert_eq!(turned.change_key, "K1", "the listing's version of the master");
+    assert!(!download.complete, "the copy the budget refused waits for the next read");
 }
 
 #[test]

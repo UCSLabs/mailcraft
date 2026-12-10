@@ -627,6 +627,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // That rides `junk`: the book isn't whole and none of its contacts may be taken for
         // gone (#1270 review).)
         let mut back_to = Option::<String>::None;
+        // (Where each entry this listing holds stands: false for `ids`, true for `changed`. One
+        // lookup says whether an id is already held, however far the listing shifted, instead
+        // of walking both lists for every entry (#1270 review).)
+        let mut at: std::collections::HashMap<String, (bool, usize)> = std::collections::HashMap::new();
         for _ in 0..MAX_PAGES {
             if room.spent() {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
@@ -641,39 +645,32 @@ impl<E: HttpExchange> Run<'_, E> {
             // a contact, and only the raw ids tell a steady listing from a shifted one
             // (#1270 review).)
             junk |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
-            let repeated = std::mem::take(&mut back_to);
             back_to = page.last_listed.clone();
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for id in page.ids {
                 all_ids.insert(id.0.clone());
-                if repeated.as_deref().is_some_and(|last| last == id.0.as_str()) {
-                    // (The entry the page before ended with: the step back asked for it again.
-                    // Its newer version stands, when this listing already holds an entry of it;
-                    // one held from an earlier read falls through to the check below, which
-                    // asks for the newer version when it differs (#1365 review).)
-                    if let Some(prior) = ids.iter_mut().chain(changed.iter_mut()).find(|(known, _)| *known == id.0) {
+                // (An entry this listing already holds - the one the page before ended with,
+                // which the step back asks for again, or one a shifted listing names from further
+                // back: one entry per id, and the newer version's key stands, in its own place
+                // and not in a slot a new contact could use (#1365 review).)
+                if let Some(&(in_changed, place)) = at.get(id.0.as_str()) {
+                    if let Some(prior) = if in_changed { changed.get_mut(place) } else { ids.get_mut(place) } {
                         prior.1.clone_from(&id.1);
-                        continue;
                     }
-                }
-                // (A listing that shifted between pages can name an entry again that this
-                // listing already holds from further back than the last one's repeat above:
-                // one entry per id, and the newer version's key stands - no second slot under
-                // the cap (#1365 review).)
-                if let Some(prior) = ids.iter_mut().chain(changed.iter_mut()).find(|(known, _)| *known == id.0) {
-                    prior.1.clone_from(&id.1);
                     continue;
                 }
                 if let Some(held) = seen.get(id.0.as_str()) {
                     // (Held already: read again only when it isn't known to be in this version,
                     // and in its own place, not in one a new contact needs.)
                     if (held.is_empty() || *held != id.1) && changed.len() < seen.len() {
+                        at.insert(id.0.clone(), (true, changed.len()));
                         changed.push(id);
                     }
                     continue;
                 }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
+                    at.insert(id.0.clone(), (false, ids.len()));
                     ids.push(id);
                 } else {
                     over = true;
