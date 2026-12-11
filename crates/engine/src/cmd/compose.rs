@@ -306,32 +306,51 @@ fn is_original_line(line: &str) -> bool {
 /// with it has it: after the owner's text with a blank line above it, and in a reply or forward
 /// started with its original quoted in the text, above that original.
 fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
-    // Only such a reply or forward has its original in the text. Anywhere else (a new message, a
-    // reply started without its original, a forward as an attachment) a pasted opening line is
-    // the owner's text like any other.
-    let quoted_in_text = c.original_in_text;
     let paragraphs = c.body.text().paragraphs();
     let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
-    // The blank line above the original quoted in the text: it stays above the signature, and
-    // another goes under it.
-    let quote = paragraphs
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter(|_| quoted_in_text)
-        .find(|(i, p)| is_original_line(&p.text()) && i.checked_sub(1).and_then(|b| paragraphs.get(b)).is_some_and(|b| b.chars() == 0))
-        .map(|(i, _)| start_of(i.saturating_sub(1)));
-    let end = c.body.text().len();
-    let blank_at_end = paragraphs.len() > 1 && paragraphs.last().is_some_and(|p| p.chars() == 0);
-    let at = match quote {
-        Some(at) => at,
-        None if blank_at_end => end,
-        None => {
-            c.body.insert_at(end, "\n", &mailcraft_model::rich::Style::default()).map_err(|e| fail(e.to_string()))?;
-            end + 1
+    // The opening line of the original quoted in the text, told by the From line under it: one
+    // the owner wrote or pasted above it is their text. Anywhere else (a new message, a reply
+    // started without its original, a forward as an attachment) there is none.
+    let heading = c.original_in_text.as_deref().and_then(|from_line| {
+        paragraphs.windows(2).position(|w| matches!(w, [line, next] if is_original_line(&line.text()) && next.text().trim() == from_line.trim()))
+    });
+    // A blank line above the signature, and one between it and the original: the blank line the
+    // original starts with is cut in two (put back when the owner took it away).
+    enum Place {
+        /// At the start of this blank line.
+        Blank(usize),
+        /// A blank line put in before the line that starts here.
+        BlankBefore(usize),
+        /// A blank line put in after the text, which ends here.
+        BlankAfter(usize),
+    }
+    let place = match heading {
+        Some(i) if i >= 1 && paragraphs.get(i - 1).is_some_and(|p| p.chars() == 0) => Place::Blank(start_of(i - 1)),
+        Some(i) => Place::BlankBefore(start_of(i)),
+        None if paragraphs.len() > 1 && paragraphs.last().is_some_and(|p| p.chars() == 0) => Place::Blank(c.body.text().len()),
+        None => Place::BlankAfter(c.body.text().len()),
+    };
+    // The caret and the selection stay in the text where they were: what goes in goes in after
+    // them, unless they are below it.
+    let was = c.body.selection();
+    let len_before = c.body.text().len();
+    let mut blank_line = |at: usize| c.body.insert_at(at, "\n", &mailcraft_model::rich::Style::default()).map_err(|e| fail(e.to_string()));
+    let at = match place {
+        Place::Blank(at) => at,
+        Place::BlankBefore(at) => {
+            blank_line(at)?;
+            at
+        }
+        Place::BlankAfter(at) => {
+            blank_line(at)?;
+            at + 1
         }
     };
-    put_signature(c, Some(sig), at)
+    // At the start of a blank line, the signature goes in under it.
+    put_signature(c, Some(sig), at)?;
+    let grown = c.body.text().len().saturating_sub(len_before);
+    let moved = |p: usize| if p <= at { p } else { p.saturating_add(grown) };
+    c.body.select(moved(was.anchor), moved(was.head)).map_err(|e| fail(e.to_string()))
 }
 
 /// A message starting with `sig` at `at`: how it starts is not a step to undo.
@@ -508,10 +527,17 @@ fn reply_from(s: &Session, m: &Message) -> String {
 }
 
 /// The original message under a reply or forward, as plain text.
+/// The From line [`quoted`] writes under the opening line of `m`.
+fn original_from_line(s: &Session, m: &Message) -> String {
+    let [from, ..] = header_names(s);
+    format!("{from} {}", m.from.full())
+}
+
 fn quoted(s: &Session, m: &Message) -> String {
-    let [from, sent, to, cc, subject] = header_names(s);
+    let [_, sent, to, cc, subject] = header_names(s);
     let mut out = format!("\n\n{}\n", s.interface_language.t(ORIGINAL));
-    out.push_str(&format!("{from} {}\n", m.from.full()));
+    out.push_str(&original_from_line(s, m));
+    out.push('\n');
     out.push_str(&format!("{sent} {}\n", sent_on(s, m)));
     if !m.to.is_empty() {
         out.push_str(&format!("{to} {}\n", quoted_list(&m.to)));
@@ -879,8 +905,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         }
         _ => None,
     };
-    let original_in_text = quoting && quote.is_none();
-    let body = if original_in_text { quoted(s, &m) } else { String::new() };
+    let original_in_text = (quoting && quote.is_none()).then(|| original_from_line(s, &m));
+    let body = if original_in_text.is_some() { quoted(s, &m) } else { String::new() };
     let sig = chosen_signature(s, m.account, &from, None, true);
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };

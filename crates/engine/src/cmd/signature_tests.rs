@@ -751,3 +751,51 @@ fn without_an_original_in_the_text_the_signature_goes_after_a_pasted_original_li
         run(&mut s, "file.options", json!({"quoteOnReply": false}));
     }
 }
+
+/// A reply with its original quoted in the text, started from an account without a signature:
+/// moved to one with a signature, it has it above that original, told by the From line under its
+/// opening line, not above an opening line the owner pasted in their own text; and with a blank
+/// line between it and the original when the owner took that one away (review of #2712).
+#[test]
+fn a_signature_put_back_goes_above_the_original_and_not_a_pasted_opening_line() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": "", "reply": ""}));
+    let plain = s.mailbox.messages.values().find(|m| m.account == a && m.body.html.is_none() && !m.draft).unwrap().id;
+    let body = |s: &Session| s.compose.as_ref().unwrap().body.plain();
+    let sig = "Avery Quinn\nLumen Studio";
+    let pasted = "Hi\n\n-----Original Message-----\nThis is my text\nBye";
+    // (The owner's own words, then the original as the reply started with it.)
+    for (own, between) in [(pasted, "\n\n"), ("Hi\n", "")] {
+        run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+        run(&mut s, "mail.reply", json!({"id": plain}));
+        let original = body(&s);
+        assert!(original.starts_with("\n\n-----Original Message-----\n"), "{original:?}");
+        let original = if between.is_empty() { original.trim_start_matches('\n').to_string() } else { original };
+        run(&mut s, "compose.set", json!({"body": format!("{own}{original}")}));
+        run(&mut s, "signature.defaults", json!({"account": a, "reply": "Standard"}));
+        run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+        run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+        let own = own.trim_end_matches('\n');
+        let original = original.trim_start_matches('\n');
+        assert_eq!(body(&s), format!("{own}\n\n{sig}\n\n{original}"));
+        run(&mut s, "compose.discard", json!({}));
+    }
+}
+
+/// The caret stays where it was in the text when a signature is put back after it (review of
+/// #2712).
+#[test]
+fn putting_a_signature_back_leaves_the_caret_where_it_was() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    run(&mut s, "mail.new", json!({"account": none, "body": "Hi"}));
+    run(&mut s, "compose.select", json!({"from": 2}));
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    assert_eq!(s.compose.as_ref().unwrap().body.selection().head, 2);
+    run(&mut s, "compose.type", json!({"text": "!"}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain(), "Hi!\n\nAvery Quinn\nLumen Studio");
+}
