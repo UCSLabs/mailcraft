@@ -81,6 +81,18 @@ impl Desktop {
         self.cancel.load(Ordering::Relaxed)
     }
 
+    /// Wait `seconds`, or less once the watch is stopped: it is looked at every [`LOOK`].
+    fn wait(&self, seconds: u32) {
+        let until = Instant::now() + Duration::from_secs(u64::from(seconds));
+        while !self.stopped() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            std::thread::sleep(left.min(LOOK));
+        }
+    }
+
     fn open_now(&self, request: &HttpRequest, within: u32) -> Result<(HttpResponse, OpenStream), TransportError> {
         if self.stopped() {
             return Err(TransportError::Aborted);
@@ -124,14 +136,8 @@ impl PushHost for Desktop {
     }
 
     async fn pause(&self, seconds: u32) {
-        let until = Instant::now() + Duration::from_secs(u64::from(seconds));
-        while !self.stopped() {
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return;
-            }
-            std::thread::sleep(left.min(LOOK));
-        }
+        // (The wait blocks, on the watch's own thread.)
+        self.wait(seconds);
     }
 
     fn now(&self) -> i64 {
