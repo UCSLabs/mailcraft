@@ -85,7 +85,7 @@ use mailcraft_model::remote::{
 };
 use mailcraft_model::zoned;
 use mailcraft_model::{
-    Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Response, Rights,
+    Account, Attendee, Calendar, Contact, Event, FolderKind, Id, Importance, Mailbox, OnlineMeeting, Origin, Proposal, Recurrence, Response, Rights,
 };
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 use serde_json::{Value, json};
@@ -937,11 +937,6 @@ pub(crate) fn dav_new_fits(e: &Event) -> Result<(), CmdError> {
             "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer.",
         ));
     }
-    if e.recurrence.is_some() {
-        return Err(fail(
-            "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer.",
-        ));
-    }
     Ok(())
 }
 
@@ -955,8 +950,16 @@ pub(crate) fn dav_changeable(mailbox: &Mailbox, before: &Event, after: &Event) -
     if !before.attendees.is_empty() || before.origin.guest {
         return Err(fail("A meeting on a calendar server can't be changed from here yet: change it on the server."));
     }
-    if !before.origin.series.is_empty() || dav_has_changed_days(mailbox, before) {
-        return Err(fail("A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."));
+    // A series with days changed on their own names each by the time the series gives it: it
+    // may end sooner (its changed days after that go), but not move or repeat otherwise.
+    if before.origin.series.is_empty() && dav_has_changed_days(mailbox, before) {
+        let when = |e: &Event| (e.start, e.end, e.all_day, e.start_zone.clone(), e.end_zone.clone());
+        let rule = |e: &Event| e.recurrence.clone().map(|r| Recurrence { until: None, count: None, ..r });
+        if when(before) != when(after) || rule(before) != rule(after) {
+            return Err(fail(
+                "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server.",
+            ));
+        }
     }
     let mut same = after.clone();
     (same.title, same.location, same.description) = (before.title.clone(), before.location.clone(), before.description.clone());
@@ -1029,6 +1032,11 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
     let dav = dav_addable(mailbox, before.calendar);
     if dav {
         dav_changeable(mailbox, before, &now)?;
+        // A day of a series changed on its own is part of the series' document: that goes up.
+        if !before.origin.series.is_empty() {
+            let differs = dav_differs(before, &now, offset_at);
+            return if differs { note_days(mailbox, account, &before.origin.series) } else { Ok(()) };
+        }
     }
     let differs = |base: &Event| if dav { dav_differs(base, &now, offset_at) } else { !changed_fields(base, &now, offset_at).is_empty() };
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == now.origin.id;
@@ -1057,6 +1065,50 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
         }
     }
     Ok(())
+}
+
+/// A day of the calendar server's series `series` (what the server calls it) was made, changed or
+/// deleted here on its own: the series' document is to go up with its changed days as they are
+/// here ([`EventChange::days`]), with whatever change of the series itself waits already.
+pub(crate) fn note_days(mailbox: &mut Mailbox, account: Id, series: &str) -> Result<(), CmdError> {
+    let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == series;
+    if let Some(change) = mailbox.event_changes.iter_mut().find(|c| waiting(c)) {
+        (change.days, change.retry_at) = (true, 0);
+        return Ok(());
+    }
+    let Some(master) = mailbox.events.values().find(|e| e.origin.account == account && e.origin.id == series).map(|e| (**e).clone()) else {
+        return Err(fail("This day's series isn't here any more: read the calendar again."));
+    };
+    room_for_change(mailbox)?;
+    mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Update,
+        event: master.id,
+        remote: series.to_string(),
+        base: Some(Box::new(master)),
+        days: true,
+        ..Default::default()
+    });
+    Ok(())
+}
+
+/// The days of the calendar server's series `series` changed on their own (events of their own here).
+pub(crate) fn changed_days(mailbox: &Mailbox, series: &Event) -> Vec<Id> {
+    if series.origin.id.is_empty() {
+        return Vec::new();
+    }
+    mailbox.events.values().filter(|e| e.origin.series == series.origin.id && e.origin.account == series.origin.account).map(|e| e.id).collect()
+}
+
+/// The day a changed day of a series (its key `href#uid#recurrence-id`) is of: the date its
+/// `RECURRENCE-ID` names.
+pub(crate) fn changed_day_of(e: &Event) -> Option<Date> {
+    if let Some(day) = e.origin.occurrence {
+        return Some(day);
+    }
+    let rid = e.origin.id.rsplit_once('#')?.1;
+    let number = |range: std::ops::Range<usize>| rid.get(range).filter(|t| t.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
+    Date::new(number(0..4)?, u8::try_from(number(4..6)?).ok()?, u8::try_from(number(6..8)?).ok()?)
 }
 
 /// An event was deleted here; `before` is what it was. When a server keeps it, the server is to

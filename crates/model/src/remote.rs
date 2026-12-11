@@ -622,6 +622,11 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For a change of a calendar server's series: a day of it changed on its own (an event of
+    /// its own here, in the same document) was made, changed or deleted here too, so the document
+    /// goes up with its changed days as they are here, whether the series itself differs or not.
+    #[serde(skip_serializing_if = "is_false")]
+    pub days: bool,
 }
 
 fn is_no_id(id: &Id) -> bool {

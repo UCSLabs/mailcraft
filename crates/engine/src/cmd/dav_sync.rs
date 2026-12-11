@@ -322,8 +322,78 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
 /// own, there).
 fn patched(s: &Session, raw: &str, change: &EventChange, event: &Event) -> Option<String> {
     let opts = mailcraft_ical::WriteOptions { method: String::new(), now: s.now() };
+    let days: Vec<&Event> = if event.origin.id.is_empty() {
+        Vec::new()
+    } else {
+        let of = |e: &&std::sync::Arc<Event>| e.origin.account == event.origin.account && e.origin.series == event.origin.id;
+        s.mailbox.events.values().filter(of).map(|e| &**e).collect()
+    };
+    let several = raw.lines().filter(|l| l.trim().eq_ignore_ascii_case("BEGIN:VEVENT")).count() > 1;
+    if several || change.days || !days.is_empty() {
+        return series_patched(s, raw, change, event, &days, &opts);
+    }
     let fresh = mailcraft_ical::write_in(&[event], &[], &opts, Some(s.zone()));
     mailcraft_ical::patch_event(raw, &fresh, &properties_changed(change.base.as_deref(), event))
+}
+
+/// [`patched`] for a series' document with days changed on their own (`days`, the events of
+/// their own here): the series as [`mailcraft_ical::patch_event`] changes one event, skipping
+/// the days it has others for no more by `EXDATE`; each changed day the server has written with
+/// what differs here, dropped when it is not here any more (the series then skips the day); and
+/// each one made here added with a `RECURRENCE-ID` written as the series' start is.
+fn series_patched(
+    s: &Session,
+    raw: &str,
+    change: &EventChange,
+    event: &Event,
+    days: &[&Event],
+    opts: &mailcraft_ical::WriteOptions,
+) -> Option<String> {
+    let offset_at = super::remote::offset_of(s);
+    let zone = Some(s.zone());
+    let uid = event.uid.clone();
+    let prefix = format!("{uid}#");
+    let theirs: HashMap<String, Event> = mailcraft_ical::parse(raw, &offset_at)
+        .events
+        .into_iter()
+        .filter_map(|e| Some((e.uid.strip_prefix(prefix.as_str())?.to_string(), e)))
+        .collect();
+    let here: HashMap<String, &Event> = days.iter().filter_map(|e| Some((e.origin.id.rsplit_once('#')?.1.to_string(), *e))).collect();
+    let written = |e: &Event| {
+        let alone = Event { uid: uid.clone(), recurrence: None, exceptions: Vec::new(), ..e.clone() };
+        mailcraft_ical::write_in(&[&alone], &[], opts, zone)
+    };
+    let on: HashSet<mailcraft_time::Date> = days.iter().filter_map(|e| super::remote::changed_day_of(e)).collect();
+    let series = Event { exceptions: event.exceptions.iter().copied().filter(|d| !on.contains(d)).collect(), ..event.clone() };
+    let fresh = mailcraft_ical::write_in(&[&series], &[], opts, zone);
+    let mut changed = properties_changed(change.base.as_deref(), event);
+    if event.recurrence.is_some() && !changed.contains(&"EXDATE") {
+        changed.push("EXDATE");
+    }
+    let patches: HashMap<&str, (String, Vec<&'static str>)> = here
+        .iter()
+        .filter_map(|(rid, e)| {
+            let differs = properties_changed(Some(theirs.get(rid)?), e);
+            (!differs.is_empty()).then(|| (rid.as_str(), (written(e), differs)))
+        })
+        .collect();
+    let instance = |rid: &str| match (here.contains_key(rid), patches.get(rid)) {
+        (false, _) => mailcraft_ical::Instance::Drop,
+        (true, Some((fresh, changed))) => mailcraft_ical::Instance::Patch { fresh, changed: changed.clone() },
+        (true, None) => mailcraft_ical::Instance::Keep,
+    };
+    let start = change.base.as_deref().unwrap_or(event).start.date;
+    let mut added: Vec<(String, String)> = Vec::new();
+    for (rid, e) in here.iter().filter(|(rid, _)| !theirs.contains_key(*rid)) {
+        let day = super::remote::changed_day_of(e)?;
+        let line = mailcraft_ical::recurrence_id(raw, start.days_until(day))?;
+        if !line.ends_with(&format!(":{rid}")) {
+            return None;
+        }
+        added.push((written(e), line));
+    }
+    let added: Vec<(&str, String)> = added.iter().map(|(doc, line)| (doc.as_str(), line.clone())).collect();
+    mailcraft_ical::patch_series(raw, (&fresh, &changed), &instance, &added)
 }
 
 /// The properties of the event that differ from what its server has (`base`): only those are taken
@@ -524,6 +594,15 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at
     if base.origin.change_key == theirs.origin.change_key {
         return false;
     }
+    // (Its changed days go up as they are here: the server's version is what they go over.)
+    if s.mailbox.event_changes.get(at).is_some_and(|c| c.days) {
+        let Some(base) = s.mailbox.event_changes.get_mut(at).and_then(|c| c.base.as_deref_mut()) else { return false };
+        if base.origin.change_key.is_empty() {
+            base.origin.change_key = theirs.origin.change_key.clone();
+        }
+        return false;
+    }
+    let Some(base) = s.mailbox.event_changes.get_mut(at).and_then(|c| c.base.as_deref_mut()) else { return false };
     if !super::remote::dav_differs(base, theirs, offset_at) {
         // (The server has it as it is here already: nothing is left to send.)
         if same_here {
@@ -1304,6 +1383,19 @@ fn take_read(
         if deleting.contains(change.href.as_str()) && !settle_delete(s, account, change, &fresh, offset_at, took) {
             continue;
         }
+        // A series whose changed days wait to go up keeps them as they are here: what the server
+        // has is what they go over (its ETag), and the read after they went brings it all.
+        let days_wait = |s: &Session| {
+            s.mailbox.event_changes.iter().any(|c| c.account == account && c.kind == EventChangeKind::Update && c.days && c.remote == change.href)
+        };
+        if !change.gone && days_wait(s) {
+            if let (Some(id), Some((_, theirs))) = (here.get(&change.href).copied(), fresh.iter().find(|(k, _)| *k == change.href)) {
+                let mut theirs = theirs.clone();
+                theirs.origin.change_key = change.etag.clone();
+                settle_update(s, account, id, &theirs, offset_at, took);
+            }
+            continue;
+        }
         let old: Vec<(String, Id)> =
             of_resource.get(change.href.as_str()).into_iter().flatten().filter_map(|k| here.get(k).map(|i| (k.clone(), *i))).collect();
         let new_keys: HashSet<String> = fresh.iter().map(|(k, _)| k.clone()).collect();
@@ -1570,6 +1662,14 @@ pub(crate) fn text_size(e: &Event) -> usize {
     ]
     .iter()
     .fold(0usize, |n, part| n.saturating_add(*part))
+}
+
+/// The `RECURRENCE-ID` value (as it is written after the colon) of the occurrence `apart` days
+/// after the start of the calendar server's series `series`, as its kept document writes its start.
+pub(in crate::cmd) fn recurrence_id_of(s: &Session, series: &Event, apart: i64) -> Option<String> {
+    let raw = raw::read(s.path.as_deref()?, series.origin.account, &series.origin.id)?;
+    let line = mailcraft_ical::recurrence_id(&raw, apart)?;
+    line.rsplit_once(':').map(|(_, value)| value.to_string()).filter(|v| !v.is_empty() && !v.contains('#'))
 }
 
 /// The kept documents, where there is a place to keep them.

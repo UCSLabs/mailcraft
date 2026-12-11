@@ -327,7 +327,7 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
         }
         let day = match one {
             Part::One(day) => Some(day),
-            Part::Series => None,
+            Part::Series | Part::Following(_) => None,
         };
         remote::note_forward(s, &event, day, to.clone(), &note)?;
         return Ok(json!({"id": id, "to": to.len(), "onServer": true}));
@@ -335,7 +335,7 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
     // Kept on this computer: it goes as mail, with the item as an iCalendar file.
     let occurrence = match one {
         Part::One(day) => remote::occurrence_of(&event, day),
-        Part::Series => event.clone(),
+        Part::Series | Part::Following(_) => event.clone(),
     };
     let message = super::invitation::forward_message(s, &Event { id: event.id, ..occurrence }, &to, &note)?;
     s.mailbox.add_message(message)?;

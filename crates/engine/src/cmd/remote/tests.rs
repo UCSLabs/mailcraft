@@ -2053,7 +2053,7 @@ fn one_day_of_a_series_or_all_of_it_is_changed_on_the_server() {
     assert_eq!(unsaid, Err(CmdError::Params("`occurrence` (a day, YYYY-MM-DD) says which occurrence is meant".into())));
     assert_eq!(
         s.run("calendar.delete", &json!({"id": again, "scope": "some"})),
-        Err(CmdError::Params("`scope` is \"occurrence\" or \"series\"".into()))
+        Err(CmdError::Params("`scope` is \"occurrence\", \"following\" or \"series\"".into()))
     );
     // Deleting the series deletes it on the server, with what was kept of its changed days.
     run(&mut s, "calendar.move", json!({"id": again, "start": "2026-10-12T19:00", "occurrence": "2026-10-13"}));
