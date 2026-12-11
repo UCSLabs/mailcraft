@@ -157,6 +157,23 @@ fn a_silent_stream_is_called_off_after_its_time_and_not_before() {
 }
 
 #[test]
+fn silence_is_counted_from_the_last_octets_not_from_the_call() {
+    // A chunk's size line comes in pieces, each well within the silence allowed, the whole of it not.
+    let (url, _) = server(vec![
+        Step::Send(HEAD_CHUNKED),
+        Step::Wait(400),
+        Step::Send(b"3"),
+        Step::Wait(400),
+        Step::Send(b"\r\nyes\r\n"),
+        Step::Send(b"0\r\n\r\n"),
+    ]);
+    let (_, mut body) = https::listen(&get(&url, &[]), Duration::from_secs(5), &|| false).unwrap();
+    let (all, error) = drain(&mut body, Duration::from_millis(600));
+    assert_eq!(all, b"yes");
+    assert!(error.is_none(), "{error:?}");
+}
+
+#[test]
 fn a_head_that_doesn_t_come_in_its_time_is_too_slow() {
     let (url, _) = server(vec![Step::Wait(5_000)]);
     let began = Instant::now();

@@ -147,10 +147,11 @@ impl Flow {
     }
 
     /// The next octets of the body (at most [`MAX_STREAM_CHUNK`]), `None` at its end. Nothing for
-    /// `within` is [`is_silent`]; `stop` is looked at a few times a second, and once it says so the
-    /// read ends ([`is_stopped`]). A body cut off before it said it ends is [`super::is_closed`].
+    /// `within` since the last octets came is [`is_silent`]; `stop` is looked at a few times a
+    /// second, and once it says so the read ends ([`is_stopped`]). A body cut off before it said it ends is [`super::is_closed`].
     pub(crate) fn next(&mut self, within: Duration, stop: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, NetError> {
-        let started = Instant::now();
+        // Silence is measured from the last octets that came, not from the call.
+        let mut started = Instant::now();
         // A line of the framing that has begun is whole in moments.
         let mut begun: Option<Instant> = None;
         loop {
@@ -211,6 +212,7 @@ impl Flow {
                     _ => Err(closed()),
                 };
             }
+            started = Instant::now();
         }
     }
 
