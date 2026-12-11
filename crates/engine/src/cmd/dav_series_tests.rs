@@ -351,3 +351,38 @@ fn a_day_deleted_while_the_last_change_was_on_its_way_goes_up_after_it() {
     assert!(updates(&mut s, id).is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_change_of_days_alone_still_goes_after_the_waiting_changes_are_tidied() {
+    // (A window tidies what waits before each sync: a change that says nothing a Microsoft server
+    // is told looked as if it had been changed back, and went without being sent.)
+    let (mut s, id, series, dir) = kept("tidied", &weekly());
+    s.run("calendar.edit", &json!({"id": series, "scope": "occurrence", "occurrence": "2026-11-16", "title": "Nur heute"})).unwrap();
+    assert!(crate::cmd::remote::settle_changes(&mut s).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "the day changed on its own still goes");
+    assert!(up[0].body.contains("RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000"), "{}", up[0].body);
+    let day = changed_days(&s, id)[0].id;
+    s.run("calendar.delete", &json!({"id": day})).unwrap();
+    assert!(crate::cmd::remote::settle_changes(&mut s).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "and so does its deletion");
+    assert!(
+        up[0].body.contains("EXDATE;TZID=Europe/Berlin:20261109T090000,20261116T090000") || up[0].body.contains("20261116T090000"),
+        "{}",
+        up[0].body
+    );
+    assert!(!up[0].body.contains("RECURRENCE-ID"), "{}", up[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_day_skipped_alone_still_goes_after_the_waiting_changes_are_tidied() {
+    let (mut s, id, series, dir) = kept("tidied-skip", &weekly());
+    s.run("calendar.delete", &json!({"id": series, "scope": "occurrence", "occurrence": "2026-11-23"})).unwrap();
+    assert!(crate::cmd::remote::settle_changes(&mut s).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "the skipped day still goes");
+    assert!(up[0].body.contains("20261123T090000"), "{}", up[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
