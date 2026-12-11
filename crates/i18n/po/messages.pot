@@ -23931,6 +23931,11 @@ msgstr ""
 msgid "the original is too large to edit as text"
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "the original signed bytes are missing"
+msgstr ""
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 msgid "the parent folder belongs to another account"

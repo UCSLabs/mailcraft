@@ -28844,6 +28844,12 @@ msgstr "בארכיון המקוון יש שינויים שטרם הגיעו לש
 msgid "the original is too large to edit as text"
 msgstr "המקור גדול מדי מכדי לערוך אותו כטקסט"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "הבתים המקוריים החתומים חסרים"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

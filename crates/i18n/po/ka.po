@@ -28844,6 +28844,12 @@ msgstr "ონლაინ არქივში არის ცვლილე
 msgid "the original is too large to edit as text"
 msgstr "დედანი ზედმეტად დიდია, რომ ტექსტად ჩასწორდეს"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "ორიგინალი ხელმოწერილი ბაიტები აკლია"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

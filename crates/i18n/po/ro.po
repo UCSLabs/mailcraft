@@ -28899,6 +28899,12 @@ msgstr "arhiva online are modificări care nu au ajuns încă la server: mai în
 msgid "the original is too large to edit as text"
 msgstr "originalul este prea mare pentru a fi editat ca text"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "lipsesc octeții originali semnați"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

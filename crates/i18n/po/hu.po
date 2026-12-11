@@ -28804,6 +28804,12 @@ msgstr "az online archívumban olyan módosítások vannak, amelyek még nem ér
 msgid "the original is too large to edit as text"
 msgstr "az eredeti túl nagy ahhoz, hogy szövegként szerkeszthető legyen"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "az eredeti aláírt bájtok hiányoznak"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

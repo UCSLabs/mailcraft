@@ -853,6 +853,62 @@ fn a_resends_sent_copy_waits_for_the_next_run_if_imap_disconnects_before_append(
     assert!(String::from_utf8_lossy(&body).contains("Bcc: private@example.org"));
 }
 
+#[test]
+fn an_imap_sent_copy_retry_requires_the_original_signed_bytes() {
+    // Only the desktop worker's copy of the message gets the signed MIME body.
+    let signed = b"MIME-Version: 1.0\r\n\
+        Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\r\n\
+        --signed\r\nContent-Type: text/plain\r\n\r\nThe signed text.\r\n\
+        --signed\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n\
+        --signed--\r\n";
+    for lose_original in [false, true] {
+        let mut r = Rig::new(true, true);
+        r.sync();
+        r.run("mail.new", json!({"to": "bob@example.org", "subject": "Signed plans", "body": "The signed text.", "account": r.account}));
+        let id = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+        assert!(r.s.mailbox.message(id).unwrap().original.is_none());
+        let mut request = sync_request(&r.s, r.account).unwrap();
+        request.password = PASSWORD.into();
+        request.outbox[0].sign_with = Some(mailcraft_model::signing::SigningKey {
+            format: mailcraft_model::digital_signature::SignatureFormat::Smime,
+            fingerprint: "A".repeat(64),
+            label: "Test certificate".into(),
+        });
+        request.outbox[0].original = mailcraft_model::Original::new(signed.to_vec());
+        r.imap.world().hang_up_on = Some(" LIST ".into());
+        let mut totals = SyncTotals::default();
+        mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+            apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        });
+        assert_eq!(totals.sent, 1, "{:?}", totals.errors);
+        assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(signed));
+        assert!(r.server("Sent Items").is_empty());
+
+        let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
+        r.s = Session::at(serde_json::from_slice(&stored).unwrap(), 1_800_000_000, 0);
+        if lose_original {
+            r.s.mailbox.message_mut(id).unwrap().original = None;
+        }
+
+        r.imap.world().hang_up_on = None;
+        let mut again = sync_request(&r.s, r.account).unwrap();
+        again.password = PASSWORD.into();
+        assert!(again.outbox.is_empty(), "SMTP already accepted the message");
+        let result = mailcraft_net::sync(&again);
+        if lose_original {
+            assert!(result.errors.iter().any(|e| e.contains("the original signed bytes are missing")), "{:?}", result.errors);
+            assert!(r.server("Sent Items").is_empty(), "an unsigned copy must never be uploaded");
+        } else {
+            assert!(result.errors.is_empty(), "{:?}", result.errors);
+            let mut world = r.imap.world();
+            let copies = &world.mailbox("Sent Items").messages;
+            assert_eq!(copies.len(), 1);
+            assert!(copies[0].body.ends_with(signed), "APPEND must keep the exact signed MIME block");
+        }
+        assert_eq!(r.smtp.world().delivered.len(), 1);
+    }
+}
+
 /// A message from this computer moved, and one copied, into the Outbox and sent with Send Again
 /// (#704): each goes to its people once and is in Sent Items once, there and here. The send
 /// files it there; it isn't also put on the server as a message moved in.

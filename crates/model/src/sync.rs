@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Account, Address, FlagStatus, FolderCounts, FolderKind, Id, Importance, Message};
+use crate::{Account, Address, FlagStatus, FolderCounts, FolderKind, Id, Importance, Message, Original};
 use mailcraft_time::Timestamp;
 
 mod directory;
@@ -215,6 +215,21 @@ pub struct ImapPlace {
     /// An upload to Sent for mail already accepted by SMTP. This copy keeps the sender's Bcc.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_copy: bool,
+    /// The SMTP copy was signed. APPEND needs its original MIME body.
+    #[serde(skip_serializing_if = "is_false")]
+    pub signed_sent_copy: bool,
+}
+
+/// A Sent copy that never reached IMAP APPEND. The signed MIME body, when needed, comes
+/// from the worker that sent it: the Outbox message may only hold the unsigned draft.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentCopyRetry {
+    pub message: Id,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub signed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Original>,
 }
 
 impl SyncRequest {
@@ -910,7 +925,7 @@ pub struct SyncResult {
     /// Unfiled Sent copies that never reached APPEND because the IMAP connection failed.
     /// They can be queued for IMAP upload without sending the messages again.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub retry_sent_copies: Vec<Id>,
+    pub retry_sent_copies: Vec<SentCopyRetry>,
     /// Outbox messages whose send was cut off after they were handed to the outgoing server
     /// (the connection broke, no answer came): whether they went is not known, so they are held
     /// for the owner, never sent again by itself (AU3-26).

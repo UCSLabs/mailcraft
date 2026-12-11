@@ -27407,6 +27407,12 @@ msgstr "das Onlinearchiv hat Änderungen, die den Server noch nicht erreicht hab
 msgid "the original is too large to edit as text"
 msgstr "das Original ist zu groß, um es als Text zu bearbeiten"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "die ursprünglichen signierten Daten fehlen"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

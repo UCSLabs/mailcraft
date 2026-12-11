@@ -163,6 +163,7 @@ fn an_undo_while_many_messages_wait_to_go_onto_an_imap_server_is_quick() {
             copy: false,
             from: None,
             sent_copy: false,
+            signed_sent_copy: false,
         });
     }
     s.mailbox_changed();

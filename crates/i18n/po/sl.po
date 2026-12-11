@@ -28969,6 +28969,12 @@ msgstr "spletni arhiv ima spremembe, ki še niso prišle na strežnik: najprej z
 msgid "the original is too large to edit as text"
 msgstr "izvirnik je prevelik, da bi ga bilo mogoče urejati kot besedilo"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "manjkajo izvirni podpisani bajti"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

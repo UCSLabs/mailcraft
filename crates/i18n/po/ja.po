@@ -28777,6 +28777,12 @@ msgstr "オンライン アーカイブにまだサーバーに届いていな�
 msgid "the original is too large to edit as text"
 msgstr "元のメッセージが大きすぎて、テキストとして編集できません"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "署名済みの元のバイト列がありません"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

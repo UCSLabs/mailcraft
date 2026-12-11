@@ -30,7 +30,7 @@ use mailcraft_model::{FolderKind, Id};
 use mailcraft_proto::ProtoError;
 use mailcraft_proto::imap::{Copied, Imap, Mailbox, Namespace, decode_utf7, encode_utf7, searchable, uid_sets};
 
-use crate::sync::{Run, because, label, shown, subject_said};
+use crate::sync::{Run, because, label, sent_copy_problem, shown, subject_said};
 use crate::transport::Stream;
 use crate::{NetError, kinds};
 use mailcraft_i18n::{Text, said};
@@ -765,7 +765,7 @@ impl<'a> Push<'a> {
     fn places(&mut self, imap: &mut Imap<Stream<'_>>, result: &mut SyncResult) -> bool {
         let request = self.request;
         for place in request.places.iter().take(MAX_PLACES) {
-            let ImapPlace { message, to, to_folder, create, marker, sent_copy } = place;
+            let ImapPlace { message, to, to_folder, create, marker, sent_copy, signed_sent_copy } = place;
             let destination = match self.destination_of(imap, to, *to_folder, create, result) {
                 Ok(Some(destination)) => destination,
                 // Said already: it waits.
@@ -814,6 +814,10 @@ impl<'a> Push<'a> {
                     Err(e) => return stop(result, looked(), &e),
                 }
             }
+            if *signed_sent_copy && mailcraft_mime_model::signed_kind(message).is_none() {
+                sent_copy_problem(result, message, said!("the original signed bytes are missing"));
+                continue;
+            }
             let mut flags = Vec::new();
             if given.read {
                 flags.push("\\Seen");
@@ -834,7 +838,7 @@ impl<'a> Push<'a> {
             // Digital signature doesn't check on that copy; the one kept here, and the copy it
             // came from, stay as they came.
             let parts;
-            let message = if message.original_bytes().is_some_and(mailcraft_mime::has_binary) {
+            let message = if !*signed_sent_copy && message.original_bytes().is_some_and(mailcraft_mime::has_binary) {
                 log::info!("message {}: a part of it is binary, so the copy put on the server is written from its parts", message.id);
                 parts = mailcraft_model::Message { original: None, ..message.clone() };
                 &parts

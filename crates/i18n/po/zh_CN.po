@@ -28772,6 +28772,12 @@ msgstr "在线存档有尚未到达服务器的更改：请先发送/接收，�
 msgid "the original is too large to edit as text"
 msgstr "原文太大，无法作为文本编辑"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "缺少原始签名数据"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

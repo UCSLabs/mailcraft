@@ -28845,6 +28845,12 @@ msgstr "çevrimiçi arşivde henüz sunucuya ulaşmamış değişiklikler var: �
 msgid "the original is too large to edit as text"
 msgstr "özgün ileti metin olarak düzenlenemeyecek kadar büyük"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "özgün imzalı baytlar eksik"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy

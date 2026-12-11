@@ -1897,7 +1897,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
     let upload_sent = mb.account(account).is_some_and(|a| !a.skip_sent_append);
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, sent_copy, .. } = queued else { continue };
+        let Queued::PlaceMessage { account: a, message, marker, sent_copy, signed_sent_copy, .. } = queued else { continue };
         if *a != account {
             continue;
         }
@@ -1918,7 +1918,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
         // goes counts toward what a run carries.)
         match s.placeable(m) {
             Ok(None) => log::warn!("message {} waits to go to the server: the bytes it came as can't be read here, and are asked for", m.id),
-            Ok(Some(whole)) if *sent_copy && m.original.is_some() && whole.original.is_none() => {
+            Ok(Some(whole)) if *sent_copy && !*signed_sent_copy && m.original.is_some() && whole.original.is_none() => {
                 log::warn!("message {} waits to go to Sent: the bytes it was sent as can't be read here", m.id);
             }
             Ok(Some(whole)) => {
@@ -1931,6 +1931,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
                     create,
                     marker: marker.clone(),
                     sent_copy: *sent_copy,
+                    signed_sent_copy: *signed_sent_copy,
                 });
             }
             Err(e) => log::warn!("message {} waits to go to the server: {e}", m.id),
@@ -2471,11 +2472,18 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             }
         }
     }
-    for id in &result.retry_sent_copies {
+    for retry in &result.retry_sent_copies {
         // If the bytes of an Encrypted send are missing, the local notice can't stand in for them.
-        if mb.message(*id).is_some_and(|m| m.account == account && m.folder == sent_items && m.uid == 0 && !m.sealed_draft) {
-            mb.retry_imap_sent_copy(*id);
+        let id = retry.message;
+        if !mb.message(id).is_some_and(|m| m.account == account && m.folder == sent_items && m.uid == 0 && !m.sealed_draft) {
+            continue;
         }
+        if retry.signed
+            && let Ok(m) = mb.message_mut(id)
+        {
+            m.original = retry.original.clone();
+        }
+        mb.retry_imap_sent_copy(id, retry.signed);
     }
     moved
 }

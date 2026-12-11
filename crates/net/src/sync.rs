@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
-    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, RemoteFlags, RemoteOp, SyncPhase, SyncRequest, SyncResult,
-    SyncStage, SyncStep,
+    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, RemoteFlags, RemoteOp, SentCopyRetry, SyncPhase, SyncRequest,
+    SyncResult, SyncStage, SyncStep,
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server};
 use mailcraft_proto::ProtoError;
@@ -645,7 +645,7 @@ fn file_sent(imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)], sent:
         let options = WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
         if let Err(e) = imap.append(&mailbox.raw, &["\\Seen"], &mailcraft_mime_model::write(message, &options)) {
             let e = NetError::from(e);
-            sent_copy_problem(result, message, &e);
+            sent_copy_problem(result, message, e.said());
             if e.is_fatal() {
                 // The connection went while the copy was on its way: it may have arrived all
                 // the same. Should it show, it is this message's, not another one. The ones
@@ -659,22 +659,23 @@ fn file_sent(imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)], sent:
     true
 }
 
-fn sent_copy_problem(result: &mut SyncResult, message: &Message, error: &NetError) {
-    result.problem(said!(
-        "Couldn't keep a copy of \"{subject}\" on the server: {error}",
-        subject = subject_said(message),
-        error = Arg::said(error.said())
-    ));
+pub(crate) fn sent_copy_problem(result: &mut SyncResult, message: &Message, error: Text) {
+    result.problem(said!("Couldn't keep a copy of \"{subject}\" on the server: {error}", subject = subject_said(message), error = Arg::said(error)));
 }
 
 /// The connection failed before these copies reached APPEND, so they are safe to upload later.
 fn unfiled_before_append(result: &mut SyncResult, owed: &[Message], error: &NetError) {
     result.unfiled.extend(owed.iter().map(|m| m.id));
     if error.is_unreachable() {
-        result.retry_sent_copies.extend(owed.iter().map(|m| m.id));
+        result.retry_sent_copies.extend(owed.iter().map(|message| {
+            // Signed-and-encrypted mail has its own sealed body, kept by the engine.
+            let signed = (message.sign_with.is_some() && message.encrypt_with.is_none()) || mailcraft_mime_model::signed_kind(message).is_some();
+            let original = message.original.clone().filter(|original| signed && !original.data.is_empty());
+            SentCopyRetry { message: message.id, signed, original }
+        }));
         if !matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == transport::STOPPED) {
             for message in owed {
-                sent_copy_problem(result, message, error);
+                sent_copy_problem(result, message, error.said());
             }
         }
     }

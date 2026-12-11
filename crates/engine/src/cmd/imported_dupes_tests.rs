@@ -160,6 +160,7 @@ fn the_clean_up_removes_only_the_local_twins_and_undo_brings_them_back() {
         copy: false,
         from: None,
         sent_copy: false,
+        signed_sent_copy: false,
     });
     // A draft, and a copy waiting for its server's UID.
     let draft = s.mailbox.add_message(Message { folder: inbox, draft: true, ..mail(1) }).unwrap();
