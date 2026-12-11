@@ -349,8 +349,13 @@ fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> 
     // At the start of a blank line, the signature goes in under it.
     put_signature(c, Some(sig), at)?;
     let grown = c.body.text().len().saturating_sub(len_before);
-    let moved = |p: usize| if p <= at { p } else { p.saturating_add(grown) };
-    c.body.select(moved(was.anchor), moved(was.head)).map_err(|e| fail(e.to_string()))
+    // A caret at the place stays before what went in; a selection never takes it in: one that
+    // starts there starts after it, one that ends there ends before it.
+    let (start, end) = (was.anchor.min(was.head), was.anchor.max(was.head));
+    let moved = |p: usize, after_at: bool| if p < at || (p == at && !after_at) { p } else { p.saturating_add(grown) };
+    let (start, end) = if start == end { (moved(start, false), moved(end, false)) } else { (moved(start, true), moved(end, false)) };
+    let (anchor, head) = if was.anchor <= was.head { (start, end) } else { (end, start) };
+    c.body.select(anchor, head).map_err(|e| fail(e.to_string()))
 }
 
 /// A message starting with `sig` at `at`: how it starts is not a step to undo.
@@ -1578,7 +1583,9 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         match (sig.as_ref(), c.signature.is_some()) {
             (Some(sig), false) => put_signature_back(c, sig)?,
             (None, true) => take_signature_out(c)?,
-            (sig, _) => put_signature(c, sig, 0)?,
+            // Nothing to take out: the text and the selection stay as they are.
+            (None, false) => c.signature_left_out = true,
+            (Some(sig), true) => put_signature(c, Some(sig), 0)?,
         }
         c.signature_file_warning = warning.unwrap_or_default();
     }

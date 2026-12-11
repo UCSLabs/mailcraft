@@ -799,3 +799,40 @@ fn putting_a_signature_back_leaves_the_caret_where_it_was() {
     run(&mut s, "compose.type", json!({"text": "!"}));
     assert_eq!(s.compose.as_ref().unwrap().body.plain(), "Hi!\n\nAvery Quinn\nLumen Studio");
 }
+
+/// A selection that starts where a signature is put back never takes the signature in, so that
+/// typing doesn't replace it: it starts after it, and one that ends there ends before it (review
+/// of #2712).
+#[test]
+fn a_selection_where_a_signature_is_put_back_doesnt_take_it_in() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": "", "reply": ""}));
+    let plain = s.mailbox.messages.values().find(|m| m.account == a && m.body.html.is_none() && !m.draft).unwrap().id;
+    let selected = |s: &Session| {
+        let c = s.compose.as_ref().unwrap();
+        let sel = c.body.selection();
+        let (from, to) = (sel.anchor.min(sel.head), sel.anchor.max(sel.head));
+        c.body.plain().chars().skip(from).take(to - from).collect::<String>()
+    };
+    // With the blank line above the original, and without it; the signature goes in at the
+    // third character (after "Hi" and its line break), the selection starts or ends there.
+    for (own, trim) in [("Hi", false), ("Hi\n", true)] {
+        for (from, to) in [(3, 8), (8, 3), (1, 3)] {
+            run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+            run(&mut s, "mail.reply", json!({"id": plain}));
+            let original = s.compose.as_ref().unwrap().body.plain();
+            let original = if trim { original.trim_start_matches('\n').to_string() } else { original };
+            run(&mut s, "compose.set", json!({"body": format!("{own}{original}")}));
+            run(&mut s, "compose.select", json!({"from": from, "to": to}));
+            let before = selected(&s);
+            run(&mut s, "signature.defaults", json!({"account": a, "reply": "Standard"}));
+            run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+            run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+            assert!(s.compose.as_ref().unwrap().body.plain().contains("Avery Quinn"));
+            assert_eq!(selected(&s), before, "{own:?} {from}..{to}");
+            run(&mut s, "compose.discard", json!({}));
+        }
+    }
+}
