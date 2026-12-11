@@ -16,6 +16,11 @@ use eframe::{
 /// The limits to ask the device for: the `wanted` ones, lowered to what the `adapter` offers
 /// wherever it offers less.
 ///
+/// One limit is not lowered but taken from the adapter: the largest texture, which is never
+/// eframe's 8192 even when the chip offers more, because wgpu refuses a surface wider than it
+/// ([`fit_limits`] on `max_texture_dimension_2d`, #2716). Reading the doc as an upper bound is
+/// wrong for that field alone.
+///
 /// eframe asks for wgpu's defaults with 8192-pixel textures, and creating the device fails when
 /// the graphics chip offers less, so the window never opened on a Raspberry Pi 5 (15 inter-stage
 /// shader variables on Vulkan, 4096-pixel textures on OpenGL, #2069). egui draws within far less
