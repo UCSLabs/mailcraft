@@ -339,3 +339,33 @@ fn a_subkey_binding_that_reads_less_is_kept_to() {
     assert!(e.subkey.is_some());
     assert_eq!(crate::encrypt::older_cipher(&[(&bound, e)]), SymmetricKeyAlgorithm::AES128);
 }
+
+#[test]
+fn an_ecdh_key_on_a_curve_not_encrypted_to_is_not_offered() {
+    use pgp::composed::SignedPublicSubKey;
+    use pgp::crypto::hash::HashAlgorithm;
+    use pgp::crypto::sym::SymmetricKeyAlgorithm;
+    use pgp::packet::{KeyFlags, PubKeyInner, PublicSubkey, SubpacketData};
+    use pgp::types::{EcdhPublicParams, KeyDetails, Mpi, PublicParams};
+    // #2421: rPGP doesn't encrypt to brainpool, so such a key is refused when shown, not on Send.
+    let mut key = SignedPublicKey::from(X25519.clone());
+    let created = key.public_subkeys[0].key.created_at();
+    let params = PublicParams::ECDH(EcdhPublicParams::Brainpool256 {
+        p: Mpi::from_slice(&[0x04; 65]),
+        hash: HashAlgorithm::Sha256,
+        alg_sym: SymmetricKeyAlgorithm::AES128,
+    });
+    let sub =
+        PublicSubkey::from_inner(PubKeyInner::new(KeyVersion::V4, pgp::crypto::public_key::PublicKeyAlgorithm::ECDH, created, None, params).unwrap())
+            .unwrap();
+    let mut flags = KeyFlags::default();
+    flags.set_encrypt_comms(true);
+    flags.set_encrypt_storage(true);
+    let sig = config(&X25519.primary_key, SignatureType::SubkeyBinding, made(&X25519) + 10, vec![SubpacketData::KeyFlags(flags)])
+        .sign_subkey_binding(&X25519.primary_key, &key.primary_key, &Password::empty(), &sub)
+        .unwrap();
+    key.public_subkeys = vec![SignedPublicSubKey::new(sub, vec![sig])];
+    let bytes = key.to_bytes().unwrap();
+    assert!(can_encrypt_to(&bytes, NOW).is_err());
+    assert!(encryption_certificates(&bytes, NOW).is_empty());
+}

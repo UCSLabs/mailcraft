@@ -48,8 +48,10 @@ USAGE:
                                                 Send/Receive with the account's mail server; the
                                                 password is read from MAILCRAFT_PASSWORD. An account
                                                 that signs in on its provider's page prints the
-                                                page to open (application id: MAILCRAFT_MS_CLIENT_ID),
-                                                or takes a token from MAILCRAFT_ACCESS_TOKEN
+                                                page to open (application id: MAILCRAFT_MS_CLIENT_ID;
+                                                an own provider's client secret:
+                                                MAILCRAFT_CLIENT_SECRET), or takes a token from
+                                                MAILCRAFT_ACCESS_TOKEN
   mailcraft-cli detect <address> [--offline]    the mail servers and sign-in an address usually
                                                 takes; for a domain it doesn't know it asks the
                                                 DNS who takes the domain's mail (only the domain
@@ -104,9 +106,66 @@ fn hold(path: &str) -> Result<Option<std::fs::File>, String> {
     })
 }
 
-/// `a` and `b` name one file (whatever the spelling or link), as `file.saveAs` takes them.
-fn same_file(a: &str, b: &str) -> bool {
-    a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+/// The locks a command holds, one per mailbox file it writes (#2432): each taken before the first
+/// write, and two names of one file share one (a second lock of the same file would be refused).
+#[derive(Default)]
+struct Held(Vec<(std::path::PathBuf, Option<std::fs::File>)>);
+
+impl Held {
+    /// Hold the lock of the mailbox file `path`, unless it is held already.
+    fn take(&mut self, path: &str) -> Result<(), String> {
+        let lock = mailcraft_engine::mailbox_lock::lock_path(std::path::Path::new(path));
+        if !self.0.iter().any(|(k, _)| *k == Self::key(&lock)) {
+            let file = hold(path)?;
+            // (Found again now that the lock file is there.)
+            self.0.push((Self::key(&lock), file));
+        }
+        Ok(())
+    }
+
+    /// The lock file `lock` spelled one way, whatever way the path spells it: once it is there,
+    /// as the system spells it (in a folder whose names ignore case, `A.mailcraft.lock` and
+    /// `a.mailcraft.lock` are one file), else the folder it goes in.
+    fn key(lock: &std::path::Path) -> std::path::PathBuf {
+        if let Ok(key) = std::fs::canonicalize(lock) {
+            return key;
+        }
+        let dir = lock.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        match (std::fs::canonicalize(dir), lock.file_name()) {
+            (Ok(dir), Some(name)) => dir.join(name),
+            _ => lock.to_path_buf(),
+        }
+    }
+}
+
+/// The mailbox files `run`'s commands write, in turn, `opened` the file it opened (#2432):
+/// `file.save` and `file.saveAs` write the file they name, and `file.save` without one the file the
+/// mailbox is open from at that point, which `file.open`, `file.new` and saving to a named file
+/// change (as `cmd::file` changes `Session::path`).
+fn written_by(opened: Option<&str>, cmds: &[(String, Value)]) -> Vec<String> {
+    let mut at = opened.map(str::to_string);
+    let mut written = Vec::new();
+    for (id, params) in cmds {
+        let named = params.get("path").and_then(Value::as_str).map(str::to_string);
+        match id.as_str() {
+            "file.open" => at = if params.get("data").is_some() { None } else { named },
+            "file.new" => at = None,
+            "file.save" => {
+                if let Some(path) = named.or_else(|| at.clone()) {
+                    written.push(path.clone());
+                    at = Some(path);
+                }
+            }
+            "file.saveAs" => {
+                if let Some(path) = named {
+                    written.push(path.clone());
+                    at.get_or_insert(path);
+                }
+            }
+            _ => {}
+        }
+    }
+    written
 }
 
 fn sample() -> Session {
@@ -242,6 +301,20 @@ fn write_stdout(write: impl FnOnce(&mut std::io::StdoutLock<'static>) -> std::io
 
 /// What `sync` says when the owner signed in on the provider's page as somebody other than the
 /// account (#103): nothing of that sign-in is used. (It names nobody: this is printed.)
+/// Why a sign-in at an own identity provider whose client has a secret doesn't start: the command
+/// line takes the secret from the environment only.
+const CLIENT_SECRET_NEEDED: &str = "sync: this account's identity provider wants its client secret: set MAILCRAFT_CLIENT_SECRET to it";
+
+/// The client secret `sync` gives an own identity provider: `MAILCRAFT_CLIENT_SECRET`
+/// (`from_env`), only for an account whose client has one. A variable set for one account never
+/// goes to the token address another file names (#1844 review).
+fn client_secret(oauth: &mailcraft_model::OAuth, from_env: Option<String>) -> Result<String, &'static str> {
+    if !oauth.has_secret {
+        return Ok(String::new());
+    }
+    from_env.filter(|secret| !secret.is_empty()).ok_or(CLIENT_SECRET_NEEDED)
+}
+
 const SOMEONE_ELSE: &str = "sync: you signed in as somebody other than this account; sign in again with the account's own address";
 
 /// How long `list --query` reads bodies before it says what it left: a run nobody waits on.
@@ -489,6 +562,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
             if pos.len() < 2 {
                 return Err(missing());
             }
+            // Saved over at the end: held from before it is read, as the window holds it (#2432).
+            let _held = hold(mailbox)?;
             let mut s = open_or_new(mailbox)?;
             go_to_folder(&mut s, &rest)?;
             for file in pos.iter().skip(1) {
@@ -503,6 +578,8 @@ fn run(args: &[String]) -> Result<(), Failure> {
             let pos = positionals("import-pst", &rest, &[flag("--dry-run"), value("--under")])?;
             let (mailbox, file) = (pos.first().ok_or_else(missing)?, pos.get(1).ok_or_else(missing)?);
             let dry = rest.iter().any(|a| a == "--dry-run");
+            // Saved over at the end, unless only counted (#2432).
+            let _held = if dry { None } else { hold(mailbox)? };
             let mut s = open_or_new(mailbox)?;
             let mut params = json!({});
             if let Some(under) = arg_value(&rest, "--under") {
@@ -568,28 +645,37 @@ fn run(args: &[String]) -> Result<(), Failure> {
         }
         "run" => {
             positionals("run", &rest, &[value("--file"), flag("--sample"), value("--cmd"), value("--save"), flag("--print")])?;
-            // Saving over the file it opened takes its lock (#2184), as the window does.
-            let _held = match (arg_value(&rest, "--file"), arg_value(&rest, "--save")) {
-                (Some(f), Some(out)) if same_file(&f, &out) => hold(&f)?,
-                _ => None,
-            };
+            let mut cmds = Vec::new();
+            let mut i = 0;
+            while let Some(a) = rest.get(i) {
+                if a == "--cmd" {
+                    cmds.push(parse_cmd(rest.get(i + 1).ok_or_else(missing)?)?);
+                    i += 1;
+                }
+                i += 1;
+            }
+            // Every mailbox file it writes, `--save`'s last, is held from before anything is read,
+            // as the window holds the file it has open (#2184, #2432). (A run that only reads
+            // holds nothing.)
+            let mut writes = cmds.clone();
+            if let Some(out) = arg_value(&rest, "--save") {
+                writes.push(("file.saveAs".to_string(), json!({"path": out})));
+            }
+            let mut held = Held::default();
+            for path in written_by(arg_value(&rest, "--file").as_deref(), &writes) {
+                held.take(&path)?;
+            }
             let mut s = match (arg_value(&rest, "--file"), rest.iter().any(|a| a == "--sample")) {
                 (Some(f), _) => open(&f)?,
                 (None, true) => sample(),
                 (None, false) => trusting(Session::new(Mailbox::with_local_account("", ""))),
             };
             let print = rest.iter().any(|a| a == "--print");
-            let mut i = 0;
-            while let Some(a) = rest.get(i) {
-                if a == "--cmd" {
-                    let (id, params) = parse_cmd(rest.get(i + 1).ok_or_else(missing)?)?;
-                    let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
-                    if print {
-                        print_json(&json!({"command": id, "result": r}))?;
-                    }
-                    i += 1;
+            for (id, params) in cmds {
+                let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
+                if print {
+                    print_json(&json!({"command": id, "result": r}))?;
                 }
-                i += 1;
             }
             if let Some(out) = arg_value(&rest, "--save") {
                 s.run("file.saveAs", &json!({"path": out}))?;
@@ -600,6 +686,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "sync" => {
             let pos = positionals("sync", &rest, &[value("--account")])?;
             let path = pos.first().ok_or_else(missing)?;
+            // Held through the whole run, the server's answers included, and the save after it: a
+            // window with the file open would send its Outbox again and save over what came (#2432).
+            let _held = hold(path)?;
             let mut s = open(path)?;
             let account = match arg_value(&rest, "--account") {
                 Some(email) => s
@@ -654,8 +743,12 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                     mailcraft_model::OAuthProvider::Google => {
                                         ("MAILCRAFT_GOOGLE_CLIENT_ID", option_env!("MAILCRAFT_GOOGLE_CLIENT_ID").unwrap_or_default())
                                     }
+                                    // (Its client id is the account's own setting: there is no other.)
+                                    mailcraft_model::OAuthProvider::Custom => ("", ""),
                                 };
-                                oauth.client_id = std::env::var(variable).unwrap_or_else(|_| built_in.to_string());
+                                if !variable.is_empty() {
+                                    oauth.client_id = std::env::var(variable).unwrap_or_else(|_| built_in.to_string());
+                                }
                             }
                             let open = |url: &str| {
                                 eprintln!(
@@ -667,6 +760,13 @@ fn run(args: &[String]) -> Result<(), Failure> {
                             let signed_in = match oauth.provider {
                                 mailcraft_model::OAuthProvider::Microsoft => {
                                     mailcraft_net::oauth::sign_in(&oauth, &request.account.email, &open, &cancel)
+                                }
+                                // An own provider's client secret, when its client has one, comes
+                                // from the environment as the other secrets do (the desktop
+                                // program keeps it in the system's credential store).
+                                mailcraft_model::OAuthProvider::Custom => {
+                                    let secret = client_secret(&oauth, std::env::var("MAILCRAFT_CLIENT_SECRET").ok())?;
+                                    mailcraft_net::oauth::sign_in_custom(&oauth, &secret, &request.account.email, &open, &cancel)
                                 }
                                 mailcraft_model::OAuthProvider::Google => {
                                     let default = option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET").unwrap_or_default();
@@ -682,7 +782,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
                                 }
                             };
                             let tokens = signed_in.map_err(|e| format!("sync: {e}"))?;
-                            if tokens.someone_else(&request.account.email, &request.account.username) {
+                            // (As the window judges it: an own provider's names needn't be the
+                            // account's; the mail servers judge its token, #1844 review.)
+                            if mailcraft_engine::sync_driver::signed_in_as_other(&request.account, &tokens) {
                                 return Err(SOMEONE_ELSE.to_string().into());
                             }
                             tokens.access
@@ -761,8 +863,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
         "mcp" => {
             positionals("mcp", &rest, &[value("--connect"), value("--file"), flag("--sample"), value("--files"), value("--allow")])?;
             let allow = allow_classes(&rest)?;
-            // Held until the server ends (a client that hangs up included).
-            let _held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
+            // Held from before the file is read, until the server ends (a client that hangs up
+            // included) or the session opens another mailbox (#2432).
+            let held = match (arg_value(&rest, "--connect"), arg_value(&rest, "--file")) {
                 (None, Some(f)) => hold(&f)?,
                 _ => None,
             };
@@ -782,7 +885,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
                         (None, true) => sample(),
                         (None, false) => trusting(Session::empty()),
                     };
-                    Box::new(mailcraft_mcp::Headless::new(session, allow.clone()))
+                    Box::new(mailcraft_mcp::Headless::new(session, allow.clone()).holding(held))
                 }
             };
             let policy = mailcraft_mcp::tools::Policy { files, allow };
@@ -807,6 +910,8 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(test)]
+mod client_secret_tests;
 #[cfg(test)]
 mod folder_kinds_tests;
 #[cfg(test)]

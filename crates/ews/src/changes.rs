@@ -22,8 +22,10 @@ use crate::xml::Node;
 
 /// One refusal that answers a request made for several items (the target folder is gone, say): it
 /// is each item's, as it would have been had they gone one by one. A busy server is the whole
-/// request's. Nothing else is told by this: an answer with a message short of one for each, that
-/// isn't a refusal, is a truncated one.
+/// request's. Only a code that is the folder's, the mailbox's or the request's is spread so: one
+/// that can be a single item's (`ErrorItemNotFound` above all, which would have every item taken
+/// as gone from the server, #2417) isn't. Nothing else is told by this: an answer with a message
+/// short of one for each, that isn't such a refusal, is a truncated one.
 fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<ResponseCode, Error>> {
     let [message] = messages else { return None };
     if items < 2 {
@@ -31,7 +33,19 @@ fn refusal_for_all(messages: &[Message<'_>], items: usize) -> Option<Result<Resp
     }
     match message.ok() {
         Ok(_) => None,
-        Err(Error::Server(code)) => Some(Ok(code)),
+        Err(Error::Server(
+            code @ (ResponseCode::AccessDenied
+            | ResponseCode::FolderNotFound
+            | ResponseCode::NonExistentMailbox
+            | ResponseCode::MailboxUnavailable
+            | ResponseCode::InvalidRequest
+            | ResponseCode::SchemaValidation
+            | ResponseCode::InvalidServerVersion
+            | ResponseCode::InternalServerError
+            | ResponseCode::TimeoutExpired),
+        )) => Some(Ok(code)),
+        Err(Error::Server(ResponseCode::Other(name))) if name == "ErrorToFolderNotFound" => Some(Ok(ResponseCode::Other(name))),
+        Err(Error::Server(_)) => None,
         Err(other) => Some(Err(other)),
     }
 }
@@ -198,6 +212,8 @@ pub struct ItemUpdate {
     pub reply_to: Option<Vec<Address>>,
     /// `message:IsReadReceiptRequested` (a draft).
     pub read_receipt: Option<bool>,
+    /// `message:IsDeliveryReceiptRequested` (a draft).
+    pub delivery_receipt: Option<bool>,
 }
 
 impl ItemUpdate {
@@ -244,6 +260,10 @@ impl ItemUpdate {
         if let Some(asked) = self.read_receipt {
             let value = Element::new("t:IsReadReceiptRequested").text(if asked { "true" } else { "false" });
             put(Self::set("message:IsReadReceiptRequested", "t:Message", value));
+        }
+        if let Some(asked) = self.delivery_receipt {
+            let value = Element::new("t:IsDeliveryReceiptRequested").text(if asked { "true" } else { "false" });
+            put(Self::set("message:IsDeliveryReceiptRequested", "t:Message", value));
         }
         if let Some(read) = self.read {
             put(Self::set("message:IsRead", "t:Message", Element::new("t:IsRead").text(if read { "true" } else { "false" })));

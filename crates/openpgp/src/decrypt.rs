@@ -283,8 +283,12 @@ fn armoured_or_binary(bytes: &[u8]) -> Option<Vec<u8>> {
     (bytes.first().is_some_and(|b| b & 0x80 != 0) && bytes.len() <= MAX_MESSAGE).then(|| bytes.to_vec())
 }
 
-/// Reads the ESK packets of the binary message `packets`.
+/// Reads the ESK packets of the binary message `packets`. Every [`EncryptedMessage`] is made
+/// here, so the packets [`EncryptedMessage::decrypt`] reads again have passed the same count.
 pub(crate) fn read(packets: Vec<u8>, inline: bool) -> Option<EncryptedMessage> {
+    // rPGP keeps every ESK and signature packet in front of the data in memory before any cap
+    // here applies: counted from their headers first (#2409).
+    few_packets_in_front(&packets)?;
     let esks = crate::guard(|| {
         let message = Message::from_bytes(packets.as_slice()).ok()?;
         match message {
@@ -790,13 +794,16 @@ pub(crate) fn capped(mut reader: impl Read, budget: usize) -> Option<Zeroizing<V
 
 /// Reads the literal data and signatures out of the packets of a decrypted message, inflating
 /// compressed data ourselves: through [`capped`], and each layer's signature packets counted by
-/// [`few_signatures`] before rPGP reads them (it reads every one in front of the data into
+/// [`few_packets_in_front`] before rPGP reads them (it reads every one in front of the data into
 /// memory, however many). A layer is inflated to at most what `budget` leaves beside the layer
 /// it comes from (which is let go of next), so the two never hold more than `budget` together.
+/// That bounds the inflating only: the literal data is then copied out of the last layer (up to
+/// [`MAX_PLAINTEXT`] more), and the caller still holds the encrypted packets, so opening the
+/// largest message takes about three to four times [`MAX_PLAINTEXT`] at its peak.
 pub(crate) fn read_plaintext(first: Zeroizing<Vec<u8>>, budget: usize) -> Result<Plaintext, DecryptError> {
     let mut bytes = first;
     for _ in 0..=MAX_LAYERS {
-        let compression = few_signatures(&bytes).ok_or(DecryptError::Failed)?;
+        let compression = few_packets_in_front(&bytes).ok_or(DecryptError::Failed)?;
         let inflated = match Message::from_bytes(bytes.as_slice()).map_err(|_| DecryptError::Failed)? {
             Message::Compressed { .. } if compression == Some(BZIP2) => return Err(DecryptError::Bzip2),
             Message::Compressed { reader, .. } => {
@@ -836,22 +843,31 @@ fn literal(mut message: Message<'_>) -> Option<Plaintext> {
         for full in reader.signatures()?.iter().take(8) {
             let packet = pgp::packet::Packet::Signature(full.signature().clone());
             signatures.extend_from_slice(&packet.to_bytes().ok()?);
-        }
-        if signatures.len() > MAX_SIGNATURE_BYTES {
-            signatures.clear();
+            // More than is checked: what is kept already makes the check say it can't check
+            // them; dropping them would show the message as unsigned (#2421).
+            if signatures.len() > MAX_SIGNATURE_BYTES {
+                break;
+            }
         }
     }
     Some(Plaintext { data, signatures })
 }
 
+/// The most session key packets, and packets a reader skips, in front of a message's data: the
+/// recipients looked at, and room for password, marker and padding packets.
+pub(crate) const MAX_FRONT_PACKETS: usize = MAX_RECIPIENTS + 16;
+
 /// `Some` when the packets in front of the message's data (RFC 9580 §10.3: signature and
-/// one-pass signature packets, and the padding, marker and unassigned ones a reader skips)
-/// hold at most [`MAX_SIGNATURE_PACKETS`] signatures, all with a length of their own (only data
-/// packets may come in partial lengths, §4.2.1.4). Read from the packet headers alone (§4.2).
-/// In it, the compression algorithm of the data (its first octet, §5.6), when it is compressed.
-pub(crate) fn few_signatures(bytes: &[u8]) -> Option<Option<u8>> {
+/// one-pass signature packets, session key packets, and the padding, marker and unassigned ones
+/// a reader skips) hold at most [`MAX_SIGNATURE_PACKETS`] signatures and [`MAX_FRONT_PACKETS`]
+/// others, all with a length of their own (only data packets may come in partial lengths,
+/// §4.2.1.4). Read from the packet headers alone (§4.2), before rPGP, which keeps every one in
+/// memory. In it, the compression algorithm of the data (its first octet, §5.6), when it is
+/// compressed.
+pub(crate) fn few_packets_in_front(bytes: &[u8]) -> Option<Option<u8>> {
     let mut rest = bytes;
     let mut signatures = 0usize;
+    let mut others = 0usize;
     while let Some((&first, after)) = rest.split_first() {
         if first & 0x80 == 0 {
             return None;
@@ -878,12 +894,13 @@ pub(crate) fn few_signatures(bytes: &[u8]) -> Option<Option<u8>> {
         match tag {
             // Signature, one-pass signature.
             2 | 4 => signatures = signatures.checked_add(1).filter(|n| *n <= MAX_SIGNATURE_PACKETS)?,
-            // Marker, padding, unassigned non-critical and private: skipped.
-            10 | 21 | 40..=63 => {}
             // Compressed data.
             8 => return Some(after.first().copied()),
-            // The data (or something rPGP refuses itself).
-            _ => return Some(None),
+            // The data: encrypted, literal, protected, AEAD.
+            9 | 11 | 18 | 20 => return Some(None),
+            // Session keys, marker, padding, unassigned and private, and every other kind (trust,
+            // keys, user ids…): counted, never the end of the count, whether rPGP skips it or not.
+            _ => others = others.checked_add(1).filter(|n| *n <= MAX_FRONT_PACKETS)?,
         }
         rest = after.get(len..)?;
     }

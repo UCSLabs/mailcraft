@@ -132,8 +132,8 @@ impl Default for Matching<'_> {
     }
 }
 
-/// How much HTML the rules read of mail as it comes, in one period of [`RULE_PERIOD`] (bytes,
-/// each look of a body counting once, as [`crate::shown::ShownBudget`]): some half a second of
+/// How much the rules read of mail as it comes in one period of [`RULE_PERIOD`] (bytes loaded
+/// from disk and each look of a body counted by [`crate::shown::ShownBudget`]): some half a second of
 /// reading. The first body of a period is read whatever it costs, so each period gets one read. A
 /// message whose body doesn't fit has its rules wait, unrun, for a later period
 /// ([`RulesWaiting::deferred`]).
@@ -589,19 +589,27 @@ pub enum RulePart {
 }
 
 /// Whether two condition lists are the same, ignoring order and capitalization: the words of a
-/// condition compare as a rule matches them, in any order.
+/// condition compare as a rule matches them, in any order, each as often (#2430).
 pub fn same_conditions(here: &[Condition], there: &[Condition]) -> bool {
     let same = |a: &Condition, b: &Condition| match (a.words(), b.words()) {
-        (Some(x), Some(y)) => {
-            std::mem::discriminant(a) == std::mem::discriminant(b)
-                && x.len() == y.len()
-                && x.iter().all(|v| y.iter().any(|w| same_word(a.word_kind(), v, w)))
-                && y.iter().all(|w| x.iter().any(|v| same_word(a.word_kind(), v, w)))
-        }
+        (Some(x), Some(y)) => std::mem::discriminant(a) == std::mem::discriminant(b) && same_parts(x, y, |v, w| same_word(a.word_kind(), v, w)),
         (None, None) => a == b,
         _ => false,
     };
-    here.len() == there.len() && here.iter().all(|c| there.iter().any(|d| same(c, d))) && there.iter().all(|d| here.iter().any(|c| same(c, d)))
+    same_parts(here, there, same)
+}
+
+/// Whether `here` and `there` hold the same parts, in any order, each as often, by `same`.
+fn same_parts<T>(here: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    let mut left: Vec<&T> = there.iter().collect();
+    here.len() == there.len()
+        && here.iter().all(|a| match left.iter().position(|b| same(a, b)) {
+            Some(i) => {
+                left.swap_remove(i);
+                true
+            }
+            None => false,
+        })
 }
 
 fn is_false(b: &bool) -> bool {
@@ -713,7 +721,7 @@ pub struct Marks {
 impl Marks {
     pub fn of(m: &Message) -> Marks {
         // (Each letter in small, as "has the category" reads them, [`crate::sync::same_category`].)
-        let mut categories: Vec<String> = m.categories.iter().map(|c| c.chars().flat_map(char::to_lowercase).collect()).collect();
+        let mut categories: Vec<String> = m.categories.iter().map(|c| crate::category_key(c)).collect();
         categories.sort_unstable();
         Marks { categories, flag: m.flag, importance: m.importance }
     }
