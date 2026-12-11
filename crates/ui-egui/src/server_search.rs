@@ -267,7 +267,7 @@ impl MailApp {
         else {
             return;
         };
-        let rx = renew(Access::Renew { oauth: self.effective_oauth(oauth), refresh: from.clone() });
+        let rx = renew(Access::Renew { oauth: Box::new(self.effective_oauth(oauth)), refresh: from.clone() });
         self.server_searching.renewal = Some(Renewing { account, opening, from, rx });
     }
 

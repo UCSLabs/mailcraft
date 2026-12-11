@@ -23,7 +23,7 @@ use mailcraft_model::sync::{
     FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, RemoteFlags, RemoteOp, SyncPhase, SyncRequest, SyncResult,
     SyncStage, SyncStep,
 };
-use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, Security, Server};
+use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server};
 use mailcraft_proto::ProtoError;
 use mailcraft_proto::imap::{Fetched, FolderStatus, Imap, MAX_STATUS_BATCH, Mailbox, uid_sets};
 use mailcraft_time::{Date, DateTime, Timestamp};
@@ -324,8 +324,15 @@ impl Run<'_> {
 
     /// Definitive refusals are monotonic. OAuth otherwise keeps its existing provider
     /// token-expiry classification; only password runs start with a known false verdict.
+    /// A token the server refused for want of a scope is no refused token: a renewed one won't
+    /// cover mail either, so the window doesn't renew it and try again; what the owner is told
+    /// says to sign in again (#1844 review).
     fn note_auth_error(&mut self, error: &NetError) {
-        if error.is_refused_sign_in() {
+        if error.is_scope_missing() {
+            if self.out.auth_refused != Some(true) {
+                self.out.auth_refused = Some(false);
+            }
+        } else if error.is_refused_sign_in() {
             self.out.auth_refused = Some(true);
         }
     }
@@ -588,7 +595,29 @@ pub fn token_may_go_to(account: &Account, server: &Server, google_host: &str) ->
             }
             Err(NetError::Config(said!("a Microsoft sign-in is only used with Microsoft's own mail servers: this account names another server")))
         }
+        Some(OAuthProvider::Custom) => own_provider_destination(account, &server.host),
     }
+}
+
+/// Where a token from the owner's own identity provider may go: the account's own IMAP and SMTP
+/// servers, and never Microsoft's or Google's (they have providers of their own), nor this
+/// computer outside a test.
+fn own_provider_destination(account: &Account, host: &str) -> Result<(), NetError> {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    let named = |server: Option<&Server>| server.is_some_and(|s| s.host.trim().trim_end_matches('.').eq_ignore_ascii_case(&host));
+    if host.is_empty() || !(named(account.incoming.as_ref()) || named(account.outgoing.as_ref())) {
+        return Err(NetError::Config(said!("a sign-in with your identity provider is only used with this account's own mail servers")));
+    }
+    // (Microsoft's mail hosts in every one of its clouds, office365.us and .cn among them, #1844
+    // review.)
+    // (The same check refuses such an account's settings in `account.edit`.)
+    if mailcraft_model::is_microsoft_or_google_host(&host) {
+        return Err(NetError::Config(said!("a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers")));
+    }
+    if crate::transport::is_loopback(&host) && !microsoft_loopback_allowed() {
+        return Err(NetError::Config(said!("a sign-in with your identity provider is only sent to a mail server on this computer in a test")));
+    }
+    Ok(())
 }
 
 /// Whether a fake server on this computer may stand in for Microsoft's mail servers: in this
@@ -690,19 +719,51 @@ fn open_imap_attempt<'a>(
     if imap.is_authenticated() {
         return Ok(imap);
     }
-    if account.oauth.is_some() {
-        imap.authenticate_xoauth2(user, secret)?;
-    } else {
-        let plain = imap.password_uses_plain()?;
-        if expected_plain.is_some_and(|expected| expected != plain) {
-            return Err(NetError::Config(said!("the server changed its password authentication methods; try again later")));
+    match account.oauth.as_ref() {
+        Some(oauth) if oauth.provider == OAuthProvider::Custom => {
+            // What the server takes is known once it has said what it can do.
+            if !imap.offers_mechanism("OAUTHBEARER") && !imap.offers_mechanism("XOAUTH2") {
+                imap.capabilities()?;
+            }
+            let (bearer, xoauth2) = (imap.offers_mechanism("OAUTHBEARER"), imap.offers_mechanism("XOAUTH2"));
+            match token_mechanism(oauth.mechanism, bearer, xoauth2)? {
+                SaslChoice::XOAuth2 => imap.authenticate_xoauth2(user, secret)?,
+                _ => imap.authenticate_oauthbearer(user, server.host.trim(), server.port, secret)?,
+            }
         }
-        // Only the first attempt may fall back to LOGIN: a retry after a refusal keeps the mechanism.
-        let result = imap.authenticate_password_with(user, secret, expected_plain.is_none());
-        *password_refused = imap.password_was_refused().then_some(plain);
-        result?;
+        Some(_) => imap.authenticate_xoauth2(user, secret)?,
+        None => {
+            let plain = imap.password_uses_plain()?;
+            if expected_plain.is_some_and(|expected| expected != plain) {
+                return Err(NetError::Config(said!("the server changed its password authentication methods; try again later")));
+            }
+            // Only the first attempt may fall back to LOGIN: a retry after a refusal keeps the mechanism.
+            let result = imap.authenticate_password_with(user, secret, expected_plain.is_none());
+            *password_refused = imap.password_was_refused().then_some(plain);
+            result?;
+        }
     }
     Ok(imap)
+}
+
+/// How a token from an own identity provider is given to a server that offers OAUTHBEARER
+/// (`bearer`) and XOAUTH2 (`xoauth2`) as it does: the account's choice, when the server offers
+/// it; by itself, OAUTHBEARER first. A server that offers neither (or not the one chosen) is
+/// never shown the token.
+pub(crate) fn token_mechanism(choice: SaslChoice, bearer: bool, xoauth2: bool) -> Result<SaslChoice, NetError> {
+    match (choice, bearer, xoauth2) {
+        (SaslChoice::OAuthBearer | SaslChoice::Auto, true, _) => Ok(SaslChoice::OAuthBearer),
+        (SaslChoice::XOAuth2 | SaslChoice::Auto, _, true) => Ok(SaslChoice::XOAuth2),
+        (SaslChoice::OAuthBearer, false, _) => Err(NetError::Proto(ProtoError::Auth(said!(
+            "the server doesn't take a token with OAUTHBEARER, which this account's OAuth settings ask for"
+        )))),
+        (SaslChoice::XOAuth2, _, false) => {
+            Err(NetError::Proto(ProtoError::Auth(said!("the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"))))
+        }
+        (SaslChoice::Auto, false, false) => Err(NetError::Proto(ProtoError::Auth(said!(
+            "the server offers no way to sign in with an access token (neither OAUTHBEARER nor XOAUTH2)"
+        )))),
+    }
 }
 
 /// Retry authentication only, never SMTP or a mailbox operation. The failed stream is
@@ -980,9 +1041,8 @@ fn part_shown<'a>(leaf: &'a str, path: &'a str) -> &'a str {
 fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<Stream<'a>>> {
     let request = run.request;
     request.account.incoming.as_ref()?;
-    // A message that went is seen through, also by a run that was called off since: its copy is
-    // kept on the server, and then nothing else is begun.
-    let owed: Vec<Id> = if host.files_sent { Vec::new() } else { sent.iter().map(|m| m.id).collect() };
+    // A copy MailCraft owes is filed even if the run was called off after sending.
+    let owed: Vec<Id> = if host.files_sent || request.account.skip_sent_append { Vec::new() } else { sent.iter().map(|m| m.id).collect() };
     if run.cancelled() && owed.is_empty() {
         return None;
     }

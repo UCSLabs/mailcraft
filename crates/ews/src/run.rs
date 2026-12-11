@@ -184,12 +184,20 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
+    /// The folder on screen now (its server id), as the host says while the run is under way:
+    /// in a run of every folder it is the next read, unless it was read already.
+    pub(crate) on_screen: &'a dyn Fn() -> Option<String>,
     /// How many changes one page of a folder asks for: [`PAGE`] until a server answers a page
     /// heavier than this program reads, and half as many every time it does — measured to be
     /// honoured by servers that pick their own page size, Kerio Connect among them (#964).
     pub(crate) page: u32,
     /// The pages were shrunk this run: said once, with no folder named.
     pub(crate) page_said: bool,
+}
+
+/// No host saying which folder is on screen: the request's word stands.
+pub(crate) fn no_folder() -> Option<String> {
+    None
 }
 
 impl<'a, E: HttpExchange> Run<'a, E> {
@@ -209,6 +217,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
             store: Store::Primary,
+            on_screen: &no_folder,
             page: PAGE,
             page_said: false,
         }
@@ -555,6 +564,23 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 }
 
+/// Puts `wanted` at `at` in `read` when it is among the folders not read yet (from `at` on),
+/// keeping the others in their order. Nothing for a folder read already or not in the run.
+pub(crate) fn next_first(read: &mut Vec<String>, at: usize, wanted: &str) {
+    if wanted.is_empty() {
+        return;
+    }
+    let Some(found) = read.get(at..).and_then(|rest| rest.iter().position(|id| id == wanted)) else { return };
+    if found == 0 {
+        return;
+    }
+    let from = at.saturating_add(found);
+    if from < read.len() {
+        let folder = read.remove(from);
+        read.insert(at.min(read.len()), folder);
+    }
+}
+
 pub(crate) fn base(request: &EwsMailRequest) -> EwsMailResult {
     // (The name it signs in as: the user name, or the address when there is none.)
     let username = if request.username.trim().is_empty() { &request.email } else { &request.username };
@@ -577,12 +603,31 @@ pub async fn sync_mail<E: HttpExchange>(
     wait: &mut dyn FnMut(u32) -> bool,
     emit: &mut dyn FnMut(EwsMailResult),
 ) {
+    sync_mail_following(client, exchange, request, cancel, wait, &no_folder, emit).await;
+}
+
+/// [`sync_mail`], with `on_screen` saying which folder (by its server id) the owner is looking at
+/// now, asked before each folder is read: in a run of every folder, that one is read next when it
+/// hasn't been yet, so that a folder selected while the run is under way doesn't wait for the
+/// rest. `None` leaves the request's [`EwsMailRequest::on_screen`] to stand.
+pub async fn sync_mail_following<E: HttpExchange>(
+    client: &Client,
+    exchange: &E,
+    request: &EwsMailRequest,
+    cancel: &AtomicBool,
+    wait: &mut dyn FnMut(u32) -> bool,
+    on_screen: &dyn Fn() -> Option<String>,
+    emit: &mut dyn FnMut(EwsMailResult),
+) {
     // (The request says whether it is a run of the mailbox or of its online archive, #1818.)
-    let store = if request.archive { Store::Archive } else { Store::Primary };
-    sync_store(store, client, exchange, request, cancel, wait, emit).await;
+    let mut run = Run::new(client, exchange, cancel, wait);
+    run.store = if request.archive { Store::Archive } else { Store::Primary };
+    run.on_screen = on_screen;
+    store_run(run, request, emit).await;
 }
 
 /// [`sync_mail`] of the folders of `store` (#1818).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn sync_store<E: HttpExchange>(
     store: Store,
     client: &Client,
@@ -594,6 +639,12 @@ pub(crate) async fn sync_store<E: HttpExchange>(
 ) {
     let mut run = Run::new(client, exchange, cancel, wait);
     run.store = store;
+    store_run(run, request, emit).await;
+}
+
+/// The run `run` makes of `request`, to its last piece.
+async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) {
+    let (client, exchange, cancel, store) = (run.client, run.exchange, run.cancel, run.store);
     let mut out = Outcome::default();
     if let Err(stop) = run.all(request, &mut out, emit).await {
         match stop {
@@ -814,7 +865,17 @@ impl<E: HttpExchange> Run<'_, E> {
         let states: HashMap<&str, &str> = request.states.iter().map(|s| (s.folder.as_str(), s.state.as_str())).collect();
         let folders = u32::try_from(read.len()).unwrap_or(u32::MAX);
         let mut failed_in_a_row = 0usize;
-        for (at, folder) in read.iter().enumerate() {
+        // In a run of every folder, the folder on screen is read next, after the Inbox: the one
+        // the request named, or the one the host says is on screen now, so that a folder selected
+        // while the run is under way comes next.
+        let follows = request.scope == EwsScope::All && !request.inbox_pass;
+        let inbox_first = usize::from(specials.inbox.is_some() && read.first() == specials.inbox.as_ref());
+        for at in 0..read.len() {
+            if follows && at >= inbox_first {
+                let wanted = (self.on_screen)().filter(|id| !id.is_empty()).unwrap_or_else(|| request.on_screen.clone());
+                next_first(&mut read, at, &wanted);
+            }
+            let Some(folder) = read.get(at) else { break };
             let number = u32::try_from(at.saturating_add(1)).unwrap_or(u32::MAX);
             let state = states.get(folder.as_str()).copied().unwrap_or_default();
             match self.folder(request, folder, state, (number, folders), emit).await {
