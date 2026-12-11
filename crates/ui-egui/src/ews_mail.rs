@@ -232,7 +232,8 @@ impl MailApp {
         // (Part of it the store kept back would be read and tried again at the next start: the
         // owner is told, as for any removal.)
         if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
-            self.forget_keys(vec![key]);
+            let kept = self.forget_keys(vec![key]);
+            self.tell_kept_back(kept);
         }
     }
 

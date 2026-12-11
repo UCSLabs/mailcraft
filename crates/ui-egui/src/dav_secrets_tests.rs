@@ -374,3 +374,31 @@ fn a_dropped_password_the_store_kept_part_of_stays_noted_and_is_told() {
     let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
     assert!(said.contains("1 remembered sign-in could not be removed"), "{said}");
 }
+
+/// The server refuses a calendar password that the store kept part of, through the job's own
+/// answer: the refused name is in use (the settings still give it), and it is told all the same.
+#[test]
+fn a_refused_password_the_store_kept_part_of_is_told() {
+    let (mut a, id, store) = with_store(false);
+    a.services.secrets = Some(Arc::new(KeepsPart(store)));
+    a.services.dav = Some(Box::new(move |job: crate::DavJob| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let download = mailcraft_model::DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            problem: mailcraft_model::DavProblem::WrongPassword,
+            ..Default::default()
+        };
+        send.send(crate::DavDone { download }).unwrap();
+        receive
+    }));
+    a.dav_tick();
+    a.dav_tick();
+    settle(&mut a);
+    let key = MailApp::dav_secret_key(a.session.mailbox.account(id).unwrap(), A).unwrap();
+    assert!(a.ui.remembered_keys.contains(&key), "noted for a later removal");
+    let said = a.status_msg.as_ref().map(|(s, _)| s.clone()).unwrap_or_default();
+    assert!(said.contains("1 remembered sign-in could not be removed"), "{said}");
+}

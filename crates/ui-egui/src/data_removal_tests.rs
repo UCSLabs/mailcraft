@@ -735,15 +735,16 @@ fn a_refused_password_the_store_kept_part_of_is_told() {
     assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
 }
 
-/// A refresh token the provider rejected, that the store kept part of: the owner is told.
+/// A refresh token the provider rejected, that the store kept part of: its removal says so, for
+/// the caller to tell beside its own message (`google_revoked_refresh_the_store_kept_part_of_is_told_with_the_error`
+/// goes through that caller).
 #[test]
-fn a_rejected_refresh_token_the_store_kept_part_of_is_told() {
+fn a_rejected_refresh_token_the_store_kept_part_of_is_counted() {
     let (mut a, id) = kept_in_part();
     let account = a.session.mailbox.account(id).cloned().unwrap();
     let key = MailApp::secret_key("refresh", &account);
     a.services.secrets.as_ref().unwrap().set(&key, "an invented refresh token").unwrap();
-    a.forget_account_refresh(&account);
-    assert!(status(&a).contains("1 remembered sign-in could not be removed"), "{}", status(&a));
+    assert_eq!(a.forget_account_refresh(&account), 1, "one sign-in kept back");
 }
 
 /// One account's password kept under several of its names counts as one sign-in, not one per name.

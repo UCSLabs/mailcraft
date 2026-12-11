@@ -262,6 +262,11 @@ fn imported(app: &mut MailApp, result: Result<Imported, String>) {
                 // (What the store kept back of it is said instead: it is the owner's key, and the page
                 // won't list it.)
                 let kept = app.services.secrets.as_ref().is_some_and(|store| !MailApp::removed_from(&**store, &key.store_key));
+                // (Its name is noted, so that Remove MailCraft's data finds it later: the page
+                // can't list it.)
+                if kept {
+                    app.index_secret_key(key.store_key.clone());
+                }
                 let said = if kept { tl!("The key couldn't be removed from the system's credential store.").to_string() } else { full() };
                 app.security.said = Some((false, said));
                 return;

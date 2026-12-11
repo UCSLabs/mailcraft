@@ -157,7 +157,8 @@ impl MailApp {
         self.secret_cache.remove(name);
         // (As `forget_account_secrets` does: a name whose entry the store kept back, in part or
         // whole, stays listed, and the owner is told.)
-        self.forget_keys(vec![name.to_string()]);
+        let kept = self.forget_keys(vec![name.to_string()]);
+        self.tell_kept_back(kept);
     }
 
     /// What the window does after a command of the subscribed calendars ran (`execute` calls this
