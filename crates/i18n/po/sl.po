@@ -227,7 +227,7 @@ msgid "(no recipients)"
 msgstr "(brez prejemnikov)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/conversation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(brez zadeve)"
@@ -4316,6 +4316,12 @@ msgstr "Ste zaprli stran? To znova odpre prijavno stran ponudnika."
 msgid "Closes this window. Nothing is kept."
 msgstr "Zapre to okno. Nič se ne ohrani."
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Collapse All"
+msgstr "Strni vse"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4553,6 +4559,22 @@ msgstr "Sodelavci"
 #, fuzzy
 msgid "Contributors choose their own names; see docs/contributors.md."
 msgstr "Sodelavci sami izberejo svoja imena; glejte docs/contributors.md."
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Conversation\n"
+"Settings"
+msgstr ""
+"Nastavitve\n"
+"pogovorov"
+
+#. command label, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Conversation Settings"
+msgstr "Nastavitve pogovorov"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -6734,6 +6756,12 @@ msgstr "Strežnik Exchange {host}"
 msgid "Exchange server · no usable server address"
 msgstr "Strežnik Exchange · ni uporabnega naslova strežnika"
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Expand All"
+msgstr "Razširi vse"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8291,6 +8319,12 @@ msgstr "Skrij podrobnosti"
 #, fuzzy
 msgid "Hide password"
 msgstr "Skrij geslo"
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Hide quoted text"
+msgstr "Skrij citirano besedilo"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18259,6 +18293,12 @@ msgstr "Pokaži opravila od"
 #, fuzzy
 msgid "Show Training"
 msgstr "Pokaži šolanje"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Whole Conversation in Reading Pane"
+msgstr "Pokaži celoten pogovor v podoknu za branje"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31814,6 +31854,16 @@ msgstr[2] "{n} sporočila v pogovoru"
 msgstr[3] "{n} sporočil v pogovoru"
 
 #. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} message in this conversation"
+msgid_plural "{n} messages in this conversation"
+msgstr[0] "{n} sporočilo v tem pogovoru"
+msgstr[1] "{n} sporočili v tem pogovoru"
+msgstr[2] "{n} sporočila v tem pogovoru"
+msgstr[3] "{n} sporočil v tem pogovoru"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{n} message in this conversation:"
@@ -32166,6 +32216,16 @@ msgstr "{n} od {total}"
 #, fuzzy
 msgid "{n} of {total} so far."
 msgstr "{n} od {total} doslej."
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} older message of this conversation isn't shown"
+msgid_plural "{n} older messages of this conversation aren't shown"
+msgstr[0] "{n} starejše sporočilo tega pogovora ni prikazano"
+msgstr[1] "{n} starejši sporočili tega pogovora nista prikazani"
+msgstr[2] "{n} starejša sporočila tega pogovora niso prikazana"
+msgstr[3] "{n} starejših sporočil tega pogovora ni prikazanih"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -32800,6 +32860,12 @@ msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: to sporočilo pošljite z drugega računa ali ga shranite kot osnutek"
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "··· Show quoted text"
+msgstr "··· Pokaži citirano besedilo"
 
 #. interface
 #: crates/ui-egui/src/credits.rs

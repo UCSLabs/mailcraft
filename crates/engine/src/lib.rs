@@ -80,6 +80,9 @@ pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
 pub mod spelling;
+pub mod stack;
+#[cfg(test)]
+mod stack_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store;
 #[cfg(not(target_arch = "wasm32"))]

@@ -229,7 +229,7 @@ msgid "(no recipients)"
 msgstr "(alıcı yok)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/conversation.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(konu yok)"
@@ -4306,6 +4306,12 @@ msgstr "Sayfayı kapattınız mı? Bu, sağlayıcının oturum açma sayfasını
 msgid "Closes this window. Nothing is kept."
 msgstr "Bu pencereyi kapatır. Hiçbir şey saklanmaz."
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Collapse All"
+msgstr "Tümünü Daralt"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4543,6 +4549,22 @@ msgstr "Katkıda Bulunanlar"
 #, fuzzy
 msgid "Contributors choose their own names; see docs/contributors.md."
 msgstr "Katkıda bulunanlar kendi adlarını seçer; bkz. docs/contributors.md."
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Conversation\n"
+"Settings"
+msgstr ""
+"Konuşma\n"
+"Ayarları"
+
+#. command label, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Conversation Settings"
+msgstr "Konuşma Ayarları"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt
@@ -6704,6 +6726,12 @@ msgstr "Exchange sunucusu {host}"
 msgid "Exchange server · no usable server address"
 msgstr "Exchange sunucusu · kullanılabilir sunucu adresi yok"
 
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Expand All"
+msgstr "Tümünü Genişlet"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8253,6 +8281,12 @@ msgstr "Ayrıntıları gizle"
 #, fuzzy
 msgid "Hide password"
 msgstr "Şifreyi gizle"
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "Hide quoted text"
+msgstr "Alıntılanan metni gizle"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18197,6 +18231,12 @@ msgstr "Şunun Görevlerini Göster"
 #, fuzzy
 msgid "Show Training"
 msgstr "Eğitimi Göster"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Show Whole Conversation in Reading Pane"
+msgstr "Konuşmanın Tamamını Okuma Bölmesinde Göster"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31548,6 +31588,14 @@ msgstr[0] "Görüşmede {n} ileti"
 msgstr[1] "Görüşmede {n} ileti"
 
 #. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} message in this conversation"
+msgid_plural "{n} messages in this conversation"
+msgstr[0] "Bu konuşmada {n} ileti"
+msgstr[1] "Bu konuşmada {n} ileti"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "{n} message in this conversation:"
@@ -31833,6 +31881,14 @@ msgstr "{n} / {total}"
 #, fuzzy
 msgid "{n} of {total} so far."
 msgstr "Şu ana kadar {n} / {total}."
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "{n} older message of this conversation isn't shown"
+msgid_plural "{n} older messages of this conversation aren't shown"
+msgstr[0] "Bu konuşmanın {n} eski iletisi gösterilmiyor"
+msgstr[1] "Bu konuşmanın {n} eski iletisi gösterilmiyor"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -32387,6 +32443,12 @@ msgstr "{why}. Burada yapılan {n} değişiklik bu bilgisayarda bekliyor."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: bu iletiyi başka bir hesaptan gönderin veya taslak olarak kaydedin"
+
+#. interface
+#: crates/ui-egui/src/reading/conversation.rs
+#, fuzzy
+msgid "··· Show quoted text"
+msgstr "··· Alıntılanan metni göster"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
