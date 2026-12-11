@@ -942,6 +942,14 @@ fn viewport_of(id: u64) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("mailcraft-window", id))
 }
 
+/// The mailbox message shown in this native reading window, while it is still the same message.
+pub(crate) fn message_in_viewport(app: &MailApp, viewport: egui::ViewportId) -> Option<Id> {
+    let window = app.windows.open.iter().find(|w| viewport_of(w.id) == viewport)?;
+    let What::Message { message, seen } = &window.what else { return None };
+    let now = app.session.mailbox.message(*message)?;
+    same_message(seen, now).then_some(*message)
+}
+
 /// The viewports of the windows that are open.
 pub(crate) fn viewports(app: &MailApp) -> Vec<egui::ViewportId> {
     app.windows.open.iter().map(|w| viewport_of(w.id)).collect()

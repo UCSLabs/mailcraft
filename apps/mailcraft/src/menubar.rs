@@ -105,13 +105,15 @@ impl MenuBar {
         for id in self.events.try_iter().take(PER_FRAME) {
             let action = id.strip_prefix(ID_PREFIX).and_then(|n| n.parse::<usize>().ok()).and_then(|n| self.items.get(n)).map(|(_, a, _)| a.clone());
             let Some(action) = action else { continue };
-            if menubar::enabled(app, &action) {
+            if let Some(action) = menubar::for_focus(app, ctx, &action)
+                && menubar::enabled(app, &action)
+            {
                 menubar::run(app, &action, clipboard_text);
                 ctx.request_repaint();
             }
         }
         for (item, action, shown) in &mut self.items {
-            let on = menubar::enabled(app, action);
+            let on = menubar::for_focus(app, ctx, action).is_some_and(|action| menubar::enabled(app, &action));
             if on != *shown {
                 item.set_enabled(on);
                 *shown = on;
