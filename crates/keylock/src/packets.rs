@@ -16,6 +16,7 @@ pub(crate) mod tag {
     pub const MARKER: u8 = 10;
     pub const USER_ID: u8 = 13;
     pub const PUBLIC_SUBKEY: u8 = 14;
+    pub const USER_ATTRIBUTE: u8 = 17;
     pub const SEIPD: u8 = 18;
     pub const PADDING: u8 = 21;
 }

@@ -3797,7 +3797,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-keylock"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aes-gcm 0.10.3",
  "argon2",

@@ -6,7 +6,8 @@
 //!
 //! - **Profile `p1`** ([`Profile`], [`PROFILES`]): an OpenPGP v6 key (RFC 9580) whose primary
 //!   key is SLH-DSA-SHAKE-256s (RFC 9980, algorithm 34) and whose one encryption subkey is
-//!   ML-KEM-1024+X448 (algorithm 36), every signature over SHA3-512, with no expiry. [`make_key`]
+//!   ML-KEM-1024+X448 (algorithm 36), every signature over SHA3-512, with no expiry and no User ID or User Attribute packet (a key
+//!   names no one). [`make_key`]
 //!   makes one; [`check_public_key`] refuses anything else, reading the version, algorithm and hash
 //!   of every packet from its header before any signature is verified. Each profile carries its
 //!   size limits ([`Limits`]).

@@ -27,8 +27,10 @@ pub enum KeyRefusal {
     WrongKind,
     #[error("the secret key is protected by a passphrase; a locked key must be held unprotected")]
     Protected,
-    #[error("the key has a User ID, which a locked key never holds")]
+    #[error("the key has a User ID, which a p1 key never holds")]
     UserId,
+    #[error("the key has a User Attribute, which a p1 key never holds")]
+    UserAttribute,
     #[error("the key could not be read")]
     Unreadable,
     #[error("a self-signature or the subkey binding does not verify")]

@@ -56,11 +56,27 @@ const PUBLIC_LEN: usize = 61_504;
 const SECRET_LEN: usize = 61_755;
 
 #[test]
-fn a_user_id_is_allowed_in_a_public_key_but_not_a_locked_one() {
+fn a_user_id_is_refused_in_both_kinds_of_key() {
     let key = shaped(2, |s| s.user_id = Some("someone@example.org".into()));
-    let public = public_bytes(&key);
-    check_public_key(&public, None, &mut rng(3)).unwrap();
+    assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(3)).unwrap_err(), KeyRefusal::UserId);
     assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(3)).unwrap_err(), KeyRefusal::UserId);
+    // The canonical key, with none, passes.
+    let plain = key_without_user_id();
+    check_public_key(&public_bytes(&plain), None, &mut rng(3)).unwrap();
+}
+
+fn key_without_user_id() -> SignedSecretKey {
+    shaped(2, |_| {})
+}
+
+#[test]
+fn a_user_attribute_is_refused() {
+    let public = public_bytes(&key_without_user_id());
+    let first = split(&public)[0].2.clone();
+    let mut with = public[..first.end].to_vec();
+    with.extend_from_slice(&[0xC0 | tag::USER_ATTRIBUTE, 3, 1, 2, 3]);
+    with.extend_from_slice(&public[first.end..]);
+    assert_eq!(check_public_key(&with, None, &mut rng(3)).unwrap_err(), KeyRefusal::UserAttribute);
 }
 
 #[test]

@@ -232,8 +232,8 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
 }
 
 /// Checks that `bytes` is exactly a `p1` public key (a transferable public key, unarmoured) and,
-/// when `expected` is given, that it has that fingerprint. A User ID is allowed; nothing else that
-/// a `p1` key doesn't have is. `rng` is for the trial encryption.
+/// when `expected` is given, that it has that fingerprint. A User ID or User Attribute is refused (a
+/// `p1` key names no one), and so is anything else a `p1` key doesn't have. `rng` is for the trial encryption.
 pub fn check_public_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&Fingerprint>, rng: &mut R) -> Result<PublicKey, KeyRefusal> {
     prescan(bytes, Kind::Public)?;
     guard(|| {
@@ -252,7 +252,7 @@ pub fn check_public_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
     .ok_or(KeyRefusal::Unreadable)?
 }
 
-/// Checks that `bytes` is exactly an unprotected `p1` secret key with no User ID, as a Key Lock
+/// Checks that `bytes` is exactly an unprotected `p1` secret key with no User ID or User Attribute, as a Key Lock
 /// holds one, and, when `expected` is given, that it has that fingerprint. The secret halves are
 /// proven by a trial encryption to the subkey and decryption with it, and by deriving the primary
 /// key's public halves from its secret seeds again.
@@ -365,8 +365,8 @@ fn prescan(bytes: &[u8], kind: Kind) -> Result<(), KeyRefusal> {
                     return Err(KeyRefusal::SignatureAlgorithm);
                 }
             }
-            tag::USER_ID if kind == Kind::Public => {}
             tag::USER_ID => return Err(KeyRefusal::UserId),
+            tag::USER_ATTRIBUTE => return Err(KeyRefusal::UserAttribute),
             t if t == other_primary || t == other_subkey => return Err(KeyRefusal::WrongKind),
             _ => return Err(KeyRefusal::UnexpectedPacket),
         }
