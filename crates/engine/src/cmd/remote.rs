@@ -3784,6 +3784,35 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     if let Some(owner) = s.mailbox.account(account).filter(|a| !a.is_shared()) {
         download.calendars.retain(|calendar| calendar.main || is_opened(&calendar.id) || !owner.hides_listed(calendar.owner.as_ref()));
     }
+    // (A server that hands out one folder id twice: a public descriptor whose id stands for one
+    // of the account's own calendars here would turn that calendar read-only, and closing the
+    // pick would remove it with its events. Whatever the run checked, the own calendar stands
+    // here too; non-conflicting picks are untouched (#1270 review). Only an Exchange account
+    // has public folders to clash with: another server may name a calendar group like the label,
+    // and such a list is nobody's mirror (#1270 review). And no public folder is ever the
+    // account's main calendar: a descriptor claiming both is read under the main calendar's
+    // empty id and would turn that calendar into a read-only mirror (#1365 review). This comes
+    // before the list is asked which calendar is its main one: a refused claim is no main, and
+    // the list then stands as one that never said — its ordinary descriptors are no reason to
+    // settle calendars the no-main policy would leave alone (#1270 review).)
+    let exchange = s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let own_ids: HashSet<&str> = s
+        .mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account && calendar.group != mailcraft_model::PUBLIC_GROUP)
+        .map(|calendar| calendar.origin.id.as_str())
+        .collect();
+    let kept = download.calendars.len();
+    download
+        .calendars
+        .retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && (remote.main || own_ids.contains(remote.id.as_str()))));
+    if download.calendars.len() < kept {
+        // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
+        // the sweep below would remove the own calendar standing there with its events — the very
+        // loss the refusal is there to prevent (#1270 review).)
+        download.complete = false;
+    }
     // A list that doesn't say which calendar is the main one can't be told from the calendar
     // that is here already (its events would come a second time, under another calendar's
     // name): nothing of the account's own is made of it. The read-only calendars of the public
@@ -3807,31 +3836,6 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         download.complete = false;
     }
     let mailbox = &mut s.mailbox;
-    // (A server that hands out one folder id twice: a public descriptor whose id stands for one
-    // of the account's own calendars here would turn that calendar read-only, and closing the
-    // pick would remove it with its events. Whatever the run checked, the own calendar stands
-    // here too; non-conflicting picks are untouched (#1270 review). Only an Exchange account
-    // has public folders to clash with: another server may name a calendar group like the label,
-    // and such a list is nobody's mirror (#1270 review). And no public folder is ever the
-    // account's main calendar: a descriptor claiming both is read under the main calendar's
-    // empty id and would turn that calendar into a read-only mirror (#1365 review).)
-    let exchange = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
-    let own_ids: HashSet<&str> = mailbox
-        .calendars
-        .iter()
-        .filter(|calendar| calendar.origin.account == account && calendar.group != mailcraft_model::PUBLIC_GROUP)
-        .map(|calendar| calendar.origin.id.as_str())
-        .collect();
-    let kept = download.calendars.len();
-    download
-        .calendars
-        .retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && (remote.main || own_ids.contains(remote.id.as_str()))));
-    if download.calendars.len() < kept {
-        // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
-        // the sweep below would remove the own calendar standing there with its events — the very
-        // loss the refusal is there to prevent (#1270 review).)
-        download.complete = false;
-    }
     let (mut added, mut updated) = (0usize, 0usize);
     // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
     let mut skipped = 0usize;

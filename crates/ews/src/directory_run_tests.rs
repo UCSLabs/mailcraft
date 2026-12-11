@@ -1890,3 +1890,63 @@ fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole(
     assert!(unretained.contacts.iter().any(|c| c.id == "c-3"), "an unretained listing still reads the book on: {:?}", unretained.contacts);
     assert!(!unretained.complete, "a book the continuation can't check against its first listing isn't whole: {unretained:?}");
 }
+
+/// One contacts book, listed whole; every contact read is refused, so the book stays short.
+struct RefusedPeople;
+
+impl crate::http::HttpExchange for RefusedPeople {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String =
+                ["c-1", "c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+        }
+        Ok(crate::http::HttpResponse::new(
+            200,
+            crate::standin::response(
+                "GetItem",
+                r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#,
+            )
+            .into_bytes(),
+        ))
+    }
+}
+
+/// A run without picked public books never reaches the continuation, so it keeps the short
+/// books' listings for nobody: only a run that can merge against them holds them (#1270
+/// review).
+#[test]
+fn a_run_without_public_books_keeps_no_listings_for_a_continuation_it_cannot_make() {
+    let client = calendar_client();
+    let listings = |keep_listings: bool| {
+        let mut run = directory_run(&client, &RefusedPeople);
+        let request =
+            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        let mut room = ContactsRoom::new(0);
+        let Some(Ok((_, listed))) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, keep_listings)) else {
+            panic!("the book didn't answer")
+        };
+        assert!(out.contacts.iter().any(|d| !d.complete), "the book stays half-read: {:?}", out.contacts);
+        listed
+    };
+    let with = listings(true);
+    assert!(
+        with.values().next().is_some_and(|listed| listed.as_ref().is_some_and(|ids| ids.len() == 3)),
+        "a run that may continue keeps the short book's listing to check against: {with:?}"
+    );
+    let without = listings(false);
+    assert!(without.is_empty(), "with no public books the listing would only be held to nothing: {without:?}");
+}

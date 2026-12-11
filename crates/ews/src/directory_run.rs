@@ -496,7 +496,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut main_remote: Option<String> = None;
         let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         if request.contacts {
-            match self.read_contacts(request, mailbox, out, &mut room).await {
+            match self.read_contacts(request, mailbox, out, &mut room, public_books > 0).await {
                 Ok((main, listed)) => {
                     main_remote = main;
                     first_listed = listed;
@@ -759,13 +759,16 @@ impl<E: HttpExchange> Run<'_, E> {
     /// read is said and left as it is here; the others are read. No list says the whole mailbox
     /// was read — when the folders or a folder's contacts aren't whole, its downloads say so.
     /// The account's own books: what each brought, whether each is whole, and — for the short
-    /// ones — the ids its listing named, which the continuation merges against (#1270 review).
+    /// ones and only when `keep_listings` — the ids its listing named, which the continuation
+    /// merges against (#1270 review). Without picked public books no continuation can run, and
+    /// the listings would only be held to nothing.
     async fn read_contacts(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
+        keep_listings: bool,
     ) -> Result<(Option<String>, std::collections::HashMap<String, Option<Vec<(String, String)>>>), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (Which folder physically stood under the Contacts name in this lookup: the one the
@@ -811,7 +814,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             match self.read_book(folder, mailbox, &mut *room).await {
                 Ok((contacts, complete, listed)) => {
-                    if !complete && !listed.is_empty() {
+                    if keep_listings && !complete && !listed.is_empty() {
                         if listed.len() <= retain {
                             retain = retain.saturating_sub(listed.len());
                             first_listed.insert(book.id.clone(), Some(listed));

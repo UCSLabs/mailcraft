@@ -1025,6 +1025,57 @@ fn a_public_descriptor_claiming_the_main_calendar_is_refused() {
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
 }
 
+/// The refused main claim doesn't count as a main: the list is then no different from one that
+/// never said, and the no-main policy stands with it — an ordinary descriptor beside the refused
+/// one is not settled in as a secondary calendar either (#1270 review).
+#[test]
+fn a_refused_public_main_leaves_the_ordinary_descriptors_unsettled() {
+    let (mut s, account) = session();
+    // (The account's own main calendar comes in first, as a full run brings it.)
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-raw".into(), name: "Birthday-ish".into(), ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "a refused main claim leaves the list saying nothing: {answer}");
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.origin.id != "own-raw"),
+        "the ordinary descriptor is no secondary on a list the no-main policy can't trust: {:?}",
+        s.mailbox.calendars
+    );
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270
