@@ -751,4 +751,3 @@ fn without_an_original_in_the_text_the_signature_goes_after_a_pasted_original_li
         run(&mut s, "file.options", json!({"quoteOnReply": false}));
     }
 }
-
