@@ -715,7 +715,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // read asked for and then lost — a series read, a view refused — must not leave the
             // later calendars of this run short (#1365 review).)
             let mut trial = *room;
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut trial).await {
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &[], &mut trial).await {
                 Ok(mut download) => {
                     *room = trial;
                     download.account = request.account;
@@ -859,8 +859,12 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             let known: &[String] =
                 request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
+            // (The cut read's confirmed deletions are what this retry is also here to settle:
+            // a sighting of one of them — a listing that names it, a view, a read that brings
+            // it — is the evidence that vetoes carrying the deletion further (#1365 review).)
+            let settle: Vec<String> = at.and_then(|at| out.events.get(at)).map(|d| d.gone.clone()).unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
-            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await;
+            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &settle, &mut again).await;
             self.route = None;
             let mut download = match read {
                 Ok(download) => download,
@@ -883,6 +887,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
                     let accounted = |held: &str| fresh.contains(held) || download.gone.iter().any(|gone| gone == held);
                     if !(download.complete || old.events.iter().all(|held| accounted(held.id.as_str()))) {
+                        // (The retry can't speak for the cut read — but it saw the server. An id
+                        // it saw without confirming gone again is no longer a deletion the cut
+                        // read may authorize: the engine applies a download's deletions whatever
+                        // else the read brought. The bodies kept here stand; each such deletion
+                        // waits for a read that speaks for the calendar (#1365 review).)
+                        let confirmed: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).collect();
+                        let saw: std::collections::HashSet<&str> = download.sighted.iter().map(String::as_str).chain(fresh.iter().copied()).collect();
+                        old.gone.retain(|gone| confirmed.contains(gone.as_str()) || !saw.contains(gone.as_str()));
                         continue;
                     }
                     // (A deletion the cut read confirmed stands: the retry says nothing about
@@ -1357,7 +1369,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
     /// changed or left out of them), then a `CalendarView` of the stretch. `known`: the series
     /// the mailbox expects in it, which are asked about by name when the read doesn't bring them.
-    /// `room`: what the run may still hold; a read it cuts short is not whole.
+    /// `settle`: ids of earlier deletions this read should settle — beside `known`, the only ids
+    /// whose sighting it records. `room`: what the run may still hold; a read it cuts short is
+    /// not whole.
     pub(crate) async fn read_events(
         &mut self,
         folder: &FolderInfo,
@@ -1366,6 +1380,7 @@ impl<E: HttpExchange> Run<'_, E> {
         to: i64,
         plain: bool,
         known: &[String],
+        settle: &[String],
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
@@ -1376,6 +1391,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // spend probe room and a GetItem place on what is queued already, and leave a series
         // the run could have read unasked (#1365 review).)
         let mut queued: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (The ids this read is here to settle: the expected series and the earlier deletions a
+        // merge would carry across it. Only their sightings are recorded — a hostile listing of
+        // megabytes of ids must not pile up in the download, and a sighting of anything else
+        // says nothing the merge needs (#1365 review).)
+        let mut candidates: std::collections::HashSet<&str> = known.iter().map(String::as_str).collect();
+        candidates.extend(settle.iter().map(String::as_str));
+        let mut sighted: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut offset = 0u32;
         let mut masters_complete = false;
         let mut capped = false;
@@ -1386,13 +1408,25 @@ impl<E: HttpExchange> Run<'_, E> {
             // (An item the server listed that couldn't be read: the read isn't whole.)
             capped |= page.items.len() < page.listed;
             for item in page.items {
+                // (Whatever the listing says it is: the server named an id this read is here to
+                // settle, so an earlier "gone" for it is no longer the newest word — a listing
+                // that shows an expected series as an out-of-window single is a sighting, and
+                // the kind filter below must not hide it (#1365 review).)
+                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) {
+                    sighted.insert(item.id.clone());
+                }
                 // (A list that said nothing of the kind: read whole to know.)
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
-                if !maybe || !queued.insert(item.id.clone()) {
+                if !maybe {
                     continue;
                 }
                 if series_ids.len() < MAX_SERIES {
-                    series_ids.push(item.id);
+                    // (An id a shifted listing names twice: one slot, one read. Past the queue's
+                    // end nothing is asked for, so nothing needs holding back either — the set
+                    // stays bounded with the queue (#1365 review).)
+                    if queued.insert(item.id.clone()) {
+                        series_ids.push(item.id);
+                    }
                 } else {
                     // (More than are read: the read is not whole.)
                     capped = true;
@@ -1418,6 +1452,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let (read, all_read, gone, flipped) = self.read_whole(&series_ids, room, by_name, known, &wanted).await?;
+        // (An id the whole read brought is a sighting of the strongest kind: the server has it
+        // now, in whatever shape (#1365 review).)
+        for event in &read {
+            if sighted.len() < candidates.len() && candidates.contains(event.id.as_str()) {
+                sighted.insert(event.id.clone());
+            }
+        }
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1492,6 +1533,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                     }
                     continue;
+                }
+                // (A view that names an id this read is here to settle is a sighting too, of
+                // whatever it shows it as (#1365 review).)
+                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) {
+                    sighted.insert(item.id.clone());
                 }
                 if listed.len().saturating_add(reused.len()) >= left {
                     // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
@@ -1654,10 +1700,12 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         download.events.extend(kept);
-        // (Every id this read saw on the server, listed or viewed, kept or not: a merge that
-        // carries an earlier deletion across this read must not carry it past a sighting the
-        // server gave here (#1365 review).)
-        download.sighted = seen.iter().chain(queued.iter()).cloned().collect();
+        // (The ids this read came to settle that it saw on the server — listed whatever they
+        // turned out to be, viewed, or read whole, kept or not: a merge that carries an earlier
+        // deletion across this read must not carry it past a sighting the server gave here.
+        // Only those, so a hostile listing bounds nothing of the download's size (#1365
+        // review).)
+        download.sighted = sighted.into_iter().collect();
         cap_download(&mut download);
         Ok(download)
     }

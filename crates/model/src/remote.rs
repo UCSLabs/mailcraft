@@ -447,9 +447,10 @@ pub struct EventsDownload {
     /// series that turned into a single outside the stretch). They go here too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gone: Vec<String>,
-    /// Every id this read saw on the server — listed or viewed, kept or not. Never sent: the
-    /// reader's own note, so a merge within its run carries an earlier deletion no further
-    /// than the last sighting (#1365 review).
+    /// The ids this read came to settle — the expected ones and the deletions carried across
+    /// it — that it saw on the server: listed whatever they turned out to be, viewed, or read
+    /// whole, kept or not. Never sent: the reader's own note, so a merge within its run carries
+    /// an earlier deletion no further than the last sighting (#1365 review).
     #[serde(skip)]
     pub sighted: Vec<String>,
     /// The events say what categories they have. When not (a server that couldn't be asked for

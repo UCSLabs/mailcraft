@@ -4881,10 +4881,13 @@ impl Mailbox {
 
     pub fn default_calendar(&self) -> Option<Id> {
         // (A copy of a calendar on the web is read-only: never where an event goes unasked. A
-        // picked public folder's mirror is such a copy too, and worse: closing the pick takes
-        // the calendar and everything standing on it, so an appointment repaired into one is
-        // lost with it (#1365 review).)
-        self.calendars.iter().find(|c| !c.is_subscribed() && c.group != crate::PUBLIC_GROUP).map(|c| c.id)
+        // public folder's mirror is such a copy too, and worse: closing the pick takes the
+        // calendar and everything standing on it, so an appointment repaired into one is lost
+        // with it (#1365 review). What stands aside is the mirror — a read-only calendar under
+        // that group's label — not every calendar whose server group happens to carry the
+        // label: a writable Microsoft calendar in a group named like the public folders is a
+        // perfectly good place for an appointment (#1365 review).)
+        self.calendars.iter().find(|c| !c.is_subscribed() && !(c.group == crate::PUBLIC_GROUP && c.rights != crate::Rights::Edit)).map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.

@@ -3915,7 +3915,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             }
         }
         "publicFolders.list" => {
-            let a = p::id(params, "account")
+            // (Named as the browse will resolve it: with no account given, the first eligible
+            // one — the owner is never asked about an account only the code can name (#1365
+            // review).)
+            let a = crate::cmd::public_folders::account_of(s, params)
+                .ok()
                 .and_then(|a| s.mailbox.account(a))
                 .map_or_else(|| "the account's".to_string(), |a| format!("{}'s", clip(&a.email, 80)));
             format!(

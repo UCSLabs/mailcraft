@@ -1366,6 +1366,17 @@ fn no_listing_question_without_an_eligible_account() {
     assert!(crate::agent::bind::Shown::new(&s, "publicFolders.list", &params, &what).is_none());
 }
 
+/// A listing question with no account in its params names the account the browse resolves to
+/// by the fallback — the same one the answer is bound to — instead of "the account's": the
+/// owner is asked about the mailbox they can see (#1365 review).
+#[test]
+fn the_fallback_listing_question_names_the_account_it_resolves_to() {
+    let (s, account) = session();
+    let named = crate::agent::describe(&s, "publicFolders.list", &json!({"account": account}));
+    let fallback = crate::agent::describe(&s, "publicFolders.list", &json!({}));
+    assert_eq!(fallback, named, "a question without an account names the one its browse resolves to: {fallback}");
+}
+
 /// A refused agent undo restores the mailbox and the stacks, so the browse the owner asked for
 /// must stand with them: the pending listing is the owner's, not the refused step's (#1270
 /// review).

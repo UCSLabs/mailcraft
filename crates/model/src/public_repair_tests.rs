@@ -168,10 +168,13 @@ fn events_under_an_ambiguous_account_id_are_not_deleted() {
         mb.accounts.push(Account { id: OUT_OF_RANGE, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
     }
     for remote in ["pf-holidays", "pf-birthdays"] {
+        // (Read-only, as every public folder's descriptor brings it: a writable calendar whose
+        // server group merely carries the label is nobody's mirror.)
         mb.calendars.push(Calendar {
             id: OUT_OF_RANGE,
             name: "Public".into(),
             group: PUBLIC_GROUP.into(),
+            rights: crate::Rights::Read,
             origin: Origin { account: OUT_OF_RANGE, id: remote.into(), ..Default::default() },
             ..Default::default()
         });
@@ -1108,4 +1111,28 @@ fn a_repaired_orphan_avoids_the_public_mirror() {
     assert_ne!(held.calendar, 80, "the orphan isn't filed in the public mirror");
     assert!(mb.calendar(held.calendar).is_some_and(|c| c.group != PUBLIC_GROUP), "it stands on a calendar of the mailbox's own: {:?}", held.calendar);
     assert!(mb.calendars.iter().any(|c| c.id == 80), "the picked mirror itself is kept");
+}
+
+/// A writable calendar whose server group merely carries the public folders' label stays a
+/// place for events: what stands aside is the read-only mirror, not every calendar under the
+/// name (#1365 review). (A server other than Exchange names its calendar groups itself, and
+/// one of them can carry the label; repair leaves such a calendar as ordinary.)
+#[test]
+fn a_writable_calendar_named_like_the_public_group_stays_the_default() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Jmap, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 80,
+        name: "Team days".into(),
+        group: PUBLIC_GROUP.into(),
+        rights: crate::Rights::Edit,
+        origin: Origin { account: 7, id: "cal-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: 999, title: "Orphan".into(), ..Default::default() }));
+    mb.repair();
+    let held = mb.event(90).expect("the appointment stands");
+    assert_eq!(held.calendar, 80, "an ordinary writable calendar isn't skipped for its group's name");
+    assert_eq!(mb.calendar(80).map(|c| c.rights), Some(crate::Rights::Edit), "and repair leaves an unpicked calendar's rights alone");
+    assert_eq!(mb.calendars.len(), 1, "no second calendar is made for what is already here");
 }
