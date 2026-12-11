@@ -773,7 +773,7 @@ msgstr "לא ניתן להעלות מכאן ללוח השנה של השרת פג
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "A message asking to unsubscribe goes from {from} to {to}, through your Outbox."
-msgstr "הודעה המבקשת לבטל את המינוי תישלח מ־{from} אל {to}, דרך תיבת הדואר היוצא."
+msgstr "הודעה המבקשת לבטל את ההרשמה תישלח מ־{from} אל {to}, דרך תיבת הדואר היוצא."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -1965,7 +1965,7 @@ msgstr "לארכיון מקוון אין תשובות אוטומטיות משל�
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "An unsubscribe is already on its way."
-msgstr "בקשה לביטול המינוי כבר בדרכה."
+msgstr "בקשה לביטול ההרשמה כבר בדרכה."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -2501,13 +2501,13 @@ msgstr "בדיקת הזמינות של משתתפים אחרים נעצרה בא
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "Asking the server when everybody is free…"
-msgstr "שואל את השרת מתי כולם פנויים…"
+msgstr "בדיקה מול השרת מתי כולם פנויים…"
 
 #. interface
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "Asking the server…"
-msgstr "פונה לשרת…"
+msgstr "פנייה לשרת…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -7695,7 +7695,7 @@ msgstr "אחזר משימה"
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
-msgstr "מתכונן…"
+msgstr "הכנה…"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -8381,7 +8381,7 @@ msgstr "אופן החתימה של חשבון זה נשמר, אך לא ניתן 
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "How to unsubscribe"
-msgstr "איך לבטל מנוי"
+msgstr "אופן ביטול ההרשמה"
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -9837,7 +9837,7 @@ msgstr "הצגת לוח שנה זה מעל האחרים"
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Laying out the pages…"
-msgstr "מסדר את העמודים…"
+msgstr "סידור העמודים…"
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
@@ -10491,7 +10491,7 @@ msgstr "MailCraft עדיין אינו תומך ב־POP. יש להשתמש במק
 #: crates/ui-egui/src/microsoft_removed.rs
 #, fuzzy
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
-msgstr "MailCraft שכחה את הכניסה של {address} במחשב הזה. Microsoft שומרת אותה עד שתפוג; כדי לסיים אותה עכשיו, הסירו את הגישה של MailCraft בדף של Microsoft."
+msgstr "MailCraft שכח את ההתחברות של {address} במחשב הזה. Microsoft שומרת אותה עד שתפוג; כדי לסיים אותה עכשיו, יש להסיר את הגישה של MailCraft בדף של Microsoft."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -13139,13 +13139,13 @@ msgstr "עדיין לא נתמך"
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Not unsubscribed"
-msgstr "המנוי לא בוטל"
+msgstr "ההרשמה לא בוטלה"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Not unsubscribed."
-msgstr "המינוי לא בוטל."
+msgstr "ההרשמה לא בוטלה."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -13343,7 +13343,7 @@ msgstr "דבר לא הועתק או נגזר: יש להעתיק או לגזור 
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Nothing was done: these senders have {n} messages in this folder, and Delete All and Move All take at most {max} at once. Tick fewer senders, or delete or move some of their messages from the message list first."
-msgstr "לא בוצע דבר: לשולחים אלה יש {n} הודעות בתיקייה זו, ומחיקת הכול והעברת הכול מטפלות לכל היותר ב-{max} בבת אחת. סמנו פחות שולחים, או מחקו או העבירו תחילה חלק מההודעות שלהם מרשימת ההודעות."
+msgstr "לא בוצע דבר: לשולחים אלה יש {n} הודעות בתיקייה זו, ומחיקת הכול והעברת הכול מטפלות לכל היותר ב-{max} בבת אחת. יש לסמן פחות שולחים, או למחוק או להעביר תחילה חלק מההודעות שלהם מרשימת ההודעות."
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -13493,7 +13493,7 @@ msgstr "לא מקוון"
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
-msgstr "לרוב ארוכה משם המארח של הספק, עם נתיב של realm או של יישום: הזינו אותה כפי שהספק מציג אותה, עד הלוכסן האחרון."
+msgstr "לרוב ארוכה משם המארח של הספק, עם נתיב של realm או של יישום: יש להזין אותה כפי שהספק מציג אותה, עד הלוכסן האחרון."
 
 #. name
 #: crates/time/src/lib.rs
@@ -13709,13 +13709,13 @@ msgstr "\"חיפוש מועד\" זמין רק בפגישות שאתה מארגן
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "Only accounts you choose are added."
-msgstr "רק חשבונות שתבחר מתווספים."
+msgstr "מתווספים רק החשבונות שנבחרו."
 
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "Only an unsubscribe by mail is sent from here: one click and a web page are the window's."
-msgstr "מכאן נשלחת רק בקשת ביטול מינוי בדוא״ל: ביטול בלחיצה אחת או דרך דף אינטרנט מבוצעים בחלון ההודעה."
+msgstr "מכאן נשלחת רק בקשת ביטול הרשמה בדוא״ל: ביטול בלחיצה אחת או דרך דף אינטרנט מבוצעים בחלון ההודעה."
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
@@ -14057,7 +14057,7 @@ msgstr "פתיחה ב־GitHub"
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Open one of its messages to unsubscribe there."
-msgstr "פתחו אחת מהודעותיו כדי לבטל מנוי שם."
+msgstr "כדי לבטל הרשמה, יש לפתוח אחת מההודעות של השולח ולבטל את ההרשמה משם."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16003,13 +16003,13 @@ msgstr "שינוי שם של קטגוריה בשרת: {done} מתוך {total} ה
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Renewing the sign-in…"
-msgstr "מחדש את ההתחברות…"
+msgstr "חידוש ההתחברות…"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Renewing the sign-in… If it can't be renewed, sign in on the page that opens in your browser."
-msgstr "מחדש את הכניסה… אם לא ניתן לחדש אותה, יש להיכנס בדף שנפתח בדפדפן."
+msgstr "חידוש ההתחברות… אם לא ניתן לחדש אותה, יש להתחבר בדף שנפתח בדפדפן."
 
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
@@ -18759,7 +18759,7 @@ msgstr "הכניסה מתבצעת בדף של Microsoft בדפדפן אינטר�
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
-msgstr "הכניסה מתבצעת בדף של ספק הזהות בדפדפן אינטרנט, ולא ניתן היה להפעיל אף דפדפן במחשב הזה. ודאו שיש בו דפדפן ברירת מחדל, ואז נסו שוב."
+msgstr "ההתחברות מתבצעת בדף של ספק הזהות בדפדפן אינטרנט, ולא ניתן היה להפעיל אף דפדפן במחשב הזה. יש לוודא שמוגדר בו דפדפן ברירת מחדל ולנסות שוב."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19155,7 +19155,7 @@ msgstr "שעת התחלה:"
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Starting…"
-msgstr "מתחיל…"
+msgstr "התחלה…"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/forms.rs
@@ -19281,7 +19281,7 @@ msgstr "הופסק; ימשיך מכאן בפעם הבאה"
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
-msgstr "עוצר…"
+msgstr "עצירה…"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -20949,7 +20949,7 @@ msgstr "שרת הרשימה קיבל את הבקשה. ייתכן שיידרשו 
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "The lists not yet asked aren't asked; the one being asked still is."
-msgstr "הרשימות שעדיין לא נשאלו לא יישאלו; זו שנשאלת עדיין תישאל."
+msgstr "לא יישלחו בקשות ביטול הרשמה לרשימות שעדיין לא נשלחה אליהן בקשה; הבקשה שכבר מתבצעת תימשך."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -21617,7 +21617,7 @@ msgstr "השרת השיב, אך לא כשרת Exchange. יש לבדוק את כ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
-msgstr "השרת לא יכול לשמור את השינוי הזה: {why}. בטלו את הסימון בתיבה כדי להסיר את הכלל מהשרת ולהפעיל אותו במחשב הזה, כל עוד MailCraft פתוח."
+msgstr "השרת לא יכול לשמור את השינוי הזה: {why}. יש לבטל את הסימון בתיבה כדי להסיר את הכלל מהשרת ולהפעיל אותו במחשב הזה, כל עוד MailCraft פתוח."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22507,7 +22507,7 @@ msgstr "חשבון זה אינו משתמש בכניסה באמצעות Google."
 #: crates/engine/src/cmd/unsubscribe.rs
 #, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
-msgstr "חשבון זה אינו שולח דואר מתוך MailCraft, ולכן אינו יכול לבטל מנוי בדוא״ל."
+msgstr "חשבון זה אינו שולח דואר מתוך MailCraft, ולכן אינו יכול לבטל הרשמה בדוא״ל."
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -22753,7 +22753,7 @@ msgstr "גרסה זו אינה יכולה להתחבר לסוג חשבון זה.
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "This build can't unsubscribe in one click."
-msgstr "גרסה זו אינה יכולה לבטל מנוי בלחיצה אחת."
+msgstr "גרסה זו אינה יכולה לבטל הרשמה בלחיצה אחת."
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -23589,7 +23589,7 @@ msgstr "סימון כל השולחים ברשימה"
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Tick senders to unsubscribe from their lists, or to delete or move all their messages in this folder."
-msgstr "סמנו שולחים כדי לבטל מנוי ברשימות שלהם, או למחוק או להעביר את כל ההודעות שלהם בתיקייה זו."
+msgstr "יש לסמן שולחים כדי לבטל את ההרשמה לרשימות שלהם, או למחוק או להעביר את כל ההודעות שלהם בתיקייה זו."
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23607,7 +23607,7 @@ msgstr "יש לסמן את לוח השנה של תיבת דואר משותפת �
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Tidying the mailbox's content folder…"
-msgstr "מסדר את תיקיית התוכן של תיבת הדואר…"
+msgstr "סידור תיקיית התוכן של תיבת הדואר…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24233,7 +24233,7 @@ msgstr "יש לבטל את ההרשמה בדף הרשימה בדפדפן."
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Unsubscribed"
-msgstr "המנוי בוטל"
+msgstr "ההרשמה בוטלה"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -25877,13 +25877,13 @@ msgstr "כרטיס איש קשר שומר לכל היותר 32 מפתחות"
 #: crates/engine/src/cmd/graph_drafts.rs
 #, fuzzy
 msgid "a copy saved on the server before, not Encrypted, is in Drafts there and the server wouldn't let it be taken away: delete it there"
-msgstr "עותק שנשמר קודם בשרת, לא מוצפן, נמצא שם בטיוטות והשרת לא איפשר להסיר אותו: מחקו אותו שם"
+msgstr "עותק שנשמר קודם בשרת, לא מוצפן, נמצא שם בטיוטות והשרת לא איפשר להסיר אותו: יש למחוק אותו שם"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "a copy saved on the server before, not Encrypted, is still there, in Drafts: delete it there"
-msgstr "עותק שנשמר קודם בשרת, לא מוצפן, עדיין שם, בטיוטות: מחקו אותו משם"
+msgstr "עותק שנשמר קודם בשרת, לא מוצפן, עדיין שם, בטיוטות: יש למחוק אותו משם"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -28556,7 +28556,7 @@ msgstr "כתובת ספק הזהויות (המנפיק) אינה יכולה לה
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
 msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
-msgstr "ספק הזהות אינו מתאר את עצמו בכתובות הרגילות: בדקו את הכתובת שלו, שלרוב ארוכה משם המארח (כתובת של realm או של יישום), או הזינו את כתובות הכניסה שלו"
+msgstr "ספק הזהות אינו מתאר את עצמו בכתובות הרגילות: יש לבדוק את הכתובת שלו, שלרוב ארוכה משם המארח (כתובת של realm או של יישום), או להזין את כתובות ההתחברות שלו"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
@@ -28622,7 +28622,7 @@ msgstr "התיאור של ספק הזהויות מציין מנפיק שונה �
 #: crates/net/src/oauth/discovery.rs
 #, fuzzy
 msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
-msgstr "התיאור של ספק הזהות מציין מנפיק אחר, {named}, מהכתובת שהוזנה: בדקו את הכתובת, תו אחר תו"
+msgstr "התיאור של ספק הזהות מציין מנפיק אחר, {named}, מהכתובת שהוזנה: יש לבדוק את הכתובת, תו אחר תו"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/discovery.rs
