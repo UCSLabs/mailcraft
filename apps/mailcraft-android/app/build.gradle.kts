@@ -14,8 +14,10 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.detekt)
-    alias(libs.plugins.paparazzi)
 }
+
+// Screenshot tests: see the root build file; absent from a release build.
+if (!(findProperty("mailcraft.release") as String?).toBoolean()) apply(plugin = "app.cash.paparazzi")
 
 val appVersion = (findProperty("versionName") as String?) ?: "0.12.0"
 val repoRoot: File = rootProject.projectDir.resolve("../..").canonicalFile

@@ -129,6 +129,8 @@ crates/net/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/https.rs 4  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/google.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
+crates/net/src/oauth/custom.rs 2  # an identity provider's reply (JSON), not a message's
+crates/net/src/oauth/discovery.rs 4  # an identity provider's description fetched over HTTP, not a message's
 crates/net/src/gmail.rs 1  # a Gmail API reply's body (JSON), not a message's
 crates/net/src/pictures.rs 3  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/report.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's

@@ -539,6 +539,32 @@ fn an_oauth_account_signs_in_with_its_token() {
 }
 
 #[test]
+fn a_temporary_sign_in_failure_is_not_a_refused_password() {
+    // "454 4.7.0" is "try later": the window forgets a saved password only when the run says the
+    // server refused it, so a busy server mustn't say so (#2079).
+    let smtp = Fake::smtp(SmtpWorld { busy_sign_in: true, ..smtp_world() });
+    let mut busy = request(account(None, Some(&smtp)), local_folders());
+    busy.outbox = vec![hello()];
+    let result = sync(&busy);
+    assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    // The message waits for the next run.
+    assert!(result.sent.is_empty() && result.unsure.is_empty());
+    assert!(smtp.world().delivered.is_empty());
+    let error = send(&account(None, Some(&smtp)), PASSWORD, &hello()).unwrap_err();
+    assert!(!error.is_refused_sign_in(), "{error:?}");
+
+    // A wrong password still is one.
+    let smtp = Fake::smtp(smtp_world());
+    let mut wrong = request(account(None, Some(&smtp)), local_folders());
+    wrong.password = "not-the-password".into();
+    wrong.outbox = vec![hello()];
+    let result = sync(&wrong);
+    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+    assert!(result.sent.is_empty());
+}
+
+#[test]
 fn google_xoauth2_reuses_imap_smtp_without_sending_a_password() {
     let (imap, smtp) = token_servers();
     let mut account = oauth_account(Some(&imap), Some(&smtp));
@@ -599,6 +625,7 @@ fn oauth_destinations_cannot_cross_providers_or_protocols() {
         let expected = match provider {
             OAuthProvider::Google => "Google OAuth access tokens may only be sent",
             OAuthProvider::Microsoft => "a Microsoft sign-in is only used",
+            OAuthProvider::Custom => "a sign-in with your identity provider",
         };
         for error in [test_account(&account, TOKEN).unwrap_err(), send(&account, TOKEN, &hello()).unwrap_err()] {
             assert!(matches!(&error, NetError::Config(why) if why.to_string().starts_with(expected)), "{provider:?}: {error:?}");
@@ -2207,6 +2234,33 @@ fn many_changes_go_up_in_few_commands() {
         let body = String::from_utf8(body_of(done.new_uid).unwrap()).unwrap();
         assert!(body.contains(&format!("Subject: Message {}\r\n", done.uid)), "{done:?}");
     }
+}
+
+#[test]
+fn the_provider_can_keep_sent_copies_without_an_imap_append() {
+    let imap = two_way(true, true);
+    let smtp = Fake::smtp(smtp_world());
+    let folders = synced_folders(&imap);
+    imap.world().refuse = vec!["APPEND".into()];
+    let account = Account { skip_sent_append: true, ..account(Some(&imap), Some(&smtp)) };
+    let outgoing = Message { message_id: "mirrored@example.org".into(), ..hello() };
+    let request = SyncRequest { outbox: vec![outgoing], ..request(account, folders) };
+    let mut result = SyncResult::default();
+    sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        if !piece.sent.is_empty() {
+            // The provider mirrors the message it just accepted over SMTP.
+            let body = smtp.world().delivered[0].data.as_bytes().to_vec();
+            let copy = FakeMessage { body, ..message(4, "\\Seen", "Hello") };
+            imap.world().mailbox("Sent Items").messages.push(copy);
+        }
+        result.absorb(piece);
+    });
+
+    assert!(result.errors.is_empty() && result.unfiled.is_empty(), "{result:?}");
+    assert_eq!((result.sent.as_slice(), result.filed.as_slice()), (&[9][..], &[9][..]));
+    assert_eq!((smtp.world().delivered.len(), sent(&imap, "APPEND")), (1, 0));
+    let copy = &delta(&result, "Sent Items").new[0];
+    assert_eq!((copy.uid, copy.message_id.as_str()), (4, "mirrored@example.org"));
 }
 
 #[test]

@@ -18,6 +18,7 @@ mod followup;
 mod snooze;
 #[path = "category_sweep.rs"]
 mod sweep;
+use crate::oauth::{ClientAuth, SaslChoice};
 use crate::sync::{RemoteFlags, same_category};
 use crate::{
     Action, Answers, Calendar, Contact, DavServer, Event, EwsServer, Id, JmapServer, KeepOffline, Message, ModelError, Rgb, Rule, Signature, Task,
@@ -570,6 +571,9 @@ pub struct Account {
     /// server.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_own_sign_in: bool,
+    /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sent_append: bool,
     /// The signature new messages start with (a [`Signature`] name; empty for none).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signature: String,
@@ -799,6 +803,13 @@ fn read_accounts<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Ve
     let written = crate::load_limit::capped_vec::<_, serde_json::Value>(deserializer)?;
     let mut accounts = Vec::with_capacity(written.len());
     for mut value in written {
+        // (An IMAP account that signs in with an own identity provider is written with a kind of
+        // its own, which earlier versions don't know and so keep whole: it is an IMAP account.)
+        if value.get("kind").and_then(serde_json::Value::as_str) == Some(crate::oauth::OWN_SIGN_IN_KIND)
+            && let Some(fields) = value.as_object_mut()
+        {
+            fields.insert("kind".into(), serde_json::Value::String("imap".into()));
+        }
         // (An online archive is written with a kind of its own, which versions without archives
         // don't know and so keep whole: it is an Exchange server account's, #1818.)
         if value.get("kind").and_then(serde_json::Value::as_str) == Some(crate::archive::ARCHIVE_KIND)
@@ -843,6 +854,15 @@ fn write_accounts<S: serde::Serializer>(accounts: &[Account], serializer: S) -> 
                 let mut fields = fields.clone();
                 fields.insert("id".into(), account.id.into());
                 list.serialize_element(&fields)?;
+            }
+            // (Only an IMAP account's: one of another kind a file named an unknown provider for
+            // keeps its kind, #1844 review.)
+            None if account.kind == AccountKind::Imap && account.signs_in_with_own_provider() => {
+                let mut value = serde_json::to_value(account).map_err(serde::ser::Error::custom)?;
+                if let Some(fields) = value.as_object_mut() {
+                    fields.insert("kind".into(), serde_json::Value::String(crate::oauth::OWN_SIGN_IN_KIND.into()));
+                }
+                list.serialize_element(&value)?;
             }
             None if account.is_archive() => {
                 let mut value = serde_json::to_value(account).map_err(serde::ser::Error::custom)?;
@@ -1029,6 +1049,23 @@ impl Account {
         if user.is_empty() { self.email.trim() } else { user }
     }
 
+    /// Whether it signs in with an identity provider of the owner's own
+    /// ([`OAuthProvider::Custom`]).
+    pub fn signs_in_with_own_provider(&self) -> bool {
+        self.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Custom)
+    }
+
+    /// The account's incoming or outgoing server that is Microsoft's or Google's
+    /// ([`crate::is_microsoft_or_google_host`]): one a sign-in with an own identity provider is
+    /// never sent to, so such an account can't name it (#1844 review).
+    pub fn microsoft_or_google_server(&self) -> Option<&str> {
+        [self.incoming.as_ref(), self.outgoing.as_ref()]
+            .into_iter()
+            .flatten()
+            .map(|server| server.host.as_str())
+            .find(|host| crate::is_microsoft_or_google_host(host))
+    }
+
     /// The name the outgoing server knows the owner by: its own when the account says it has one
     /// ([`Account::outgoing_own_sign_in`]) and a name is given, else [`Account::login`].
     pub fn outgoing_login(&self) -> &str {
@@ -1057,6 +1094,11 @@ pub enum OAuthProvider {
     Microsoft,
     /// Gmail and Google Workspace over IMAP/SMTP XOAUTH2.
     Google,
+    /// The owner's own identity provider (an OpenID Connect or OAuth 2.0 server such as Keycloak
+    /// or Authentik) in front of their own IMAP and SMTP servers: its addresses, the client id
+    /// registered there and the rest are the account's own settings ([`OAuth::issuer`] and on),
+    /// not built in. Only an IMAP account signs in with one.
+    Custom,
 }
 
 impl OAuth {
@@ -1080,6 +1122,7 @@ impl OAuthProvider {
         match s.trim().to_ascii_lowercase().as_str() {
             "microsoft" | "outlook" | "office365" | "microsoft365" => Some(OAuthProvider::Microsoft),
             "google" | "gmail" | "googleworkspace" => Some(OAuthProvider::Google),
+            "custom" | "generic" | "oidc" | "own" => Some(OAuthProvider::Custom),
             _ => None,
         }
     }
@@ -1088,6 +1131,7 @@ impl OAuthProvider {
         match self {
             OAuthProvider::Microsoft => "microsoft",
             OAuthProvider::Google => "google",
+            OAuthProvider::Custom => "custom",
         }
     }
 
@@ -1095,6 +1139,7 @@ impl OAuthProvider {
         match self {
             OAuthProvider::Microsoft => "Microsoft",
             OAuthProvider::Google => "Google",
+            OAuthProvider::Custom => "your identity provider",
         }
     }
 }
@@ -1104,6 +1149,10 @@ impl OAuthProvider {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OAuth {
+    /// Who signs the owner in. A file that names one this version doesn't know reads as
+    /// [`OAuthProvider::Custom`] with no addresses, which signs in nowhere until it is set up
+    /// again: never as Microsoft, whose page and hosts it would otherwise be given.
+    #[serde(deserialize_with = "crate::oauth::provider_read")]
     pub provider: OAuthProvider,
     /// The application (client) id presented to the provider; empty means the build's own.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1116,6 +1165,53 @@ pub struct OAuth {
     /// never the directory's id.
     #[serde(skip_serializing_if = "Directory::is_unknown", deserialize_with = "crate::sync::lenient_or_default")]
     pub directory: Directory,
+    /// [`OAuthProvider::Custom`]: the identity provider's own address (its issuer), from which
+    /// its sign-in and token addresses are found (OpenID Connect Discovery, RFC 8414). Empty when
+    /// the two addresses were typed by hand instead.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub issuer: String,
+    /// [`OAuthProvider::Custom`]: the page the owner signs in on (the authorization endpoint),
+    /// as found from the issuer or typed.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub authorize: String,
+    /// [`OAuthProvider::Custom`]: where a code or a refresh token is traded for tokens.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub token: String,
+    /// [`OAuthProvider::Custom`]: where a refresh token is given back when the account is
+    /// removed (RFC 7009); empty for none.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub revoke: String,
+    /// [`OAuthProvider::Custom`]: what the tokens are asked for on top of
+    /// [`crate::oauth::CUSTOM_SCOPE`], separated by spaces; empty for nothing more.
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub scopes: String,
+    /// [`OAuthProvider::Custom`]: which of [`crate::oauth::CUSTOM_SCOPE`] the tokens are asked
+    /// for, separated by spaces, when the provider's description lists the scopes it has and some
+    /// of those aren't among them (a server may refuse a scope it doesn't know, RFC 6749 §3.3);
+    /// `None` for all of them.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub base_scopes: Option<String>,
+    /// [`OAuthProvider::Custom`]: how the mail servers are given the token.
+    #[serde(skip_serializing_if = "SaslChoice::is_auto", deserialize_with = "crate::sync::lenient_or_default")]
+    pub mechanism: SaslChoice,
+    /// [`OAuthProvider::Custom`]: the port on this computer the provider's page sends the owner
+    /// back to; `None` for any free one (what a provider that follows RFC 8252 §7.3 allows).
+    /// Microsoft's and Google's sign-ins always take any free one: theirs is ignored, and dropped
+    /// by [`Mailbox::repair`].
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub redirect_port: Option<u16>,
+    /// [`OAuthProvider::Custom`]: whether a client secret for it is kept in the system's
+    /// credential store. Never the secret itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not", deserialize_with = "crate::sync::lenient_or_default")]
+    pub has_secret: bool,
+    /// [`OAuthProvider::Custom`]: how the client secret is sent to the token and revocation
+    /// addresses: in the `Authorization` header unless the provider takes it only in the form.
+    #[serde(skip_serializing_if = "ClientAuth::is_basic", deserialize_with = "crate::sync::lenient_or_default")]
+    pub client_auth: ClientAuth,
+    /// [`OAuthProvider::Custom`]: the provider says its page names itself when it sends the
+    /// owner back (RFC 9207), so an answer that doesn't is refused.
+    #[serde(skip_serializing_if = "std::ops::Not::not", deserialize_with = "crate::sync::lenient_or_default")]
+    pub issuer_in_response: bool,
 }
 
 /// A change made here to what a Microsoft account's server has that comparing with what the
@@ -5978,6 +6074,15 @@ impl Mailbox {
         }
         if self.migrate_junk_lists() {
             fixed.push("Safe and Blocked Senders moved to each account".to_string());
+        }
+        // A redirect port is an own identity provider's alone: one an older version stored for a
+        // Microsoft or Google sign-in, which always takes any free port, is dropped (#1844 review).
+        let mut ports = false;
+        for o in self.accounts.iter_mut().filter_map(|a| a.oauth.as_mut()).filter(|o| o.provider != OAuthProvider::Custom) {
+            ports |= o.redirect_port.take().is_some();
+        }
+        if ports {
+            fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
         }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {

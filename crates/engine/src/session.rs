@@ -221,6 +221,18 @@ pub enum Pane {
     Off,
 }
 
+/// Which message is selected after the one selected leaves the list (Archive, Delete, Move…;
+/// File › Options › Mail, #1604): the list's rows, whatever it is sorted by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AfterRemoval {
+    /// The row that takes its place, the one below.
+    #[default]
+    Below,
+    /// The nearest row above it.
+    Above,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CalView {
@@ -1034,6 +1046,13 @@ pub struct Prefs {
     pub work_end: u8,
     /// Opening a message in the reading pane marks it read.
     pub mark_read_on_open: bool,
+    /// Which message is selected after the selected one is archived, deleted or moved (#1604).
+    pub after_removal: AfterRemoval,
+    /// How many seconds a message stays in the reading pane before it is marked read (#1757,
+    /// at most [`READ_DELAY_MAX`]); 0 marks it at once. A message opened in a window of its own is
+    /// marked at once whatever this says.
+    #[serde(skip_serializing_if = "is_zero_u32")]
+    pub read_delay: u32,
     /// Reminder a new appointment gets, in minutes before it starts.
     pub default_reminder: Option<u32>,
     /// Put the original message under a reply.
@@ -1130,6 +1149,10 @@ pub struct Prefs {
     pub undo_send_secs: u8,
 }
 
+/// The longest wait File › Options takes before a message in the reading pane is marked read, in
+/// seconds ([`Prefs::read_delay`]).
+pub const READ_DELAY_MAX: u32 = 999;
+
 impl Default for Prefs {
     fn default() -> Self {
         Prefs {
@@ -1142,6 +1165,8 @@ impl Default for Prefs {
             work_start: 8,
             work_end: 17,
             mark_read_on_open: true,
+            after_removal: AfterRemoval::Below,
+            read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
             auto_lists: true,
@@ -1541,6 +1566,13 @@ pub struct Session {
     /// has done ([`Session::mark_opened`]): selecting is a reading command, so that a click or
     /// an arrow key doesn't copy the mailbox and compare it afterwards.
     pub(crate) opened: Option<Id>,
+    /// The unread message the reading pane shows, waiting for File › Options' seconds to pass
+    /// before it is marked read ([`Session::read_waiting`], #1757).
+    pub(crate) waiting_read: Option<(Id, u64)>,
+    /// How many times a message started waiting in [`Session::waiting_read`]: the second half of
+    /// what [`Session::read_waiting`] names, so that the same message selected again starts its
+    /// wait again.
+    pub(crate) read_waits: u64,
     /// The known correspondents, and the sender warnings worked out against them
     /// ([`Session::sender_warnings`]). Never saved.
     pub(crate) sender_checks: crate::sender_warnings::SenderChecks,
@@ -1865,6 +1897,8 @@ impl Session {
             threads_cache: Default::default(),
             list_builds: 0,
             opened: None,
+            waiting_read: None,
+            read_waits: 0,
             sender_checks: Default::default(),
             lifted: Default::default(),
             shown: None,
@@ -2159,6 +2193,14 @@ impl Session {
     /// The message the reading pane shows.
     pub fn focused_message(&self) -> Option<&Message> {
         self.sel.focus().and_then(|id| self.mailbox.message(id))
+    }
+
+    /// The unread message the reading pane shows while File › Options waits a number of seconds
+    /// before marking it read (#1757): the host counts them from when this first names it, and
+    /// then runs `mail.markShownRead`. With it, a number that changes each time a message starts
+    /// waiting, the same one selected again too. None when nothing waits.
+    pub fn read_waiting(&self) -> Option<(Id, u64)> {
+        self.waiting_read
     }
 
     /// The messages the list in view keeps though they may no longer match the filter or the
