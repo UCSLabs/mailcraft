@@ -935,6 +935,8 @@ const WRITTEN_PARAMS: &[&str] = &[
     "clientId",
     "provider", // GOA provider identifier, checked by account.add.
     "tenant",
+    "scopes",
+    "baseScopes",
     "session",
     "remember",
     "showAs",

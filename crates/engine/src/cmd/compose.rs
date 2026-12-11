@@ -593,7 +593,7 @@ impl Written {
             content_id: cid.clone(),
             inline: true,
             data: picture.0.clone(),
-            kept: None,
+            ..Default::default()
         });
         Some(cid)
     }
@@ -2153,7 +2153,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: picture_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     if c.format == BodyFormat::Html
@@ -2165,7 +2165,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: signature_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     // A forward carries the whole original: in Plain Text, where nothing shows them in place, the

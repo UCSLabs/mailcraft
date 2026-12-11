@@ -951,6 +951,12 @@ msgid "A short note with the link to that page, to paste into mail or chat. Mail
 msgstr "მოკლე შეტყობინება იმ გვერდის ბმულით, წერილში ან ჩატში ჩასასმელად. MailCraft თავად არაფერს აგზავნის."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "A sign-in with your own identity provider is never sent to Microsoft's or Google's mail servers: change the servers above to your own."
+msgstr "თქვენი საკუთარი იდენტობის პროვაიდერით შესვლა არასოდეს იგზავნება Microsoft-ის ან Google-ის ფოსტის სერვერებზე: შეცვალეთ ზემოთ მოცემული სერვერები თქვენი საკუთარით."
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "A text signature file is at most 10,000 characters."
@@ -1517,16 +1523,36 @@ msgid "After Send, a message waits in the Outbox for this long and shows Undo. O
 msgstr "„გაგზავნის“ შემდეგ წერილი ამდენ ხანს ელოდება „გასაგზავნებში“ და ჩანს „დაბრუნება“. „გამორთული“ მას მომდევნო „გაგზავნა/მიღებისას“ აგზავნის."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After moving or deleting"
+msgstr "გადატანის ან წაშლის შემდეგ"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "After you accept, tentatively accept or decline a meeting request in the mail, or take a cancelled meeting out of your calendar, the message goes to Deleted Items. Left off, it stays where it is and says what you answered."
 msgstr "როცა ფოსტაში შეხვედრის მოთხოვნას მიიღებთ, პირობითად მიიღებთ ან უარს იტყვით, ან გაუქმებულ შეხვედრას კალენდრიდან ამოიღებთ, წერილი წაშლილებში გადადის. თუ გამორთულია, ადგილზე რჩება და აჩვენებს, რა უპასუხეთ."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "After {n} second"
+msgid_plural "After {n} seconds"
+msgstr[0] "{n} წამის შემდეგ"
+msgstr[1] "{n} წამის შემდეგ"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 #, fuzzy
 msgid "Agenda"
 msgstr "დღის წესრიგი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Agree to the addresses outside your identity provider's domain, or enter others"
+msgstr "დაეთანხმეთ თქვენი იდენტობის პროვაიდერის დომენის გარეთ მყოფ მისამართებს ან შეიყვანეთ სხვა"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -2043,7 +2069,7 @@ msgid "Appearance"
 msgstr "იერსახე"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Application (client) ID"
 msgstr "აპლიკაციის (კლიენტის) ID"
@@ -2455,6 +2481,18 @@ msgid "Asked first"
 msgstr "ჯერ გეკითხებათ"
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Asked for alone, without openid email offline_access"
+msgstr "მოთხოვნილია ცალკე, openid email offline_access-ის გარეშე"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Asked for besides {scopes}"
+msgstr "მოთხოვნილია {scopes}-ის გარდა"
+
+#. interface
 #: crates/ui-egui/src/scheduling.rs
 #, fuzzy
 msgid "Asking about other people's time stopped unexpectedly"
@@ -2525,6 +2563,12 @@ msgstr "შეიძლება გამოიწეროთ მაქსი�
 #, fuzzy
 msgid "At most {n} requests by mail go at once."
 msgstr "ერთდროულად იგზავნება არაუმეტეს {n} მოთხოვნა წერილით."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "At once"
+msgstr "მაშინვე"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -2677,10 +2721,16 @@ msgid "AutoArchive"
 msgstr "ავტოდაარქივება"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
 msgid "Automatic"
 msgstr "ავტომატური"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Automatic (OAUTHBEARER, else XOAUTH2)"
+msgstr "ავტომატური (OAUTHBEARER, სხვა შემთხვევაში XOAUTH2)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3107,6 +3157,12 @@ msgstr "ზომის მიხედვით"
 #, fuzzy
 msgid "By Subject"
 msgstr "თემის მიხედვით"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "By mail"
+msgstr "წერილით"
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
@@ -4026,7 +4082,7 @@ msgid "Classic Ribbon"
 msgstr "კლასიკური ლენტი"
 
 #. ribbon, ribbon location
-#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Clean Up"
 msgstr "მოწესრიგება"
@@ -4121,6 +4177,24 @@ msgstr "დააწკაპუნეთ აქ ხელმოსაწერ�
 msgid "Click to select {name}; double-click to open it"
 msgstr "{name}: დაწკაპეთ მოსანიშნად, ორჯერ დაწკაპეთ გასახსნელად"
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Client ID"
+msgstr "კლიენტის ID"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Client secret (optional)"
+msgstr "კლიენტის საიდუმლო (არასავალდებულო)"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Client secret sent"
+msgstr "კლიენტის საიდუმლოს გაგზავნა"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -4134,7 +4208,7 @@ msgid "Clock"
 msgstr "საათი"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "დახურვა"
@@ -5207,6 +5281,12 @@ msgstr ""
 "საქაღალდის\n"
 "წაშლა"
 
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Delete All"
+msgstr "ყველას წაშლა"
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -5536,6 +5616,12 @@ msgstr "პასუხების მიმართვა"
 #, fuzzy
 msgid "Discard"
 msgstr "უარყოფა"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Discover"
+msgstr "აღმოჩენა"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/ui-egui/src/reading/warnings.rs crates/ui-egui/src/reminders.rs
@@ -6066,6 +6152,12 @@ msgstr "ყოველ პირობასა და გამონაკლ
 #, fuzzy
 msgid "Each sender gets one automatic reply, with the message below:"
 msgstr "თითოეული გამგზავნი ერთ ავტომატურ პასუხს მიიღებს, ქვემოთ მოცემული ტექსტით:"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Each ticked sender's newest message says how: MailCraft asks first."
+msgstr "თითოეული მონიშნული გამგზავნის უახლესი წერილი ამბობს როგორ: MailCraft ჯერ გკითხავთ."
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/ui-egui/src/menubar.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/tasks_view.rs
@@ -6696,6 +6788,12 @@ msgid "External"
 msgstr "გარე"
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Extra scopes"
+msgstr "დამატებითი არეები"
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs
 #, fuzzy
 msgid "FAILED"
@@ -6880,10 +6978,28 @@ msgid "Find signs in to one server at a time: leave one of the two addresses emp
 msgstr "ძებნა ერთდროულად მხოლოდ ერთ სერვერზე შედის: ორი მისამართიდან ერთი დატოვეთ ცარიელი, ან შეინახეთ და თითოეულ სერვერს მისი პაროლი მიეცით ფაილი › ინფორმაცია-ში."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Find the sign-in and token addresses from the identity provider's address. Only that address is sent."
+msgstr "პოულობს შესვლისა და ტოკენის მისამართებს იდენტობის პროვაიდერის მისამართიდან. იგზავნება მხოლოდ ეს მისამართი."
+
+#. interface
 #: crates/ui-egui/src/find_replace.rs
 #, fuzzy
 msgid "Find what"
 msgstr "რა მოიძებნოს"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Find your identity provider's addresses with Discover, or enter them"
+msgstr "იპოვეთ თქვენი იდენტობის პროვაიდერის მისამართები ღილაკით „აღმოჩენა“ ან შეიყვანეთ ისინი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Finding the addresses stopped unexpectedly"
+msgstr "მისამართების ძებნა მოულოდნელად შეწყდა"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -7006,7 +7122,7 @@ msgid "Folded"
 msgstr "ჩაკეცილია"
 
 #. interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/model/src/mailbox.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
 msgid "Folder"
 msgstr "საქაღალდე"
@@ -7221,6 +7337,12 @@ msgstr "ჩამოტვირთული კალენდრისა დ�
 msgid "Forget Trusted Certificate"
 msgstr "სანდო სერტიფიკატის დავიწყება"
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Forget the client secret"
+msgstr "კლიენტის საიდუმლოს დავიწყება"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -7342,6 +7464,12 @@ msgid "Found {n} folder"
 msgid_plural "Found {n} folders"
 msgstr[0] "ნაპოვნია საქაღალდე: {n}"
 msgstr[1] "ნაპოვნია საქაღალდე: {n}"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Found: sign-in at {signIn}, tokens from {token}."
+msgstr "ნაპოვნია: შესვლა — {signIn}, ტოკენები — {token}."
 
 #. name
 #: crates/model/src/calendar.rs
@@ -7752,6 +7880,18 @@ msgid "Go to the folder"
 msgstr "საქაღალდეზე გადასვლა"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Go to the message above"
+msgstr "ზემოთ მდებარე შეტყობინებაზე გადასვლა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Go to the message below"
+msgstr "ქვემოთ მდებარე შეტყობინებაზე გადასვლა"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "Goes to {host}"
@@ -7780,6 +7920,12 @@ msgstr "ოქროსფერი"
 #, fuzzy
 msgid "Google"
 msgstr "Google"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Google (built in)"
+msgstr "Google (ჩაშენებული)"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -8171,6 +8317,12 @@ msgstr "მაღალი პრიორიტეტი"
 msgid "High on top"
 msgstr "ჯერ მაღალი"
 
+#. interface
+#: crates/ui-egui/src/signatures.rs
+#, fuzzy
+msgid "Highlight"
+msgstr "მარკერი"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
@@ -8226,6 +8378,12 @@ msgid "How this account signs was saved, but whether it encrypts couldn't be cha
 msgstr "ამ ანგარიშის ხელმოწერის წესი შეინახა, მაგრამ დაშიფვრის პარამეტრის შეცვლა ვერ მოხერხდა."
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "How to unsubscribe"
+msgstr "როგორ გავაუქმოთ გამოწერა"
+
+#. interface
 #: crates/ui-egui/src/gnome_accounts.rs
 #, fuzzy
 msgid "How would you like to add it?"
@@ -8242,6 +8400,12 @@ msgstr "ასლი მაქვს: გახსნა"
 #, fuzzy
 msgid "I Have the Copy: Replace It"
 msgstr "ასლი მაქვს: ჩანაცვლება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "I trust these addresses"
+msgstr "ვენდობი ამ მისამართებს"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -8266,6 +8430,18 @@ msgstr "IMAP-იდან ჩამოტვირთვის მოთხო�
 #, fuzzy
 msgid "Icons"
 msgstr "ხატულები"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Identity provider"
+msgstr "იდენტობის პროვაიდერი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Identity provider (issuer)"
+msgstr "იდენტობის პროვაიდერი (გამცემი)"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8332,6 +8508,12 @@ msgstr "თუ არა, მას არაფერი ეგზავნე�
 #, fuzzy
 msgid "If you don't, nothing is sent, and you can change the servers in Server settings."
 msgstr "თუ არ გააგრძელებთ, არაფერი გაიგზავნება და სერვერების შეცვლა სერვერის პარამეტრებში შეგიძლიათ."
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "If you go on, you sign in on your identity provider's page and the access token it gives is sent to {hosts}. Go on only if you know it is your provider's."
+msgstr "თუ გააგრძელებთ, შეხვალთ თქვენი იდენტობის პროვაიდერის გვერდზე და მის მიერ გაცემული წვდომის ტოკენი გაეგზავნება {hosts}-ს. გააგრძელეთ მხოლოდ მაშინ, თუ იცით, რომ ისინი თქვენს პროვაიდერს ეკუთვნის."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8666,6 +8848,18 @@ msgid "In line with text"
 msgstr "ტექსტთან ერთ ხაზზე"
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "In one click"
+msgstr "ერთი დაწკაპუნებით"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "In the Authorization header (client_secret_basic)"
+msgstr "Authorization სათაურში (client_secret_basic)"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "In the Outbox: it is on its way"
@@ -8682,6 +8876,12 @@ msgstr "„გასაგზავნებში“: თავის დრო
 #, fuzzy
 msgid "In the folder pane's order"
 msgstr "საქაღალდეების პანელის რიგით"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "In the form (client_secret_post)"
+msgstr "ფორმაში (client_secret_post)"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -8964,6 +9164,12 @@ msgstr "ის სერვერზე გადავა, როგორც �
 #, fuzzy
 msgid "It goes with the next Send/Receive; the list then takes you off it."
 msgstr "ის მომდევნო „გაგზავნა/მიღებისას“ გაიგზავნება; შემდეგ სია თქვენს მისამართს ამოიღებს."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "It hands out no refresh tokens: you'll be asked to sign in again each time a sign-in runs out."
+msgstr "ის არ გასცემს განახლების ტოკენებს: ყოველ ჯერზე, როცა შესვლის ვადა ამოიწურება, ხელახლა შესვლა მოგიწევთ."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -9370,6 +9576,12 @@ msgid "Keep on the server of {address}"
 msgstr "შენახვა ანგარიშის {address} სერვერზე"
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Keep the built-in settings"
+msgstr "ჩაშენებული პარამეტრების შენარჩუნება"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Keep the notes and journal entries"
@@ -9466,6 +9678,12 @@ msgid "Kept in this browser's storage, saved as you go. Use Open & Export to kee
 msgstr "ინახება ამ ბრაუზერის საცავში, მუშაობისას ავტომატურად. ფაილად ასლის შესანახად გამოიყენეთ „გახსნა და ექსპორტი“."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Kept in your system's credential store, never in the mailbox. A desktop program can't really keep it secret from you."
+msgstr "ინახება თქვენი სისტემის ავტორიზაციის მონაცემების საცავში და არასოდეს — საფოსტო ყუთში. სამაგიდო პროგრამას არ შეუძლია მისი ნამდვილად დამალვა თქვენგან."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Kept in {path}, saved as you go."
@@ -9500,6 +9718,12 @@ msgstr "ინახება მხოლოდ ამ კომპიუტე
 #, fuzzy
 msgid "Kept on this computer only: invitations and repeating events aren't sent to the server yet"
 msgstr "ინახება მხოლოდ ამ კომპიუტერზე: მოწვევები და განმეორებადი ღონისძიებები სერვერზე ჯერ არ იგზავნება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Kept: type a new one to replace it"
+msgstr "შენახულია: შეიყვანეთ ახალი მის ჩასანაცვლებლად"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -9572,6 +9796,12 @@ msgstr "ბოლო კომიტი"
 #, fuzzy
 msgid "Last name"
 msgstr "გვარი"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Last received"
+msgstr "ბოლოს მიღებული"
 
 #. interface, name
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/tasks_view.rs
@@ -10257,6 +10487,12 @@ msgstr "MailCraft ჯერ ვერ შეუცვლის სახელ�
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft ჯერ არ უჭერს მხარს POP-ს. სანაცვლოდ გამოიყენეთ თქვენი პროვაიდერის IMAP სერვერი (ჩვეულებრივ imap.<your domain>, პორტი 993)."
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
+msgstr "MailCraft-მა ამ კომპიუტერზე დაივიწყა {address}-ის შესვლა. Microsoft მას ინახავს ვადის გასვლამდე; ახლავე დასასრულებლად, Microsoft-ის გვერდზე მოხსენით MailCraft-ის წვდომა."
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10663,6 +10899,12 @@ msgstr "შეუსრულებლად მონიშვნა"
 msgid "Mark Key Verified"
 msgstr "გასაღების დადასტურებულად მონიშვნა"
 
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Mark Shown Message Read"
+msgstr "ნაჩვენები წერილის წაკითხულად მონიშვნა"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -10699,6 +10941,12 @@ msgstr "წაუკითხავად მონიშვნა"
 msgid "Mark as verified"
 msgstr "დადასტურებულად მონიშვნა"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Mark it as read"
+msgstr "წაკითხულად მონიშვნა"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
 #, fuzzy
@@ -10722,6 +10970,12 @@ msgstr "რეგისტრის გათვალისწინება"
 #, fuzzy
 msgid "May"
 msgstr "მაისი"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Mechanism"
+msgstr "მექანიზმი"
 
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/people.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
@@ -10830,7 +11084,7 @@ msgid "Message sent."
 msgstr "წერილი გაიგზავნა."
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/engine/src/cmd/view/display.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Messages"
 msgstr "წერილები"
@@ -10930,6 +11184,12 @@ msgstr "Microsoft 365"
 #, fuzzy
 msgid "Microsoft 365 mail is added as a Microsoft account: you sign in on Microsoft's own page in your browser, and MailCraft never sees your password."
 msgstr "Microsoft 365-ის ფოსტა Microsoft-ის ანგარიშად ემატება: Microsoft-ის საკუთარ გვერდზე შედიხართ ბრაუზერში და MailCraft თქვენს პაროლს ვერასოდეს ხედავს."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Microsoft 365 or Outlook.com (built in)"
+msgstr "Microsoft 365 ან Outlook.com (ჩაშენებული)"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -11290,6 +11550,12 @@ msgid "Move All and Send Invitations"
 msgstr "ყველას გადატანა და მოწვევების გაგზავნა"
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Move All…"
+msgstr "ყველას გადატანა…"
+
+#. interface
 #: crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
@@ -11428,7 +11694,7 @@ msgid "Move to Contacts Folder…"
 msgstr "კონტაქტების საქაღალდეში გადატანა…"
 
 #. command label, interface, ribbon
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Move to Folder"
 msgstr "საქაღალდეში გადატანა"
@@ -12119,6 +12385,12 @@ msgstr "ანგარიში ჯერ არ არის: ფაილი 
 msgid "No account's server keeps a calendar here yet, so there is nowhere to move these to."
 msgstr "აქ ჯერ არცერთი ანგარიშის სერვერი არ ინახავს კალენდარს, ამიტომ მათი გადასატანი ადგილი არ არის."
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "No addresses found: {reason}"
+msgstr "მისამართები ვერ მოიძებნა: {reason}"
+
 #. android, what a command says
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/mobile/src/attachments.rs
 #, fuzzy
@@ -12346,6 +12618,12 @@ msgstr "საფოსტო ყუთი და არსებული ა�
 #, fuzzy
 msgid "No message is being read there"
 msgstr "იქ არცერთი წერილი არ იკითხება"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "No messages in this folder."
+msgstr "ამ საქაღალდეში წერილები არ არის."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
@@ -12858,6 +13136,12 @@ msgid "Not supported yet"
 msgstr "ჯერ არ არის მხარდაჭერილი"
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Not unsubscribed"
+msgstr "გამოწერა არ გაუქმდა"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Not unsubscribed."
@@ -12898,6 +13182,12 @@ msgstr "Microsoft-ის შესვლის გვერდიდან ა�
 #, fuzzy
 msgid "Nothing came back from the sign-in page in time."
 msgstr "შესვლის გვერდიდან დროულად პასუხი არ მოვიდა."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Nothing came back from your identity provider's sign-in page"
+msgstr "იდენტობის პროვაიდერის შესვლის გვერდიდან არაფერი დაბრუნებულა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -13050,6 +13340,12 @@ msgid "Nothing was copied or cut: copy or cut an appointment first"
 msgstr "არაფერი დაკოპირებულა ან ამოჭრილა: ჯერ დააკოპირეთ ან ამოჭერით ჩანაწერი"
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Nothing was done: these senders have {n} messages in this folder, and Delete All and Move All take at most {max} at once. Tick fewer senders, or delete or move some of their messages from the message list first."
+msgstr "არაფერი გაკეთდა: ამ გამგზავნებს ამ საქაღალდეში {n} შეტყობინება აქვთ, ხოლო „ყველას წაშლა“ და „ყველას გადატანა“ ერთდროულად მაქსიმუმ {max}-ს ამუშავებს. მონიშნეთ ნაკლები გამგზავნი, ან ჯერ წაშალეთ ან გადაიტანეთ მათი ზოგიერთი შეტყობინება შეტყობინებების სიიდან."
+
+#. interface
 #: crates/ui-egui/src/agent_gate.rs
 #, fuzzy
 msgid "Nothing was done: what the agent asked about changed after you were asked."
@@ -13139,8 +13435,20 @@ msgstr "დანომრილი სია"
 msgid "Numbering"
 msgstr "დანომვრა"
 
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "OAuth Built-in Settings"
+msgstr "OAuth-ის ჩაშენებული პარამეტრები"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "OAuth settings"
+msgstr "OAuth-ის პარამეტრები"
+
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -13181,6 +13489,12 @@ msgstr "გამორთულია: სურათები მხოლო
 msgid "Offline"
 msgstr "ოფლაინ"
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Often longer than the provider's host, with a realm's or an application's path: enter it as your provider shows it, to the last slash."
+msgstr "ხშირად პროვაიდერის ჰოსტზე გრძელია, realm-ის ან აპლიკაციის ბილიკით: შეიყვანეთ ისე, როგორც პროვაიდერი აჩვენებს, ბოლო დახრილ ხაზამდე."
+
 #. name
 #: crates/time/src/lib.rs
 #, fuzzy
@@ -13210,6 +13524,12 @@ msgstr "თარიღი"
 #, fuzzy
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "Wayland-ზე ამ პარამეტრის ჩართვის შემდეგ MailCraft ხელახლა გაუშვით. საჭიროა ხელმისაწვდომი X11/XWayland სერვერი და სისტემური უჯრა."
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "On its own page"
+msgstr "საკუთარ გვერდზე"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -13420,6 +13740,12 @@ msgstr "მხოლოდ ამ დღისთვის, პასუხი�
 #, fuzzy
 msgid "Only if nobody replies"
 msgstr "მხოლოდ თუ არავინ უპასუხებს"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Only if your provider gave one"
+msgstr "მხოლოდ თუ პროვაიდერმა მოგცათ"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -13650,6 +13976,12 @@ msgid "Open Mailbox File"
 msgstr "საფოსტო ყუთის ფაილის გახსნა"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Open Microsoft's page"
+msgstr "Microsoft-ის გვერდის გახსნა"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Open Recurring Item"
@@ -13720,6 +14052,12 @@ msgstr "ახალი წერილების, პასუხების
 #, fuzzy
 msgid "Open on GitHub"
 msgstr "GitHub-ზე გახსნა"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Open one of its messages to unsubscribe there."
+msgstr "გამოწერის გასაუქმებლად გახსენით მისი ერთ-ერთი წერილი."
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -14176,6 +14514,12 @@ msgstr "Page Down"
 #, fuzzy
 msgid "Page Up"
 msgstr "Page Up"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Page opened"
+msgstr "გვერდი გაიხსნა"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -15185,6 +15529,12 @@ msgstr "გამეორება"
 msgid "Red category"
 msgstr "წითელი კატეგორია"
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Redirect port"
+msgstr "გადამისამართების პორტი"
+
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -15220,6 +15570,12 @@ msgstr "წინასწარი ნახვის განახლებ�
 #, fuzzy
 msgid "Refresh Your Certificates and Keys"
 msgstr "თქვენი სერტიფიკატებისა და გასაღებების განახლება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Register http://127.0.0.1 with any port (or the one above) as the redirect address."
+msgstr "დაარეგისტრირეთ http://127.0.0.1 ნებისმიერი პორტით (ან ზემოთ მითითებულით) გადამისამართების მისამართად."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -15649,6 +16005,12 @@ msgstr "კატეგორიის სახელის შეცვლა 
 msgid "Renewing the sign-in…"
 msgstr "შესვლის განახლება…"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Renewing the sign-in… If it can't be renewed, sign in on the page that opens in your browser."
+msgstr "მიმდინარეობს შესვლის განახლება… თუ განახლება ვერ მოხერხდა, შედით გვერდზე, რომელიც ბრაუზერში გაიხსნება."
+
 #. why a mail server couldn't be used
 #: apps/mailcraft/src/gnome_accounts.rs
 #, fuzzy
@@ -15819,6 +16181,12 @@ msgid "Request a Read Receipt"
 msgstr "წაკითხვის დადასტურების მოთხოვნა"
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Request in your Outbox"
+msgstr "მოთხოვნა გასაგზავნებშია"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Request in your Outbox."
@@ -15912,6 +16280,12 @@ msgstr "განახლებისთვის გადატვირთ�
 msgid "Restart to update is the owner's click."
 msgstr "განახლებისთვის გადატვირთვა მფლობელის გადასაწყვეტია."
 
+#. command label
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Restore Default OAuth Settings"
+msgstr "OAuth-ის ნაგულისხმევი პარამეტრების აღდგენა"
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -15981,6 +16355,12 @@ msgstr "განხილვა"
 #, fuzzy
 msgid "Review certificate…"
 msgstr "სერტიფიკატის განხილვა…"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Revocation address (optional)"
+msgstr "გაუქმების მისამართი (არასავალდებულო)"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -16596,6 +16976,12 @@ msgstr "დაეთანხმეთ მხოლოდ მაშინ, თ�
 msgid "Says what you and your organisation's administrator can do, and lets an administrator approve MailCraft on Microsoft's page from here."
 msgstr "აჩვენებს, რისი გაკეთება შეგიძლიათ თქვენ და თქვენი ორგანიზაციის ადმინისტრატორს, და ადმინისტრატორს საშუალებას აძლევს, აქედანვე დაამტკიცოს MailCraft Microsoft-ის გვერდზე."
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Scopes"
+msgstr "არეები"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17119,7 +17505,7 @@ msgid "Send your password to another server?"
 msgstr "გავუგზავნო თქვენი პაროლი სხვა სერვერს?"
 
 #. interface
-#: crates/ui-egui/src/account_setup/exchange.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Send your sign-in to another server?"
 msgstr "გავუგზავნო თქვენი შესვლის მონაცემები სხვა სერვერს?"
@@ -17173,7 +17559,7 @@ msgid "Send/Receive couldn't start. Try again."
 msgstr "„გაგზავნა/მიღება“ ვერ დაიწყო. კიდევ სცადეთ."
 
 #. interface
-#: crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Send/Receive is already running"
 msgstr "გაგზავნა/მიღება უკვე მიმდინარეობს"
@@ -17226,6 +17612,12 @@ msgstr "გაგზავნა/მიღება Microsoft Graph-ით"
 msgid "Send/Receive with Zimbra"
 msgstr "გაგზავნა/მიღება Zimbra-ით"
 
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Sender"
+msgstr "გამგზავნი"
+
 #. command label
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
@@ -17262,6 +17654,18 @@ msgstr "გამგზავნის IP მისამართი (როგ
 msgid "Sender's address contains"
 msgstr "გამგზავნის მისამართი შეიცავს"
 
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Senders"
+msgstr "გამგზავნები"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Senders in {folder}"
+msgstr "გამგზავნები საქაღალდეში {folder}"
+
 #. name
 #: crates/model/src/sync/progress.rs
 #, fuzzy
@@ -17269,7 +17673,7 @@ msgid "Sending"
 msgstr "გაგზავნა"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
 msgstr "გაგზავნა და მიღება…"
@@ -18243,10 +18647,22 @@ msgid "Sign in with Send/Receive to see when other people are busy."
 msgstr "შედით „გაგზავნა/მიღებით“, რომ ნახოთ, როდის არიან სხვები დაკავებული."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with your identity provider (OAuth 2.0) instead"
+msgstr "სანაცვლოდ შესვლა თქვენი იდენტობის პროვაიდერით (OAuth 2.0)"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Sign with"
 msgstr "ხელმოწერის საშუალება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Sign-in address"
+msgstr "შესვლის მისამართი"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18339,6 +18755,12 @@ msgid "Signing in happens on Microsoft's page in a web browser, and none could b
 msgstr "შესვლა ბრაუზერში, Microsoft-ის გვერდზე ხდება, ამ კომპიუტერზე კი ვერცერთი ბრაუზერი ვერ გაეშვა. შეამოწმეთ, აქვს თუ არა მას ნაგულისხმევი ბრაუზერი, შემდეგ კი კიდევ სცადეთ."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in happens on your identity provider's page in a web browser, and none could be started on this computer. Check that it has a default browser, then try again."
+msgstr "შესვლა ხდება იდენტობის პროვაიდერის გვერდზე ვებბრაუზერში, და ამ კომპიუტერზე ვერცერთი ვერ გაიშვა. შეამოწმეთ, აქვს თუ არა ნაგულისხმევი ბრაუზერი, შემდეგ კვლავ სცადეთ."
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
@@ -18351,10 +18773,22 @@ msgid "Signing in to {server}"
 msgstr "შესვლა: {server}"
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Signing in with your own identity provider does not use Microsoft's administrator consent flow"
+msgstr "საკუთარი იდენტობის პროვაიდერით შესვლა არ იყენებს Microsoft-ის ადმინისტრატორის თანხმობის პროცესს"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Signs in on the {provider} page in your browser"
 msgstr "შედის {provider}-ის გვერდზე თქვენს ბრაუზერში"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Signs in on your identity provider's page in your browser"
+msgstr "შედის თქვენი იდენტობის პროვაიდერის გვერდზე თქვენს ბრაუზერში"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -18373,6 +18807,12 @@ msgstr "შედის Microsoft-ით · საქაღალდეები
 #, fuzzy
 msgid "Signs in with a password"
 msgstr "შედის პაროლით"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Signs in with your identity provider"
+msgstr "შედის თქვენი იდენტობის პროვაიდერით"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -18427,6 +18867,12 @@ msgstr "„ზომა არის შუალედში“ იღებს
 #, fuzzy
 msgid "Skip"
 msgstr "გამოტოვება"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Skip uploading sent copies"
+msgstr "გაგზავნილი წერილების ასლების ატვირთვის გამოტოვება"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -18759,7 +19205,7 @@ msgid "Still indexing: some older mail is searched more slowly"
 msgstr "ინდექსირება ჯერ მიმდინარეობს: ზოგიერთ ძველ წერილში ძიება ნელა ხდება"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/ui-egui/src/sync_panel.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/ui-egui/src/senders.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Stop"
 msgstr "შეჩერება"
@@ -18831,7 +19277,7 @@ msgid "Stopped; carries on from here next time"
 msgstr "შეჩერდა; შემდეგ ჯერზე აქედან გაგრძელდება"
 
 #. interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Stopping…"
 msgstr "ჩერდება…"
@@ -19251,7 +19697,7 @@ msgid "Tell MailCraft's makers what went wrong, on GitHub or by email. You check
 msgstr "აცნობეთ MailCraft-ის შემქმნელებს, რა მოხდა არასწორად, GitHub-ზე ან ელფოსტით. მოხსენებას თავად ამოწმებთ და აგზავნით."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Tenant"
 msgstr "ტენანტი"
@@ -20077,6 +20523,24 @@ msgid "The chosen key names no e-mail address, so it isn't for {account}: recipi
 msgstr "არჩეულ გასაღებში ელფოსტის მისამართი არ არის მითითებული, ამიტომ ის {account}-ისთვის არ არის: ადრესატები ხელმომწერს დაუდასტურებლად დაინახავენ."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "The client secret can only be letters, digits and punctuation"
+msgstr "კლიენტის საიდუმლო შეიძლება შეიცავდეს მხოლოდ ასოებს, ციფრებს და პუნქტუაციის ნიშნებს"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"
+msgstr "{account}-ის კლიენტის საიდუმლო ამ კომპიუტერზე არ ინახება: შეიყვანეთ ის ხელახლა ანგარიშის პარამეტრებში (ფაილი › ინფორმაცია)"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "The client secret is kept for the settings as they were: enter it again to use it with these, or it is forgotten when you save."
+msgstr "კლიენტის საიდუმლო შენახულია წინა პარამეტრებისთვის: ხელახლა შეიყვანეთ, რომ ამ პარამეტრებთან გამოიყენოთ, თორემ შენახვისას დაიკარგება."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The connection test only checks that this server answers. If it does want a sign-in, the first message you send says so."
@@ -20481,6 +20945,12 @@ msgid "The list's server took the request. Mail from it may take a few days to s
 msgstr "სიის სერვერმა მოთხოვნა მიიღო. მისგან ფოსტის შეწყვეტას შეიძლება რამდენიმე დღე დასჭირდეს."
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "The lists not yet asked aren't asked; the one being asked still is."
+msgstr "ჯერ არშეკითხულ სიებს აღარ ეკითხებიან; ის, რომელსაც ახლა ეკითხებიან, მაინც დასრულდება."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "The local program receives the selected attachment and runs with your permissions."
@@ -20745,10 +21215,16 @@ msgid "The notes are too long to edit here."
 msgstr "შენიშვნები ზედმეტად გრძელია აქ რედაქტირებისთვის."
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The one in File › Options"
 msgstr "ის, რაც ფაილი › პარამეტრებშია"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "The one registered for MailCraft"
+msgstr "MailCraft-ისთვის დარეგისტრირებული"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20911,6 +21387,12 @@ msgstr "პერიოდს დაწყების დღე სჭირდ
 #, fuzzy
 msgid "The recipients changed while you were asked: it wasn't sent. Press Send again."
 msgstr "მიმღებები შეიცვალა, სანამ გეკითხებოდით: შეტყობინება არ გაიგზავნა. კვლავ დააჭირეთ გაგზავნას."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
+msgstr "გადამისამართების პორტი არის რიცხვი 1-დან 65535-მდე, ან ცარიელი ნებისმიერი თავისუფალი პორტისთვის"
 
 #. interface
 #: crates/ui-egui/src/server_search.rs
@@ -21507,6 +21989,12 @@ msgstr "შესვლა ვერ შესრულდა."
 msgid "The sign-in didn't work. Try again."
 msgstr "შესვლა ვერ მოხერხდა. სცადეთ ხელახლა."
 
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "The sign-in is only sent to: {servers}"
+msgstr "შესვლა იგზავნება მხოლოდ: {servers}"
+
 #. interface, what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -21882,6 +22370,12 @@ msgid "Thesaurus"
 msgstr "თეზაურუსი"
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "These addresses are outside your identity provider's domain: {hosts}"
+msgstr "ეს მისამართები თქვენი იდენტობის პროვაიდერის დომენის გარეთაა: {hosts}"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "These are meetings somebody else organizes; you are invited to them. Deleting them takes them out of your calendar only, and the organizer is not told that you won't come. Declining them tells the organizer, if you choose."
@@ -21928,6 +22422,12 @@ msgstr "ამ სერვერებს საკუთარი პარო
 #, fuzzy
 msgid "These settings can't be used as they are: check the addresses (https://) and the user name."
 msgstr "ამ პარამეტრების ასე გამოყენება შეუძლებელია: შეამოწმეთ მისამართები (https://) და მომხმარებლის სახელი."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "These settings will no longer be {provider}'s: MailCraft will treat this account as one with your own identity provider, starting from the values above, and you'll sign in again."
+msgstr "ეს პარამეტრები აღარ იქნება {provider}-ის: MailCraft ამ ანგარიშს განიხილავს, როგორც თქვენი საკუთარი იდენტობის პროვაიდერის მქონეს, ზემოთ მოცემული მნიშვნელობებიდან დაწყებული, და ხელახლა შესვლა მოგიწევთ."
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
@@ -23078,6 +23578,18 @@ msgid "Tick at least one more contact to merge into the kept one."
 msgstr "მონიშნეთ კიდევ ერთი კონტაქტი მაინც, რომ დატოვებულს შეუერთდეს."
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Tick every sender listed"
+msgstr "ყველა ჩამოთვლილი გამგზავნის მონიშვნა"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Tick senders to unsubscribe from their lists, or to delete or move all their messages in this folder."
+msgstr "მონიშნეთ გამგზავნები, რომ გააუქმოთ მათი სიების გამოწერა, ან წაშალოთ ან გადაიტანოთ მათი ყველა წერილი ამ საქაღალდეში."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Tick the contacts that are the same person, and choose the one to keep:"
@@ -23284,6 +23796,12 @@ msgstr ""
 "სანამ ნებართვას არ მისცემთ, იმ საფოსტო ყუთებიდან და კალენდრებიდან არაფერი იკითხება, საერთო საფოსტო ყუთიდან გასაგზავნი წერილები და შეხვედრებზე პასუხები ამ კომპიუტერზე ელოდება, ხოლო მათ ნაცვლად თქვენი საკუთარი მისამართიდან არაფერი იგზავნება."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "To sign in with your own identity provider, first change the incoming and outgoing servers to your own: a sign-in from it is never sent to {provider}'s servers."
+msgstr "საკუთარი იდენტობის პროვაიდერით შესასვლელად ჯერ შეცვალეთ შემომავალი და გამავალი სერვერები თქვენი საკუთარით: მისგან მიღებული შესვლა არასოდეს იგზავნება {provider}-ის სერვერებზე."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "To switch, first save Google's standard IMAP and SMTP servers and an email-matching user name."
@@ -23330,6 +23848,12 @@ msgstr "დღეს"
 #, fuzzy
 msgid "Today could not be read."
 msgstr "„დღეს“ გვერდის წაკითხვა ვერ მოხერხდა."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Token address"
+msgstr "ტოკენის მისამართი"
 
 #. android, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/DueDates.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -23614,7 +24138,7 @@ msgid "Unpin"
 msgstr "ჩამაგრების მოხსნა"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Unread"
 msgstr "წაუკითხავი"
@@ -23660,7 +24184,7 @@ msgid "Unsaved Message"
 msgstr "შეუნახავი წერილი"
 
 #. command label, interface
-#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs
+#: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/senders.rs
 #, fuzzy
 msgid "Unsubscribe"
 msgstr "გამოწერის გაუქმება"
@@ -23704,6 +24228,12 @@ msgid "Unsubscribe on the list's page in your browser."
 msgstr "გააუქმეთ გამოწერა სიის გვერდზე, თქვენს ბრაუზერში."
 
 #. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Unsubscribed"
+msgstr "გამოწერა გაუქმდა"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Unsubscribed."
@@ -23714,6 +24244,14 @@ msgstr "გამოწერა გაუქმდა."
 #, fuzzy
 msgid "Unsubscribing: {click} in one click, {mail} by mail, {pages} to do on their own page, {left} left out."
 msgstr "გამოწერის გაუქმება: {click} ერთი დაწკაპებით, {mail} წერილით, {pages} მათ საკუთარ გვერდზე გასაკეთებელი, {left} გამოტოვებული."
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "Unsubscribing: {n} list left."
+msgid_plural "Unsubscribing: {n} lists left."
+msgstr[0] "გამოწერის გაუქმება: დარჩა {n} სია."
+msgstr[1] "გამოწერის გაუქმება: დარჩა {n} სია."
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -23860,6 +24398,12 @@ msgid "Use a Google app password, not your everyday Google account password."
 msgstr "გამოიყენეთ Google-ის აპლიკაციის პაროლი და არა თქვენი Google ანგარიშის ჩვეულებრივი პაროლი."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use a password instead"
+msgstr "სანაცვლოდ პაროლის გამოყენება"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Use an app password"
@@ -23876,6 +24420,18 @@ msgstr "ამის ნაცვლად აპლიკაციის პა
 #, fuzzy
 msgid "Use https:// instead"
 msgstr "https://-ის გამოყენება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Use it"
+msgstr "გამოყენება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Use my own identity provider"
+msgstr "ჩემი საკუთარი იდენტობის პროვაიდერის გამოყენება"
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -23896,10 +24452,22 @@ msgid "Use system setting follows Animation effects in Windows' settings. Where 
 msgstr "„სისტემის პარამეტრის გამოყენება“ Windows-ის პარამეტრებში „ანიმაციის ეფექტებს“ მიჰყვება. სადაც MailCraft სისტემის პარამეტრს ჯერ ვერ კითხულობს, ანიმაციები ეშვება, სანამ „არასოდეს გაშვებას“ არ აირჩევთ."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Use this if your server already saves messages sent through SMTP."
+msgstr "გამოიყენეთ ეს პარამეტრი, თუ თქვენი სერვერი უკვე ინახავს SMTP-ით გაგზავნილ წერილებს."
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "Use this key"
 msgstr "ამ გასაღების გამოყენება"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Use your own identity provider instead…"
+msgstr "სანაცვლოდ თქვენი საკუთარი იდენტობის პროვაიდერის გამოყენება…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24046,6 +24614,12 @@ msgid "Wait for the other attachment preview to finish."
 msgstr "დაელოდეთ, სანამ სხვა დანართის წინასწარი ნახვა დასრულდება."
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Wait for your identity provider's addresses"
+msgstr "დაელოდეთ თქვენი იდენტობის პროვაიდერის მისამართებს"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Waiting"
@@ -24068,6 +24642,12 @@ msgstr "ველოდებით, სანამ ჯერ სხვა წ�
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "დამტკიცების მოლოდინი მოულოდნელად შეწყდა"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Waiting for the system's credential store…"
+msgstr "სისტემის ავტორიზაციის მონაცემების საცავის მოლოდინი…"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -24668,6 +25248,12 @@ msgid "You came back from Microsoft's page without having signed in: you said no
 msgstr "Microsoft-ის გვერდიდან შესვლის გარეშე დაბრუნდით: იქ უარი თქვით, ან გვერდმა უკან დაგაბრუნათ."
 
 #. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "You came back from your identity provider's page without having signed in: you said no there, or the page sent you back."
+msgstr "იდენტობის პროვაიდერის გვერდიდან შესვლის გარეშე დაბრუნდით: იქ უარი თქვით, ან გვერდმა უკან დაგაბრუნათ."
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "You closed the question for your PIN or passphrase."
@@ -24824,6 +25410,12 @@ msgid "Your data was removed"
 msgstr "თქვენი მონაცემები წაიშალა"
 
 #. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Your domain names {issuer} for signing in."
+msgstr "თქვენი დომენი შესასვლელად {issuer}-ს ასახელებს."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Your domain's DNS couldn't be asked. Check the network connection and search again."
@@ -24840,6 +25432,18 @@ msgstr "თქვენი დომენის DNS ავტომატურ
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "თქვენი დომენის DNS autodiscover სახელს სერვერზე {host} მიმართავს, მაგრამ მას Exchange-ის ავტომატური დაყენების ჩანაწერში არ ასახელებს. შესაძლოა, ეს ვებჰოსტია და არა თქვენი ორგანიზაციის საფოსტო სერვერი."
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's page came back without signing you in"
+msgstr "თქვენი იდენტობის პროვაიდერის გვერდი დაბრუნდა შესვლის გარეშე"
+
+#. interface
+#: crates/ui-egui/src/account_setup/help.rs
+#, fuzzy
+msgid "Your identity provider's sign-in page is open in your browser"
+msgstr "თქვენი იდენტობის პროვაიდერის შესვლის გვერდი თქვენს ბრაუზერშია გახსნილი"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25038,6 +25642,12 @@ msgstr "თქვენი ორგანიზაციის წესებ�
 #, fuzzy
 msgid "Your own certificates and keys are used by MailCraft's desktop program: here Digital signatures are checked, and nothing is signed or decrypted."
 msgstr "თქვენს საკუთარ სერტიფიკატებსა და გასაღებებს MailCraft-ის სამაგიდო პროგრამა იყენებს: აქ ციფრული ხელმოწერები მოწმდება, ხელმოწერა ან გაშიფვრა კი არ ხდება."
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "Your own identity provider"
+msgstr "თქვენი საკუთარი იდენტობის პროვაიდერი"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -25507,6 +26117,36 @@ msgstr "საერთო საფოსტო ყუთის მისამ
 msgid "a shared mailbox's rules are its own: this version doesn't make them"
 msgstr "საერთო საფოსტო ყუთის წესები მისი საკუთარია: ეს ვერსია მათ არ ქმნის"
 
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is never sent to Microsoft's or Google's mail servers"
+msgstr "იდენტობის პროვაიდერით შესვლა არასოდეს იგზავნება Microsoft-ის ან Google-ის საფოსტო სერვერებზე"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is only sent to a mail server on this computer in a test"
+msgstr "იდენტობის პროვაიდერით შესვლა ამ კომპიუტერის საფოსტო სერვერზე მხოლოდ ტესტისას იგზავნება"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "a sign-in with your identity provider is only used with this account's own mail servers"
+msgstr "იდენტობის პროვაიდერით შესვლა გამოიყენება მხოლოდ ამ ანგარიშის საკუთარ საფოსტო სერვერებთან"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
+msgstr "საკუთარი იდენტობის პროვაიდერით შესვლა მხოლოდ ფოსტისთვისაა და არა Microsoft Graph-ისთვის"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "a sign-in with {provider} comes back through a loopback port only"
+msgstr "{provider}-ით შესვლა ბრუნდება მხოლოდ loopback პორტით"
+
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -25536,6 +26176,12 @@ msgstr "ხელმოწერის სურათები არის PNG
 #, fuzzy
 msgid "a task needs a title"
 msgstr "დავალებას სათაური სჭირდება"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "access was refused on the sign-in page"
+msgstr "შესვლის გვერდზე წვდომა უარყოფილ იქნა"
 
 #. what a command says, why a command can't run
 #: crates/engine/src/cmd/people.rs
@@ -25628,6 +26274,12 @@ msgid "an event needs a title"
 msgstr "ღონისძიებას სათაური სჭირდება"
 
 #. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "an identity provider that names itself when it sends you back needs its address (issuer), to check that name against"
+msgstr "იდენტობის მომწოდებელს, რომელიც უკან დაბრუნებისას თავის სახელს ასახელებს, სჭირდება თავისი მისამართი (გამცემი), რომ ეს სახელი შემოწმდეს"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "an online archive stays under its mailbox: move that account"
@@ -25654,6 +26306,14 @@ msgid "and {n} more folder"
 msgid_plural "and {n} more folders"
 msgstr[0] "და კიდევ {n} საქაღალდე"
 msgstr[1] "და კიდევ {n} საქაღალდე"
+
+#. interface
+#: crates/ui-egui/src/senders.rs
+#, fuzzy
+msgid "and {n} more sender, with fewer messages"
+msgid_plural "and {n} more senders, with fewer messages"
+msgstr[0] "და კიდევ {n} გამგზავნი, ნაკლები წერილით"
+msgstr[1] "და კიდევ {n} გამგზავნი, ნაკლები წერილით"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -25815,6 +26475,12 @@ msgid "couldn't make a secure connection to {host}: {reason}"
 msgstr "სერვერთან {host} უსაფრთხო კავშირი ვერ დამყარდა: {reason}"
 
 #. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "couldn't open a port on this computer for the sign-in to come back to"
+msgstr "ამ კომპიუტერზე ვერ გაიხსნა პორტი, რომელზეც შესვლა დაბრუნდება"
+
+#. why a mail server couldn't be used
 #: crates/net/src/lib.rs
 #, fuzzy
 msgid "couldn't reach {host}: {reason}"
@@ -25856,6 +26522,18 @@ msgstr "შესასვლელად შეიყვანეთ პარ�
 msgid "enter a user name to sign in"
 msgstr "შესასვლელად შეიყვანეთ მომხმარებლის სახელი"
 
+#. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "enter the client id registered for MailCraft at your identity provider"
+msgstr "შეიყვანეთ კლიენტის ID, რომელიც თქვენს იდენტობის პროვაიდერთან MailCraft-ისთვისაა დარეგისტრირებული"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "enter your identity provider's address (its issuer)"
+msgstr "შეიყვანეთ თქვენი იდენტობის პროვაიდერის მისამართი (მისი გამცემი)"
+
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
@@ -25867,6 +26545,12 @@ msgstr "ყველა დომენიდან @{domain}"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "მოსალოდნელი და ჩამნაცვლებელი ტექსტი ერთ სტრიქონზე უნდა იყოს"
+
+#. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "find your identity provider's sign-in addresses (Discover), or enter them"
+msgstr "იპოვეთ თქვენი იდენტობის პროვაიდერის შესვლის მისამართები („აღმოჩენა“) ან შეიყვანეთ ისინი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26597,7 +27281,7 @@ msgid "no folder \"{path}\""
 msgstr "საქაღალდე „{path}“ არ არსებობს"
 
 #. what a command says
-#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/import_pst.rs crates/engine/src/io.rs
+#: crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/import_pst.rs crates/engine/src/io.rs
 #, fuzzy
 msgid "no folder with id {id}"
 msgstr "საქაღალდე id-ით {id} არ არსებობს"
@@ -26998,6 +27682,12 @@ msgstr "პერსონალური"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "ინტერნეტიდან სურათები არ ჩამოიტვირთება: შეინახეთ სურათი და დაამატეთ ფაილიდან"
 
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "port {port} on this computer is in use: choose another redirect port, or automatic"
+msgstr "ამ კომპიუტერზე პორტი {port} დაკავებულია: აირჩიეთ სხვა გადამისამართების პორტი ან ავტომატური"
+
 #. what a command says
 #: crates/engine/src/print_views.rs
 #, fuzzy
@@ -27069,6 +27759,12 @@ msgstr "მიმღების მისამართი შეიცავ�
 #, fuzzy
 msgid "replies can go to at most {n} addresses"
 msgstr "პასუხი მაქსიმუმ {n} მისამართზე შეიძლება გაიგზავნოს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "revocation"
+msgstr "გაუქმების"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -27237,6 +27933,12 @@ msgid "sign in to {who} first"
 msgstr "ჯერ შედით ანგარიშში {who}"
 
 #. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "sign-in"
+msgstr "შესვლის"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/lib.rs
 #, fuzzy
 msgid "sign-in failed: {reason}"
@@ -27385,6 +28087,12 @@ msgstr "ეს წერილი აქ არ არის"
 #, fuzzy
 msgid "that message isn't waiting in the Outbox"
 msgstr "ეს წერილი „გასაგზავნებში“ არ ელოდება"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth.rs
+#, fuzzy
+msgid "that redirect port can't be used: choose another, or automatic"
+msgstr "ამ გადამისამართების პორტის გამოყენება შეუძლებელია: აირჩიეთ სხვა ან ავტომატური"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -27608,6 +28316,18 @@ msgstr "შეცვლილი დღე აღარ არსებობს
 msgid "the check stopped unexpectedly"
 msgstr "შემოწმება მოულოდნელად შეწყდა"
 
+#. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "the client id can only be letters, digits and punctuation, at most 200 of them"
+msgstr "კლიენტის ID შეიძლება შეიცავდეს მხოლოდ ასოებს, ციფრებს და პუნქტუაციის ნიშნებს, არაუმეტეს 200-ისა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "the client secret can only be letters, digits and punctuation"
+msgstr "კლიენტის საიდუმლო შეიძლება შეიცავდეს მხოლოდ ასოებს, ციფრებს და პუნქტუაციას"
+
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
@@ -27825,6 +28545,102 @@ msgid "the heading \"{group}\" is longer than 254 characters"
 msgstr "სათაური „{group}“ 254 სიმბოლოზე გრძელია"
 
 #. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "the identity provider (issuer) address can't have a query or a fragment"
+msgstr "იდენტობის პროვაიდერის (გამცემის) მისამართი არ შეიძლება შეიცავდეს მოთხოვნას ან ფრაგმენტს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider doesn't describe itself at the usual addresses: check its address, which is often longer than its host (a realm's or an application's), or enter its sign-in addresses"
+msgstr "იდენტობის პროვაიდერი ჩვეულ მისამართებზე თავს არ აღწერს: შეამოწმეთ მისი მისამართი, რომელიც ხშირად ჰოსტზე გრძელია (realm-ის ან აპლიკაციის მისამართი), ან შეიყვანეთ მისი შესვლის მისამართები"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider sent its description on through too many redirects"
+msgstr "იდენტობის პროვაიდერმა თავისი აღწერა ზედმეტად ბევრი გადამისამართებით გადააგზავნა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider sent its description on to an address on this computer, a private network or without https"
+msgstr "იდენტობის პროვაიდერმა თავისი აღწერა გადააგზავნა ამ კომპიუტერზე, პირად ქსელში ან https-ის გარეშე მდებარე მისამართზე"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's address can't have a query or a fragment"
+msgstr "იდენტობის პროვაიდერის მისამართი არ შეიძლება შეიცავდეს მოთხოვნას ან ფრაგმენტს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's address {why}"
+msgstr "იდენტობის პროვაიდერის მისამართი {why}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description couldn't be fetched: {other}"
+msgstr "იდენტობის პროვაიდერის აღწერის მიღება ვერ მოხერხდა: {other}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description gives a {what} address that {why}"
+msgstr "იდენტობის პროვაიდერის აღწერა ასახელებს {what} მისამართს, რომელიც {why}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description has no {what} address"
+msgstr "იდენტობის პროვაიდერის აღწერა არ ასახელებს {what} მისამართს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description is too long"
+msgstr "იდენტობის პროვაიდერის აღწერა ზედმეტად გრძელია"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description isn't the JSON it should be"
+msgstr "იდენტობის პროვაიდერის აღწერა არ არის მოსალოდნელი JSON"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer than the address entered: check the address, character for character"
+msgstr "იდენტობის პროვაიდერის აღწერა ასახელებს სხვა გამცემს, ვიდრე შეყვანილი მისამართია: შეამოწმეთ მისამართი სიმბოლო სიმბოლოდ"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description names another issuer, {named}, than the address entered: check the address, character for character"
+msgstr "იდენტობის პროვაიდერის აღწერა სხვა გამცემს ასახელებს, {named}, ვიდრე შეყვანილი მისამართი: შეამოწმეთ მისამართი სიმბოლო-სიმბოლო"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description points to an address on this computer or a private network, which its own address isn't on"
+msgstr "იდენტობის მომწოდებლის აღწერა მიუთითებს ამ კომპიუტერზე ან კერძო ქსელში არსებულ მისამართზე, სადაც მისი საკუთარი მისამართი არ არის"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description says it doesn't sign people in on its page (authorization code)"
+msgstr "იდენტობის პროვაიდერის აღწერის მიხედვით, ის თავის გვერდზე არავის არ ასვლევინებს (ავტორიზაციის კოდი)"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "the identity provider's description says it doesn't take the protected sign-in (PKCE with S256) MailCraft uses"
+msgstr "იდენტობის პროვაიდერის აღწერის მიხედვით, ის არ იღებს დაცულ შესვლას (PKCE S256-ით), რომელსაც MailCraft იყენებს"
+
+#. what a command says
 #: crates/engine/src/import_pst.rs
 #, fuzzy
 msgid "the import couldn't account for every item of {path}"
@@ -27841,6 +28657,12 @@ msgstr "იმპორტს ფოსტის ჩასადები სა
 #, fuzzy
 msgid "the import was stopped"
 msgstr "იმპორტი შეწყდა"
+
+#. interface
+#: crates/ui-egui/src/account_setup/oauth_settings.rs
+#, fuzzy
+msgid "the incoming and outgoing servers above"
+msgstr "ზემოთ მითითებული შემომავალი და გამავალი სერვერები"
 
 #. what a command says
 #: crates/engine/src/cmd/keys.rs
@@ -27871,6 +28693,18 @@ msgstr "სია ჯგუფებად არ არის ნაჩვე�
 #, fuzzy
 msgid "the list shows every account's folder: open one account's folder, or name the folder"
 msgstr "სია აჩვენებს ყველა ანგარიშის საქაღალდეს: გახსენით ერთი ანგარიშის საქაღალდე ან დაასახელეთ საქაღალდე"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/oauthbearer.rs
+#, fuzzy
+msgid "the mail server says the sign-in doesn't allow MailCraft to use the mail: sign in again, and allow all it asks for"
+msgstr "ფოსტის სერვერი ამბობს, რომ შესვლა MailCraft-ს ფოსტის გამოყენების უფლებას არ აძლევს: ხელახლა შედით და დაუშვით ყველაფერი, რასაც ითხოვს"
+
+#. why a mail server couldn't be used
+#: crates/proto/src/oauthbearer.rs
+#, fuzzy
+msgid "the mail server's name can't be sent with a sign-in"
+msgstr "საფოსტო სერვერის სახელის გაგზავნა შესვლასთან ერთად შეუძლებელია"
 
 #. what a command says
 #: crates/engine/src/cmd/file.rs
@@ -28053,6 +28887,12 @@ msgid "the proposed end is not after the proposed start"
 msgstr "შემოთავაზებული დასასრული შემოთავაზებული დასაწყისის შემდეგ არ არის"
 
 #. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "the redirect port must be between 1 and 65535, or automatic"
+msgstr "გადამისამართების პორტი უნდა იყოს 1-სა და 65535-ს შორის, ან ავტომატური"
+
+#. what a command says
 #: crates/model/src/mailbox_followup.rs
 #, fuzzy
 msgid "the reminder time must be in the future"
@@ -28093,6 +28933,12 @@ msgstr "შედეგის გამო ეს ანგარიში ი�
 #, fuzzy
 msgid "the result {why}"
 msgstr "შედეგი {why}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "the revocation address {why}"
+msgstr "გაუქმების მისამართი {why}"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -28317,6 +29163,18 @@ msgid "the server doesn't take a password on this connection"
 msgstr "სერვერი ამ კავშირზე პაროლს არ იღებს"
 
 #. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "the server doesn't take a token with OAUTHBEARER, which this account's OAuth settings ask for"
+msgstr "სერვერი არ იღებს ტოკენს OAUTHBEARER-ით, რასაც ამ ანგარიშის OAuth-ის პარამეტრები ითხოვს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"
+msgstr "სერვერი არ იღებს ტოკენს XOAUTH2-ით, რასაც ამ ანგარიშის OAuth-ის პარამეტრები ითხოვს"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server ended the command early"
@@ -28369,6 +29227,12 @@ msgstr "სერვერი პაროლით შესვლის სა
 #, fuzzy
 msgid "the server offers no way to sign in with an access token"
 msgstr "სერვერი წვდომის ტოკენით შესვლის საშუალებას არ გვთავაზობს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/sync.rs
+#, fuzzy
+msgid "the server offers no way to sign in with an access token (neither OAUTHBEARER nor XOAUTH2)"
+msgstr "სერვერი არ გვთავაზობს წვდომის ტოკენით შესვლის საშუალებას (არც OAUTHBEARER, არც XOAUTH2)"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -28514,6 +29378,18 @@ msgstr "სერვერის პასუხი ზედმეტად ღ
 msgid "the server's response is too long"
 msgstr "სერვერის პასუხი ზედმეტად გრძელია"
 
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "the sign-in came back from another identity provider than the one asked: nothing of it was used"
+msgstr "შესვლა დაბრუნდა სხვა იდენტობის პროვაიდერისგან, ვიდრე მოთხოვნილი იყო: მისგან არაფერი იქნა გამოყენებული"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "the sign-in came back without your identity provider's name, which it says it always gives: nothing of it was used"
+msgstr "შესვლა დაბრუნდა თქვენი იდენტობის პროვაიდერის სახელის გარეშე, რომელსაც, მისივე თქმით, ყოველთვის აძლევს: მისგან არაფერი იქნა გამოყენებული"
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -28581,13 +29457,13 @@ msgid "the top level"
 msgstr "ზედა დონე"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/lib.rs
+#: crates/proto/src/lib.rs crates/proto/src/oauthbearer.rs
 #, fuzzy
 msgid "the user name or access token has a character that can't be sent"
 msgstr "მომხმარებლის სახელში ან წვდომის ტოკენში ისეთი სიმბოლოა, რომლის გაგზავნაც შეუძლებელია"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/lib.rs
+#: crates/proto/src/lib.rs crates/proto/src/oauthbearer.rs
 #, fuzzy
 msgid "the user name or access token is too long to be sent"
 msgstr "მომხმარებლის სახელი ან წვდომის ტოკენი გასაგზავნად ზედმეტად გრძელია"
@@ -28689,7 +29565,7 @@ msgid "there is no Public key for {recipients}, so the message can't be Encrypte
 msgstr "{recipients}-ისთვის საჯარო გასაღები არ არის, ამიტომ შეტყობინება ვერ დაიშიფრება: ამოშალეთ ისინი, შემოიტანეთ მათი გასაღებები ან გააგზავნეთ დაშიფვრის გარეშე"
 
 #. why a mail server couldn't be used
-#: crates/proto/src/lib.rs
+#: crates/proto/src/lib.rs crates/proto/src/oauthbearer.rs
 #, fuzzy
 msgid "there is no access token to sign in with"
 msgstr "შესასვლელად წვდომის ტოკენი არ არის"
@@ -28705,6 +29581,12 @@ msgstr "ანგარიში არ არის"
 #, fuzzy
 msgid "there is no account to remove"
 msgstr "წასაშლელი ანგარიში არ არის"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "there is no earlier sign-in to renew"
+msgstr "განსაახლებელი წინა შესვლა არ არსებობს"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
@@ -28777,6 +29659,12 @@ msgstr "ეს „გაგზავნა/მიღება“ სხვა �
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "ეს „გაგზავნა/მიღება“ იყო სერვერისთვის, რომელსაც {name} ადრე ასახელებდა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "this account doesn't sign in with your own identity provider"
+msgstr "ეს ანგარიში არ შედის თქვენი საკუთარი იდენტობის პროვაიდერით"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/send_later.rs
@@ -29070,6 +29958,12 @@ msgstr "ადრესატები: {people}"
 msgid "to {recipient}"
 msgstr "ადრესატი: {recipient}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/discovery.rs
+#, fuzzy
+msgid "token"
+msgstr "ტოკენის"
+
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -29105,6 +29999,12 @@ msgstr "აკრიფეთ მისამართი, მაგალით
 #, fuzzy
 msgid "unexpected server response: {reason}"
 msgstr "სერვერის მოულოდნელი პასუხი: {reason}"
+
+#. what a command says
+#: crates/model/src/oauth.rs
+#, fuzzy
+msgid "use common, consumers, organizations, or a directory's id or domain as the tenant"
+msgstr "ტენანტად გამოიყენეთ common, consumers, organizations, ან დირექტორიის ID ან დომენი"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/security.rs
@@ -29271,6 +30171,54 @@ msgstr "სხვა მომხმარებლით შეხვედი�
 #, fuzzy
 msgid "you@example.org"
 msgstr "you@example.org"
+
+#. name
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "your identity provider"
+msgstr "თქვენი იდენტობის პროვაიდერი"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider answered with status {status}"
+msgstr "თქვენმა იდენტობის პროვაიდერმა უპასუხა სტატუსით {status}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider can't sign anybody in just now: try again later"
+msgstr "თქვენს იდენტობის პროვაიდერს ახლა ვერავის შეყვანა არ შეუძლია: სცადეთ მოგვიანებით"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider doesn't know this client id, or its client secret: check the OAuth settings"
+msgstr "თქვენმა იდენტობის პროვაიდერმა არ იცის ეს კლიენტის ID ან მისი საიდუმლო: შეამოწმეთ OAuth-ის პარამეტრები"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider no longer takes this sign-in: sign in again"
+msgstr "თქვენი იდენტობის პროვაიდერი ამ შესვლას აღარ იღებს: შედით ხელახლა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider refused the sign-in"
+msgstr "თქვენმა იდენტობის პროვაიდერმა შესვლა უარყო"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider won't give what was asked for: check the extra scopes in the OAuth settings"
+msgstr "თქვენი იდენტობის პროვაიდერი არ იძლევა მოთხოვნილს: შეამოწმეთ დამატებითი არეები OAuth-ის პარამეტრებში"
+
+#. why a mail server couldn't be used
+#: crates/net/src/oauth/custom.rs
+#, fuzzy
+msgid "your identity provider's addresses must start with https://"
+msgstr "თქვენი იდენტობის პროვაიდერის მისამართები უნდა იწყებოდეს https://-ით"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
@@ -29489,6 +30437,12 @@ msgstr "{days} (მთელი დღე)"
 #, fuzzy
 msgid "{day} at {time}"
 msgstr "{day}, {time}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "{domain} says its mail signs in with an identity provider (OAuth 2.0)."
+msgstr "{domain} აცხადებს, რომ მისი ფოსტა იდენტობის პროვაიდერით შედის (OAuth 2.0)."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs crates/ui-egui/src/sync_panel.rs

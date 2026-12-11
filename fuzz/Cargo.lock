@@ -1737,25 +1737,25 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mailcraft-assuan"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "mailcraft-ber"
-version = "0.17.0"
+version = "0.17.1"
 
 [[package]]
 name = "mailcraft-charset"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "encoding_rs",
 ]
 
 [[package]]
 name = "mailcraft-dav"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-link",
  "mailcraft-model",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-engine"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "flate2",
  "image",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-ews"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "hmac 0.13.0",
  "log",
@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-html"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-link",
  "mailcraft-names",
@@ -1862,11 +1862,11 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-i18n"
-version = "0.17.0"
+version = "0.17.1"
 
 [[package]]
 name = "mailcraft-ical"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-model",
  "mailcraft-time",
@@ -1874,7 +1874,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-jmap"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "log",
  "mailcraft-jmap-types",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-jmap-types"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1913,14 +1913,14 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-link"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-names",
 ]
 
 [[package]]
 name = "mailcraft-mime"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-ber",
  "mailcraft-charset",
@@ -1932,7 +1932,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-mime-model"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-html",
  "mailcraft-mime",
@@ -1942,7 +1942,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-model"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-html",
@@ -1957,11 +1957,11 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-names"
-version = "0.17.0"
+version = "0.17.1"
 
 [[package]]
 name = "mailcraft-net"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "cryptoki",
  "flate2",
@@ -1986,11 +1986,11 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-oab"
-version = "0.17.0"
+version = "0.17.1"
 
 [[package]]
 name = "mailcraft-openpgp"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aes-kw",
  "hkdf",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-print"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "flate2",
  "image",
@@ -2018,23 +2018,24 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-proto"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "log",
  "mailcraft-charset",
  "mailcraft-i18n",
+ "serde_json",
 ]
 
 [[package]]
 name = "mailcraft-pst"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-charset",
 ]
 
 [[package]]
 name = "mailcraft-smime"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -2063,11 +2064,11 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-spell"
-version = "0.17.0"
+version = "0.17.1"
 
 [[package]]
 name = "mailcraft-time"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "jiff",
  "js-sys",
@@ -2076,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-tnef"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-pst",
@@ -2084,7 +2085,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-vcard"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-model",
@@ -2094,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-zimbra"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "mailcraft-ews",
  "mailcraft-model",

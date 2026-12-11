@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-01 · **Change:** minor
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-08 · **Change:** patch
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -98,16 +98,18 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in
   a few minutes. Beside it, the tests of the packages it changes and of every package that depends
-  on them, on Linux, macOS and Windows (`cargo xtask affected` turns the changed files into a
+  on them, on Linux and Windows (`cargo xtask affected` turns the changed files into a
   nextest filter; the run's log and summary say what it selected and why). A translation alone
   (`crates/i18n/po/` and documentation) runs on Linux only; the Android app's own files run its job
   and no Rust tests; documentation alone runs `quick` only. The check of the phone binding for
   Android runs when something it is built from changes.
-- **The whole suite** runs on every system when the pull request changes what every package is
+- **The whole suite** runs on Linux and Windows when the pull request changes what every package is
   built from (`Cargo.lock`, the root `Cargo.toml`, the toolchain, `.cargo/`, `.config/`, `xtask/`,
   `.github/workflows/`, `.github/scripts/`) or a file outside every package, on every push to
-  `main`, and on a run by hand. The merge queue runs the whole suite on Linux alone: macOS's
-  runners are scarce, and the push to `main` after the merge runs every system.
+  `main`, and on a run by hand. **macOS runs in the merge queue alone**, which runs the whole suite
+  on Linux, macOS and Windows before anything reaches `main`: macOS's runners are few and shared by
+  every UCSLabs repository, so a busy pull request queue here can't hold up another repository's
+  release. A change that breaks only macOS is caught there and leaves the queue.
 - **Label a pull request `full-ci`** to run the whole suite on it: adding the label starts the run.
 - **On a schedule:** coverage (nightly and on `main`, no longer on pull requests), FreeBSD and
   Windows on Arm (nightly), fuzzing of every reader (weekly, and on a pull request that changes
@@ -156,6 +158,7 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
 | 2026-12-01 | minor | Commits and pull requests carry no AI co-author trailer and are never authored as an AI; AI help is credited with the line "Human-reviewed, AI-assisted, nobody's mailbox harmed." |
 | 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
 | 2026-11-20 | minor | New interface texts in a pull request are translated in every catalogue and marked `#, fuzzy`; left empty, they don't block a review |

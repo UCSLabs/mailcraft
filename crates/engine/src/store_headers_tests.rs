@@ -583,6 +583,11 @@ fn a_message_split_by_an_earlier_version_gets_the_lines_now_read_by_name_when_sh
     let (mut s, _) = session_on(&path, &mb, 2);
     assert!(!s.mailbox.message(id).unwrap().header_block.is_loaded(), "kept beside the file");
     assert!(s.mailbox.message(id).unwrap().header("List-Unsubscribe").is_none(), "not found before it is shown");
+    let rows = s.rows();
+    assert!(rows.iter().any(|row| row.members.contains(&id)));
+    let counts = s.folder_counts();
+    let conversation = s.conversation(id);
+    assert!(!s.prepare_conversations());
     // Shown in the reading pane, though read already: the line is read by name from then on,
     // every line still in its place, and nothing else of the message changes.
     s.run("mail.select", &json!({"id": id})).unwrap();
@@ -590,6 +595,10 @@ fn a_message_split_by_an_earlier_version_gets_the_lines_now_read_by_name_when_sh
     assert_eq!(m.header("List-Unsubscribe"), Some("<mailto:leave@example.org>"));
     assert!(m.read);
     assert_eq!(s.loaded_message(id).unwrap().all_headers(), all);
+    assert!(Arc::ptr_eq(&s.rows(), &rows), "the same list");
+    assert!(Arc::ptr_eq(&s.folder_counts(), &counts), "the same folder counts");
+    assert!(!s.prepare_conversations(), "the thread index is still current");
+    assert!(Arc::ptr_eq(&s.conversation(id), &conversation), "the same conversation");
     // Saved so, and found again after the mailbox is opened again.
     save(&path, &s.mailbox).unwrap();
     clear_cache();
@@ -600,6 +609,23 @@ fn a_message_split_by_an_earlier_version_gets_the_lines_now_read_by_name_when_sh
     let rev = s.rev();
     s.run("mail.select", &json!({"id": id})).unwrap();
     assert_eq!(s.rev(), rev);
+}
+
+#[test]
+fn a_lifted_header_that_changes_the_list_size_still_rebuilds_the_list() {
+    let (mut mb, id, _) = split_by_an_earlier_version();
+    let m = mb.message_mut(id).unwrap();
+    let mut lines = m.header_block.lines();
+    lines.push(mailcraft_model::HeaderLine { at: lines.len() + m.headers.len(), name: mailcraft_model::NOT_DOWNLOADED.into(), value: "1".into() });
+    m.header_block = mailcraft_model::HeaderBlock::of(&lines);
+    assert!(m.list_size().is_some());
+    let mut s = Session::new(mb);
+    let rows = s.rows();
+    let counts = s.folder_counts();
+    s.run("mail.select", &json!({"id": id})).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().list_size(), None);
+    assert!(!Arc::ptr_eq(&s.rows(), &rows), "the list's inputs changed");
+    assert!(Arc::ptr_eq(&s.folder_counts(), &counts), "the counts still stand");
 }
 
 #[test]

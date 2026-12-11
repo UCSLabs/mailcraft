@@ -132,8 +132,8 @@ impl Default for Matching<'_> {
     }
 }
 
-/// How much HTML the rules read of mail as it comes, in one period of [`RULE_PERIOD`] (bytes,
-/// each look of a body counting once, as [`crate::shown::ShownBudget`]): some half a second of
+/// How much the rules read of mail as it comes in one period of [`RULE_PERIOD`] (bytes loaded
+/// from disk and each look of a body counted by [`crate::shown::ShownBudget`]): some half a second of
 /// reading. The first body of a period is read whatever it costs, so each period gets one read. A
 /// message whose body doesn't fit has its rules wait, unrun, for a later period
 /// ([`RulesWaiting::deferred`]).
