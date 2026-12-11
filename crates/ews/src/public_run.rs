@@ -241,6 +241,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     if moved == 0 && !page.ended {
                         cut = true;
                     }
+                    // (A page that says the view holds more than it reached and that it ends it
+                    // at once, while bringing nothing: the folders it counts stay unseen behind
+                    // an unreadable page — the tree is not empty and not whole either
+                    // (#1270 review).)
+                    if moved == 0 && page.ended && page.total.unwrap_or(0) > offset {
+                        cut = true;
+                    }
                     break;
                 }
                 if looked_at >= MAX_LOOKED_AT {
@@ -421,7 +428,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     let left = books_left;
                     books_left = books_left.saturating_sub(1);
                     let (contacts, complete, retry, _listing, _changed) =
-                        match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new()).await {
+                        match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new(), false).await {
                             Ok(read) => read,
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => {
@@ -498,11 +505,68 @@ impl<E: HttpExchange> Run<'_, E> {
         // (#1270 review).)
         let mut waiting = filled;
         let mut last_chance = false;
+        // (The room spent before the first retry round: a book that already holds contacts still
+        // gets one listing-only pass — the listing costs no room, and a contact the server deleted
+        // since the first read leaves the book, handing its room back to the rounds below. A book
+        // that holds nothing can fetch nothing from that room and waits with them (#1270 review).)
+        if room.spent() {
+            let mut after = Vec::new();
+            for picked in std::mem::take(&mut waiting) {
+                let book = |d: &mailcraft_model::remote::ContactsDownload| {
+                    d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id)
+                };
+                if out.contacts.iter().any(|d| book(d) && !d.contacts.is_empty()) {
+                    let Some(id) = FolderId::new(&picked.id) else {
+                        after.push(picked);
+                        continue;
+                    };
+                    let folder = FolderInfo {
+                        id,
+                        change_key: None,
+                        display_name: path_name("", &picked.name),
+                        total_count: None,
+                        unread_count: None,
+                        child_folder_count: None,
+                        class: String::new(),
+                        rights: Rights::Read,
+                    };
+                    let seen: std::collections::HashMap<String, String> = out
+                        .contacts
+                        .iter()
+                        .find(|d| book(d))
+                        .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
+                        .unwrap_or_default();
+                    self.route = self.routes.get(&picked.id).cloned();
+                    match self.read_public_contacts(&folder, room, 1, &seen, true).await {
+                        Ok((_, _, _, listing, _)) => {
+                            if let (Some(listing), Some(held)) = (listing, out.contacts.iter_mut().find(|d| book(d))) {
+                                // (The deletion credit: a contact a whole listing no longer names
+                                // is gone from the server, and its room is there for the rounds
+                                // below (#1270 review).)
+                                held.contacts.retain(|c| {
+                                    let stays = listing.contains(c.id.as_str());
+                                    if !stays {
+                                        room.free(c);
+                                    }
+                                    stays
+                                });
+                            }
+                        }
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        // (The book stands as it was; a later run reads it again.)
+                        Err(_) => {}
+                    }
+                }
+                after.push(picked);
+            }
+            waiting = after;
+        }
         for _round in 0..MAX_RETRY_ROUNDS {
             if waiting.is_empty() || room.spent() {
                 break;
             }
             let waiting_before = waiting.len();
+            let spare_before = room.spare();
             let mut again = waiting.len();
             let mut still = Vec::new();
             let mut brought = false;
@@ -539,7 +603,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
                     .unwrap_or_default();
                 self.route = self.routes.get(&picked.id).cloned();
-                let more = match self.read_public_contacts(&folder, room, left, &seen).await {
+                let more = match self.read_public_contacts(&folder, room, left, &seen, false).await {
                     Ok(read) => read,
                     Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                     // (The earlier reads' contacts stand as they were; the book isn't whole.)
@@ -585,6 +649,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             waiting = still;
+            // (Room a replacement handed back is progress too: a smaller copy of a held contact
+            // frees bytes another waiting book's contact fits, even when this round brought no
+            // contact and lost no book (#1270 review).)
+            brought |= room.spare() > spare_before;
             if !brought && waiting.len() == waiting_before {
                 if last_chance {
                     // (Nothing new even with the whole room to reach for: the next round would
@@ -629,12 +697,16 @@ impl<E: HttpExchange> Run<'_, E> {
     /// the whole listing as it stands now — every id the book listed, `seen` included — but only
     /// when the walk reached its end over a listing without junk; the merge of a second pass
     /// drops what a complete listing no longer holds (#1270 review).
+    /// `reconcile` reads the listing only: no contact is asked for and no share cut stops the
+    /// walk, so a book that already holds contacts can learn what the server deleted since —
+    /// the pass that hands room back when the run's room stands spent (#1270 review).
     async fn read_public_contacts(
         &mut self,
         folder: &FolderInfo,
         room: &mut ContactsRoom,
         books_left: usize,
         seen: &std::collections::HashMap<String, String>,
+        reconcile: bool,
     ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>, Vec<(String, String)>), Asked>
     {
         // (This book's share of what the run may still keep: a book that fills its share is read
@@ -669,8 +741,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // of walking both lists for every entry (#1270 review).)
         let mut at: std::collections::HashMap<String, (bool, usize)> = std::collections::HashMap::new();
         for _ in 0..MAX_PAGES {
-            if room.spent() {
-                // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
+            if room.spent() && !reconcile {
+                // (The run holds as many contacts as one run may: the rest of the list isn't asked
+                // for. A reconciliation walk goes on: the listing itself costs no room, and it is
+                // what shows the deletions that give room back (#1270 review).)
                 stopped_early = true;
                 break;
             }
@@ -686,13 +760,26 @@ impl<E: HttpExchange> Run<'_, E> {
             back_to = page.last_listed.clone();
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
-            for id in page.ids {
+            for (row, id) in page.ids.into_iter().enumerate() {
+                if reconcile {
+                    // (Listing only: every id counts for what the book holds, and a repeat the
+                    // page doesn't lead with is a shifted listing — nothing of such a pass may
+                    // be taken for deleted (#1270 review).)
+                    let seen_before = !all_ids.insert(id.0.clone());
+                    junk |= row > 0 && seen_before;
+                    continue;
+                }
                 all_ids.insert(id.0.clone());
                 // (An entry this listing already holds - the one the page before ended with,
                 // which the step back asks for again, or one a shifted listing names from further
                 // back: one entry per id, and the newer version's key stands, in its own place
                 // and not in a slot a new contact could use (#1365 review).)
                 if let Some(&(in_changed, place)) = at.get(id.0.as_str()) {
+                    // (A repeat the page leads with is the one the step back asked for again.
+                    // One further down means the server's order moved between the two requests
+                    // without the lead showing it: an entry that moved up was stepped over, so
+                    // what the book claims to hold can't be taken for its whole (#1270 review).)
+                    junk |= row > 0;
                     if let Some(prior) = if in_changed { changed.get_mut(place) } else { ids.get_mut(place) } {
                         prior.1.clone_from(&id.1);
                     }
@@ -752,7 +839,13 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        let (contacts, whole, out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        let (contacts, whole, out_of_room, hole) = if reconcile {
+            // (Listing only: no contact is asked for — the pass is there to learn what the server
+            // deleted since, and the book's own contacts stand as they were (#1270 review).)
+            (Vec::new(), false, false, false)
+        } else {
+            self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?
+        };
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the

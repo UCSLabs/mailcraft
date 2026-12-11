@@ -435,8 +435,9 @@ pub(crate) fn after_open_swap(mb: &mut Mailbox, before: &Mailbox, account: Id) {
 }
 
 /// Whether the calendar `id` is a public folder's, whatever its rights say at the moment: it is
-/// only read.
-pub(crate) fn is_mirror(mb: &Mailbox, id: Id) -> bool {
+/// only read. The window asks before opening a dialog that would promise a write to it (#1270
+/// review); the engine guards the command itself.
+pub fn is_mirror(mb: &Mailbox, id: Id) -> bool {
     mb.calendars.iter().any(|c| {
         c.id == id && c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)
     })
@@ -450,8 +451,14 @@ fn settled_count(then: &Mailbox, now: &Mailbox) -> usize {
 }
 
 /// A server's calendar a sync has removed since the snapshot `then` was taken. A public folder
-/// `then` shows is none: the step being undone closed it, and the undo brings it back.
+/// `then` shows is none: the step being undone closed it, and the undo brings it back. A
+/// subscribed one is none either — its side of the merge is [`crate::undo`]'s `subscribed_stay`,
+/// which replaces the subscriptions with `now`'s whatever this says, and counting it as freed
+/// room would double-count the place its kind never holds in the settled count (#1270 review).
 fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
+    if c.is_subscribed() {
+        return false;
+    }
     let shown = c.group == mailcraft_model::PUBLIC_GROUP
         && then.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id));
     !shown && c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
@@ -478,12 +485,18 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a
 /// there too — and the run's events, which the undo merge keeps by the calendars it finds here,
 /// and its contacts, which it leaves as they are. Undoing the open itself stays unaffected: its
 /// snapshot shows no folder, and [`after_open_swap`] then takes the rest (#1270 review).
-pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox) {
+pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) {
     let adding: Vec<Calendar> = staying_calendars(out, now).into_iter().cloned().collect();
     for calendar in adding {
-        if settled_count(out, now) >= super::remote::MAX_CALENDARS
-            && let Some(gone) = out.calendars.iter().find(|c| removed_since(out, c, now)).map(|c| c.id)
-        {
+        if settled_count(out, now) >= super::remote::MAX_CALENDARS {
+            // (A calendar a sync removed since the snapshot gives up its place — but never one
+            // the step being undone itself removed: undo is exactly what brings that calendar
+            // and its cached events back, and forgetting them here would eat what the event
+            // merge can't restore afterwards. Without a safe place to make, the public calendar
+            // waits for a later run instead (#1270 review).)
+            let untouched =
+                |c: &Calendar| removed_since(out, c, now) && !out.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id));
+            let Some(gone) = out.calendars.iter().find(|c| untouched(c)).map(|c| c.id) else { continue };
             super::remote::forget_calendars(out, &[gone]);
         }
         out.calendars.push(calendar);

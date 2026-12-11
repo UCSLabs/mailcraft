@@ -110,6 +110,11 @@ struct PublicServer {
     /// On `pf-shift`: a contact is deleted while the book is read - the second page shifts
     /// back past the seam and names an entry again from further back than its last one.
     shifted_book: bool,
+    /// On `pf-mid`: the listing shifts between the two requests and the second page leads with
+    /// the expected entry all the same - the repeats only show further down the page.
+    reshuffled_mid: bool,
+    /// Answer the root listing as a view of nine that ends at once and brings no folder at all.
+    empty_promises_more: bool,
     /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
     /// the byte budget - the master that stepped aside must still come back if it fits.
     turned_big: bool,
@@ -188,6 +193,8 @@ impl PublicServer {
             own_shift: false,
             shifted_cap: false,
             shifted_book: false,
+            reshuffled_mid: false,
+            empty_promises_more: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -408,6 +415,35 @@ impl HttpExchange for PublicServer {
                 .map(|k| format!("<t:Contact><t:ItemId Id=\"c-s-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Shifty {k}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
+        } else if find_item && self.reshuffled_mid && body.contains("Id=\"pf-mid\"") {
+            // (Three to a page, five named in all: the second page leads with the first one's
+            // last entry as a steady listing would, and names another of its entries again
+            // further down - the order moved behind the intact seam.)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-m-a\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-m-b\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-m-c\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    5,
+                    false,
+                ))
+            } else {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-m-c\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-m-b\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-m-e\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    5,
+                    true,
+                ))
+            }
+        } else if body.contains("<m:GetItem") && self.reshuffled_mid && body.contains("Id=\"c-m-") {
+            let names: Vec<&str> = ["a", "b", "c", "e"].into_iter().filter(|k| body.contains(&format!("Id=\"c-m-{k}\""))).collect();
+            let xml: Vec<String> = names
+                .iter()
+                .map(|k| format!("<t:Contact><t:ItemId Id=\"c-m-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Middle {k}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.batch_two_pages && body.contains("Id=\"c-b2-") {
             let ids: Vec<String> =
                 body.split("Id=\"c-b2-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
@@ -622,6 +658,10 @@ impl HttpExchange for PublicServer {
             // for, and the deep search of the mailbox finds them all at once.)
             let many: String = (0..100).map(|i| folder(&format!("own-{i}"), &format!("Own {i}"), "IPF.Appointment", 0)).collect();
             Some(folders_raw(&many, 100, true))
+        } else if find_folder && self.empty_promises_more && body.contains("publicfoldersroot") {
+            // (A view of nine, ended at once, empty: the folders it counts stand behind a page
+            // that brought nothing.)
+            Some(folders_raw("", 9, true))
         } else if find_folder && self.cap_full && body.contains("publicfoldersroot") {
             // (301 calendar folders over two pages: one more than a listing keeps. The page is a
             // slice of the fixed set at the asked offset: a walk that steps to a wrong offset
@@ -1417,12 +1457,32 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
     // the listing says it was cut (#1365 review).)
     assert_eq!(listing.len(), mailcraft_model::MAX_PUBLIC_LISTING);
     assert!(result.public_partial);
-    // (The pages step by their listed count onto the seam and no further: the fixture slices
-    // its fixed set at the asked offset, so any other offset shifts the page contents and
-    // this listing's ids (#1365 review).)
+    // (The pages step by their listed count onto the seam once and stop there: a walk that asked
+    // 0 again — a page it already had, whose ids the dedup hides — or leapt past the seam would
+    // leave this listing just as full and just as partial (#1270 review).)
     let asked = server.asked();
-    let pages: Vec<&String> = asked.iter().filter(|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot")).collect();
-    assert!(!pages.is_empty() && pages.iter().all(|b| b.contains("Offset=\"0\"") || b.contains("Offset=\"200\"")), "{pages:?}");
+    let pages: Vec<String> = asked
+        .iter()
+        .filter(|b| b.contains("<m:FindFolder") && b.contains("publicfoldersroot"))
+        .map(|b| {
+            let after = &b[b.find("Offset=\"").unwrap() + "Offset=\"".len()..];
+            after.split('"').next().unwrap_or_default().to_owned()
+        })
+        .collect();
+    assert_eq!(pages, ["0", "200"], "one page at the seam, none of it twice: {pages:?}");
+    nothing_written(&server);
+}
+
+/// A server that says the view holds nine folders and that the walk has seen the end of them,
+/// while its page carries none: the counted folders stay unseen behind the empty answer, and an
+/// empty listing from there is not a tree with nothing in it (#1270 review).
+#[test]
+fn an_empty_page_that_claims_a_fuller_ended_view_is_not_an_empty_tree() {
+    let server = PublicServer { empty_promises_more: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    assert!(listing.is_empty(), "{listing:?}");
+    assert!(result.public_partial, "the folders behind the empty page stayed unseen: {listing:?}");
     nothing_written(&server);
 }
 
@@ -1550,6 +1610,26 @@ fn a_contact_deleted_between_the_passes_doesnt_survive_the_whole() {
     assert!(!fat.contacts.iter().any(|c| c.id.as_str() == "c-f-5"), "a contact gone from the whole listing doesn't survive in it");
     assert_eq!(fat.contacts.len(), 199, "{}", fat.contacts.len());
     assert_eq!(fat.contacts.iter().map(|c| c.id.as_str()).collect::<std::collections::HashSet<_>>().len(), 199, "no contact twice");
+    nothing_written(&server);
+}
+
+/// The run's room stands spent and the heavy books wait with what they hold: no retry round runs
+/// over a spent room, and no contact fits a room that is gone — while listing a book costs no
+/// room at all. That listing-only pass learns what the owner deleted since the first read, and
+/// the deleted contact's bytes go back to the run instead of standing in a book that still
+/// waits for its rest (#1270 review).
+#[test]
+fn a_spent_room_learns_of_a_deletion_from_the_listing_that_costs_nothing() {
+    let server = PublicServer { fat: true, gone: true, shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public =
+        vec![picked("pf-fat", "Heavy book", PublicFolderKind::Contacts), picked("pf-fat2", "Second heavy book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    for id in ["pf-fat", "pf-fat2"] {
+        let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == id)).expect("the heavy book is told");
+        assert!(!book.contacts.is_empty(), "the first read kept what fit: {}", book.contacts.len());
+        assert!(!book.contacts.iter().any(|c| c.id.as_str() == "c-f-5"), "{id} lets go of the contact the listing no longer names");
+    }
     nothing_written(&server);
 }
 
@@ -1757,7 +1837,8 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // contact on the reread list here — an unknown held version would already queue it from the
     // first page and hide the overlap path (#1365 review).)
     let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, _listing, changed))) = crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen))
+    let Some(Ok((contacts, complete, _retry, _listing, changed))) =
+        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen, false))
     else {
         panic!("the book wasn't read");
     };
@@ -1817,7 +1898,7 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
     let mut run = public_run(&client, &PageCap);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let Some(Ok((contacts, complete, retry, listing, _changed))) =
-        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new()))
+        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
     };
@@ -1879,7 +1960,7 @@ fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
     let base = crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default());
     let mut room = crate::directory_run::ContactsRoom::sized(10_000, 4 * base + 100);
     let Some(Ok((contacts, complete, retry, listing, _changed))) =
-        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new()))
+        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
     };
@@ -2004,6 +2085,24 @@ fn a_shifted_book_listing_keeps_one_entry_per_contact() {
     unique.dedup();
     assert_eq!(unique.len(), 4, "one entry per contact: {ids:?}");
     assert!(!book.complete, "a shifted listing is not whole");
+    nothing_written(&server);
+}
+
+/// The listing shifts between the two requests and the seam stays intact: the second page leads
+/// with the entry the walk stepped back to, and only further down the page names entries it
+/// already brought. Whatever moved up behind that intact seam went unseen — the book isn't whole
+/// and none of it may be taken for deleted, even when every contact the listing named was read
+/// successfully (#1270 review).
+#[test]
+fn a_book_that_shifts_behind_an_intact_seam_is_not_whole() {
+    let server = PublicServer { reshuffled_mid: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-mid", "Reshuffled book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-mid")).expect("the picked book is told");
+    let ids: Vec<&str> = book.contacts.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["c-m-a", "c-m-b", "c-m-c", "c-m-e"], "what the listing named stands, each once: {ids:?}");
+    assert!(!book.complete, "a repeat outside the page overlap says the order moved: the book isn't whole");
     nothing_written(&server);
 }
 
@@ -2476,12 +2575,25 @@ fn routing_answer(body: &str) -> Option<String> {
     if body.contains("0x6698") {
         // (The GUID and its closing zero, as base64.)
         let value = "MWVjMmEyMzYtZWQ5My00Zjg4LWI5YzYtMzNlNjNmYTRhYTQ0AA==";
-        let one = format!(
-            "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:Folder>\
-             <t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"0x6698\" PropertyType=\"Binary\"/><t:Value>{value}</t:Value></t:ExtendedProperty>\
-             </t:Folder></m:Folders></m:GetFolderResponseMessage>"
-        );
-        return Some(response("GetFolder", &one.repeat(body.matches("<t:FolderId ").count())));
+        // (Each answer names the folder it answers: a replica answer that doesn't is no route
+        // for anybody (#1270 review).)
+        let one = |id: &str| {
+            format!(
+                "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:Folder>\
+                 <t:FolderId Id=\"{id}\" ChangeKey=\"AQ==\"/>\
+                 <t:ExtendedProperty><t:ExtendedFieldURI PropertyTag=\"0x6698\" PropertyType=\"Binary\"/><t:Value>{value}</t:Value></t:ExtendedProperty>\
+                 </t:Folder></m:Folders></m:GetFolderResponseMessage>"
+            )
+        };
+        let mut answers = String::new();
+        let mut rest = body;
+        while let Some(i) = rest.find("<t:FolderId Id=\"") {
+            let tail = &rest[i + "<t:FolderId Id=\"".len()..];
+            let end = tail.find('"').unwrap_or(tail.len());
+            answers.push_str(&one(&tail[..end]));
+            rest = &tail[end..];
+        }
+        return Some(response("GetFolder", &answers));
     }
     None
 }

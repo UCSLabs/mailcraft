@@ -4695,8 +4695,29 @@ impl Mailbox {
             for id in events {
                 let _ = self.remove_event(id);
             }
+            // (A queued change to one of these mirrors would outlive the calendar that says it
+            // isn't the owner's to send: the rights check at send time finds no mirror to stop
+            // it, and a saved deletion would go to the server for an appointment the mirror no
+            // longer keeps. While the mirror stands is the moment its changes can still be
+            // recognised as its own — they go with it, and ordinary calendars' changes stay
+            // queued (#1270 review).)
+            let before = self.event_changes.len();
+            self.event_changes.retain(|change| {
+                // (Where a calendar of the same id survived, a change naming it can't be told
+                // from the survivor's own and stays — the same rule the events above follow.)
+                let in_mirror = |e: &crate::calendar::Event| {
+                    removed.contains(&e.calendar) && !surviving.contains(&e.calendar) && e.origin.account == change.account
+                };
+                let shown = self.events.get(&change.event).is_some_and(|e| in_mirror(e));
+                let saved = change.base.as_deref().is_some_and(in_mirror);
+                !(shown || saved)
+            });
+            let dropped = before - self.event_changes.len();
             self.calendars.retain(|c| !is_gone(c));
             fixed.push("calendars of public folders no longer shown removed".into());
+            if dropped > 0 {
+                fixed.push("queued changes to public folder calendars no longer shown dropped".into());
+            }
         }
         // (A public folder is only ever read here: an Exchange mirror the file saved without its
         // rights would report itself editable until a later download says otherwise, so the
@@ -4883,8 +4904,21 @@ impl Mailbox {
         // (A copy of a calendar on the web is read-only: never where an event goes unasked. A
         // picked public folder's mirror is such a copy too, and worse: closing the pick takes
         // the calendar and everything standing on it, so an appointment repaired into one is
-        // lost with it (#1365 review).)
-        self.calendars.iter().find(|c| !c.is_subscribed() && c.group != crate::PUBLIC_GROUP).map(|c| c.id)
+        // lost with it (#1365 review). Excluded by what a calendar is, not by its group name
+        // alone: another server may call its own calendar group `Public Folders`, and that
+        // calendar is an ordinary one — while an Exchange mirror, or one whose account is gone,
+        // waits out of the fallback whatever else changed (#1270 review).)
+        let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+        let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+        self.calendars
+            .iter()
+            .find(|c| {
+                !c.is_subscribed()
+                    && !(c.group == crate::PUBLIC_GROUP
+                        && c.origin.account != 0
+                        && (exchange.contains(&c.origin.account) || !alive.contains(&c.origin.account)))
+            })
+            .map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6634,17 +6668,22 @@ impl Mailbox {
             // (A calendar's cached events name its account too: the merge looks them up by it,
             // and one left under the abandoned number would come back as a second copy and
             // never leave again (#1270 review).)
-            let mut moved_cals: HashMap<Id, (Id, Id)> = HashMap::new();
+            // (Keyed by the calendar's number and the account it named before: two calendars may
+            // hold one number under two renumbered accounts, and each of them must still find
+            // its own remap — a single-keyed map would hand the second calendar's answer to
+            // both questions and leave the first calendar's events naming the abandoned number
+            // (#1270 review).)
+            let mut moved_cals: HashMap<(Id, Id), Id> = HashMap::new();
             for c in &mut self.calendars {
                 if let Some(new) = account_renamed.get(&c.origin.account) {
-                    moved_cals.insert(c.id, (c.origin.account, *new));
+                    moved_cals.insert((c.id, c.origin.account), *new);
                     c.origin.account = *new;
                 }
             }
             if !moved_cals.is_empty() {
                 for e in self.events.values_mut() {
                     let e = Arc::make_mut(e);
-                    if let Some((_, new)) = moved_cals.get(&e.calendar).filter(|(old, _)| e.origin.account == *old) {
+                    if let Some(new) = moved_cals.get(&(e.calendar, e.origin.account)) {
                         e.origin.account = *new;
                     }
                 }

@@ -853,6 +853,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "预览可能无法显示原始文件中的全部内容。"
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -21416,6 +21421,11 @@ msgstr "此文件中的私钥未加密，因此 MailCraft 不会保存它。请�
 msgid "The proposed end has to be after the proposed start."
 msgstr "建议的结束时间必须晚于建议的开始时间。"
 
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 msgid "The public folders have no calendar or address book that you can see."
@@ -31878,6 +31888,12 @@ msgstr "{n} 张图片无法下载。"
 msgid "{n} problem"
 msgid_plural "{n} problems"
 msgstr[0] "{n} 个问题"
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again."
+msgstr[0] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs

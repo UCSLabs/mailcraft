@@ -87,6 +87,28 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
     }
 }
 
+/// A run's answer with one appointment downloaded onto the account's own calendar, beside a
+/// browse that hasn't come: what a refused undo of the account's addition reaches (#1270 review).
+fn appointment_run(account: u64) -> EwsDirectoryResult {
+    let mut r = result(account, None, false);
+    r.events = vec![EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "own-main".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-own".into(), title: "Standup".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    }];
+    r
+}
+
+/// The appointment of `appointment_run`, as it stands in the mailbox.
+fn downloaded_appointment(s: &Session, account: u64) -> mailcraft_model::Id {
+    s.mailbox.events.values().find(|e| e.origin.account == account && e.origin.id == "ev-own").expect("the appointment came down").id
+}
+
 #[test]
 fn a_listing_is_asked_for_by_the_next_run_and_answered_when_it_comes() {
     let (mut s, account) = session();
@@ -498,9 +520,12 @@ fn a_public_calendar_is_read_months_back_and_a_year_ahead_with_the_stretch_on_sc
     // A month on screen a little further back than three months is added to it.
     let (from, to) = public_stretch(now, now - 200 * DAY, now - 160 * DAY);
     assert_eq!((from, to), (now - 200 * DAY, now + 366 * DAY));
-    // A month years away is read alone, so a calendar view is never too long for the server.
+    // A month years away won't fit together with the stretch around today: the whole read keeps
+    // that one — the stretch a Send/Receive is meant to read — rather than narrowing to the
+    // distant month and leaving today unread. The far month is read alone by the calendar-only
+    // path, which passes its dates straight through (#1270 review).
     let (from, to) = public_stretch(now, now - 1_200 * DAY, now - 1_160 * DAY);
-    assert_eq!((from, to), (now - 1_200 * DAY, now - 1_160 * DAY));
+    assert_eq!((from, to), (now - 92 * DAY, now + 366 * DAY));
 
     // Only a request with a public folder picked carries one.
     let (mut s, account) = session();
@@ -1318,19 +1343,19 @@ fn no_listing_question_without_an_eligible_account() {
     assert!(crate::agent::bind::Shown::new(&s, "publicFolders.list", &params, &what).is_none());
 }
 
-/// A refused agent undo restores the mailbox and the stacks, so the browse the owner asked for
-/// must stand with them: the pending listing is the owner's, not the refused step's (#1270
-/// review).
+/// The browse is left pending: undoing the account's addition takes the account the listing was
+/// asked for along, and the swap already cut its listing — the refused undo must hand both back
+/// and leave the browse pending; the owner's own undo takes them for good (#1270 review).
 #[test]
 fn a_refused_undo_keeps_the_asked_for_listing() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
-    // (The contact the owner is changing, and the step that added it on top of the browse:
-    // undoing that step takes the contact away, and the agent's undo fails at that after the
-    // undo already ran.)
-    let contact = s.run("people.new", &json!({"first": "Ada", "email": "ada.local@example.org"})).unwrap()["id"].as_u64().unwrap();
-    s.owner_changing = vec![contact];
+    // (A downloaded appointment of that account, and the owner is changing it: the undo of the
+    // account addition reaches it, so the agent's undo fails there — after the swap cut the
+    // account and its listing.)
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &appointment_run(account)).unwrap();
+    let event = downloaded_appointment(&s, account);
+    s.owner_changing = vec![event];
     s.agent = Some(crate::agent::Class::ALL.to_vec());
     let refused = s.run("edit.undo", &json!({}));
     s.agent = None;
@@ -1338,12 +1363,37 @@ fn a_refused_undo_keeps_the_asked_for_listing() {
     assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
     assert!(s.mailbox.account(account).is_some(), "the restored mailbox keeps the account");
     assert!(s.public_folders.contains_key(&account), "the refused undo leaves the asked-for browse as it was");
-    assert!(s.mailbox.contacts.contains_key(&contact), "and the contact the owner is changing");
-    // (The owner's own undo is another matter: the contact goes back, and the browse of the
-    // account that stands is none of its business.)
+    assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["pending"], true, "still pending after the refused undo");
+    // (The owner's own undo is another matter: the account goes back, and a browse of an
+    // account that no longer stands has nothing to stand under.)
     assert!(s.undo());
-    assert!(!s.mailbox.contacts.contains_key(&contact), "the owner's undo takes the contact back");
-    assert!(s.public_folders.contains_key(&account), "and leaves the browse of the standing account alone");
+    assert!(s.mailbox.account(account).is_none(), "the owner's undo takes the account back");
+    assert!(!s.public_folders.contains_key(&account), "and the asked-for browse with it");
+}
+
+/// An agent's account removal cuts the account's listing and pending browse as it goes, and the
+/// post-execution refusal — an appointment of the account the owner is changing — must hand
+/// both back; a removal that stands takes them with it for good (#1270 review).
+#[test]
+fn a_refused_removal_keeps_the_public_listing() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &appointment_run(account)).unwrap();
+    let event = downloaded_appointment(&s, account);
+    s.owner_changing = vec![event];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    let refused = s.run("account.remove", &json!({"id": account}));
+    s.agent = None;
+    s.owner_changing = Vec::new();
+    assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
+    assert!(s.mailbox.account(account).is_some(), "the restored mailbox keeps the account");
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["listed"], true, "the refused removal hands the cached listing back");
+    assert_eq!(listed["folders"].as_array().map_or(0, |f| f.len()), 2, "whole: {:?}", listed["folders"]);
+    // (The owner's own removal is none of this: it stands, and the listing goes with the account.)
+    s.run("account.remove", &json!({"id": account})).unwrap();
+    assert!(!s.public_folders.contains_key(&account), "a removal that stands takes the listing with it");
 }
 
 #[test]
@@ -1730,11 +1780,11 @@ fn undo_adds_no_public_calendar_past_the_mailboxs_limit() {
         let id = 1_000 + out.calendars.len() as u64;
         out.calendars.push(Calendar { id, ..Default::default() });
     }
-    crate::cmd::public_folders::run_public_stay(&mut out, &now);
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
     assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS);
     // One a sync removed meanwhile gives up its place.
     out.calendars[7].origin = Origin { account, id: "gone".into(), ..Default::default() };
-    crate::cmd::public_folders::run_public_stay(&mut out, &now);
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
     assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS);
     assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"));
 }
@@ -1832,8 +1882,79 @@ fn undoing_a_close_on_a_full_table_does_not_give_up_the_reopened_calendar_for_an
     let mut now = s.mailbox.clone();
     now.calendars.push(public(5_001, "pf-b"));
     assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
-    crate::cmd::public_folders::run_public_stay(&mut then, &now);
+    crate::cmd::public_folders::run_public_stay(&mut then, &now, &crate::undo::Touched::default());
     assert!(then.calendars.iter().any(|c| c.origin.id == "pf-a"));
+}
+
+/// A full table makes a calendar a sync removed give up its place — but not when the step being
+/// undone is the one that took its events away: its undo puts those events back, and they would
+/// sit on a calendar that isn't there. Without a safe place to make, the public calendar waits
+/// for a later run instead (#1270 review).
+#[test]
+fn undo_does_not_evict_the_calendar_whose_events_it_puts_back() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut out = s.mailbox.clone();
+    // (The calendar a sync removed since the snapshot, with its event — and the step being
+    // undone is the one that took that event away.)
+    out.calendars.push(Calendar {
+        id: 5_010,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-gone".into(), ..Default::default() },
+        ..Default::default()
+    });
+    out.events.insert(890, std::sync::Arc::new(mailcraft_model::Event { id: 890, calendar: 5_010, ..Default::default() }));
+    while out.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + out.calendars.len() as u64;
+        out.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut now = s.mailbox.clone();
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while now.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + now.calendars.len() as u64;
+        now.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let touched = crate::undo::Touched::with_events(&[890]);
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &touched);
+    assert!(out.calendars.iter().any(|c| c.id == 5_010), "the calendar whose event the undo puts back keeps its place");
+    assert!(out.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "without a safe place the public calendar waits");
+    assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the cap stands");
+    // (Meanwhile a removal the step never touched gives up its place, and the calendar comes in.)
+    out.calendars[7].origin = Origin { account, id: "gone".into(), ..Default::default() };
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &touched);
+    assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "and with a safe place it comes in");
+}
+
+/// The pick of a public folder comes back with an undo of its close even when the subscriptions
+/// that came since the step filled the calendar table: the pick costs no table slot, the cached
+/// calendar gives up its place to them, and the owner hears that the calendar came back without
+/// its appointments — a later send and receive reads it again (#1270 review).
+#[test]
+fn undoing_a_close_over_a_full_calendar_table_lets_the_mirror_wait_and_says_so() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (Subscriptions that came after the close filled the table to its cap: the restored mirror
+    // would be one over.)
+    while s.mailbox.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-holidays"), "the pick comes back — it costs no folder slot");
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "the cached calendar waits until a table slot frees");
+    assert_eq!(s.mailbox.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the cap stands");
+    assert!(s.mailbox.event(event).is_none(), "and no appointment sits on a calendar that isn't there");
+    assert!(s.undo_said().iter().any(|l| l.contains("came back without its appointments")), "{:?}", s.undo_said());
 }
 
 #[test]

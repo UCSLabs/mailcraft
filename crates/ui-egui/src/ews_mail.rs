@@ -305,6 +305,9 @@ impl MailApp {
         let sent = Some(secret.clone());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
+        // Whether this request carries the listing of the public folders the owner asked for:
+        // the dialog reads that account's list only while a run that carries it is under way.
+        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
@@ -313,7 +316,7 @@ impl MailApp {
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
-        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
+        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
         if light && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
@@ -350,7 +353,7 @@ impl MailApp {
     /// [`MailApp::poll_sync`].
     pub(crate) fn poll_ews(&mut self) {
         for _ in 0..4 {
-            let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
+            let Some(MailRun::Ews { account, opening, pieces, .. }) = &self.sync_rx else { return };
             let (account, opening) = (*account, *opening);
             let piece = match pieces.try_recv() {
                 Ok(piece) => piece,

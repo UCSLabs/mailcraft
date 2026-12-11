@@ -1544,8 +1544,10 @@ pub struct Session {
     pub public_folders: std::collections::HashMap<Id, crate::cmd::public_folders::Listing>,
     /// The listings as they stood before a [`Session::swap`] that took any away: a command that
     /// fails after the swap gets them back with the mailbox, so a refused step really leaves
-    /// nothing changed (#1270 review).
-    public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// nothing changed (#1270 review). A command that takes listings away before its own
+    /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
+    /// by the same rule.
+    pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).

@@ -162,6 +162,12 @@ impl ContactsRoom {
         whole && fitted
     }
 
+    /// What the room still holds: an increase of this over a round is room a replacement or a
+    /// confirmed deletion handed back — progress even when no contact came in (#1270 review).
+    pub(crate) fn spare(&self) -> (usize, usize) {
+        (self.contacts, self.bytes)
+    }
+
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
@@ -891,6 +897,16 @@ impl<E: HttpExchange> Run<'_, E> {
                     {
                         continue;
                     }
+                    // (A confirmed removal the retry says nothing about stands: the retry ran
+                    // out of room before that series, and its silence is no newer answer than
+                    // the first read's gone. A series the retry read as an item — back as a
+                    // series, or as a kind the merge hears of through its own removal — or
+                    // confirmed gone again supersedes it (#1270 review).)
+                    for confirmed in &old.gone {
+                        if !fresh.contains(confirmed.as_str()) && !download.gone.iter().any(|said| said == confirmed) {
+                            download.gone.push(confirmed.clone());
+                        }
+                    }
                     *old = download;
                 }
                 None => out.events.push(download),
@@ -1364,7 +1380,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Only the ones asked about by name: what those answers say — gone, or a kind the
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
-        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, &wanted).await?;
+        let mut changed_kind = Vec::new();
+        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1387,7 +1404,10 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (Only those asked about by name: an item that was listed and is gone a moment later is
         // left for the next read.)
-        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
+        // (Only those asked about by name: an item that was listed and is gone a moment later is
+        // left for the next read. Series that answered as another kind go too — the kind change
+        // is their answer, however the listing brought their id (#1270 review).)
+        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).chain(changed_kind).collect();
         // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
         // here, and its occurrences are events of their own. Left out, a series known here would
         // keep its old rule, and its old days, CodeRabbit on #2471.)
@@ -1472,7 +1492,7 @@ impl<E: HttpExchange> Run<'_, E> {
             room.give_back(&stepped);
         }
         download.events = rest;
-        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &|_| true).await?;
+        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &|_| true).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -1565,11 +1585,16 @@ impl<E: HttpExchange> Run<'_, E> {
     /// leaves those items out and the read not whole: never the end of the read (only what ends
     /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
     /// the read is not whole.
+    /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
+    /// every series id the engine holds for this read: an answer naming an expected id as
+    /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
     async fn read_whole(
         &mut self,
         ids: &[String],
         room: &mut EventsRoom,
-        known: &[String],
+        by_name: &[String],
+        expected: &[String],
+        changed_kind: &mut Vec<String>,
         wanted: &dyn Fn(&RemoteEvent) -> bool,
     ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
@@ -1587,7 +1612,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, room, known, wanted),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, changed_kind, room, by_name, expected, wanted),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -1611,7 +1636,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, room, known, wanted);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, changed_kind, room, by_name, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1867,7 +1892,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &|_| true).await?;
+        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -1962,8 +1987,10 @@ fn took(
     items: Vec<directory::Got>,
     out: &mut Vec<RemoteEvent>,
     gone: &mut Vec<String>,
+    changed_kind: &mut Vec<String>,
     room: &mut EventsRoom,
-    known: &[String],
+    by_name: &[String],
+    expected: &[String],
     wanted: &dyn Fn(&RemoteEvent) -> bool,
 ) -> bool {
     let mut whole = true;
@@ -1971,13 +1998,13 @@ fn took(
         match item {
             directory::Got::Item(event) => {
                 if !wanted(&event) {
-                    // (A series the read asked for by name that came back as something it isn't
-                    // any more — an out-of-window single — is a kind the merge cannot see: a
-                    // recurring series is never removed for standing outside the stretch, so
-                    // the read says the server no longer has it as a series and the cached
-                    // occurrences go with it (#1270 review).)
-                    if event.kind != RemoteEventKind::SeriesMaster && known.iter().any(|k| k == id) {
-                        gone.push(id.clone());
+                    // (A series the read expected — asked by name or named by the listing —
+                    // that came back as something it isn't any more, an out-of-window single,
+                    // is a kind the merge cannot see: a recurring series is never removed for
+                    // standing outside the stretch, so the read says the server no longer has
+                    // it as a series and the cached occurrences go with it (#1270 review).)
+                    if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
+                        changed_kind.push(id.clone());
                     }
                     continue;
                 }
@@ -1992,7 +2019,7 @@ fn took(
                 // isn't whole. One asked about by name — a series the engine still holds — is
                 // accounted for by the `gone` entry itself: saying it goes is a whole answer
                 // (#1270 review).)
-                if !known.iter().any(|k| k == id) {
+                if !by_name.iter().any(|k| k == id) {
                     whole = false;
                 }
                 gone.push(id.clone());

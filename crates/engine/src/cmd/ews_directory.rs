@@ -68,8 +68,10 @@ fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &Account, &EwsSer
 
 /// The stretch a picked public calendar is read for (#1263): a few months back and a year ahead of
 /// `now`, with the stretch on screen (`from..to`) added when both together stay short enough for
-/// one calendar view. Otherwise the stretch on screen alone, so a month far away is still read
-/// when the owner looks at it and presses Send/Receive.
+/// one calendar view. Too wide together, the stretch around today stands alone: a Send/Receive
+/// that happened to be pressed while a far month was on screen must not read only that month and
+/// leave today's appointments unread. A calendar read on its own passes its dates straight
+/// through, so a month far away is still read when the owner looks at it (#1270 review).
 pub(crate) fn public_stretch(now: i64, from: i64, to: i64) -> (i64, i64) {
     const DAY: i64 = 86_400;
     let wide = (
@@ -77,7 +79,7 @@ pub(crate) fn public_stretch(now: i64, from: i64, to: i64) -> (i64, i64) {
         now.saturating_add(mailcraft_model::PUBLIC_DAYS_AHEAD.saturating_mul(DAY)),
     );
     let both = (from.min(wide.0), to.max(wide.1));
-    if both.1.saturating_sub(both.0) <= mailcraft_model::MAX_PUBLIC_STRETCH_DAYS.saturating_mul(DAY) { both } else { (from, to) }
+    if both.1.saturating_sub(both.0) <= mailcraft_model::MAX_PUBLIC_STRETCH_DAYS.saturating_mul(DAY) { both } else { wide }
 }
 
 /// Whether `result` was read from the server `account` has now (a result that doesn't say is

@@ -850,6 +850,23 @@ fn a_contact_that_does_not_fit_spends_the_room_whole() {
     assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) }.spent());
 }
 
+/// What a handed-back contact leaves shows in `spare`: a retry round that brought no contact of
+/// its own sees the room grow and keeps going, so a waiting book whose contact now fits gets
+/// its turn in the next round instead of standing behind a room the loop took for gone
+/// (#1270 review).
+#[test]
+fn a_handed_back_contact_grows_the_rooms_spare() {
+    let small = RemoteContact::default();
+    let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
+    let mut room = ContactsRoom { contacts: 0, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) };
+    assert!(room.spent(), "the round starts with a spent room");
+    let before = room.spare();
+    room.free(&big);
+    let after = room.spare();
+    assert!(after > before, "the handed-back bytes stand spare: {before:?} -> {after:?}");
+    assert!(!room.spent(), "and a contact fits the room again");
+}
+
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is
 /// never taken for deleted (CodeRabbit on #2411).
 #[test]
@@ -1026,10 +1043,11 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
-    let (mut out, mut gone) = (Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut room, &[], &|e| e.start < 2_000 && e.end >= 500));
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut changed, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
     assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert!(changed.is_empty(), "and nobody's a kind change");
 }
 
 /// A series the engine still holds that the server turned into an out-of-window single: keeping
@@ -1043,12 +1061,33 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let ids = ["s-1".to_owned()];
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone) = (Vec::new(), Vec::new());
-    assert!(
-        took(&ids, items, &mut out, &mut gone, &mut room, &known, &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500))
-    );
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut changed, &mut room, &known, &known, &|e| e.kind == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
-    assert_eq!(gone, ["s-1"]);
+    assert_eq!(changed, ["s-1"]);
+}
+
+/// A picked public calendar is scanned by id first: the id of a known series stands in that
+/// listing even after the server turned the series into an out-of-window single, and the read
+/// then didn't ask by name. The kind change must still be reported: the merge can't see it, and
+/// the cached recurrence would stand forever (#1270 review).
+#[test]
+fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too() {
+    let single = RemoteEvent { id: "s-2".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom::new();
+    let ids = ["s-2".to_owned()];
+    let expected = ["s-2".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(single))];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
+    // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
+    // change rides the full expected set.)
+    assert!(took(&ids, items, &mut out, &mut gone, &mut changed, &mut room, &[], &expected, &|e| e.kind == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
+    assert!(out.is_empty());
+    assert_eq!(changed, ["s-2"], "the kind change is reported though the listing named the id");
+    assert!(gone.is_empty(), "and a plain gone would still not be this id's answer");
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.
@@ -1299,6 +1338,17 @@ fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
     assert!(cut.is_empty(), "nothing was cut short: {}", cut.len());
     assert!(list.complete, "a room spent after the last kept read leaves the list whole: {:?}", out.errors);
     assert!(out.events.iter().all(|download| download.complete), "{:?}", out.events.iter().map(|d| (&d.calendar, d.complete)).collect::<Vec<_>>());
+    // (The whole claim is about the last read: its download has to stand here, complete, with
+    // its appointment in it — a reader that charged the room and then dropped the download
+    // would leave the list just as whole and this test just as green (#1270 review).)
+    let second = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the last calendar keeps its download");
+    assert!(second.complete, "the last read came whole");
+    assert!(
+        second.events.iter().any(|e| e.id == "o-2"),
+        "and holds the appointment it read: {:?}",
+        second.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    );
+    assert_eq!(room.events, 0, "and the room stands spent right here: the test read up to the boundary it describes");
 }
 
 /// What a read asked for and then lost — the series came down, the view refused — comes back to

@@ -1063,9 +1063,15 @@ fn a_refused_deletion_after_a_renumbered_account_comes_back_as_the_one_copy() {
     assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-cy"));
     // The server refuses the deletion for good: Cy comes back from the copy the note kept.
     answer(&mut s, fresh, &op, ContactResult::Refused, "");
+    // (The restore is this row at once: were the refusal to leave Cy out, the download below
+    // would simply create it once under the repaired account, and the count alone could not
+    // tell that apart (#1365 review).)
+    let back: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
+    assert_eq!(back.len(), 1, "the refusal restores Cy itself, not only its note");
+    assert_eq!(s.mailbox.contact(back[0]).expect("Cy stands").origin.account, fresh, "and under the repaired account");
     // The next download lists Cy again: one copy, not a second beside the returned one.
     run(&mut s, "sync.applyContacts", json!({"download": download(fresh, vec![person("c-bo", "Bo"), person("c-cy", "Cy")])}));
     let cys: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
-    assert_eq!(cys.len(), 1, "the returned contact and the listed one are the same person once");
+    assert_eq!(cys, back, "the download updates the row the refusal restored, not a second copy");
     assert_eq!(s.mailbox.contact(cys[0]).expect("the copy stands").origin.account, fresh, "and it names the account its book now names");
 }

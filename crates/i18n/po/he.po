@@ -854,6 +854,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "תצוגה מקדימה עשויה להשמיט חלק מהתוכן של הקובץ המקורי."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -21463,6 +21468,11 @@ msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן Mail
 msgid "The proposed end has to be after the proposed start."
 msgstr "שעת הסיום המוצעת חייבת להיות אחרי שעת ההתחלה המוצעת."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 msgid "The public folders have no calendar or address book that you can see."
@@ -32068,6 +32078,13 @@ msgid "{n} problem"
 msgid_plural "{n} problems"
 msgstr[0] "{n} בעיה"
 msgstr[1] "{n} בעיות"
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs

@@ -97,6 +97,20 @@ struct CategoryStep {
 }
 
 impl Touched {
+    /// Whether the step made, changed or took away this event, or its queued change: an undo
+    /// puts it back, so the step's after-image may not give up the calendar it sits on (#1270).
+    pub(crate) fn holds_event(&self, id: Id) -> bool {
+        self.changed_events.contains(&id)
+    }
+
+    /// A step that changed exactly these events, for tests of what an undo puts back.
+    #[cfg(test)]
+    pub(crate) fn with_events(events: &[Id]) -> Touched {
+        let mut t = Touched::default();
+        t.changed_events.extend(events.iter().copied());
+        t
+    }
+
     /// The message `id` as the change left it, when it noted one: for letting go of its content.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
@@ -402,6 +416,9 @@ struct Said {
     queued: Vec<Queued>,
     /// Categories the undo would have put back, which a full list had no room for (#661).
     no_room: Vec<String>,
+    /// Public calendars the undo kept the pick for but not the cached calendar: the subscriptions
+    /// that came since the step filled the calendar table (#1270 review).
+    waiting: Vec<String>,
     /// An IMAP account's messages the change moved that aren't moved back (#1884): the server has
     /// moved or removed them since, or the folder they were to go to is gone ([`imap_back`]).
     not_back: Vec<String>,
@@ -480,6 +497,17 @@ impl Said {
                 n(&self.not_back),
                 "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it.",
                 "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them.",
+            ),
+        );
+        said_of(
+            &mut lines,
+            &self.waiting,
+            "name",
+            lang.t("The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."),
+            lang.tn(
+                n(&self.waiting),
+                "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again.",
+                "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again.",
             ),
         );
         lines
@@ -562,9 +590,28 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // (A run's calendar of a public folder still shown here came after the step's snapshot: it
     // stays, and its events with it — undoing an unrelated edit must not leave the open folder
     // without its calendar (#1270 review).)
-    crate::cmd::public_folders::run_public_stay(&mut out, now);
+    crate::cmd::public_folders::run_public_stay(&mut out, now, touched);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
+    // (The calendar table's limit counts the merge's whole result, and both sides just took
+    // from it: when the subscriptions that came since the step filled the table, a public pick
+    // gives up its cached calendar — the pick stays on the account, so a later read brings the
+    // calendar back into whatever room there is then, and the owner hears why it isn't here
+    // (#1270 review).)
+    let mut waiting: Vec<String> = Vec::new();
+    while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
+        let victim = out
+            .calendars
+            .iter()
+            .find(|c| {
+                c.group == mailcraft_model::PUBLIC_GROUP
+                    && out.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
+            })
+            .map(|c| (c.id, c.name.clone()));
+        let Some((id, name)) = victim else { break };
+        waiting.push(name);
+        crate::cmd::remote::forget_calendars(&mut out, &[id]);
+    }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     for m in now.messages.values().filter(|m| m.sending) {
@@ -572,7 +619,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
     leave_alone(&mut out, touched, now, &g);
-    let mut said = Said { not_back: imap_back(&mut out, touched, now, &g), ..Said::default() };
+    let mut said = Said { not_back: imap_back(&mut out, touched, now, &g), waiting, ..Said::default() };
     if g.is_empty() {
         // A message on its way onto another account's server now still is (a rule's move of mail
         // that came since the change, #566).

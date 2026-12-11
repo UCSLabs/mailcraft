@@ -857,6 +857,11 @@ msgid "A preview may omit some content from the original file."
 msgstr "Podgląd może nie pokazywać całej zawartości oryginalnego pliku."
 
 #. interface
+#: crates/ui-egui/src/calendar_view.rs
+msgid "A public folder's calendar is read here, and can't be forwarded."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "A report is written beside your mailbox."
@@ -21497,6 +21502,11 @@ msgstr "Klucz prywatny w tym pliku nie jest zaszyfrowany, więc MailCraft go nie
 msgid "The proposed end has to be after the proposed start."
 msgstr "Proponowany koniec musi być po proponowanym początku."
 
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 msgid "The public folders have no calendar or address book that you can see."
@@ -32249,6 +32259,14 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} problem"
 msgstr[1] "{n} problemy"
 msgstr[2] "{n} problemów"
+
+#. what a command says
+#: crates/engine/src/undo.rs
+msgid "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs

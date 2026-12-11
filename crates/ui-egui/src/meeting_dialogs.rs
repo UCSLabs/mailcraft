@@ -409,6 +409,11 @@ impl ForwardMeeting {
         let s = &app.session;
         let number = |key: &str| p.get(key).and_then(Value::as_u64).filter(|id| *id != 0);
         let event = s.mailbox.event(number("id").or(number("event")).or(s.sel.event)?)?;
+        // (The copy of a public folder is only read here; a dialog would promise a write its
+        // server may not allow. The engine guards the command; this stops the dialog (#1270).)
+        if mailcraft_engine::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
+            return None;
+        }
         // Which of a series: as the command was told, or the occurrence that is selected when
         // it was told "this one"; the whole series when nothing says.
         let said = p.get("occurrence").and_then(Value::as_str).and_then(Date::parse_iso);

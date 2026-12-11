@@ -42,6 +42,38 @@ fn a_replica_reply_of_another_length_than_asked_says_nothing_of_any_folder() {
          </m:ResponseMessages></m:GetFolderResponse></s:Body></s:Envelope>"
     );
     let reply = Reply::parse(xml.as_bytes()).unwrap();
-    assert_eq!(read_replicas(&reply, 1).unwrap(), [None]);
-    assert!(read_replicas(&reply, 2).is_err());
+    let one_asked = [FolderId::new("pf-a").unwrap()];
+    assert_eq!(read_replicas(&reply, &one_asked).unwrap(), [None]);
+    let two_asked = [FolderId::new("pf-a").unwrap(), FolderId::new("pf-b").unwrap()];
+    assert!(read_replicas(&reply, &two_asked).is_err());
+}
+
+/// Two folders asked, both answered — in the asked order, and swapped. Each answer's own folder
+/// id decides whose mailbox it names: an out-of-order server must not hand B's mailbox to A
+/// (#1270 review).
+#[test]
+fn a_replica_answer_only_routes_the_folder_it_names() {
+    let value = "MWVjMmEyMzYtZWQ5My00Zjg4LWI5YzYtMzNlNjNmYTRhYTQ0";
+    let message = |id: &str| {
+        format!(
+            "<m:GetFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+             <m:Folders><t:ContactsFolder><t:FolderId Id=\"{id}\" ChangeKey=\"AQ==\"/>\
+             <t:ExtendedProperty><t:Value>{value}</t:Value></t:ExtendedProperty></t:ContactsFolder></m:Folders>\
+             </m:GetFolderResponseMessage>"
+        )
+    };
+    let envelope = |messages: String| {
+        format!(
+            "<s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetFolderResponse>\
+             <m:ResponseMessages>{messages}</m:ResponseMessages></m:GetFolderResponse></s:Body></s:Envelope>"
+        )
+    };
+    let asked = [FolderId::new("pf-a").unwrap(), FolderId::new("pf-b").unwrap()];
+    let guid = Some("1ec2a236-ed93-4f88-b9c6-33e63fa4aa44".to_string());
+    let in_order = Reply::parse(envelope(message("pf-a") + &message("pf-b")).as_bytes()).unwrap();
+    assert_eq!(read_replicas(&in_order, &asked).unwrap(), [guid.clone(), guid.clone()], "in-order answers keep both routes");
+    let swapped = Reply::parse(envelope(message("pf-b") + &message("pf-a")).as_bytes()).unwrap();
+    assert_eq!(read_replicas(&swapped, &asked).unwrap(), [None, None], "an answer never names the folder its place would give it");
+    let unknown = Reply::parse(envelope(message("pf-c") + &message("pf-b")).as_bytes()).unwrap();
+    assert_eq!(read_replicas(&unknown, &asked).unwrap(), [None, guid], "the folder that was named keeps its route, the other waits unrouted");
 }

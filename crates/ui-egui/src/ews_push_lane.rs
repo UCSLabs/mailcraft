@@ -48,6 +48,9 @@ pub(crate) struct ExtraRun {
     cancel: Arc<AtomicBool>,
     /// It only takes up what was done here, and reads nothing.
     pub(crate) push_only: bool,
+    /// Its request carries the listing of the public folders the owner asked for: only this run
+    /// can read it (#1270 review).
+    pub(crate) browse: bool,
     /// Nobody asked for it: it is part of a round that started by itself.
     quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
@@ -95,6 +98,14 @@ impl MailApp {
     /// Whether a run of `account` is under way beside the first.
     pub(crate) fn ews_extra_for(&self, account: Id) -> bool {
         self.ews_extra.iter().any(|run| run.account == account)
+    }
+
+    /// Whether a run under way actually carries `account`'s listing of the public folders: the
+    /// browse rides only a whole run of that own account, so another account's run never reads
+    /// it — and the dialog waits for this one, not for any run (#1270 review).
+    pub(crate) fn public_listing_reading(&self, account: Id) -> bool {
+        let first = matches!(&self.sync_rx, Some(MailRun::Ews { account: whose, browse: true, .. }) if *whose == account);
+        first || self.ews_extra.iter().any(|run| run.account == account && run.browse)
     }
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
@@ -220,6 +231,8 @@ impl MailApp {
     fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
+        // Whether this request carries the listing of the public folders the owner asked for.
+        let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         self.ews_extra.push(ExtraRun {
@@ -228,6 +241,7 @@ impl MailApp {
             pieces,
             cancel,
             push_only,
+            browse,
             quiet,
             baseline,
             called_off: false,

@@ -83,11 +83,12 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     let failed = listed.get("failed").and_then(Value::as_bool).unwrap_or(false);
     // (A listing cut by its caps says nothing about the folders it didn't reach (#1365 review).)
     let truncated = listed.get("truncated").and_then(Value::as_bool).unwrap_or(false);
-    // (Reading only while a read actually runs: a listing asked for while Work Offline holds, or
-    // when a Send/Receive wouldn't start, waits in the account's state, and List can be pressed
-    // again meanwhile (#1263 review). A calendar-only job is not one — it never brings the
-    // listing, so the dialog would spin for a read nowhere schedules (#1365 review).)
-    let reading = pending && (app.run_under_way() || app.ews_extra_syncing());
+    // (Reading only while a run that actually carries this account's listing is under way: the
+    // browse rides a whole run of that own account, so another account's run neither reads it nor
+    // holds up List — a listing whose Send/Receive wouldn't start waits in the account's state,
+    // and List can be pressed again meanwhile. A calendar-only job carries no listing either
+    // (#1263, #1365 and #1270 reviews).)
+    let reading = pending && app.public_listing_reading(*account);
     let mut folders = rows(listed.get("folders"));
     // (What is shown and wasn't in a listing this session: the ones picked before.)
     for open in rows(listed.get("open")) {

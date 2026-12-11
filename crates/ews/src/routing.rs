@@ -95,13 +95,24 @@ fn replicas_of(folders: &[FolderId]) -> Element {
 }
 
 /// For each folder asked about, in order, the GUID of the mailbox that holds its items.
-pub(crate) fn read_replicas(reply: &Reply, asked: usize) -> Result<Vec<Option<String>>, Error> {
+pub(crate) fn read_replicas(reply: &Reply, asked: &[FolderId]) -> Result<Vec<Option<String>>, Error> {
     let messages = reply.messages("GetFolder")?;
     // (More or fewer answers than questions: which is whose can't be told.)
-    if messages.len() != asked {
+    if messages.len() != asked.len() {
         return Err(Error::Unexpected);
     }
-    Ok(messages.iter().map(|message| message.ok().ok().and_then(replica_guid)).collect())
+    Ok(messages.iter().zip(asked).map(|(message, folder)| message.ok().ok().and_then(|m| replica_of(m, folder.as_str()))).collect())
+}
+
+/// The replica mailbox of an answer that names `folder`: the folder id the answer carries is
+/// checked, not the answer's place alone — a server that answers the asked folders out of order
+/// would otherwise pair every mailbox with the wrong folder, and each content read after it
+/// would go by a swapped route. One that names another folder, or none, is left unrouted
+/// (#1270 review).
+fn replica_of(message: &Node, folder: &str) -> Option<String> {
+    let node = message.child_in(MESSAGES, "Folders")?.children.first()?;
+    let named = node.child_in(TYPES, "FolderId")?.attribute("Id")?;
+    named.trim().eq_ignore_ascii_case(folder).then(|| replica_guid(message)).flatten()
 }
 
 fn replica_guid(message: &Node) -> Option<String> {
@@ -162,7 +173,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         self.route = Some(hierarchy);
         let get = replicas_of(&folders);
-        let replicas = self.ask(&get, &|reply| read_replicas(reply, folders.len())).await;
+        let replicas = self.ask(&get, &|reply| read_replicas(reply, &folders)).await;
         self.route = None;
         let replicas = match replicas {
             Ok(replicas) => replicas,
