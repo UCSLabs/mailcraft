@@ -3929,7 +3929,10 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             }
         }
     }
-    let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
+    // (A list of public folders alone says nothing of the calendars opened by address: its
+    // refusals are about folders the run never walked for them, and the owner's selection
+    // stands untouched until a list that speaks of opened calendars arrives (#1365 review).)
+    let about_opened = if no_main { serde_json::Value::Null } else { super::calendar_opened::after_list(s, account, &download.refused) };
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
     if added + updated + gone.len() > 0 || changed_list {
         s.mailbox_changed();

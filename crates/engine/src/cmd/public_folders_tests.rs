@@ -1134,6 +1134,54 @@ fn a_graph_group_named_like_public_folders_is_nobody_s_mirror() {
     assert!(s.mailbox.event(event).is_some(), "and its events stand with it");
 }
 
+/// A list of the owner's public picks alone says nothing of the calendars opened by address:
+/// its refusal processing would take a never-read address off the owner's list, though that
+/// address was never asked about at all. The pick stands, the address stands, and the list says
+/// nothing of refusals (#1365 review).
+#[test]
+fn a_public_only_list_leaves_opened_addresses_alone() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.account_mut(account).unwrap().opened_calendars.push(mailcraft_model::OpenedCalendar {
+        address: "bob@example.org".into(),
+        name: "Bob".into(),
+        ..Default::default()
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar {
+                id: "pf-holidays".into(),
+                name: "Team / Holidays".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                rights: Rights::Read,
+                ..Default::default()
+            }],
+            refused: vec![mailcraft_model::remote::OpenedRefusal {
+                address: "bob@example.org".into(),
+                why: mailcraft_model::remote::OpenedWhy::NoSuchPerson,
+            }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "a list without the main calendar never removes: {answer}");
+    let owner = s.mailbox.account(account).unwrap();
+    assert!(
+        owner.opened_calendars.iter().any(|o| o.address == "bob@example.org"),
+        "a public-only list says nothing of an opened address: {:?}",
+        owner.opened_calendars
+    );
+    assert!(answer["refused"].is_null(), "the list says nothing of refusals either: {answer}");
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "the pick itself stands");
+}
+
 #[test]
 fn a_public_events_download_of_an_own_calendars_id_is_refused() {
     let (mut s, account) = session();

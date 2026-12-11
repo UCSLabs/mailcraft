@@ -1066,7 +1066,132 @@ fn an_incomplete_retry_that_says_a_held_series_gone_replaces_the_cut_read() {
         "the retry stands: the held series it named gone is accounted for"
     );
     assert_eq!(out.events[0].gone, ["a"], "the deletion travels with the retry");
-    assert!(!out.events[0].complete, "a gone answer still leaves the read incomplete");
+    // (#1270 head: a by-name lookup that confirmed a series gone is accounted for - the listing
+    // stayed whole and the view was read whole, so the retry says the stretch whole as well.)
+    assert!(out.events[0].complete, "a read that accounted for every series it asked about stands whole");
+}
+
+/// A capacity-cut retry that brings nothing but a confirmed deletion replaces the cut read:
+/// the count didn't grow, yet the answer accounts for the held series by saying it gone, and
+/// the merge is there to act on such a deletion (#1365 review).
+#[test]
+fn a_retry_that_bring_nothing_but_a_confirmed_deletion_replaces_the_cut_read() {
+    // (The stretch's view doesn't reach its end and its window is too small to split: the read
+    // can't say the stretch whole. The one expected series isn't in the listing and is asked
+    // about by name - the answer says "no such item".)
+    let view_not_last = response(
+        "FindItem",
+        r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false"><t:Items/></m:RootFolder></m:FindItemResponseMessage>"#,
+    );
+    let server = Script::new(&[view(""), whole(&[None]), view_not_last]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 1,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 1,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert!(out.events[0].events.is_empty(), "the retry's answer stands, empty as it is: {:?}", out.events[0].events);
+    assert_eq!(out.events[0].gone, ["a"], "the confirmed deletion reaches the merge");
+    assert!(!out.events[0].complete, "the cut listing keeps the read from saying the stretch whole");
+}
+
+/// A by-name lookup that answered "no such item" is overtaken by the view that lists the very
+/// id: the later observation stands, the deletion waits, and the failed GetItem keeps the cut
+/// read in place - the merge must not delete the cached series on the strength of the first
+/// answer (#1365 review).
+#[test]
+fn a_view_that_still_lists_a_lost_series_keeps_the_cut_read() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(""), whole(&[None]), view(&named("a")), whole(&[None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].gone, Vec::<String>::new(), "the view listed the id the lookup lost: the deletion is overtaken");
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the cut read stands for the series");
+    assert!(!out.events[0].complete);
+}
+
+/// A master the by-name probe held came back from the view as a master again: it flipped kind
+/// between the reads and the download drops both copies. The occurrence that read linked to it
+/// waits with it - kept alone, the engine could store the day for a series whose shape isn't
+/// known yet (#1365 review).
+#[test]
+fn an_occurrence_of_a_flipped_master_waits_with_it() {
+    let master_at = |key: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="{key}"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let day = occurrence("o-1", "k-o", "uid-1", "2026-10-14T09:00:00Z");
+    let listed = format!("{}{}", day, {
+        let named_master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="K3"/></t:CalendarItem>"#;
+        named_master.to_owned()
+    });
+    let server = Script::new(&[view(""), whole(&[Some(master_at("K1"))]), view(&listed), whole(&[Some(day.clone()), Some(master_at("K3"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s-1".to_owned()] }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let read = out.events.iter().find(|d| d.calendar.is_empty()).expect("the calendar is told");
+    assert!(
+        read.events.is_empty(),
+        "neither copy of the flipped master nor its day stands: {:?}",
+        read.events.iter().map(|e| &e.id).collect::<Vec<_>>()
+    );
+    assert!(!read.complete, "the flip waits for the next listing to settle it");
 }
 
 /// The first read confirmed a series gone; the retry couldn't determine that item's status.

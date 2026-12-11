@@ -1299,6 +1299,14 @@ fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
     assert!(cut.is_empty(), "nothing was cut short: {}", cut.len());
     assert!(list.complete, "a room spent after the last kept read leaves the list whole: {:?}", out.errors);
     assert!(out.events.iter().all(|download| download.complete), "{:?}", out.events.iter().map(|d| (&d.calendar, d.complete)).collect::<Vec<_>>());
+    // (The room really was spent by what the two calendars brought - two empty downloads would
+    // leave the boundary untested: the assertion would stand while the room never filled.)
+    let held = |calendar: &str| {
+        out.events.iter().find(|d| d.calendar == calendar).map(|d| d.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()).unwrap_or_default()
+    };
+    assert_eq!(held("AAMkFirstDiaryAAA="), ["o-1"], "the first calendar's day is in the download");
+    assert_eq!(held("AAMkSecondDiaryAAA="), ["o-2"], "the second calendar's day is in the download");
+    assert_eq!(room.events, 0, "the last complete read spent the last event slot");
 }
 
 /// What a read asked for and then lost — the series came down, the view refused — comes back to
@@ -2001,4 +2009,68 @@ fn a_shrunk_replacement_fits_behind_a_grown_one() {
     assert_eq!((kept[1].change_key.as_str(), kept[1].display_name.as_str()), ("K2", "Shrunk"), "the shrunk contact is replaced behind it");
     assert!(!whole, "the grown contact isn't in the run yet");
     assert!(cut, "the room, not the server, is why: the book is worth another round");
+}
+
+/// Answers every `GetItem` batch naming `c-r-1` with a contact grown past its own place - big
+/// enough to empty a trial pool made of both old charges - and the shrunk one, the grown one
+/// first. The `usize` is the grown contact's body size.
+struct GrowPastRoomAndShrink(usize);
+
+impl crate::http::HttpExchange for GrowPastRoomAndShrink {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") && body.contains("Id=\"c-r-1\"") {
+            let grown = "x".repeat(self.0);
+            return Ok(crate::http::HttpResponse::new(
+                200,
+                crate::standin::response(
+                    "GetItem",
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-r-1\" ChangeKey=\"K2\"/>\
+                         <t:TextBody>{grown}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>\
+                         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-s-1\" ChangeKey=\"K2\"/>\
+                         <t:TextBody>note</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                )
+                .into_bytes(),
+            ));
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindItem", "").into_bytes()))
+    }
+}
+
+/// A grown replacement that fits the shared pool of both old charges but not the run's room
+/// must not empty that pool before the shrunk neighbour is asked: the candidates are staged
+/// first and the run's room decides, so both replacements stand here — the shrunk one was read
+/// at all only because the grown one couldn't spend its neighbour's bytes (#1365 review).
+#[test]
+fn a_replacement_too_big_for_the_room_does_not_lose_a_shrunk_neighbour() {
+    let base = kept_bytes(&RemoteContact::default());
+    // (The grown body: kept, it is exactly the old charges plus the free KiB - it empties a
+    // trial pool made of both, so a shrunk neighbour arriving second never gets asked there,
+    // while the run's room refuses the grown copy even after the shrunk one frees its bytes.)
+    let grown = 2 * base + 10_024;
+    let client = calendar_client();
+    let exchange = GrowPastRoomAndShrink(grown);
+    let mut run = directory_run(&client, &exchange);
+    let contact =
+        |id: &str, key: &str, size: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "x".repeat(size), ..Default::default() };
+    let changed = [("c-r-1".to_owned(), "K2".to_owned()), ("c-s-1".to_owned(), "K2".to_owned())];
+    let mut kept = vec![contact("c-r-1", "K1", 1_000), contact("c-s-1", "K1", 8_000)];
+    // (One KiB free besides the smallest contact.)
+    let mut room = ContactsRoom { contacts: 10, bytes: base + 1_024, ..ContactsRoom::new(0) };
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert_eq!(kept.len(), 2);
+    assert_eq!(
+        (kept[1].change_key.as_str(), kept[1].notes.as_str()),
+        ("K2", "note"),
+        "the shrunk contact was read at all - the grown one spent none of its place beforehand"
+    );
+    assert_eq!((kept[0].change_key.as_str(), kept[0].notes.len()), ("K1", 1_000), "the grown copy stands until the room grows");
+    assert!(!whole, "the grown contact isn't in the run yet: {whole}");
+    assert!(cut, "the room, not the server, is why: {cut}");
 }

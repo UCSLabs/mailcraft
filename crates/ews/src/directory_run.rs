@@ -115,13 +115,6 @@ impl ContactsRoom {
         self.bytes = self.bytes.saturating_add(kept_bytes(contact));
     }
 
-    /// Room to read the contacts `old` (id and bytes held) again: their own places and no other,
-    /// with their bytes and those still free.
-    fn places_of(&self, old: &std::collections::HashMap<String, usize>) -> ContactsRoom {
-        let bytes = old.values().fold(self.bytes, |sum, bytes| sum.saturating_add(*bytes));
-        ContactsRoom { contacts: old.len(), bytes, reserve_contacts: 0, reserve_bytes: 0 }
-    }
-
     /// Put what was read again in the old copies' place and count the difference; one that
     /// doesn't fit leaves the old copy, with its room. With the read `whole`, one that didn't
     /// come is gone from the server. Answers whether everything is now as the server has it.
@@ -880,16 +873,16 @@ impl<E: HttpExchange> Run<'_, E> {
             download.group.clone_from(&short.group);
             match at.and_then(|at| out.events.get_mut(at)) {
                 // (A complete retry stands for the whole stretch and replaces. An incomplete one
-                // may hold more events than the cut read yet have lost one of them - its answer
-                // says nothing about where that one went, so it replaces only when every held
-                // event is in it too (#1365 review), looked up in one set made of the retry's
-                // ids (#1270 review) - and an explicit deletion accounts for a held series the
-                // way its presence does (#1365 review).)
+                // replaces when its answer accounts for every held event the way the cut read
+                // held it - present, or a deletion it confirmed - whether or not its count grew:
+                // a held series the by-name lookup answered "no such item" is a confirmed
+                // deletion, and a retry that brings nothing but that deletion must not be
+                // discarded for bringing fewer events (#1365 review). An event the retry leaves
+                // unaccounted for stands until a complete read speaks.)
                 Some(old) => {
                     let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
                     let accounted = |held: &str| fresh.contains(held) || download.gone.iter().any(|gone| gone == held);
-                    if !(download.complete || (download.events.len() > old.events.len() && old.events.iter().all(|held| accounted(held.id.as_str()))))
-                    {
+                    if !(download.complete || old.events.iter().all(|held| accounted(held.id.as_str()))) {
                         continue;
                     }
                     // (A deletion the cut read confirmed stands: the retry says nothing about
@@ -911,9 +904,12 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 
     /// Read again the contacts of `kept` that `changed` names, each in its old copy's place.
-    /// Answers whether all of them are now as the server has them, and whether the room — not
-    /// the server — is why they aren't: a contact that outgrew its place while it was held can
-    /// fit once other books hand their bytes back (#1270 review).
+    /// The candidates are read into a staging room first and the run's room then says who fits:
+    /// a shared pool of the old charges would let one large new version spend bytes another
+    /// candidate still needs, and the answer's order would decide who stayed stale. Answers
+    /// whether all of them are now as the server has them, and whether the room — not the
+    /// server — is why they aren't: a contact that outgrew its place while it was held can fit
+    /// once other books hand their bytes back (#1270, #1365 reviews).
     pub(crate) async fn reread_contacts(
         &mut self,
         kept: &mut Vec<RemoteContact>,
@@ -926,7 +922,12 @@ impl<E: HttpExchange> Run<'_, E> {
         let named: std::collections::HashSet<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
-        let mut places = room.places_of(&old);
+        // (Room for every named candidate: reading one is bounded by `changed` itself, and the
+        // run's room below is what decides who fits. A trial pool made of the old charges spent
+        // as the answers came in let a large replacement consume another contact's share before
+        // that one was even asked — and the adoption then refused the large one anyway, so the
+        // smaller neighbour lost its place to a replacement that was never kept (#1365 review).)
+        let mut places = ContactsRoom { contacts: changed.len(), bytes: usize::MAX, reserve_contacts: 0, reserve_bytes: 0 };
         let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, true, usize::MAX, usize::MAX).await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
         Ok((whole && fitted, (out_of_room || !fitted) && !hole))
@@ -1496,6 +1497,14 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         download.complete &= windows.is_empty();
+        // (A by-name lookup that answered "no such item" is overtaken by a view that lists the id
+        // anyway: the two readings conflict and the later one stands - the deletion waits for a
+        // read that keeps the id out of both its listing and its view. Left in, the merge would
+        // delete the cached series on the strength of the earlier answer while a failed GetItem
+        // of the very same read says the server still has it (#1365 review).)
+        if !download.gone.is_empty() {
+            download.gone.retain(|id| !seen.contains(id.as_str()));
+        }
         // (A copy read to know what it is that isn't taken over, because the stretch doesn't list
         // it or it is read again, gives its room back first: nothing counts twice, and nothing
         // that isn't kept takes the place of what is.)
@@ -1596,12 +1605,15 @@ impl<E: HttpExchange> Run<'_, E> {
         if !turned.is_empty() {
             download.complete = false;
         }
-        // (An occurrence whose series this read turned from recurring to single: the day has
-        // no master to keep it with in this download, so it waits for the next read, which
-        // brings it with the settled series; its room goes back meanwhile (#1365 review).)
+        // (An occurrence whose series this read turned from recurring to single, or whose flipped
+        // master it dropped without restoring: this download has no master to keep it with, so it
+        // waits for the next read, which brings it with the settled series; its room goes back
+        // meanwhile. Left here, the engine could store the day on its own for a series whose
+        // shape isn't known yet (#1365 review).)
+        let stray_series = |id: &str| turned.contains(id) || flipped.contains(id);
         let (stay, stray): (Vec<RemoteEvent>, Vec<RemoteEvent>) = kept
             .drain(..)
-            .partition(|event| !(matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) && turned.contains(&event.series)));
+            .partition(|event| !(matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) && stray_series(&event.series)));
         kept = stay;
         if !stray.is_empty() {
             download.complete = false;
