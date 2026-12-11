@@ -135,55 +135,175 @@ fn with_a_changed_day() -> String {
     )
 }
 
+/// The events of the account that are not the series: its days changed on their own.
+fn changed_days(s: &Session, id: Id) -> Vec<mailcraft_model::Event> {
+    s.mailbox.events.values().filter(|e| e.origin.account == id && e.recurrence.is_none()).map(|e| (**e).clone()).collect()
+}
+
 #[test]
-fn what_cant_be_written_yet_is_refused_and_nothing_waits() {
-    let (mut s, id, series, dir) = kept("refused", &weekly());
-    // One day changed on its own.
-    let one = s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-16", "title": "Nur heute"}));
-    assert!(one.unwrap_err().to_string().contains("can't be changed on its own"));
-    assert!(s.mailbox.event_changes.is_empty());
-    let _ = std::fs::remove_dir_all(dir);
-    // A series with a day changed on its own there: neither it nor a day of it, nor that day;
-    // the whole of it can be deleted.
-    let (mut s, id2, series, dir) = kept("changed-day", &with_a_changed_day());
-    let moved = s.mailbox.events.values().find(|e| !e.origin.series.is_empty()).unwrap().id;
-    let skipped = s.mailbox.event(series).unwrap().exceptions.clone();
-    for (n, v) in [
-        json!({"id": series, "title": "Anders"}),
-        json!({"id": series, "occurrence": "2026-11-23"}),
-        json!({"items": [{"id": series, "day": "2026-11-23"}]}),
-        json!({"id": moved, "title": "Anders"}),
-        json!({"id": moved}),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let cmd = if n == 0 || n == 3 { "calendar.edit" } else { "calendar.delete" };
-        let r = s.run(cmd, &v);
-        assert!(r.is_err(), "{n}");
+fn one_day_changed_goes_up_as_a_block_of_its_own_in_the_series_document() {
+    let (mut s, id, series, dir) = kept("one-day", &weekly());
+    s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-16", "title": "Nur heute"})).unwrap();
+    assert_eq!(changed_days(&s, id).len(), 1);
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "the series' document, nothing else");
+    assert!(creates(&mut s, id).is_empty());
+    let body = &up[0].body;
+    for kept in [
+        RULE,
+        "SUMMARY:Jour fixe",
+        "X-OTHER-PROGRAM:kept",
+        "EXDATE;TZID=Europe/Berlin:20261109T090000",
+        "RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000",
+        "SUMMARY:Nur heute",
+    ] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
     }
-    assert!(s.mailbox.event_changes.is_empty() && s.mailbox.event(series).unwrap().exceptions == skipped);
-    s.run("calendar.delete", &json!({"id": series})).unwrap();
-    assert_eq!(super::deletes(&mut s, id2).len(), 1);
-    let _ = id;
+    assert!(!body.contains("20261116T090000\r\nEXDATE") && !body.contains("EXDATE;TZID=Europe/Berlin:20261116"), "{body}");
+    assert_eq!(body.matches("BEGIN:VEVENT").count(), 2);
+    let back = read_back(&mut s, id, body);
+    assert_eq!(back.exceptions, [day("2026-11-09"), day("2026-11-16")]);
+    let days = changed_days(&s, id);
+    assert_eq!(days.len(), 1, "read back, the day is there once: {days:?}");
+    assert_eq!(days[0].title, "Nur heute");
     let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
-fn a_change_waiting_when_another_program_changes_a_day_there_is_given_up_and_the_series_read_again() {
+fn a_day_changed_there_is_changed_and_deleted_from_here() {
+    let (mut s, id, series, dir) = kept("their-changed-day", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.edit", &json!({"id": moved, "title": "Später anders"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    for kept in [
+        "RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000",
+        "SUMMARY:Später anders",
+        "DTSTART;TZID=Europe/Berlin:20261116T100000",
+        RULE,
+        "SUMMARY:Jour fixe\r\n",
+    ] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    read_back(&mut s, id, &body);
+    assert_eq!(changed_days(&s, id).iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Später anders"]);
+    // Deleted: the series skips that day from now on.
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.delete", &json!({"id": moved})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert!(super::deletes(&mut s, id).is_empty(), "the series stays");
+    let body = up[0].body.clone();
+    assert!(!body.contains("RECURRENCE-ID") && body.contains("EXDATE;TZID=Europe/Berlin:20261116T090000"), "{body}");
+    let back = read_back(&mut s, id, &body);
+    assert_eq!(back.exceptions, [day("2026-11-09"), day("2026-11-16")]);
+    assert!(changed_days(&s, id).is_empty());
+    let _ = series;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_series_with_a_day_changed_there_is_renamed_with_the_day_kept_and_not_moved() {
+    let (mut s, id, series, dir) = kept("rename-with-day", &with_a_changed_day());
+    // Moved or repeating otherwise, the changed day would have to be named anew: refused.
+    let before = s.mailbox.event(series).unwrap().clone();
+    let (start, end) = (before.start.add_minutes(60), before.end.add_minutes(60));
+    let moved = s.run("calendar.edit", &json!({"id": series, "start": start.iso(), "end": end.iso()}));
+    assert!(moved.unwrap_err().to_string().contains("can't be moved"));
+    assert!(s.mailbox.event_changes.is_empty());
+    s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    for kept in ["SUMMARY:Wochenrunde", "RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000", "SUMMARY:Jour fixe (später)", RULE] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    assert!(!body.contains("EXDATE;TZID=Europe/Berlin:20261116"), "a changed day isn't skipped: {body}");
+    let back = read_back(&mut s, id, &body);
+    assert_eq!(back.title, "Wochenrunde");
+    assert_eq!(changed_days(&s, id).len(), 1);
+    // Deleted whole, the series goes with its changed day.
+    s.run("calendar.delete", &json!({"id": series})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    assert_eq!(super::deletes(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn deleted_from_a_day_on_the_series_ends_the_day_before_with_its_later_changed_days() {
+    let (mut s, id, series, dir) = kept("delete-following", &with_a_changed_day());
+    s.run("calendar.delete", &json!({"id": series, "scope": "following", "occurrence": "2026-11-16"})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert!(super::deletes(&mut s, id).is_empty());
+    let body = up[0].body.clone();
+    assert!(!body.contains("RECURRENCE-ID") && !body.contains("COUNT=") && body.contains("UNTIL="), "{body}");
+    let back = read_back(&mut s, id, &body);
+    let r = back.recurrence.clone().unwrap();
+    assert_eq!(r.dates(back.start.date, back.start.date, day("2027-12-31"), &back.exceptions), [day("2026-11-02")]);
+    assert!(changed_days(&s, id).is_empty());
+    // From its first day on, it is the whole series.
+    s.run("calendar.delete", &json!({"id": series, "scope": "following", "occurrence": "2026-11-02"})).unwrap();
+    assert_eq!(super::deletes(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn changed_from_a_day_on_the_series_ends_and_a_new_one_begins_with_the_times_left() {
+    let (mut s, id, series, dir) = kept("change-following", &weekly());
+    let out = s.run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-23", "title": "Neu"})).unwrap();
+    let new = out["id"].as_u64().unwrap();
+    assert_ne!(new, series);
+    let (old, new) = (s.mailbox.event(series).unwrap().clone(), s.mailbox.event(new).unwrap().clone());
+    assert_eq!(old.title, "Jour fixe");
+    let r = old.recurrence.clone().unwrap();
+    assert_eq!((r.until, r.count), (Some(day("2026-11-22")), None));
+    assert_eq!(old.exceptions, [day("2026-11-09")]);
+    assert_eq!((new.title.as_str(), new.start.date), ("Neu", day("2026-11-23")));
+    assert_eq!(new.start.minutes_until(new.end), old.start.minutes_until(old.end));
+    // Eight from 2 November, three before the 23rd: five left.
+    assert_eq!(new.recurrence.as_ref().and_then(|r| r.count), Some(5));
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert!(up[0].body.contains("SUMMARY:Jour fixe") && up[0].body.contains("UNTIL="), "{}", up[0].body);
+    let made = creates(&mut s, id);
+    assert_eq!(made.len(), 1);
+    assert!(made[0].body.contains("SUMMARY:Neu") && made[0].body.contains("COUNT=5"), "{}", made[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn changed_from_a_day_on_is_refused_for_a_changed_day_after_it_and_nothing_waits() {
+    let doc = with_a_changed_day().replace("EXDATE;TZID=Europe/Berlin:20261109T090000\r\n", "");
+    let (mut s, id, series, dir) = kept("following-refused", &doc);
+    let r = s.run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-09", "title": "Neu"}));
+    assert!(r.unwrap_err().to_string().contains("from this day on"));
+    assert!(s.mailbox.event_changes.is_empty());
+    let r = s.run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-02", "title": "Neu"}));
+    assert!(r.is_ok(), "from its first day on it is the whole series: {r:?}");
+    assert_eq!(changed_days(&s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_change_waiting_when_another_program_changes_a_day_there_goes_with_the_etag_it_was_made_on() {
     let (mut s, id, series, dir) = kept("their-day", &weekly());
     s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
     assert_eq!(updates(&mut s, id).len(), 1);
-    // Before it goes, a read brings the series with a day changed on its own: the change can't
-    // be written into that document, so it would wait for good.
+    // Before it goes, a read brings the series with a day changed on its own: the change goes
+    // into that document, with the ETag it was made on, so the server says that it changed (412)
+    // and nothing of the other program's is written over unseen.
     let out = apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &with_a_changed_day())], false, true, "t2")]);
-    assert!(updates(&mut s, id).is_empty());
-    assert!(s.mailbox.event_changes.is_empty(), "nothing waits");
-    assert_eq!(out["kept"], json!(["Jour fixe"]), "the owner is told");
-    // Read whole again, which brings the server's version.
-    let dav = s.mailbox.account(id).unwrap().dav.as_ref().unwrap();
-    assert!(dav.collections.iter().all(|c| c.sync_token.is_empty() && c.ctag.is_empty()));
-    assert_eq!(s.mailbox.event(series).unwrap().origin.change_key, "");
+    assert!(out["kept"].as_array().is_none_or(Vec::is_empty), "{out}");
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert_eq!(up[0].etag, "\"1\"");
+    for kept in ["SUMMARY:Wochenrunde", "RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000", "SUMMARY:Jour fixe (später)"] {
+        assert!(up[0].body.contains(kept), "{kept}:\n{}", up[0].body);
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -570,12 +570,6 @@ msgid "A calendar server's calendar takes appointments from here, not meetings y
 msgstr "A naptárkiszolgáló naptára innen fogad találkozókat, megbeszéléseket még nem: a kiszolgáló maga is küldhetne meghívókat. Tartsa a megbeszélést egy ezen a számítógépen lévő naptárban."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
-msgstr "A naptárkiszolgáló naptára innen csak egyedi találkozókat fogad, sorozatokat még nem. Tartsa a sorozatot egy ezen a számítógépen lévő naptárban."
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -658,12 +652,6 @@ msgstr "A MailCraft először biztonsági másolatot ment a teljes postafiók me
 #, fuzzy
 msgid "A date"
 msgstr "Egy dátum"
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "Egy naptárkiszolgálón lévő sorozat külön módosított napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -768,7 +756,7 @@ msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "A {n}-embereknek legfeljebb azonnal küldünk egy találkozót."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
 msgstr "Egy naptárkiszolgálón lévő értekezlet innen még nem módosítható: módosítsa a kiszolgálón."
@@ -942,10 +930,14 @@ msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Egy sorozat és annak egyik napja is meg van adva; semmi sem változott."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "A series kept by the server of {who} can be changed for one day or for all of it from here, not from one day on yet."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
-msgstr "Egy naptárkiszolgálón lévő, külön módosított nappal rendelkező sorozat innen még nem módosítható: módosítsa a kiszolgálón."
+msgid "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13599,12 +13591,6 @@ msgid "Once the server has taken it, MailCraft keeps it in your system's credent
 msgstr "Miután a kiszolgáló elfogadta, a MailCraft a rendszer hitelesítőadat-tárolójában őrzi, ahogy a Fájl › Beállítások engedi."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
-msgstr "Egy naptárkiszolgálón lévő sorozat egy napja innen még nem módosítható külön: módosítsa az egész sorozatot, vagy azt a napot a kiszolgálón."
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "One occurrence of a series can't be in another calendar than the rest of the series."
@@ -22549,6 +22535,11 @@ msgstr "A fiók naptára még nem érhető el. Előbb jelentkezzen be a Küldés
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókhoz: saját jelszó kell nekik."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "This and Following"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -22770,6 +22761,11 @@ msgstr "A MailCraft másolata nem frissül magától."
 #, fuzzy
 msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
 msgstr "A MailCraft e példánya Flatpak homokozóban fut, ahol nem tudja biztosítani, hogy az ilyen fájl a megfelelő programmal nyíljon meg. Mentse a Mentés másként paranccsal, és nyissa meg saját maga."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+msgid "This day's series isn't here any more: read the calendar again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23423,9 +23419,29 @@ msgstr "Ez a szabály nem tartható a szerveren: {why}. Ezen a számítógépen 
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way to the account's server. Change it once it is there (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "A sorozat még nem érkezett meg a fiók kiszolgálójára. Egy kis idő múlva módosíthatja valamelyik előfordulását."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series on a calendar server has a day changed on its own from this day on: change the days one by one, or the series on the server."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series' document from the calendar server doesn't say when it starts, so one of its days can't be changed from here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32371,6 +32387,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+#~ msgstr "A naptárkiszolgáló naptára innen csak egyedi találkozókat fogad, sorozatokat még nem. Tartsa a sorozatot egy ezen a számítógépen lévő naptárban."
+
+#, fuzzy
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Egy naptárkiszolgálón lévő sorozat külön módosított napja innen még nem törölhető: törölje az egész sorozatot, vagy azt a napot a kiszolgálón."
+
+#, fuzzy
+#~ msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+#~ msgstr "Egy naptárkiszolgálón lévő, külön módosított nappal rendelkező sorozat innen még nem módosítható: módosítsa a kiszolgálón."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+#~ msgstr "Egy naptárkiszolgálón lévő sorozat egy napja innen még nem módosítható külön: módosítsa az egész sorozatot, vagy azt a napot a kiszolgálón."
 
 #, fuzzy
 #~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."

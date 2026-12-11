@@ -1643,19 +1643,18 @@ fn what_waits_without_an_etag_for_a_resource_the_server_says_is_gone_is_settled(
 }
 
 #[test]
-fn a_series_or_a_meeting_never_reaches_a_calendar_server_from_here() {
+fn a_meeting_never_reaches_a_calendar_server_from_here_and_a_series_does() {
     let (mut s, id, cal, event) = made();
     let series =
         s.run("calendar.new", &json!({"title": "Jede Woche", "start": "2026-11-21T10:00", "calendar": cal, "recurrence": {"freq": "weekly"}}));
-    assert!(series.is_err(), "a new series");
-    // One not sent yet doesn't become a meeting or a series by a change either.
-    for change in [json!({"attendees": "bo@example.org", "send": true}), json!({"recurrence": {"freq": "weekly"}})] {
-        let mut v = change.clone();
-        v["id"] = json!(event);
-        assert!(s.run("calendar.edit", &v).is_err(), "{change}");
-        let up = creates(&mut s, id);
-        assert!(up.len() == 1 && !up[0].body.contains("ATTENDEE") && !up[0].body.contains("RRULE"), "{change}: {}", up[0].body);
-    }
+    assert!(series.is_ok(), "a new series: {series:?}");
+    let made = creates(&mut s, id);
+    assert!(made.iter().any(|c| c.body.contains("RRULE:FREQ=WEEKLY") && c.body.contains("SUMMARY:Jede Woche")), "{made:?}");
+    // One not sent yet doesn't become a meeting by a change either.
+    let v = json!({"id": event, "attendees": "bo@example.org", "send": true});
+    assert!(s.run("calendar.edit", &v).is_err());
+    let up = creates(&mut s, id);
+    assert!(up.len() == 2 && up.iter().all(|c| !c.body.contains("ATTENDEE")), "{up:?}");
 }
 
 /// The answer to a create was lost, and the mailbox was opened again before the retry: what the

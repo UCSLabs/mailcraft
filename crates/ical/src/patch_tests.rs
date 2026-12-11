@@ -141,3 +141,72 @@ fn a_skipped_day_named_in_a_zone_the_document_lacks_brings_that_zone_and_the_rul
     assert!(out.contains("RRULE:FREQ=DAILY;COUNT=5\r\n") && out.contains("DTSTART:20261201T090000Z"), "{out}");
     assert_eq!(crate::parse(&out, &|_| 0).events.first().map(|e| e.exceptions.len()), Some(1));
 }
+
+/// A weekly series in Berlin with its 16 November changed there, and something of another program's.
+const SERIES: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//Server//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;TZID=Europe/Berlin:20261102T090000\r\nDTEND;TZID=Europe/Berlin:20261102T093000\r\nRRULE:FREQ=WEEKLY;COUNT=8\r\nSUMMARY:Jour fixe\r\nX-OTHER:kept\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261116T090000\r\nDTSTART;TZID=Europe/Berlin:20261116T100000\r\nDTEND;TZID=Europe/Berlin:20261116T103000\r\nSUMMARY:Später\r\nX-OTHER:day\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+/// What the writer makes of one event titled `title` (the series' own or a day's).
+fn fresh(title: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART;TZID=Europe/Berlin:20261123T090000\r\nDTEND;TZID=Europe/Berlin:20261123T100000\r\nSUMMARY:{title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+#[test]
+fn a_day_of_a_series_is_named_as_the_series_starts() {
+    assert_eq!(recurrence_id(SERIES, 21).as_deref(), Some("RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000"));
+    let utc = SERIES.replace("DTSTART;TZID=Europe/Berlin:20261102T090000", "DTSTART:20261102T080000Z");
+    assert_eq!(recurrence_id(&utc, 30).as_deref(), Some("RECURRENCE-ID:20261202T080000Z"), "into the next month");
+    let days = SERIES.replace("DTSTART;TZID=Europe/Berlin:20261102T090000", "DTSTART;VALUE=DATE:20261230");
+    assert_eq!(recurrence_id(&days, 3).as_deref(), Some("RECURRENCE-ID;VALUE=DATE:20270102"), "into the next year");
+    assert_eq!(recurrence_id("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", 1), None);
+}
+
+#[test]
+fn a_series_and_its_days_are_changed_kept_dropped_and_added_with_the_rest_as_it_came() {
+    let master = fresh("Wochenrunde");
+    let day = fresh("Nur heute");
+    // The series renamed, its changed day kept, and one added.
+    let added = [(day.as_str(), "RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000".to_string())];
+    let out = patch_series(SERIES, (&master, &["SUMMARY"]), &|_| Instance::Keep, &added).unwrap();
+    for kept in [
+        "SUMMARY:Wochenrunde",
+        "X-OTHER:kept",
+        "RRULE:FREQ=WEEKLY;COUNT=8",
+        "SUMMARY:Später",
+        "X-OTHER:day",
+        "SUMMARY:Nur heute",
+        "RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000",
+    ] {
+        assert!(out.contains(kept), "{kept}:\n{out}");
+    }
+    assert_eq!(out.matches("BEGIN:VEVENT").count(), 3);
+    assert!(out.trim_end().ends_with("END:VCALENDAR"));
+    // The changed day changed there, the series as it was.
+    let changed = fresh("Später, anders");
+    let patch = |rid: &str| if rid == "20261116T090000" { Instance::Patch { fresh: &changed, changed: vec!["SUMMARY"] } } else { Instance::Keep };
+    let out = patch_series(SERIES, (&master, &[]), &patch, &[]).unwrap();
+    assert!(out.contains("SUMMARY:Später, anders") && out.contains("X-OTHER:day") && out.contains("SUMMARY:Jour fixe"), "{out}");
+    assert!(out.contains("RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000"));
+    // Dropped.
+    let out = patch_series(SERIES, (&master, &[]), &|_| Instance::Drop, &[]).unwrap();
+    assert!(!out.contains("RECURRENCE-ID") && !out.contains("X-OTHER:day") && out.contains("X-OTHER:kept"), "{out}");
+}
+
+#[test]
+fn a_document_without_exactly_one_series_is_not_patched() {
+    let master = fresh("x");
+    let two = SERIES.replace("RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000\r\n", "");
+    assert_eq!(patch_series(&two, (&master, &[]), &|_| Instance::Keep, &[]), None);
+    assert_eq!(patch_series("not a calendar", (&master, &[]), &|_| Instance::Keep, &[]), None);
+}
+
+proptest! {
+    #[test]
+    fn junk_never_panics_the_series_patch(raw in ".{0,400}", apart in -1000i64..1000) {
+        let master = fresh("x");
+        let _ = recurrence_id(&raw, apart);
+        let added = [(master.as_str(), "RECURRENCE-ID:20261123T090000Z".to_string())];
+        let _ = patch_series(&raw, (&master, &["SUMMARY"]), &|_| Instance::Patch { fresh: &master, changed: vec!["SUMMARY"] }, &added);
+    }
+}

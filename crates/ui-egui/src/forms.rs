@@ -1589,6 +1589,18 @@ mod event {
         Series,
         /// The occurrence of this day, which the form shows on its own day.
         One(Date),
+        /// The occurrence of this day and the ones after it, shown on that day.
+        Following(Date),
+    }
+
+    impl Scope {
+        /// The day it is about, when it is about one (and maybe those after it).
+        fn day(self) -> Option<Date> {
+            match self {
+                Scope::Series => None,
+                Scope::One(day) | Scope::Following(day) => Some(day),
+            }
+        }
     }
 
     /// What is to happen to the window once a command of the form has gone through.
@@ -2263,16 +2275,17 @@ mod event {
             // by another zone's clock.)
             f.scope = match (p.get("scope").and_then(Value::as_str), e.recurrence.is_some()) {
                 (Some("series"), true) => Some(Scope::Series),
-                (Some("occurrence"), true) => {
+                (Some(which @ ("occurrence" | "following")), true) => {
                     let said = p.get("occurrence").and_then(Value::as_str).and_then(Date::parse_iso);
                     let day = said.or(s.sel.event_day.filter(|_| s.sel.event == Some(id)));
-                    day.filter(|day| e.series_day_on(*day, &here).is_some()).map(Scope::One)
+                    let day = day.filter(|day| e.series_day_on(*day, &here).is_some());
+                    day.map(if which == "following" { Scope::Following } else { Scope::One })
                 }
                 _ => None,
             };
-            f.apart = match f.scope {
-                Some(Scope::One(day)) => e.start.date.days_until(e.series_day_on(day, &here).unwrap_or(day)),
-                _ => 0,
+            f.apart = match f.scope.and_then(Scope::day) {
+                Some(day) => e.start.date.days_until(e.series_day_on(day, &here).unwrap_or(day)),
+                None => 0,
             };
             let (mut start, mut end) = (e.start.add_days(f.apart), e.end.add_days(f.apart));
             // An event with zones of its own shows its times by their clocks, with the zones
@@ -2618,6 +2631,10 @@ mod event {
                         fields.insert("scope".into(), json!("occurrence"));
                         fields.insert("occurrence".into(), json!(day.iso()));
                     }
+                    Some(Scope::Following(day)) => {
+                        fields.insert("scope".into(), json!("following"));
+                        fields.insert("occurrence".into(), json!(day.iso()));
+                    }
                     Some(Scope::Series) => {
                         fields.insert("scope".into(), json!("series"));
                     }
@@ -2820,7 +2837,7 @@ mod event {
         pub fn open_recurrence(&mut self) {
             // (How somebody else's meeting repeats is the organizer's to say; and one occurrence
             // has no rule of its own.)
-            if self.guest || self.apart != 0 || matches!(self.scope, Some(Scope::One(_))) || self.recurrence.is_some() {
+            if self.guest || self.apart != 0 || matches!(self.scope, Some(Scope::One(_) | Scope::Following(_))) || self.recurrence.is_some() {
                 return;
             }
             let dialog = RecurrenceDialog::open(&self.repeat, self.series_start(), &self.start_time, &self.end_time, self.minutes, self.all_day);
@@ -2919,7 +2936,7 @@ mod event {
                 tip: tl!("Reminder").to_string(),
                 ..item("reminder", "reminder", &reminder_label(self.reminder), 2, 5)
             });
-            let one = matches!(self.scope, Some(Scope::One(_)));
+            let one = matches!(self.scope, Some(Scope::One(_) | Scope::Following(_)));
             if !self.guest && !one {
                 items.push(bar::Item { checked: self.repeat.freq.is_some(), ..item("recurrence", "recurrence", tl!("Recurrence"), 2, 3) });
             }
@@ -3109,8 +3126,9 @@ mod event {
             // How it repeats, in a line; the dialog changes it. (In a window the bar opens the
             // dialog too, and the line is only there for an item that repeats.)
             let line = self.recurrence_line(twelve);
-            if matches!(self.scope, Some(Scope::One(_))) {
-                // One occurrence: what it is one of, which is not changed from here.
+            if matches!(self.scope, Some(Scope::One(_) | Scope::Following(_))) {
+                // One occurrence (or it and those after it): what it is one of, which is not
+                // changed from here.
                 if let Some(line) = &line {
                     row(ui, tl!("Recurrence"), |ui| {
                         let words = crate::i18n::fmt(tl!("One of a series: {rule}"), &[("rule", &kit::shown(line, 200))]);

@@ -567,12 +567,6 @@ msgid "A calendar server's calendar takes appointments from here, not meetings y
 msgstr "予定表サーバーの予定表には、ここから予定を登録できますが、会議はまだ登録できません。サーバーが自動的に招待を送信する可能性があります。会議はこのコンピューター上の予定表に保存してください。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
-msgstr "予定表サーバーの予定表には、ここから単独の予定は登録できますが、定期的な予定はまだ登録できません。定期的な予定はこのコンピューター上の予定表に保存してください。"
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -655,12 +649,6 @@ msgstr "最初にいつもどおり、メールボックス全体のコピーが
 #, fuzzy
 msgid "A date"
 msgstr "日付"
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "カレンダー サーバー上の定期的な予定のうち個別に変更された日は、まだここから削除できません。定期的な予定全体を削除するか、サーバーでその日を削除してください。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -765,7 +753,7 @@ msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "会議は一度に最大 {n} 人まで転送できます。"
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
 msgstr "カレンダー サーバー上の会議はまだここから変更できません。サーバーで変更してください。"
@@ -939,10 +927,14 @@ msgid "A series and one of its days are both named; nothing was changed."
 msgstr "定期的なアイテム全体とその中の 1 日が両方指定されています。何も変更されませんでした。"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "A series kept by the server of {who} can be changed for one day or for all of it from here, not from one day on yet."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
-msgstr "個別に変更された日があるカレンダー サーバー上の定期的な予定は、まだここから変更できません。サーバーで変更してください。"
+msgid "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13597,12 +13589,6 @@ msgid "Once the server has taken it, MailCraft keeps it in your system's credent
 msgstr "サーバーが受け入れると、MailCraft はファイル › オプションの設定に従って、システムの資格情報ストアに保存します。"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
-msgstr "カレンダー サーバー上の定期的な予定の 1 日だけを、まだここから個別に変更することはできません。定期的な予定全体を変更するか、サーバーでその日を変更してください。"
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "One occurrence of a series can't be in another calendar than the rest of the series."
@@ -22537,6 +22523,11 @@ msgstr "このアカウントの予定表にはまだ問い合わせできませ
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "このアカウントのサインイン情報がこれらのサーバーに送られることはありません。サーバー用のパスワードが別に必要です。"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "This and Following"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -22758,6 +22749,11 @@ msgstr "この MailCraft は自動更新されません。"
 #, fuzzy
 msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
 msgstr "この MailCraft は Flatpak サンドボックス内で実行されているため、この種のファイルが正しいプログラムで開かれることを保証できません。名前を付けて保存で保存してから、ご自身で開いてください。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+msgid "This day's series isn't here any more: read the calendar again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23401,9 +23397,29 @@ msgstr "このルールはサーバーに保存できません: {why}。MailCraf
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way to the account's server. Change it once it is there (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "この定期的なアイテムはまだアカウントのサーバーへ送信中です。届いてから (まもなく) 日ごとの変更を行ってください。"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series on a calendar server has a day changed on its own from this day on: change the days one by one, or the series on the server."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series' document from the calendar server doesn't say when it starts, so one of its days can't be changed from here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32199,6 +32215,22 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+#~ msgstr "予定表サーバーの予定表には、ここから単独の予定は登録できますが、定期的な予定はまだ登録できません。定期的な予定はこのコンピューター上の予定表に保存してください。"
+
+#, fuzzy
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "カレンダー サーバー上の定期的な予定のうち個別に変更された日は、まだここから削除できません。定期的な予定全体を削除するか、サーバーでその日を削除してください。"
+
+#, fuzzy
+#~ msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+#~ msgstr "個別に変更された日があるカレンダー サーバー上の定期的な予定は、まだここから変更できません。サーバーで変更してください。"
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+#~ msgstr "カレンダー サーバー上の定期的な予定の 1 日だけを、まだここから個別に変更することはできません。定期的な予定全体を変更するか、サーバーでその日を変更してください。"
 
 #, fuzzy
 #~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."

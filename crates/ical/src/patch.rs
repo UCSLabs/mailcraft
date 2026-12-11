@@ -235,6 +235,182 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str]) -> Option<String> {
     Some(out)
 }
 
+/// What becomes of one changed day of a series (a `VEVENT` with a `RECURRENCE-ID`) in
+/// [`patch_series`].
+pub enum Instance<'a> {
+    /// Kept as it came.
+    Keep,
+    /// Gone (the series skips the day, or no longer has it).
+    Drop,
+    /// Its `changed` properties taken from `fresh`, as [`patch_event`] takes them.
+    Patch { fresh: &'a str, changed: Vec<&'static str> },
+}
+
+/// The groups of each top-level `VEVENT` of a document: where it begins and ends, and the value of
+/// its `RECURRENCE-ID` (`None` for the series itself).
+fn event_blocks(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(std::ops::Range<usize>, Option<String>)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut rid = None;
+    for (at, (g, p)) in groups.iter().zip(paths).enumerate() {
+        if p.len() == 1 && g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT") {
+            (start, rid) = (Some(at), None);
+        } else if is_event(p) && g.name == "RECURRENCE-ID" && rid.is_none() {
+            rid = Some(unfolded(g).split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default());
+        } else if p.len() == 1
+            && g.name == "END"
+            && value(g).eq_ignore_ascii_case("VEVENT")
+            && let Some(from) = start.take()
+        {
+            out.push((from..at.saturating_add(1), rid.take()));
+        }
+    }
+    out
+}
+
+/// A group's lines unfolded into one.
+fn unfolded(g: &Group<'_>) -> String {
+    let mut out = String::new();
+    for (n, line) in g.lines.iter().enumerate() {
+        out.push_str(if n == 0 { line } else { line.get(1..).unwrap_or_default() });
+    }
+    out
+}
+
+/// A document of `groups`' calendar line, its zones and the groups of `block`, for
+/// [`patch_event`] to change one event of several by.
+fn alone(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usize>) -> String {
+    let mut out = String::from("BEGIN:VCALENDAR\r\n");
+    let lines = |range: std::ops::Range<usize>| groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().copied()).collect::<Vec<_>>();
+    for (_, range) in zones(groups, paths) {
+        for line in lines(range) {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    for line in lines(block) {
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out.push_str("END:VCALENDAR\r\n");
+    out
+}
+
+/// The lines of the one `VEVENT` of `doc`, and its zones whose `TZID` isn't in `have`.
+fn taken_apart(doc: &str, have: &[String]) -> Option<(Vec<String>, Vec<(String, Vec<String>)>)> {
+    let groups = groups(doc)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().next()?;
+    let lines = |range: std::ops::Range<usize>| -> Vec<String> {
+        groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().map(|l| (*l).to_string())).collect()
+    };
+    let zones =
+        zones(&groups, &paths).into_iter().filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid)).map(|(tzid, r)| (tzid, lines(r))).collect();
+    Some((lines(block), zones))
+}
+
+/// The `RECURRENCE-ID` line for the occurrence `apart` days after the start of the series in `raw`,
+/// written as its `DTSTART` is (a zone's clock, UTC, a day, or a floating time), so that the
+/// server knows which occurrence is meant. `None` when `raw` has no series with a start.
+pub fn recurrence_id(raw: &str, apart: i64) -> Option<String> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
+    let start =
+        groups.get(block.clone())?.iter().zip(paths.get(block)?).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))?;
+    let (head, value) = start.split_once(':')?;
+    let value = value.trim();
+    let number = |range: std::ops::Range<usize>| value.get(range).filter(|t| t.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
+    let (month, day) = (u8::try_from(number(4..6)?).ok()?, u8::try_from(number(6..8)?).ok()?);
+    let day = mailcraft_time::Date::new(number(0..4)?, month, day)?.add_days(apart);
+    let rest = value.get(8..).unwrap_or_default();
+    let params = head.get("DTSTART".len()..).unwrap_or_default();
+    Some(format!("RECURRENCE-ID{params}:{:04}{:02}{:02}{rest}", day.year, day.month, day.day))
+}
+
+/// `raw`, the server's document of a series with or without changed days of its own, with the
+/// series itself changed as [`patch_event`] changes one event (its `changed` properties from
+/// `master`), each changed day as `instance` says of its `RECURRENCE-ID` value, and the days of
+/// `added` (a document of the day as [`crate::write_in`] made it, with the series' `UID`, and its
+/// `RECURRENCE-ID` line) written in after the others. Every other line stays as it came, the zones
+/// any of them names that `raw` lacks are added. `None` when `raw` is not a calendar with exactly
+/// one series, or a part can't be written.
+pub fn patch_series<'a>(raw: &str, master: (&str, &[&str]), instance: &dyn Fn(&str) -> Instance<'a>, added: &[(&str, String)]) -> Option<String> {
+    let old = groups(raw)?;
+    let old_paths = paths(&old)?;
+    let blocks = event_blocks(&old, &old_paths);
+    if blocks.iter().filter(|(_, rid)| rid.is_none()).count() != 1 || blocks.len() != events(&old) {
+        return None;
+    }
+    let mut have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
+    let mut missing: Vec<Vec<String>> = Vec::new();
+    let mut take = |doc: &str, have: &mut Vec<String>| -> Option<Vec<String>> {
+        let (lines, zones) = taken_apart(doc, have)?;
+        for (tzid, lines) in zones {
+            have.push(tzid);
+            missing.push(lines);
+        }
+        Some(lines)
+    };
+    // What each block becomes: its lines, or none.
+    let mut written: Vec<Option<Vec<String>>> = Vec::with_capacity(blocks.len());
+    for (block, rid) in &blocks {
+        let own = || -> Vec<String> { old.get(block.clone()).into_iter().flatten().flat_map(|g| g.lines.iter().map(|l| (*l).to_string())).collect() };
+        let doc = |fresh: &str, changed: &[&str]| patch_event(&alone(&old, &old_paths, block.clone()), fresh, changed);
+        written.push(match rid {
+            None => Some(take(&doc(master.0, master.1)?, &mut have)?),
+            Some(rid) => match instance(rid) {
+                Instance::Keep => Some(own()),
+                Instance::Drop => None,
+                Instance::Patch { fresh, changed } => Some(take(&doc(fresh, &changed)?, &mut have)?),
+            },
+        });
+    }
+    let mut more: Vec<Vec<String>> = Vec::new();
+    for (fresh, rid_line) in added {
+        let mut lines = take(fresh, &mut have)?;
+        if lines.len() < 2 {
+            return None;
+        }
+        lines.retain(|l| !l.to_ascii_uppercase().starts_with("RECURRENCE-ID"));
+        lines.insert(1, rid_line.clone());
+        more.push(lines);
+    }
+    let mut out = String::with_capacity(raw.len().saturating_add(1024));
+    let mut push = |line: &str| {
+        out.push_str(line);
+        out.push_str("\r\n");
+    };
+    let first = blocks.first().map(|(b, _)| b.start)?;
+    let mut at = 0;
+    while at < old.len() {
+        if at == first {
+            for line in missing.iter().flatten() {
+                push(line);
+            }
+        }
+        if let Some(n) = blocks.iter().position(|(b, _)| b.start == at) {
+            for line in written.get(n).into_iter().flatten().flatten() {
+                push(line);
+            }
+            at = blocks.get(n).map_or(at + 1, |(b, _)| b.end);
+            continue;
+        }
+        let Some(g) = old.get(at) else { break };
+        let ends = g.name == "END" && old_paths.get(at).is_some_and(Vec::is_empty);
+        if ends {
+            for line in more.iter().flatten() {
+                push(line);
+            }
+        }
+        for line in &g.lines {
+            push(line);
+        }
+        at += 1;
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 #[path = "patch_tests.rs"]
 mod tests;

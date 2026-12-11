@@ -39,7 +39,7 @@ mod zones;
 use mailcraft_model::{Event, Task};
 use mailcraft_time::Timestamp;
 
-pub use patch::{TIMES, patch_event};
+pub use patch::{Instance, TIMES, patch_event, patch_series, recurrence_id};
 pub use read::{parse, parse_events};
 pub use rrule::{format_rrule, parse_rrule};
 pub use write::{write, write_in};

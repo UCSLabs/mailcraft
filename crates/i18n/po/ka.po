@@ -567,12 +567,6 @@ msgid "A calendar server's calendar takes appointments from here, not meetings y
 msgstr "კალენდრის სერვერის კალენდარი აქედან იღებს შეხვედრებს, მაგრამ ჯერ არა თათბირებს: სერვერს შეუძლია თავად გაგზავნოს მოწვევები. შეინახეთ თათბირი ამ კომპიუტერის კალენდარში."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
-msgstr "კალენდრის სერვერის კალენდარი აქედან მხოლოდ ცალკეულ შეხვედრებს იღებს, სერიებს ჯერ არა. შეინახეთ სერია ამ კომპიუტერის კალენდარში."
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -655,12 +649,6 @@ msgstr "ჯერ, როგორც ყოველთვის, მის გ
 #, fuzzy
 msgid "A date"
 msgstr "კონკრეტული თარიღი"
-
-#. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "კალენდრის სერვერზე სერიის ცალკე შეცვლილი დღე აქედან ჯერ ვერ წაიშლება: წაშალეთ მთელი სერია, ან ეს დღე სერვერზე."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -765,7 +753,7 @@ msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "შეხვედრა ერთდროულად მაქსიმუმ {n} ადამიანს გადაეგზავნება."
 
 #. what a command says
-#: crates/engine/src/cmd/remote.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
 msgstr "კალენდრის სერვერზე შეხვედრა აქედან ჯერ ვერ შეიცვლება: შეცვალეთ სერვერზე."
@@ -939,10 +927,14 @@ msgid "A series and one of its days are both named; nothing was changed."
 msgstr "მითითებულია როგორც სერია, ისე მისი ერთ-ერთი დღე; არაფერი შეცვლილა."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "A series kept by the server of {who} can be changed for one day or for all of it from here, not from one day on yet."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
-msgstr "კალენდრის სერვერზე სერია ცალკე შეცვლილი დღით აქედან ჯერ ვერ შეიცვლება: შეცვალეთ სერვერზე."
+msgid "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -13622,12 +13614,6 @@ msgid "Once the server has taken it, MailCraft keeps it in your system's credent
 msgstr "როცა სერვერი მას მიიღებს, MailCraft შეინახავს მას თქვენი სისტემის ავტორიზაციის მონაცემთა საცავში, როგორც ამას ფაილი › პარამეტრები დაუშვებს."
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs
-#, fuzzy
-msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
-msgstr "კალენდრის სერვერზე სერიის ერთი დღე აქედან ცალკე ჯერ ვერ შეიცვლება: შეცვალეთ მთელი სერია, ან ეს დღე სერვერზე."
-
-#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "One occurrence of a series can't be in another calendar than the rest of the series."
@@ -22581,6 +22567,11 @@ msgstr "ამ ანგარიშის კალენდრის გამ
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "ამ ანგარიშის შესვლის მონაცემები ამ სერვერებზე არასოდეს იგზავნება: მათ საკუთარი პაროლი სჭირდებათ."
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "This and Following"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -22802,6 +22793,11 @@ msgstr "MailCraft-ის ეს ასლი თავად არ განა
 #, fuzzy
 msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
 msgstr "MailCraft-ის ეს ასლი Flatpak-ის იზოლირებულ გარემოში მუშაობს, სადაც ვერ უზრუნველყოფს, რომ ამ ტიპის ფაილი სწორი პროგრამით გაიხსნას. შეინახეთ ბრძანებით „შენახვა როგორც“ და თავად გახსენით."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+msgid "This day's series isn't here any more: read the calendar again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23455,9 +23451,29 @@ msgstr "ამ წესის სერვერზე შენახვა �
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way to the account's server. Change it once it is there (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "ეს სერია ჯერ კიდევ გზაშია ანგარიშის სერვერისკენ. მისი რომელიმე დღე შეცვალეთ, როცა იქ აღმოჩნდება (ცოტა ხანში)."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series on a calendar server has a day changed on its own from this day on: change the days one by one, or the series on the server."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series' document from the calendar server doesn't say when it starts, so one of its days can't be changed from here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32411,6 +32427,22 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+#~ msgstr "კალენდრის სერვერის კალენდარი აქედან მხოლოდ ცალკეულ შეხვედრებს იღებს, სერიებს ჯერ არა. შეინახეთ სერია ამ კომპიუტერის კალენდარში."
+
+#, fuzzy
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "კალენდრის სერვერზე სერიის ცალკე შეცვლილი დღე აქედან ჯერ ვერ წაიშლება: წაშალეთ მთელი სერია, ან ეს დღე სერვერზე."
+
+#, fuzzy
+#~ msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+#~ msgstr "კალენდრის სერვერზე სერია ცალკე შეცვლილი დღით აქედან ჯერ ვერ შეიცვლება: შეცვალეთ სერვერზე."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+#~ msgstr "კალენდრის სერვერზე სერიის ერთი დღე აქედან ცალკე ჯერ ვერ შეიცვლება: შეცვალეთ მთელი სერია, ან ეს დღე სერვერზე."
 
 #, fuzzy
 #~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
