@@ -1201,6 +1201,72 @@ fn a_known_public_series_the_listing_no_longer_holds_is_asked_about_and_said_gon
     nothing_written(&server);
 }
 
+/// A series the engine still holds that the server turned into a single appointment outside the
+/// stretch: the listing read asks for it by name, gets a kind the stretch doesn't want, and says
+/// the server no longer has it as a series — a recurring series is never removed for standing
+/// outside the stretch, so only the read can reconcile the flip (#1270 review).
+#[test]
+fn a_known_public_series_that_came_back_as_an_out_of_window_single_is_gone() {
+    struct FlipOnce(PublicServer);
+    impl HttpExchange for FlipOnce {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") {
+                // (The known series answers — as a single appointment far outside the stretch.)
+                let flip = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                            <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Subject>One-off</t:Subject>\
+                            <t:Start>2055-01-01T08:00:00Z</t:Start><t:End>2055-01-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                            <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
+                let answer = if body.contains("Id=\"ev-1\"") { event_whole() + flip } else { flip.into() };
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.0.exchange(request).await
+        }
+    }
+    let server = FlipOnce(PublicServer::new());
+    let request = EwsDirectoryRequest {
+        public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        ..request()
+    };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(events.gone.iter().any(|id| id == "s-flip"), "the flip is said: {events:?}");
+    assert!(events.events.iter().any(|e| e.title == "Summer break"), "and the read still brings what the stretch holds");
+}
+
+/// A calendar read that came back incomplete without hitting a limit — an item under another id
+/// — is said plainly and leaves the list not whole: the owner hears the selected calendar only
+/// partly came down, rather than nothing at all (#1270 review).
+#[test]
+fn a_public_calendar_that_came_back_incomplete_is_said() {
+    struct WrongId(PublicServer);
+    impl HttpExchange for WrongId {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
+                // (The answer's item stands under another id than was asked for — not this
+                // one's answer, so the read is incomplete.)
+                let wrong = event_whole().replace("Id=\"ev-1\"", "Id=\"ev-x\"");
+                return Ok(HttpResponse::new(200, response("GetItem", &wrong).into_bytes()));
+            }
+            self.0.exchange(request).await
+        }
+    }
+    let server = WrongId(PublicServer::new());
+    let request = EwsDirectoryRequest { public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)], ..request() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(!events.complete, "an item under another id leaves the download incomplete");
+    assert!(result.errors.iter().any(|e| e.contains("all the way")), "the owner hears it, though no limit was hit: {:?}", result.errors);
+    let list = result.calendars.unwrap();
+    assert!(!list.complete, "a calendar that only partly came down leaves the list not whole");
+}
+
 #[test]
 fn a_public_contact_entry_with_no_id_keeps_the_book_from_saying_everything_is_there() {
     let server = PublicServer::new();
@@ -1666,6 +1732,67 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     assert!(complete, "the listing walked to its end and nothing was left unreadable");
     assert!(contacts.is_empty(), "both contacts are held already: this read brings nothing new");
     assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
+}
+
+/// A stable listing longer than one walk may read: the walk ran out of pages, not room — every
+/// seam held and the server never said stop. Relisting now would walk the same pages again and
+/// find only ids it holds, so the book stays incomplete without a second pass (#1270 review).
+#[test]
+fn a_walk_that_runs_out_of_pages_is_not_relisted() {
+    struct PageCap;
+    impl HttpExchange for PageCap {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: usize = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                // (Two entries a page, each page leading with the last of the one before — the
+                // step back — and no page ever ending the listing.)
+                Some(items_raw(
+                    &format!(
+                        "<t:Contact><t:ItemId Id=\"c-{off}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {off}</t:DisplayName></t:Contact>\
+                         <t:Contact><t:ItemId Id=\"c-{}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {}</t:DisplayName></t:Contact>",
+                        off + 1,
+                        off + 1
+                    ),
+                    1000,
+                    false,
+                ))
+            } else if body.contains("<m:GetItem") {
+                let ids: Vec<String> = body.split("Id=\"c-").skip(1).map(|r| r.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+                let xml: Vec<String> = ids
+                    .iter()
+                    .map(|n| format!("<t:Contact><t:ItemId Id=\"c-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {n}</t:DisplayName></t:Contact>"))
+                    .collect();
+                Some(contacts_whole(&xml))
+            } else {
+                None
+            };
+            let answer = answer.expect("only a folder listing or an item read is asked for here");
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("pf-cap").unwrap(),
+        change_key: None,
+        display_name: "Endless book".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = public_run(&client, &PageCap);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new()))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert!(!contacts.is_empty(), "the pages walked bring their contacts");
+    assert!(!complete, "the listing never said it ended: the book isn't whole");
+    assert!(!retry, "the walk ran out of pages, not room: a second walk would read the same pages");
+    assert!(listing.is_none(), "what the book holds at its end was never seen");
 }
 
 #[test]

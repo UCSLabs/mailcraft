@@ -883,8 +883,10 @@ fn a_public_descriptor_of_an_own_calendars_id_is_refused_when_it_is_applied() {
     let (mut s, account) = session();
     // (The server hands one folder id twice: the pick of a public folder carries the id of one
     // of the account's own calendars. Taking it would turn the owner's own calendar read-only
-    // and drop its events when the pick closes — the own calendar stands, and the non-conflicting
-    // part of the run still comes through (#1270 review).)
+    // and drop its events when the pick closes — the own calendar stands (#1270 review). The
+    // folder is shown, so the descriptor reaches the collision filter rather than going
+    // unheard as an unpicked one would; the list brings no main calendar, as a run over the
+    // owner's picks alone looks (#1270 review).)
     let id = s.mailbox.alloc_id();
     s.mailbox.calendars.push(Calendar {
         id,
@@ -894,17 +896,15 @@ fn a_public_descriptor_of_an_own_calendars_id_is_refused_when_it_is_applied() {
         origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
         ..Default::default()
     });
-    // (The run lists the own calendar under that id, as the server does, and a public
-    // descriptor of the same id beside it, with an events download for it.)
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
     let mut res = result(account, None, false);
     {
         let list = res.calendars.as_mut().unwrap();
-        list.calendars.push(RemoteCalendar {
-            id: "pf-holidays".into(),
-            name: "Look-alike".into(),
-            group: "My Calendars".into(),
-            ..Default::default()
-        });
+        list.calendars.clear();
         list.calendars.push(RemoteCalendar {
             id: "pf-holidays".into(),
             name: "Team / Holidays".into(),
@@ -913,26 +913,121 @@ fn a_public_descriptor_of_an_own_calendars_id_is_refused_when_it_is_applied() {
             ..Default::default()
         });
     }
-    res.events.push(EventsDownload {
-        account,
-        email: "ada@example.org".into(),
-        calendar: "pf-holidays".into(),
-        group: "Public Folders".into(),
-        from: 1,
-        to: 2_000_000_000,
-        complete: true,
-        events: vec![RemoteEvent { id: "ev-1".into(), title: "Summer break".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
-        ..Default::default()
-    });
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &res).unwrap();
     let calendar = s.mailbox.calendars.iter().find(|c| c.id == id).unwrap();
     assert_eq!(calendar.group, "My Calendars");
     assert_eq!(calendar.name, "Look-alike");
     assert_ne!(calendar.rights, Rights::Read);
-    // (No second calendar was made under the same id, and the public download's event sits
-    // nowhere: the refused descriptor never became a calendar of its own.)
+    // (No second calendar was made under the same id: the refused descriptor never became a
+    // calendar of its own.)
     assert_eq!(s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == "pf-holidays").count(), 1);
     assert!(s.mailbox.events.is_empty(), "{:?}", s.mailbox.events);
+}
+
+/// A complete list naming the main calendar and a public descriptor that collides with one of
+/// the account's own calendars: the descriptor is refused and the list is not taken whole —
+/// taken whole, the sweep of unlisted ids would remove the own calendar standing there with its
+/// events, the very loss the refusal is there to prevent (#1270 review).
+#[test]
+fn a_refused_public_descriptor_keeps_the_own_calendar_from_the_removal_sweep() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Look-alike".into(),
+        group: "My Calendars".into(),
+        visible: true,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(Event { calendar: id, origin: Origin { account, id: "ev-l".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "a list that held a refused descriptor isn't taken whole: {answer}");
+    assert!(s.mailbox.calendar(id).is_some(), "the own calendar stands: the sweep may not name it unlisted");
+    assert!(s.mailbox.event(event).is_some(), "and its events stand with it");
+    let calendar = s.mailbox.calendar(id).unwrap();
+    assert_eq!(calendar.name, "Look-alike");
+    assert_ne!(calendar.rights, Rights::Read, "the refused descriptor never restyled the own calendar");
+}
+
+/// Undoing the addition of an account takes its pending browse with it: the redo brings the
+/// same account and server back, and an old request standing in the session would have the next
+/// full send and receive walk the folder tree without the owner having asked again (#1270
+/// review).
+#[test]
+fn an_undone_account_takes_its_pending_browse_with_it() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    assert!(s.public_folders.contains_key(&account), "the browse waits for the next run");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!s.public_folders.contains_key(&account), "an account the step took away leaves no browse behind");
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(account).map(|a| a.email.as_str()), Some("ada@example.org"), "the redo brings the account back");
+    assert!(!s.public_folders.contains_key(&account), "and it browses only when the owner asks again");
+}
+
+/// Another server may name a calendar group like our public folders' label; such a descriptor is
+/// nobody's mirror and is not dropped for standing on a cached calendar's id — only Exchange has
+/// public folders to clash with. Dropping it left the cached calendar unnamed by the complete
+/// list, and the removal pass took it and its events (#1270 review).
+#[test]
+fn a_graph_group_named_like_public_folders_is_nobody_s_mirror() {
+    use mailcraft_model::Event;
+    let mut s = Session::empty();
+    let added = s
+        .run("account.add", &json!({"email": "ben@example.org", "imap": {"host": "imap.example.org"}, "smtp": {"host": "smtp.example.org"}}))
+        .unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Server group".into(),
+        group: String::new(),
+        visible: true,
+        origin: Origin { account, id: "g-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event = s
+        .mailbox
+        .add_event(Event { calendar: id, origin: Origin { account, id: "e-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "g-1".into(), name: "Server group".into(), group: mailcraft_model::PUBLIC_GROUP.into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(s.mailbox.calendar(id).is_some(), "a list's group name is no mirror claim: the calendar stands");
+    assert!(s.mailbox.event(event).is_some(), "and its events stand with it");
 }
 
 #[test]

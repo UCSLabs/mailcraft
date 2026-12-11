@@ -118,9 +118,8 @@ impl Access {
 }
 
 const SAFE: &[&str] = &[
-    // The names of the calendars and address books in the public folders (#1263), listed at the
-    // account's next Send/Receive with the owner's sign-in, and what that listing found.
-    "publicFolders.list",
+    // What a listing already found (#1263): a read of what is here, no request with it. Asking
+    // the server for that listing is `publicFolders.list`, which waits for the owner.
     "publicFolders.listed",
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
     "search.openServerResult",
@@ -608,6 +607,9 @@ const ACCOUNTS: &[&str] = &[
     "calendar.subscribe",
     "calendar.unsubscribe",
     "calendar.subscriptionSettings",
+    // Asking the server for the list of public folders starts a browse at the next send and
+    // receive — with the owner's sign-in, so the owner says when (#1263, #1270 review).
+    "publicFolders.list",
     // A calendar or an address book of the organisation's public folders (#1263): read with the
     // owner's sign-in, and removing one removes what is kept of it here.
     "publicFolders.open",
@@ -3910,6 +3912,14 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 // Every one, in full: the owner is never asked about what they can't read.
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
             }
+        }
+        "publicFolders.list" => {
+            let a = p::id(params, "account")
+                .and_then(|a| s.mailbox.account(a))
+                .map_or_else(|| "the account's".to_string(), |a| format!("{}'s", clip(&a.email, 80)));
+            format!(
+                "ask for {a} list of the organisation's public folders at the next send and receive (the folder tree is walked with that sign-in; only names and kinds are read)"
+            )
         }
         "publicFolders.open" => format!(
             "show {} among the public folders (read with that account's sign-in at each Send/Receive, read-only)",

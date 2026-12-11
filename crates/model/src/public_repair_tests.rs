@@ -336,6 +336,65 @@ fn a_public_book_dropped_for_its_id_takes_its_mirror_contacts() {
     assert!(mb.contact(contact).is_none(), "the mirror's contacts go with the mirror, not to On this computer");
 }
 
+/// A dropped public mirror that shares its damaged id with a dropped ordinary book: the id
+/// proves nothing about which book a contact stood in, so its contacts stand and the fallback
+/// keeps them on this computer — deleting them could empty an ordinary book (#1270 review).
+#[test]
+fn a_dropped_id_shared_with_an_ordinary_book_lets_its_contacts_stand() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder { id: OUT_OF_RANGE, account: 1, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
+    let contact =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let kept = mb.contact(contact).cloned().unwrap();
+    assert_eq!(kept.folder, 0, "an id two dropped rows share names no mirror: the contact is kept on this computer");
+}
+
+/// A calendar the file saved as a mirror of a still-shown public folder is read from the load:
+/// a file that saved no rights must not let it edit until a download says otherwise. A calendar
+/// of another account kind that only shares the group name keeps its saved rights (#1270
+/// review).
+#[test]
+fn a_saved_public_mirror_loads_read_while_a_same_named_other_calendar_stays() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 10,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 1, id: "pf-holidays".into(), ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 11,
+        name: "Server group".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 2, id: "g-1".into(), ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    mb.repair();
+    assert_eq!(mb.calendar(10).map(|c| c.rights), Some(Rights::Read), "the mirror reads until the server says more");
+    assert_eq!(mb.calendar(11).map(|c| c.rights), Some(Rights::Edit), "a calendar of another kind is nobody's mirror");
+}
+
 /// Two accounts share a valid number: it stands with the first of them, and only that one's
 /// picks say what is shown under the number. The second had opened a book whose mirror lies
 /// under the shared number beside an unpicked one: both mirrors are stale for the number's first

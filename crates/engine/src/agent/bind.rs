@@ -126,7 +126,9 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
         // A calendar or an address book of the public folders (#1263): read with the owner's
-        // sign-in, and removing one removes what is kept of it here.
+        // sign-in, and removing one removes what is kept of it here. Asking for the listing
+        // starts a browse at the next send and receive, so it stands with them (#1270 review).
+        | "publicFolders.list"
         | "publicFolders.open"
         | "publicFolders.close"
         | "account.thinOffline"
@@ -368,7 +370,14 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
-        let public = matches!(id, "publicFolders.open" | "publicFolders.close").then(|| crate::cmd::public_folders::target(s, id, params)).flatten();
+        let asked_public = matches!(id, "publicFolders.open" | "publicFolders.close");
+        let public = asked_public.then(|| crate::cmd::public_folders::target(s, id, params)).flatten();
+        // (Nothing is asked about a folder the listing hasn't named yet: an answer could open
+        // nothing, and if the folder appears while the question waits, its answer is rejected
+        // anyway — the owner is asked only when the yes can be held to a folder (#1270 review).)
+        if asked_public && public.is_none() {
+            return None;
+        }
         let public_server = public.as_ref().and_then(|(account, _)| s.mailbox.account(*account)).and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,

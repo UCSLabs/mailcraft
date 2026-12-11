@@ -4713,6 +4713,14 @@ impl Session {
         for account in crate::cmd::public_folders::server_changed(&now, &self.mailbox) {
             crate::cmd::public_folders::after_server_swap(self, account);
         }
+        // (An account the step took away takes its listing with it: the step back brings the same
+        // number and the same server, and the old browse request standing in the session would
+        // run the next full send and receive without the owner having asked again (#1270
+        // review).)
+        let departed: Vec<Id> = self.public_folders.keys().filter(|account| self.mailbox.account(**account).is_none()).copied().collect();
+        for account in departed {
+            self.public_folders.remove(&account);
+        }
         // (An undone open left the run's contacts and calendar of the folder standing outside the
         // undo step: they go with it, as closing the folder takes them (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {

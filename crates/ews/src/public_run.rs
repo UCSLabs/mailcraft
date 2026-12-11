@@ -459,8 +459,14 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One that got no read at all, or still only part of one, waits too.)
         let unread_cals =
             cut_calendars.iter().filter(|c| !out.events.iter().any(|d| d.group == GROUP && d.calendar == c.calendar && d.complete)).count();
-        if unread_cals > 0
-            && let Some(list) = &mut out.calendars
+        // (A download the reader left incomplete without hitting a limit — an item that came back
+        // under another id, say — is no capacity wait and gets no retry: the list still isn't
+        // whole, and the owner hears what the reader said rather than a limit that wasn't hit
+        // (#1270 review).)
+        let stalled_cals =
+            out.events.iter().filter(|d| d.group == GROUP && !d.complete && !cut_calendars.iter().any(|c| c.calendar == d.calendar)).count();
+        if let Some(list) = &mut out.calendars
+            && (unread_cals > 0 || stalled_cals > 0)
         {
             list.complete = false;
         }
@@ -468,6 +474,12 @@ impl<E: HttpExchange> Run<'_, E> {
         if late_cals > 0 {
             out.errors.push(format!(
                 "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
+            ));
+            cal_said = true;
+        }
+        if stalled_cals > 0 {
+            out.errors.push(format!(
+                "Couldn't read {stalled_cals} calendar(s) in the public folders all the way: what stands here may be only part of them, and a later send and receive reads them again"
             ));
             cal_said = true;
         }
@@ -646,6 +658,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // That rides `junk`: the book isn't whole and none of its contacts may be taken for
         // gone (#1270 review).)
         let mut back_to = Option::<String>::None;
+        // (Whether the walk stopped at something it could get past next time — the room, the
+        // book's share, the server ending the listing — rather than running out of pages.)
+        let mut stopped_early = false;
         // (Where each entry this listing holds stands: false for `ids`, true for `changed`. One
         // lookup says whether an id is already held, however far the listing shifted, instead
         // of walking both lists for every entry (#1270 review).)
@@ -653,6 +668,7 @@ impl<E: HttpExchange> Run<'_, E> {
         for _ in 0..MAX_PAGES {
             if room.spent() {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
+                stopped_early = true;
                 break;
             }
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
@@ -698,6 +714,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             if over {
                 // (Past this book's share: the rest of the listing isn't asked for either.)
+                stopped_early = true;
                 break;
             }
             if page.last || moved == 0 {
@@ -708,6 +725,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (#1365 review).)
                 junk |= moved == 0 && !page.last;
                 listed = page.last;
+                stopped_early = true;
                 break;
             }
             // (One entry back: the next page leads with this one's last, which is how a shift
@@ -736,8 +754,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the
         // book is worth reading again when a later pick leaves its share unused. A listing or a
-        // read with a hole isn't — a second pass wouldn't close that hole (#1270 review).)
-        let retry = !complete && !junk && !hole;
+        // read with a hole isn't — a second pass wouldn't close that hole; nor a walk that ran
+        // out of pages on a stable listing — relisting now would walk the same pages again and
+        // find only ids it holds (#1270 review).)
+        let retry = !complete && !junk && !hole && stopped_early;
         // (The listing only says what the book holds when the walk saw it to the end and the
         // server left no unreadable entry in it — the same ground `complete` stands on.)
         let listing = (listed && !junk).then_some(all_ids);

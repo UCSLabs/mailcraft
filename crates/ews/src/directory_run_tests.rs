@@ -1027,8 +1027,28 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
     let (mut out, mut gone) = (Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut room, &|e| e.start < 2_000 && e.end >= 500));
+    assert!(took(&ids, items, &mut out, &mut gone, &mut room, &[], &|e| e.start < 2_000 && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
+    assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+}
+
+/// A series the engine still holds that the server turned into an out-of-window single: keeping
+/// quiet about it would leave the cached occurrences standing forever — a recurring series is
+/// never removed for standing outside the stretch. The read says the server no longer has it as
+/// a series (#1270 review).
+#[test]
+fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
+    let single = RemoteEvent { id: "s-1".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom::new();
+    let ids = ["s-1".to_owned()];
+    let known = ["s-1".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(single))];
+    let (mut out, mut gone) = (Vec::new(), Vec::new());
+    assert!(
+        took(&ids, items, &mut out, &mut gone, &mut room, &known, &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500))
+    );
+    assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
+    assert_eq!(gone, ["s-1"]);
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.
@@ -1790,4 +1810,78 @@ fn a_reread_the_room_cannot_hold_reports_a_capacity_cut() {
         panic!("the re-read didn't answer")
     };
     assert!(whole && !cut, "with room the re-read stands whole: {whole}, {cut}");
+}
+
+/// The continuation's mailbox: a contacts root whose one book lists `c-1`, `c-2` and `c-3` on
+/// one last page, and reads them cleanly. `c-9` stood in the first pass's listing and was never
+/// brought — a second listing that steps over it shifted, it did not lose the contact (#1270
+/// review).
+struct StoodOver;
+
+impl crate::http::HttpExchange for StoodOver {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String =
+                ["c-1", "c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        let items: String = ids
+            .iter()
+            .map(|n| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"#))
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, get_ok(&items).into_bytes()))
+    }
+}
+
+/// A continuation whose second listing drops a contact the first listing named but the first
+/// pass never brought must not claim the book whole: the merge would take that contact for gone
+/// on the strength of a listing that only shifted (#1270 review).
+#[test]
+fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole() {
+    let client = calendar_client();
+    let out = |first_listed: Vec<(String, String)>| {
+        let mut run = directory_run(&client, &StoodOver);
+        let request =
+            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        out.contacts.push(mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: vec![
+                RemoteContact { id: "c-1".into(), change_key: "k".into(), ..Default::default() },
+                RemoteContact { id: "c-2".into(), change_key: "k".into(), ..Default::default() },
+            ],
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        let mut room = ContactsRoom::new(0);
+        let mut listed = std::collections::HashMap::new();
+        listed.insert(String::new(), first_listed);
+        let short = vec![String::new()];
+        let Some(Ok(())) =
+            crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+        else {
+            panic!("the continuation didn't answer")
+        };
+        out.contacts.into_iter().next().expect("the own book is told")
+    };
+    let held = |ids: &[&str]| ids.iter().map(|id| (id.to_string(), "k".to_owned())).collect();
+    let shifted = out(held(&["c-1", "c-2", "c-9"]));
+    assert!(shifted.contacts.iter().any(|c| c.id == "c-3"), "the contact the first pass didn't reach is read now: {:?}", shifted.contacts);
+    assert!(!shifted.complete, "a contact the first listing named that the second stepped over is no deletion the download may authorize");
+    let steady = out(held(&["c-1", "c-2", "c-3"]));
+    assert!(steady.complete, "a second listing that names what the first one did stands whole: {steady:?}");
 }

@@ -4698,6 +4698,24 @@ impl Mailbox {
             self.calendars.retain(|c| !is_gone(c));
             fixed.push("calendars of public folders no longer shown removed".into());
         }
+        // (A public folder is only ever read here: an Exchange mirror the file saved without its
+        // rights would report itself editable until a later download says otherwise, so the
+        // repair says it now. Calendars of other accounts are nobody's mirror and stay as they
+        // are, whatever their group is called (#1270 review).)
+        let mut made_read = 0usize;
+        for c in &mut self.calendars {
+            if c.group == crate::PUBLIC_GROUP
+                && exchange.contains(&c.origin.account)
+                && shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
+                && c.rights != crate::Rights::Read
+            {
+                c.rights = crate::Rights::Read;
+                made_read += 1;
+            }
+        }
+        if made_read > 0 {
+            fixed.push("public folder calendars set to read".into());
+        }
         fixed
     }
 
@@ -4717,6 +4735,8 @@ impl Mailbox {
         // drops for a damaged id loses its mirror as a whole, below (#1365 review).)
         let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
         let mut dropped_mirrors: HashSet<Id> = HashSet::new();
+        let mut dropped_ids: HashSet<Id> = HashSet::new();
+        let mut shared_ids: HashSet<Id> = HashSet::new();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -4731,6 +4751,9 @@ impl Mailbox {
                 }
                 _ => {
                     changed = true;
+                    if !dropped_ids.insert(id) {
+                        shared_ids.insert(id);
+                    }
                     // (Id 0 excepted: it is the folder of the contacts kept on this computer, and
                     // no dropped row — public or not — may empty it (#1365 review).)
                     if id != 0 && f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
@@ -4747,12 +4770,14 @@ impl Mailbox {
         // mirror, not orphans to keep — kept, they would sit as local copies that a refresh
         // brings a second time and closing the book can't clear. Gone with the book, the next
         // refresh rebuilds the mirror; ordinary books keep the fallback below, and a book whose
-        // id survives takes nothing with it (#1365 review).)
+        // id survives takes nothing with it (#1365 review). An id a second dropped row shares is
+        // ambiguous — it may be an ordinary book's damaged id as much as the mirror's — so its
+        // contacts go to the fallback for recovery rather than to deletion (#1270 review).)
         if !dropped_mirrors.is_empty() {
             let mirrored: Vec<Id> = self
                 .contacts
                 .iter()
-                .filter(|(_, c)| dropped_mirrors.contains(&c.folder) && !folders.contains(&c.folder))
+                .filter(|(_, c)| dropped_mirrors.contains(&c.folder) && !shared_ids.contains(&c.folder) && !folders.contains(&c.folder))
                 .map(|(id, _)| *id)
                 .collect();
             for id in mirrored {
