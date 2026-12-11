@@ -31,6 +31,8 @@ rand_chacha = { version = "0.3", default-features = false }
 slh-dsa = "0.0.3"
 # The fixed set of dummy recovery verifiers is picked by HMAC-SHA-512 (already under `hkdf`).
 hmac = "0.12"
+# rPGP's secret-key parser logs a secret's bytes in a `debug!` record: release builds drop those.
+log = { version = "0.4", features = ["release_max_level_info"] }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

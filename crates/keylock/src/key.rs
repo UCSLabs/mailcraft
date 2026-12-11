@@ -22,7 +22,7 @@
 //!
 //! lean: what this crate can't wipe or silence is inside its dependencies. rPGP 0.21.1 writes a
 //! secret key packet's remaining secret fields, hex, to its `log` debug records while it parses
-//! them, so a host must not enable `pgp`'s debug logging; and `slh-dsa` 0.0.3's `SigningKey` (the
+//! them, so a host must not enable `pgp`'s debug logging (this crate's `log` dependency drops `debug!` and `trace!` records from release builds); and `slh-dsa` 0.0.3's `SigningKey` (the
 //! temporary in `slh_public_from_secret`, and rPGP's own) is not wiped when dropped. Upgrade path:
 //! rPGP dropping that record and both crates wiping their secret keys, then bump the pins.
 
@@ -440,6 +440,7 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
             return Err(KeyRefusal::UnexpectedPacket);
         }
         no_expiry(sig)?;
+        no_embedded(sig)?;
         let flags = sig.key_flags();
         if !(flags.certify() && flags.sign()) {
             return Err(KeyRefusal::NotForSigning);
@@ -450,7 +451,8 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
             match sig.typ() {
                 Some(SignatureType::CertRevocation) => return Err(KeyRefusal::Revoked),
                 Some(SignatureType::CertGeneric | SignatureType::CertPersona | SignatureType::CertCasual | SignatureType::CertPositive) => {
-                    no_expiry(sig)?
+                    no_expiry(sig)?;
+                    no_embedded(sig)?
                 }
                 _ => return Err(KeyRefusal::UnexpectedPacket),
             }
@@ -466,10 +468,21 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
             _ => return Err(KeyRefusal::UnexpectedPacket),
         }
         no_expiry(sig)?;
+        no_embedded(sig)?;
         let flags = sig.key_flags();
         if !(flags.encrypt_comms() || flags.encrypt_storage()) {
             return Err(KeyRefusal::NotForEncryption);
         }
+    }
+    Ok(())
+}
+
+/// No embedded signature, in either subpacket area: a `p1` key has no signing subkey, so none is
+/// needed, and rPGP doesn't verify one in the unhashed area.
+fn no_embedded(sig: &Signature) -> Result<(), KeyRefusal> {
+    let config = sig.config().ok_or(KeyRefusal::Unreadable)?;
+    if config.hashed_subpackets().chain(config.unhashed_subpackets()).any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_))) {
+        return Err(KeyRefusal::UnexpectedPacket);
     }
     Ok(())
 }

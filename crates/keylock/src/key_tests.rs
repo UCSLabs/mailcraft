@@ -339,3 +339,15 @@ fn a_secret_key_passes_only_if_its_public_half_would() {
     assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(41)).unwrap_err(), KeyRefusal::BadSignature);
     assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(42)).unwrap_err(), KeyRefusal::BadSignature);
 }
+
+#[test]
+fn an_embedded_signature_is_refused() {
+    // An SLH-DSA signature as the embedded one is too big for a subpacket, so rPGP can't read
+    // the key back and the check refuses it as unreadable; `no_embedded` is the second line, for
+    // an embedded signature that does fit.
+    let other = shaped(60, |_| {});
+    let embedded = other.details.direct_signatures[0].clone();
+    let key = shaped(61, |s| s.binding_extra = vec![SubpacketData::EmbeddedSignature(Box::new(embedded))]);
+    assert!(check_public_key(&public_bytes(&key), None, &mut rng(62)).is_err());
+    assert!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(62)).is_err());
+}
