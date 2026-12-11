@@ -279,7 +279,7 @@ pub(crate) fn check_address(address: &str) -> Result<(), Error> {
 }
 
 /// Argon2id over `secret` with the lock's salt to a 32-byte AES-256 key.
-fn derive(secret: &[u8], salt: &[u8], params: Argon2Params) -> Result<Zeroizing<[u8; 32]>, Error> {
+pub(crate) fn derive(secret: &[u8], salt: &[u8], params: Argon2Params) -> Result<Zeroizing<[u8; 32]>, Error> {
     let argon_params = argon2::Params::new(params.memory_kib, params.passes, params.lanes, Some(32)).map_err(|_| Error::Argon2Params)?;
     let blocks = argon_params.block_count();
     let argon = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, argon_params);

@@ -51,6 +51,8 @@ pub mod symmetric;
 #[cfg(test)]
 mod acvp_tests;
 #[cfg(test)]
+mod kat_tests;
+#[cfg(test)]
 mod key_tests;
 #[cfg(test)]
 mod message_tests;
