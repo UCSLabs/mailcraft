@@ -304,12 +304,12 @@ fn is_original_line(line: &str) -> bool {
 
 /// Put `sig` in a message that has none because its account had none, where a message started
 /// with it has it: after the owner's text with a blank line above it, and in a reply or forward
-/// MailCraft wrote with its original quoted in the text, above that original.
+/// started with its original quoted in the text, above that original.
 fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
-    // Only such a reply or forward has its original in the text: in a new message, a pasted
-    // opening line is the owner's text like any other (as for the spelling check). An HTML
-    // original is not in the text.
-    let quoted_in_text = is_response(c.mode) && c.quote.is_none();
+    // Only such a reply or forward has its original in the text. Anywhere else (a new message, a
+    // reply started without its original, a forward as an attachment) a pasted opening line is
+    // the owner's text like any other.
+    let quoted_in_text = c.original_in_text;
     let paragraphs = c.body.text().paragraphs();
     let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
     // The blank line above the original quoted in the text: it stays above the signature, and
@@ -879,7 +879,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         }
         _ => None,
     };
-    let body = if quoting && quote.is_none() { quoted(s, &m) } else { String::new() };
+    let original_in_text = quoting && quote.is_none();
+    let body = if original_in_text { quoted(s, &m) } else { String::new() };
     let sig = chosen_signature(s, m.account, &from, None, true);
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
@@ -905,6 +906,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         // A reply to or forward of an Encrypted message is Encrypted too, unless the owner turns it off (#30 R16).
         encrypt: super::encrypting::was_encrypted(&m).then_some(true),
         signature_left_out: sig.is_none(),
+        original_in_text,
         ..Default::default()
     };
     if let Some(sig) = &sig {

@@ -727,3 +727,28 @@ fn in_a_new_message_the_signature_goes_after_a_pasted_original_line() {
     run(&mut s, "compose.set", json!({"account": a, "from": ""}));
     assert_eq!(s.compose.as_ref().unwrap().body.plain(), format!("{text}\n\nAvery Quinn\nLumen Studio"));
 }
+
+/// A reply started without its original in the text, and a forward as an attachment, have no
+/// original there: a pasted opening line is the owner's text, and the signature goes after all
+/// of it, however the owner's setting for quoting stands meanwhile (review of #2712).
+#[test]
+fn without_an_original_in_the_text_the_signature_goes_after_a_pasted_original_line() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": "", "reply": ""}));
+    let text = "Hi\n\n-----Original Message-----\nThis is my text\nBye";
+    let plain = s.mailbox.messages.values().find(|m| m.account == a && m.body.html.is_none() && !m.draft).unwrap().id;
+    run(&mut s, "file.options", json!({"quoteOnReply": false}));
+    for start in ["mail.reply", "mail.forwardAsAttachment"] {
+        run(&mut s, start, json!({"id": plain}));
+        run(&mut s, "compose.set", json!({"account": none, "from": "", "body": text}));
+        // Quoting is turned on again while the message is written.
+        run(&mut s, "file.options", json!({"quoteOnReply": true}));
+        run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+        assert_eq!(s.compose.as_ref().unwrap().body.plain(), format!("{text}\n\nAvery Quinn\nLumen Studio"), "{start}");
+        run(&mut s, "compose.discard", json!({}));
+        run(&mut s, "file.options", json!({"quoteOnReply": false}));
+    }
+}
+

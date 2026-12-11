@@ -888,6 +888,11 @@ pub struct Compose {
     /// since its From changed: a change of From to an account with one puts that one in.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signature_left_out: bool,
+    /// The reply or forward was started with its original quoted in the text (a plain-text
+    /// original, while the owner's setting said to quote it): a signature put in later goes above
+    /// that original's opening line. In any other message, such a line is the owner's text.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub original_in_text: bool,
     /// The pictures put in the text with Insert › Pictures (#547): the text has a picture run for
     /// each it shows (ids from `mailcraft_model::pictures::FIRST_ID`). Those the text no longer
     /// shows stay until a cap needs the room, so that undo can bring one back; none is sent then.
