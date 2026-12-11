@@ -22,7 +22,15 @@ use eframe::{
 /// than those defaults and reads the largest texture side from the device it got
 /// (`max_texture_side`), as our pictures do, so a smaller chip only means smaller textures.
 pub fn fit_limits(wanted: &Limits, adapter: &Limits) -> Limits {
-    wanted.clone().or_worse_values_from(adapter)
+    let mut limits = wanted.clone().or_worse_values_from(adapter);
+    // Lowering is not the whole of fitting. eframe asks for 8192-pixel textures, which is less
+    // than most graphics chips offer and less than a wide window needs: wgpu refuses to make a
+    // surface larger than the device's `max_texture_dimension_2d`, so a 5120-wide display at 2×
+    // scaling (a 10240-pixel surface) aborted the app on a chip that offers 32768 (#2716).
+    // Asking for what the adapter offers costs nothing and asking for more is what fails, so the
+    // largest texture is the adapter's, never eframe's default.
+    limits.max_texture_dimension_2d = limits.max_texture_dimension_2d.max(adapter.max_texture_dimension_2d);
+    limits
 }
 
 /// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]).
