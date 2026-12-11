@@ -348,10 +348,14 @@ fn write_fixtures() {
 }
 
 /// Writes the fuzz target's seed files (`fuzz/seeds/keylock/`) from the fixtures:
-/// `cargo test -p mailcraft-keylock -- --ignored write_fuzz_seeds`.
+/// `cargo test -p mailcraft-keylock -- --ignored write_fuzz_seeds` with
+/// MAILCRAFT_KEYLOCK_WRITE_FUZZ_SEEDS set, so a general `--ignored` run never rewrites them.
 #[test]
 #[ignore]
 fn write_fuzz_seeds() {
+    if std::env::var_os("MAILCRAFT_KEYLOCK_WRITE_FUZZ_SEEDS").is_none() {
+        return;
+    }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds/keylock");
     std::fs::create_dir_all(&dir).unwrap();
     let recipient = &testdata("lock-v1-recipient.key");

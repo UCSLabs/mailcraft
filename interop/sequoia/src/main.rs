@@ -12,21 +12,20 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+use openpgp::KeyHandle;
 use openpgp::cert::prelude::*;
 use openpgp::crypto::SessionKey;
 use openpgp::packet::{PKESK, SKESK};
 use openpgp::parse::Parse;
-use openpgp::parse::stream::{
-    DecryptionHelper, DecryptorBuilder, DetachedVerifierBuilder, MessageLayer, MessageStructure, VerificationHelper,
-};
+use openpgp::parse::stream::{DecryptionHelper, DecryptorBuilder, DetachedVerifierBuilder, MessageLayer, MessageStructure, VerificationHelper};
 use openpgp::policy::StandardPolicy;
 use openpgp::serialize::stream::{Encryptor, LiteralWriter, Message};
 use openpgp::types::{HashAlgorithm, PublicKeyAlgorithm, SymmetricAlgorithm};
-use openpgp::KeyHandle;
 use sequoia_openpgp as openpgp;
 
 fn main() -> Result<()> {
-    let dir = std::env::args().nth(1).context("usage: keylock-interop-sequoia <dir>")?;
+    // `args_os`: the directory may be any path the system allows, UTF-8 or not.
+    let dir = std::env::args_os().nth(1).context("usage: keylock-interop-sequoia <dir>")?;
     let dir = Path::new(&dir);
     let read = |name: &str| std::fs::read(dir.join(name)).with_context(|| format!("reading {name}"));
     let policy = StandardPolicy::new();
@@ -35,9 +34,10 @@ fn main() -> Result<()> {
     cert.with_policy(&policy, None).context("the public key is valid to Sequoia")?;
     p1_algorithms(&cert)?;
     let tsk = Cert::from_bytes(&read("key.sec")?).context("Sequoia reads the secret key")?;
-    if tsk.fingerprint() != cert.fingerprint() || !tsk.is_tsk() {
+    if tsk.fingerprint() != cert.fingerprint() {
         bail!("the secret key is not the public key's");
     }
+    has_secrets(&tsk, &cert, "the secret key")?;
     println!("Sequoia reads the p1 key {}", cert.fingerprint());
 
     if decrypt(&policy, &tsk, &read("to-sequoia.msg")?)? != b"from keylock" {
@@ -59,9 +59,10 @@ fn main() -> Result<()> {
     verifier.verify_bytes(&bound).context("Sequoia verifies the lock's signature")?;
     let opened = Cert::from_bytes(&decrypt(&policy, &tsk, inner)?).context("Sequoia reads the locked key")?;
     let locked = Cert::from_bytes(&read("locked.pub")?)?;
-    if opened.fingerprint() != locked.fingerprint() || !opened.is_tsk() {
+    if opened.fingerprint() != locked.fingerprint() {
         bail!("the locked key is not the one locked");
     }
+    has_secrets(&opened, &locked, "the locked key")?;
     println!("Sequoia verifies the public-key lock and reads the secret key in it");
 
     let mut sink = vec![];
@@ -77,8 +78,24 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// `tsk` holds the secret of its primary key and of each of `public`'s subkeys, by fingerprint:
+/// a key with only some of its secrets would pass `is_tsk`, which asks for one.
+fn has_secrets(tsk: &Cert, public: &Cert, what: &str) -> Result<()> {
+    if !tsk.primary_key().key().has_secret() {
+        bail!("{what} has no secret primary key");
+    }
+    for sub in public.keys().subkeys() {
+        let fp = sub.key().fingerprint();
+        if !tsk.keys().subkeys().secret().any(|k| k.key().fingerprint() == fp) {
+            bail!("{what} has no secret for the subkey {fp}");
+        }
+    }
+    Ok(())
+}
+
 /// The lock's bound fields (what its signature covers), its message and its signature, read by
-/// the layout `crates/keylock/src/public_lock.rs` documents.
+/// the layout `crates/keylock/src/public_lock.rs` documents: each part at its declared length,
+/// neither empty, and nothing after the signature.
 fn lock_parts(lock: &[u8]) -> Result<(Vec<u8>, &[u8], &[u8])> {
     let at = |i: usize| lock.get(i).copied().context("the lock is short");
     let profile_len = usize::from(at(1)?);
@@ -86,7 +103,12 @@ fn lock_parts(lock: &[u8]) -> Result<(Vec<u8>, &[u8], &[u8])> {
     let head = 1 + 1 + profile_len + 1 + 2 + mailbox_len + 4 + 32;
     let message_len = u32::from_be_bytes(lock.get(head..head + 4).context("short")?.try_into()?) as usize;
     let message = lock.get(head + 4..head + 4 + message_len).context("short")?;
-    let signature = lock.get(head + 4 + message_len + 2..).context("short")?;
+    let sig_at = head + 4 + message_len;
+    let signature_len = usize::from(u16::from_be_bytes([at(sig_at)?, at(sig_at + 1)?]));
+    let signature = lock.get(sig_at + 2..sig_at + 2 + signature_len).context("the signature runs past the lock")?;
+    if message.is_empty() || signature.is_empty() || lock.len() != sig_at + 2 + signature_len {
+        bail!("the lock has an empty part or bytes after its signature");
+    }
     let mut hash = HashAlgorithm::SHA3_512.context()?.for_digest();
     hash.update(message);
     let mut bound = b"MailCraft public-key lock v1\0".to_vec();
@@ -135,10 +157,10 @@ impl VerificationHelper for Helper<'_> {
 
     fn check(&mut self, structure: MessageStructure) -> openpgp::Result<()> {
         for layer in structure {
-            if let MessageLayer::SignatureGroup { results } = layer {
-                if !results.iter().any(|r| r.is_ok()) {
-                    return Err(anyhow::anyhow!("no good signature: {results:?}"));
-                }
+            if let MessageLayer::SignatureGroup { results } = layer
+                && !results.iter().any(|r| r.is_ok())
+            {
+                return Err(anyhow::anyhow!("no good signature: {results:?}"));
             }
         }
         Ok(())
@@ -157,10 +179,10 @@ impl DecryptionHelper for Helper<'_> {
         for key in tsk.keys().with_policy(self.policy, None).secret().for_storage_encryption() {
             let mut pair = key.key().clone().into_keypair()?;
             for pkesk in pkesks {
-                if let Some((algo, sk)) = pkesk.decrypt(&mut pair, sym_algo) {
-                    if decrypt(algo, &sk) {
-                        return Ok(None);
-                    }
+                if let Some((algo, sk)) = pkesk.decrypt(&mut pair, sym_algo)
+                    && decrypt(algo, &sk)
+                {
+                    return Ok(None);
                 }
             }
         }

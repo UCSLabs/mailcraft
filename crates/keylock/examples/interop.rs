@@ -22,13 +22,14 @@ use rand::SeedableRng;
 const CREATED: u32 = 1_796_083_200;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
-    let (Some(step), Some(dir)) = (args.get(1), args.get(2)) else {
+    // `args_os`: the directory may be any path the system allows, UTF-8 or not.
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let (Some(step), Some(dir)) = (args.get(1).and_then(|s| s.to_str()), args.get(2)) else {
         return Err("usage: interop make|check <dir>".into());
     };
     let dir = Path::new(dir);
     let mut rng = rand::rngs::StdRng::from_entropy();
-    match step.as_str() {
+    match step {
         "make" => {
             std::fs::create_dir_all(dir)?;
             let key = make_key(&mut rng, CREATED)?;

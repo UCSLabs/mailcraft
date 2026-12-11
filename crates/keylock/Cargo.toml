@@ -20,7 +20,7 @@ rand_core = { version = "0.6", default-features = false, features = ["std"] }
 sha2 = { version = "0.10", default-features = false }
 sha3 = { workspace = true }
 hkdf = "0.12"
-argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 # FIPS 205 SLH-DSA, the version rPGP uses (one copy in the tree): the recovery verifier, and the
 # primary key's public key derived again from its secret seeds.

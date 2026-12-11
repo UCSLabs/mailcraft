@@ -24,8 +24,9 @@
 //! family as the signature). Writer and reader use the one hash; a reader refuses any other.
 //! Opening verifies the signature, against a signer the caller accepts (its roster), before the
 //! message is read at all. The issuer is taken from the hashed subpackets only, and a signature
-//! with any unhashed subpacket is refused, so the form is canonical: nothing appended to the
-//! signature changes which key is asked for or whether the lock opens.
+//! with any unhashed subpacket is refused, so the form is canonical: nothing added to the
+//! signature's unhashed area can change which key is asked for, and anything added there makes the
+//! lock refused (`LockSignature`).
 //!
 //! The whole lock is at most its profile's [`Limits::lock_bytes`](crate::Limits) (128 KiB for
 //! `p1`), and its signature packet at most [`Limits::signature_bytes`](crate::Limits) (32 KiB).
@@ -129,6 +130,9 @@ pub fn seal<R: RngCore + CryptoRng>(
     check_address(mailbox)?;
     let fields = Fields { profile: Profile::CURRENT, kind, mailbox: mailbox.to_owned(), generation, recipient: recipient.fingerprint() };
     let plain = bytes::Bytes::from_owner(locked.to_bytes()?);
+    // lean: rPGP's message and signature builders draw from `rng` infallibly, so a generator that
+    // can fail (`OsRng` with no entropy) panics inside them rather than `seal` returning an error.
+    // Upgrade path: rPGP taking a fallible generator, or a CSPRNG here seeded by one fallible draw.
     let message = crate::message::encrypt(rng, &[recipient], plain)?;
     let head = fields_bytes(&fields);
     let bound = bound_bytes(&head, &message);

@@ -126,7 +126,8 @@ pub fn seal<R: RngCore + CryptoRng>(
     locked: &SecretKey,
 ) -> Result<Vec<u8>, Error> {
     let mut salt_nonce = [0u8; 28];
-    rng.fill_bytes(&mut salt_nonce);
+    // Fallible, so a generator with no entropy is an error here, not a panic.
+    rng.try_fill_bytes(&mut salt_nonce).map_err(|e| Error::Write(format!("random salt and nonce: {e}")))?;
     seal_with(kind, address, secret, params, locked.public().profile(), &salt_nonce, &locked.to_bytes()?)
 }
 
@@ -201,8 +202,8 @@ pub(crate) fn open_bytes(lock: &[u8], kind: SymmetricKind, address: &str, secret
     let key = derive(secret, parsed.salt, parsed.header.params)?;
     let cipher = Aes256Gcm::new_from_slice(key.as_slice()).map_err(|_| Error::LockOpen)?;
     let body = lock.get(parsed.len..).ok_or(Error::LockFormat("short"))?;
-    if body.len() < TAG {
-        return Err(Error::LockFormat("shorter than its header and tag"));
+    if body.len() <= TAG {
+        return Err(Error::LockFormat("no ciphertext after its header"));
     }
     cipher.decrypt(Nonce::from_slice(parsed.nonce), Payload { msg: body, aad: &aad }).map(Zeroizing::new).map_err(|_| Error::LockOpen)
 }
@@ -212,8 +213,9 @@ pub(crate) fn open_bytes(lock: &[u8], kind: SymmetricKind, address: &str, secret
 /// on upload.
 pub fn inspect(lock: &[u8]) -> Result<Header, Error> {
     let parsed = parse(lock)?;
-    if lock.len() < parsed.len.saturating_add(TAG) {
-        return Err(Error::LockFormat("shorter than its header and tag"));
+    // At least one byte of ciphertext and the tag: a tag alone can't hold a key.
+    if lock.len() <= parsed.len.saturating_add(TAG) {
+        return Err(Error::LockFormat("no ciphertext after its header"));
     }
     Ok(parsed.header)
 }
@@ -279,8 +281,14 @@ pub(crate) fn check_address(address: &str) -> Result<(), Error> {
 /// Argon2id over `secret` with the lock's salt to a 32-byte AES-256 key.
 fn derive(secret: &[u8], salt: &[u8], params: Argon2Params) -> Result<Zeroizing<[u8; 32]>, Error> {
     let argon_params = argon2::Params::new(params.memory_kib, params.passes, params.lanes, Some(32)).map_err(|_| Error::Argon2Params)?;
+    let blocks = argon_params.block_count();
     let argon = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, argon_params);
+    // The workspace is ours, so it is wiped when dropped (it holds blocks derived from the secret),
+    // and an allocation that fails is an error, not an abort.
+    let mut memory = Zeroizing::new(Vec::new());
+    memory.try_reserve_exact(blocks).map_err(|_| Error::Argon2Params)?;
+    memory.resize(blocks, argon2::Block::default());
     let mut key = Zeroizing::new([0u8; 32]);
-    argon.hash_password_into(secret, salt, key.as_mut_slice()).map_err(|_| Error::Argon2Params)?;
+    argon.hash_password_into_with_memory(secret, salt, key.as_mut_slice(), memory.as_mut_slice()).map_err(|_| Error::Argon2Params)?;
     Ok(key)
 }

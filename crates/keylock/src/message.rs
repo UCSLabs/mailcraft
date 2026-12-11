@@ -75,6 +75,11 @@ pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizin
         if !message.is_literal() {
             return Err(Error::NotLiteral);
         }
+        // lean: `max_len` caps the literal data, not rPGP's own reads: at the literal's end it
+        // reads any packet after it inside the encryption (e.g. Padding) into a buffer of its own,
+        // up to that packet's size. That is bounded by `bytes`, which the caller already holds and
+        // bounded, so it at most doubles the memory, never amplifies it. Upgrade path: rPGP
+        // refusing or draining trailing inner packets without buffering them.
         let cap = u64::try_from(max_len).unwrap_or(u64::MAX).saturating_add(1);
         // Room for anything up to a key's size at once, so that reading a locked key never moves
         // it and leaves an unwiped copy behind. lean: a longer message may still be moved as it

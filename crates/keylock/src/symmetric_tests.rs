@@ -173,3 +173,36 @@ fn hostile_locks_never_panic() {
         let _ = associated_data(&lock[..cut], ADDRESS);
     }
 }
+
+#[test]
+fn a_tag_without_ciphertext_is_refused() {
+    let lock = seal_with(SymmetricKind::Password, ADDRESS, b"pw", CHEAP, Profile::P1, &[8u8; 28], b"").unwrap();
+    assert_eq!(lock.len(), HEADER + 16);
+    assert_eq!(inspect(&lock).unwrap_err(), Error::LockFormat("no ciphertext after its header"));
+    assert_eq!(open_bytes(&lock, SymmetricKind::Password, ADDRESS, b"pw").unwrap_err(), Error::LockFormat("no ciphertext after its header"));
+}
+
+/// A generator with no entropy: its fallible call fails; the infallible ones, which `seal` must
+/// not use, give zeros.
+struct Empty;
+impl rand_core::RngCore for Empty {
+    fn next_u32(&mut self) -> u32 {
+        0
+    }
+    fn next_u64(&mut self) -> u64 {
+        0
+    }
+    fn fill_bytes(&mut self, bytes: &mut [u8]) {
+        bytes.fill(0);
+    }
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), rand_core::Error> {
+        Err(rand_core::Error::new("no entropy"))
+    }
+}
+impl rand_core::CryptoRng for Empty {}
+
+#[test]
+fn a_generator_that_fails_is_an_error_not_a_panic() {
+    let k = key(0);
+    assert!(matches!(seal(&mut Empty, SymmetricKind::Password, ADDRESS, b"pw", CHEAP, &k), Err(Error::Write(_))));
+}

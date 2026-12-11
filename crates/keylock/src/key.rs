@@ -19,6 +19,12 @@
 //!    signature is made.
 //!
 //! Everything after step 1 runs inside one `guard`, so a panic in rPGP on any of it is a refusal.
+//!
+//! lean: what this crate can't wipe or silence is inside its dependencies. rPGP 0.21.1 writes a
+//! secret key packet's remaining secret fields, hex, to its `log` debug records while it parses
+//! them, so a host must not enable `pgp`'s debug logging; and `slh-dsa` 0.0.3's `SigningKey` (the
+//! temporary in `slh_public_from_secret`, and rPGP's own) is not wiped when dropped. Upgrade path:
+//! rPGP dropping that record and both crates wiping their secret keys, then bump the pins.
 
 use pgp::composed::{Deserializable, KeyType, SignedKeyDetails, SignedPublicKey, SignedSecretKey, SignedSecretSubKey};
 use pgp::crypto::aead::AeadAlgorithm;
@@ -126,6 +132,8 @@ pub(crate) struct Shape {
     pub user_id: Option<String>,
     pub revoke_key: bool,
     pub revoke_subkey: bool,
+    /// The subkey binding also says the subkey signs (with no back-signature).
+    pub subkey_signs: bool,
 }
 
 impl Shape {
@@ -139,6 +147,7 @@ impl Shape {
             user_id: None,
             revoke_key: false,
             revoke_subkey: false,
+            subkey_signs: false,
         }
     }
 }
@@ -201,6 +210,7 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
         let mut sub_flags = KeyFlags::default();
         sub_flags.set_encrypt_comms(true);
         sub_flags.set_encrypt_storage(true);
+        sub_flags.set_sign(shape.subkey_signs);
         let mut hashed = vec![SubpacketData::KeyFlags(sub_flags)];
         hashed.extend(shape.binding_extra.iter().cloned());
         let mut sigs = vec![
@@ -253,8 +263,12 @@ pub fn check_secret_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
         same_bytes(&key, bytes)?;
         let subkey = key.secret_subkeys.first().ok_or(KeyRefusal::SubkeyCount)?;
         check_details(&key.details, &subkey.signatures)?;
-        key.verify_bindings().map_err(|_| KeyRefusal::BadSignature)?;
-        let public = PublicKey::from_signed(key.to_public_key())?;
+        // The public half's bindings, exactly as `check_public_key` verifies them (rPGP checks a
+        // signing-capable subkey's back-signature only there), so a secret key passes only if its
+        // public half would.
+        let public_key = key.to_public_key();
+        public_key.verify_bindings().map_err(|_| KeyRefusal::BadSignature)?;
+        let public = PublicKey::from_signed(public_key)?;
         if expected.is_some_and(|e| *e != public.fingerprint) {
             return Err(KeyRefusal::WrongFingerprint);
         }

@@ -314,3 +314,12 @@ fn hostile_bytes_never_panic() {
         }
     }
 }
+
+#[test]
+fn a_secret_key_passes_only_if_its_public_half_would() {
+    // A subkey binding that says the subkey signs, with no back-signature: the public check
+    // refuses it, and so must the secret one.
+    let key = shaped(40, |s| s.subkey_signs = true);
+    assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(41)).unwrap_err(), KeyRefusal::BadSignature);
+    assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(42)).unwrap_err(), KeyRefusal::BadSignature);
+}
