@@ -1026,16 +1026,17 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
-    let (mut out, mut gone) = (Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut room, &[], &|e| e.start < 2_000 && e.end >= 500));
+    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
-    assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert!(gone.is_empty() && flipped.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
 }
 
 /// A series the engine still holds that the server turned into an out-of-window single: keeping
 /// quiet about it would leave the cached occurrences standing forever — a recurring series is
 /// never removed for standing outside the stretch. The read says the server no longer has it as
-/// a series (#1270 review).
+/// a series (#1270 review). Every expected id counts, listed or asked about by name alike: the
+/// whole read is the later word on what the item is (#1365 review).
 #[test]
 fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let single = RemoteEvent { id: "s-1".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
@@ -1043,12 +1044,21 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let ids = ["s-1".to_owned()];
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone) = (Vec::new(), Vec::new());
-    assert!(
-        took(&ids, items, &mut out, &mut gone, &mut room, &known, &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500))
-    );
+    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut room, &known, &known, &|e| e.kind == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
-    assert_eq!(gone, ["s-1"]);
+    assert_eq!(flipped, ["s-1"], "the whole read has the item and it isn't a series any more");
+    assert!(gone.is_empty(), "an item the read has is not a 'no such item'");
+    // (An id the listing brought counts too, not only the ones asked about by name.)
+    let single = RemoteEvent { id: "s-2".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let items = vec![directory::Got::Item(Box::new(single))];
+    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&["s-2".to_owned()], items, &mut out, &mut gone, &mut flipped, &mut room, &[], &["s-2".to_owned()], &|e| e.kind
+        == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
+    assert!(out.is_empty() && gone.is_empty());
+    assert_eq!(flipped, ["s-2"], "a listed expected series that turned single is reported the same way");
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.
@@ -2073,4 +2083,55 @@ fn a_replacement_too_big_for_the_room_does_not_lose_a_shrunk_neighbour() {
     assert_eq!((kept[0].change_key.as_str(), kept[0].notes.len()), ("K1", 1_000), "the grown copy stands until the room grows");
     assert!(!whole, "the grown contact isn't in the run yet: {whole}");
     assert!(cut, "the room, not the server, is why: {cut}");
+}
+
+/// Answers every `GetItem` batch naming `c-<n>` with that contact grown to a 100 KiB note:
+/// every response fits its own limits, and the run's room would take all of them. Only the
+/// staging's cap can bound the whole.
+struct AllGrown;
+
+impl crate::http::HttpExchange for AllGrown {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") {
+            let grown = "x".repeat(100_000);
+            let mut messages = String::new();
+            for n in 0..400 {
+                let id = format!("c-{n}");
+                if body.contains(&format!("Id=\"{id}\"")) {
+                    messages.push_str(&format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K2\"/><t:TextBody>{grown}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ));
+                }
+            }
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindItem", "").into_bytes()))
+    }
+}
+
+/// The staging of a replacement read has a byte limit of its own: the server may answer every
+/// batch with notes no old copy ever had — each response fits and the run's room would take
+/// them all — and staging every named candidate would gather megabytes before the room got a
+/// say. A candidate past the cap keeps its old copy and the read says it isn't whole, while the
+/// room-bound batches before it are still replaced (#1365 review).
+#[test]
+fn the_staging_of_a_replacement_read_stops_at_its_byte_cap() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &AllGrown);
+    let changed: Vec<(String, String)> = (0..400).map(|n| (format!("c-{n}"), "K2".to_owned())).collect();
+    let mut kept: Vec<RemoteContact> =
+        (0..400).map(|n| RemoteContact { id: format!("c-{n}"), change_key: "K1".into(), ..Default::default() }).collect();
+    // (Room for everything the server has to offer: the staging's cap, not the room, must cut.)
+    let mut room = ContactsRoom { contacts: 400, bytes: 2 * MAX_CONTACT_BYTES_RUN, ..ContactsRoom::new(0) };
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut room)) else {
+        panic!("the re-read didn't answer")
+    };
+    let replaced = kept.iter().filter(|c| c.change_key == "K2").count();
+    assert!(replaced > 0, "the candidates are read: {replaced}");
+    assert!(replaced < changed.len(), "staging stopped at its byte cap: {replaced} of {}", changed.len());
+    assert_eq!(kept.last().map(|c| c.change_key.as_str()), Some("K1"), "the contacts past the cap keep their old copies");
+    assert!(!whole, "the read says it isn't whole: {whole}");
+    assert!(cut, "and it is the staging's room, not the server: {cut}");
 }

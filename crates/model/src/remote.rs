@@ -442,9 +442,16 @@ pub struct EventsDownload {
     /// nothing is removed from the mailbox for not being here.
     pub complete: bool,
     pub events: Vec<RemoteEvent>,
-    /// Series the server was asked for by name and no longer has: they go here too.
+    /// Series the whole read found the server no longer has as they are here: asked by name and
+    /// answered "no such item", or read as something the calendar holds differently now (a
+    /// series that turned into a single outside the stretch). They go here too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gone: Vec<String>,
+    /// Every id this read saw on the server — listed or viewed, kept or not. Never sent: the
+    /// reader's own note, so a merge within its run carries an earlier deletion no further
+    /// than the last sighting (#1365 review).
+    #[serde(skip)]
+    pub sighted: Vec<String>,
     /// The events say what categories they have. When not (a server that couldn't be asked for
     /// them), an event's categories stay as they are here.
     #[serde(skip_serializing_if = "is_false")]

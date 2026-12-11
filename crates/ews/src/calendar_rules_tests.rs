@@ -1252,6 +1252,98 @@ fn a_confirmed_deletion_survives_a_retry_that_couldnt_determine_the_item() {
     assert!(!out.events[0].complete);
 }
 
+/// The first read confirmed a series gone; the retry's view names that very id, only its whole
+/// read fails. The later sighting vetoes the carried deletion: the server has shown the item
+/// again, so the earlier "gone" isn't the newest word — carrying it would delete a cached series
+/// on an incomplete answer whose own listing says the server still has it (#1365 review).
+#[test]
+fn a_confirmed_deletion_does_not_outrun_a_later_sighting() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let success = |item: String| {
+        format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+        )
+    };
+    // (The view names a, b and m; a and b come whole, m answers AccessDenied — the server has
+    // shown it again this read, even though the read couldn't bring it.)
+    let answer = format!(
+        "{}{}{}",
+        success(single("a")),
+        success(single("b")),
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#
+    );
+    let denied_item =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let server = Script::new(&[
+        view(""),
+        view(&format!("{}{}{}", named("a"), named("b"), named("m"))),
+        answer,
+        whole(&[Some(single("a"))]),
+        whole(&[Some(single("b"))]),
+        denied_item.to_owned(),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    assert!(out.events[0].gone.is_empty(), "the retry saw m again: the deletion waits for a read that leaves it out of every listing and view");
+    assert!(!out.events[0].complete);
+}
+
+/// A cached series that turned into a single outside the stretch can still be named by the plain
+/// listing; the reader queues it from the listing, not by name, and `GetItem` answers with
+/// something that isn't a series any more. The kind change is reported for every expected id —
+/// left quiet, the merge keeps the old series forever, since it never removes a series for
+/// standing outside the stretch (#1365 review).
+#[test]
+fn a_listed_expected_series_that_turned_single_is_reported_gone() {
+    let listed = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-1"/></t:CalendarItem>"#;
+    let single = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-2"/><t:UID>uid-1</t:UID><t:Start>2033-01-02T09:00:00Z</t:Start><t:End>2033-01-02T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let server = Script::new(&[view(listed), whole(&[Some(single.to_owned())]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 1_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s-1".to_owned()] }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 1_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events[0].gone, ["s-1"], "the whole read has the item and it isn't a series any more");
+    assert!(out.events[0].events.is_empty(), "the out-of-window single takes no place of the stretch");
+    assert!(out.events[0].complete, "the read is settled: the item, the listing and an empty view agree");
+}
+
 /// A listing that names one item twice - a page that shifted between reads - must not spend
 /// the probe's places on the same appointment and leave the series behind it unasked
 /// (#1365 review).
