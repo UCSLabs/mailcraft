@@ -24,7 +24,7 @@ Installing GNOME or adding a system account never converts an existing MailCraft
 
 ## Linked mail capabilities
 
-Linked mail configurations require GOA's public Mail interface to expose IMAP and
+Only GOA's own IMAP and SMTP accounts can be linked. Linked mail configurations require GOA's public Mail interface to expose IMAP and
 SMTP with authentication, TLS or STARTTLS, and valid server and login settings. Certificate
 verification is always required; configurations accepting invalid certificates are refused.
 Numeric port overrides and bracketed IPv6 addresses are supported; symbolic ports are not guessed.
@@ -87,3 +87,6 @@ or GOA disables mail. Live provider and packaged Flatpak acceptance remain separ
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | patch | #2427: only GOA's own IMAP and SMTP accounts can be linked |
+| 2026-12-01 | patch | #989: linked accounts get new mail on scheduled Send/Receive only (no push) |
+| 2026-11-17 | minor | #989: document GOA-managed IMAP/SMTP mail, import cards, local preferences, automatic service detection and private D-Bus verification |

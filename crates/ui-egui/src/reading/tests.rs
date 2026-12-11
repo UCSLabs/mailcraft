@@ -1300,8 +1300,9 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
     files.extend(std::fs::read_dir(src.join("reading")).unwrap().map(|e| e.unwrap().path()));
     let mut checked = 0;
     for path in files {
-        // This file names what it forbids (and its own parts are tests like it).
-        if path.ends_with("reading/tests.rs") || path.is_dir() {
+        // This file names what it forbids (and its own parts are tests like it); the SVG tests
+        // open a socket and write a file to prove that a drawing reaches neither (#565).
+        if path.ends_with("reading/tests.rs") || path.ends_with("reading/svg_tests.rs") || path.is_dir() {
             continue;
         }
         let code = std::fs::read_to_string(&path).unwrap();
@@ -1333,8 +1334,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 30,
-        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 35,
+        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -1380,7 +1381,8 @@ impl Host {
     fn answering(app: &mut MailApp, answer: impl Fn(&str) -> Result<Vec<u8>, String> + 'static) -> Host {
         let host = Host::default();
         let asked = host.asked.clone();
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             tx.send(answer(&url)).unwrap();
             asked.lock().unwrap().push(url);
@@ -1393,7 +1395,8 @@ impl Host {
     fn holding(app: &mut MailApp) -> Host {
         let host = Host::default();
         let (asked, held) = (host.asked.clone(), host.held.clone());
-        app.services.pictures = Some(Box::new(move |url: String| {
+        app.services.pictures = Some(Box::new(move |url: String, keep: bool| {
+            assert!(keep, "an ordinary message's picture was not to be kept");
             let (tx, rx) = mpsc::channel();
             asked.lock().unwrap().push(url);
             held.lock().unwrap().push(tx);
@@ -4353,6 +4356,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 // ---- meetings that arrive as mail ----
 
 mod bg_pictures;
+mod copy_html;
 mod inline_blocks;
 mod invitation;
 mod picture_lines;
@@ -4361,8 +4365,10 @@ mod remote_bar_why;
 mod remote_server;
 mod responsive;
 mod rtl;
+mod save_picture;
 mod shown_text;
 mod spacing;
+mod web_svg;
 mod written_pictures;
 
 /// The original under a reply to HTML mail is laid out as the reading pane lays it out (its

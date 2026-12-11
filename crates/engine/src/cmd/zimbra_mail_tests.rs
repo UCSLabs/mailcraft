@@ -38,7 +38,7 @@ fn listing() -> FolderListing {
 
 fn mail(id: &str, folder: &str, subject: &str, read: bool) -> GraphMessage {
     GraphMessage {
-        server: ServerMessage { id: id.into(), folder: folder.into(), read, size: 1_200, ..Default::default() },
+        server: ServerMessage { id: id.into(), folder: folder.into(), read: Some(read), size: 1_200, ..Default::default() },
         message_id: format!("{id}@example.org"),
         subject: subject.into(),
         from: Address::new("Bob", "bob@example.org"),

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Mail to keep offline (#143): mail of a Microsoft or Exchange server (#966) account older than its window goes back to
+//! Mail to keep offline (#143): mail of a Microsoft or Exchange server (#966) account (and of an IMAP account, #653) older than its window goes back to
 //! its headers and preview, and the content files it kept on disk go with it.
 //!
 //! - **What goes back** is mail outside its account's window ([`OfflineWindow`]) that is here
 //!   whole: never mail the server lacks (a local folder's, a draft, the Outbox's, a held
-//!   message), never one being shown, and not one the owner had fetched this session
+//!   message), never one being shown, never an IMAP message too large on its server to be
+//!   downloaded again, and not one the owner had fetched this session
 //!   ([`Session::kept_for_now`]), which goes back the next time the mailbox is opened.
 //! - **What stays** is everything but its content: where it is, read, flag, categories,
 //!   importance, the server's state of it and the changes waiting to go up, its headers and a
@@ -17,7 +18,7 @@
 
 use std::collections::HashSet;
 
-use mailcraft_model::{Id, KeepOffline, Message, OfflineWindow, size_label};
+use mailcraft_model::{AccountKind, Id, KeepOffline, MAX_IMAP_MESSAGE, Message, OfflineWindow, size_label};
 use serde_json::{Value, json};
 
 use super::{bad, fail, graph_down};
@@ -30,31 +31,30 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.thinOffline", "Remove Older Mail from This Computer", "File › Info", thin_offline)
             .pure()
-            .params(r#"{"account"?: number (and the shared mailboxes opened through it; default every account), "most"?: number (default and at most 100000)} — mail of a Microsoft or Exchange server account older than its mail to keep offline goes back to its headers and preview here, and its content files leave the disk once the mailbox is saved; it stays on the server and is fetched again when it is opened. Never mail the server lacks (local folders, Drafts, the Outbox, held messages), the message shown, or one fetched this session by opening it (that goes back the next time the mailbox is opened). Not an undo step. The window runs it at start, once a day, and when its owner shortens the window. Answers {"thinned": number, "bytes": number, "left": number (still to go, past "most")}"#)
-            .when(has_graph_account),
+            .params(r#"{"account"?: number (and the shared mailboxes opened through it; default every account), "most"?: number (default and at most 100000)} — mail of a Microsoft, Exchange server or IMAP account older than its mail to keep offline goes back to its headers and preview here, and its content files leave the disk once the mailbox is saved; it stays on the server and is fetched again when it is opened. Never mail the server lacks (local folders, Drafts, the Outbox, held messages), the message shown, or one fetched this session by opening it (that goes back the next time the mailbox is opened). Not an undo step. The window runs it at start, once a day, and when its owner shortens the window. Answers {"thinned": number, "bytes": number, "left": number (still to go, past "most")}"#)
+            .when(has_window_account),
         CommandSpec::new("account.offlineSize", "Space Older Mail Takes", "File › Info", offline_size)
             .pure()
             .params(r#"{"account": number, "keepOffline": "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all"} — how much of the account's mail kept in full here (with the shared mailboxes opened through it) would go back to its headers and preview with that window; changes nothing. Answers {"messages": number, "bytes": number, "size": string ("1.2 GB"), "window": string ("3 months")}"#),
     ]
 }
 
-fn has_graph_account(s: &Session) -> Option<&'static str> {
-    if s.mailbox.accounts.iter().any(|a| a.kind.has_offline_window()) {
-        None
-    } else {
-        Some("no Microsoft or Exchange server account keeps mail offline")
-    }
+fn has_window_account(s: &Session) -> Option<&'static str> {
+    if s.mailbox.accounts.iter().any(|a| a.kind.keeps_offline_window()) { None } else { Some("no account keeps a window of mail on this computer") }
 }
 
-/// The Microsoft or Exchange server account a command names (not a shared mailbox: it follows its owner).
+/// The Microsoft, Exchange server or IMAP account a command names (not a shared mailbox: it follows its owner).
 fn account_of(s: &Session, v: &Value, required: bool) -> Result<Option<Id>, crate::CmdError> {
     let id = match v.get("account") {
         None | Some(Value::Null) if !required => return Ok(None),
         _ => p::req_id(v, "account")?,
     };
     let a = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;
-    if !a.kind.has_offline_window() {
-        return Err(failed!("{name} isn't a Microsoft or Exchange server account", name = a.name));
+    if !a.kind.keeps_offline_window() {
+        return Err(failed!(
+            "{name} keeps all its mail on this computer: only a Microsoft, an Exchange server or an IMAP account keeps a window of it",
+            name = a.name
+        ));
     }
     if a.is_shared() {
         return Err(fail("a shared mailbox keeps as much mail offline as the account it is opened through: name that account"));
@@ -125,8 +125,26 @@ fn outside_of(s: &Session, account: Option<Id>, window: &OfflineWindow) -> Vec<I
         .values()
         .filter(|m| !m.unfetched && can_thin(s, m.account) && accounts.as_ref().is_none_or(|set| set.contains(&m.account)))
         .filter(|m| !window.within(m) && !s.kept_for_now.contains(&m.id) && !s.sel.messages.contains(&m.id))
+        .filter(|m| !too_large_to_fetch_again(s, m))
         .map(|m| m.id)
         .collect()
+}
+
+/// Whether IMAP message `m`, whole here, is too large on its server to be downloaded again once
+/// it is its preview (#653): it stays whole. A message moved or copied in, or a sent one matched
+/// with the server's copy, has its UID but no note that it is too large. There its files are in
+/// base64, with a line break every 76 characters: about 37% larger than here. Its text and HTML
+/// are counted at the worst quoted-printable can make them, which is what non-ASCII text is
+/// written as: every byte three characters, and a soft line break after 25 of them (78 for 25,
+/// a little over three times).
+fn too_large_to_fetch_again(s: &Session, m: &Message) -> bool {
+    s.mailbox.account(m.account).is_some_and(|a| a.kind == AccountKind::Imap) && on_server_at_most(m) > MAX_IMAP_MESSAGE
+}
+
+/// The most bytes message `m` can be on its server, as MailCraft writes it there.
+fn on_server_at_most(m: &Message) -> u64 {
+    let text = m.body_size();
+    text.saturating_mul(78) / 25 + m.size().saturating_sub(text).saturating_mul(137) / 100
 }
 
 /// The bytes of content message `m` has, in memory and kept on disk.

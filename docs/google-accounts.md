@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-11-14 · **Change:** minor
+> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -100,10 +100,13 @@ it does not silently switch to an app password or clear another account's creden
 ## Removing an account
 
 Removing a Google account (**File → Info → Remove Account**) revokes its sign-in at Google
-before the credential is forgotten: MailCraft sends the account's refresh token (and nothing
-else: no client secret, no cookies) to Google's revocation endpoint
+before the credential is forgotten: MailCraft sends the account's refresh token, and the access
+token it holds in memory, each in a request of its own (and nothing else: no client secret, no
+cookies), to Google's revocation endpoint
 (`https://oauth2.googleapis.com/revoke`, RFC 7009) over TLS, on a background thread, with a
-capped wait and a capped answer. A grant Google already reports as invalid counts as revoked.
+capped wait and a capped answer. A token Google already reports as invalid (an access token that
+has run out, say) counts as revoked; if one request fails, the other is still sent, and the
+message below still comes.
 
 The local removal never waits for Google and is never undone by it: the account, its
 messages, its remembered sign-in and everything held in memory go at once. If you are offline,
@@ -114,16 +117,23 @@ remembered under the old name for the address (from before sign-ins were bound t
 could belong to another account (it is never sent), or when the credential store is locked
 or not answering, so that a sign-in it holds could not be read. The request is made in the background: if
 MailCraft is closed within a few seconds of the removal, it may not reach Google, so check
-there. A sign-in that was still under way when the account was removed is revoked when it
-comes back, never used, unless an account in the mailbox signs in as the Google user it
+there. A sign-in that was still under way when the account was removed (adding it, switching it to
+Google sign-in or reconnecting it) is revoked when it comes back, never used, unless an account in the mailbox signs in as the Google user it
 brings (one added again by then, or another picked on Google's page). The token never appears in a log, an error or the status text.
 
 Nothing is sent to Google for accounts that sign in another way, shared mailboxes and online
 archives (which use their owner's sign-in), a mailbox from a file whose servers you haven't
 confirmed (only a sign-in made in this window is revoked then, not a remembered one), or when
 another account in the mailbox signs in as the same Google user: revoking would sign that one
-out too. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
-locally only.
+out too. Google ends MailCraft's whole access to that Google account, not one computer's: other
+computers and other mailbox files signed in to the same Google account with MailCraft will ask
+you to sign in again. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
+locally only: a line above the status bar then says that MailCraft has forgotten the sign-in on
+this computer and that Microsoft keeps it until it expires, with a button that opens Microsoft's
+page to remove MailCraft's access (for a personal account, the account's app permissions page;
+for a work or school account, My Apps, where the organisation lets its people remove access themselves). The page opens only when you press the button; a
+removal by a script or an agent only shows the line. The line isn't shown while another account
+in the mailbox signs in as the same Microsoft user.
 
 ## Remembering sign-ins
 
@@ -188,11 +198,6 @@ mail with `mail.setGmailCategory` (`{"ids": [...], "category": "social"}`), nami
 as for a move to a folder: those messages move, with any other copy here of the same Gmail message
 (Gmail keeps one category for a message), and never other messages of their conversations.
 
-**This is switched off in this version**, and comes once Google has reviewed MailCraft's use of
-Gmail's API for it: until then the item isn't in the menu or in command search, the folders and
-tabs take no messages, and nothing is sent to Gmail's API. A move left waiting by a build that had
-it switched on gives way to Gmail's category at the next Send/Receive.
-
 Gmail's IMAP extensions can read the categories but not change them, so a move goes through
 Gmail's API (`gmail.googleapis.com`, one request for each category moved to): the messages' Gmail
 ids (`X-GM-MSGID`) and the category's label (Primary is `CATEGORY_PERSONAL`; the other four are
@@ -206,10 +211,9 @@ message stays where Gmail has it, and MailCraft says so ("Gmail wouldn't move 1 
 move of yours starts the count again. A message Gmail no longer has is set right at the next reading of the
 Inbox.
 
-Once moving is switched on, an account that signs in with an **app password** will still only show
-the categories: Gmail's API takes no app password, so its Move to Category will be greyed, with a
-note that it needs Google sign-in, and switching the account to Google sign-in will let it move.
-The browser build won't move them either.
+An account that signs in with an **app password** only shows the categories: Gmail's API takes no
+app password, so its Move to Category is greyed, with a note that it needs Google sign-in, and
+switching the account to Google sign-in lets it move. The browser build doesn't move them either.
 
 ## Gmail's labels
 
@@ -377,6 +381,10 @@ sign-in is not public-app approval. See [release readiness](releasing.md#google-
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-10 | patch | #2633: removing a Google account revokes its access token too; removing a Microsoft account offers Microsoft's page to end MailCraft's access there |
+| 2026-12-07 | patch | #2427: removing a Google account signs MailCraft out of that Google account on every computer; a sign-in switching or reconnecting a removed account is revoked too |
+| 2026-12-01 | minor | #2196: removing an account revokes its Google sign-in at Google; what happens offline or when Google refuses |
+| 2026-11-17 | minor | #911: moving mail between Gmail's categories is switched on |
 | 2026-11-14 | minor | #1153: Gmail's labels: what shows on a message and what doesn't, how they are read and searched, and that they change only by moving or copying |
 | 2026-11-13 | patch | Testers-only note no longer asks people to email for access |
 | 2026-11-11 | minor | #1061: the steps for making an app password, as the password page shows them |

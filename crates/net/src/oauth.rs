@@ -66,6 +66,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use mailcraft_charset::base64::URL_SAFE_NO_PAD;
+use mailcraft_i18n::said;
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{OAuth, OAuthProvider};
 use mailcraft_proto::ProtoError;
@@ -97,9 +98,16 @@ const MAX_PORT_TRIES: usize = 8;
 const MAX_TOKEN: usize = 16 * 1024;
 /// How long the token endpoint has to be reached, and to answer.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(20);
-/// How long an access token is taken to last when the server doesn't say, and the longest it is believed to.
+/// How long an access token is taken to last when the server doesn't say, and the longest it is
+/// believed to: a day from when it was issued, whatever the server says (one that claims longer
+/// is renewed sooner, #2633).
 const DEFAULT_LIFETIME: i64 = 3_600;
-const MAX_LIFETIME: i64 = 7 * 24 * 3_600;
+const MAX_LIFETIME: i64 = 24 * 3_600;
+/// The life a token is taken to have when the provider says it has none at all (0, or less):
+/// used as it comes, never renewed again and again before anything is done with it (seconds).
+/// A life it does say is kept as said, however short (#1844 review): a short token is kept fresh
+/// by the half-life margin ([`Tokens::fresh_for`]), not by a longer life it hasn't got.
+const MIN_LIFETIME: i64 = 60;
 
 /// Longest name or address taken from an identity token.
 const MAX_IDENTITY: usize = 254;
@@ -107,19 +115,19 @@ const MAX_IDENTITY: usize = 254;
 /// is checked (seconds).
 const CLOCK_SKEW: i64 = 300;
 
-const MICROSOFT_LOGIN: &str = "https://login.microsoftonline.com";
-const GOOGLE_AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
+// (The built-in values are the model's, so that what the settings show is what is used.)
+const MICROSOFT_LOGIN: &str = mailcraft_model::oauth::MICROSOFT_LOGIN;
+const GOOGLE_AUTHORIZE: &str = mailcraft_model::oauth::GOOGLE_AUTHORIZE;
+const GOOGLE_TOKEN: &str = mailcraft_model::oauth::GOOGLE_TOKEN;
+const GOOGLE_SCOPE: &str = mailcraft_model::oauth::GOOGLE_SCOPE;
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
-const GOOGLE_REVOKE: &str = "https://oauth2.googleapis.com/revoke";
-const GOOGLE_SCOPE: &str = "https://mail.google.com/ openid email";
+const GOOGLE_REVOKE: &str = mailcraft_model::oauth::GOOGLE_REVOKE;
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
     None => "",
 };
 /// IMAP and SMTP, a refresh token to go with the access token, and who it is that signed in.
-const MICROSOFT_SCOPE: &str =
-    "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid profile email";
+const MICROSOFT_SCOPE: &str = mailcraft_model::oauth::MICROSOFT_MAIL_SCOPE;
 /// Microsoft Graph: sending mail, reading the calendar and writing to it (events made, moved,
 /// changed and deleted here go back to the server), and reading the contacts. A sign-in from
 /// before the calendar was written to agreed to reading it only: its refresh token gets no
@@ -193,6 +201,14 @@ const MICROSOFT_GRAPH_CONTACTS: &str = "https://graph.microsoft.com/Contacts.Rea
 /// and, where he may, changed. Put to the owner on the one page beside the other shared ones, for
 /// an account that isn't a personal one (Microsoft has no such thing for those).
 const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Contacts.ReadWrite.Shared";
+/// What reading the calendar of a Microsoft 365 group the owner opened by its address takes
+/// (#2353): reading groups (`Group.Read.All`; Graph has no permission for a group's calendar
+/// alone, and `Calendars.ReadWrite.Shared` doesn't reach one). Microsoft lists it as one an
+/// organisation's administrator consents to, so it is **not** on the page of a sign-in, which must
+/// never wait on an administrator: a calendar job with a group's calendar to read asks for a token
+/// with it by itself ([`refresh_graph_group_calendars`]), and nothing of the group is read without
+/// one. Never written with it.
+const MICROSOFT_GRAPH_GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -361,6 +377,12 @@ impl Endpoints {
                 fewer: String::new(),
                 lesser: String::new(),
             },
+            // The owner's own identity provider: its addresses are the account's own settings,
+            // and it is asked for mail and nothing else (it has no Microsoft Graph).
+            OAuthProvider::Custom => {
+                let used = oauth.effective();
+                Endpoints { authorize: used.authorize, token: used.token, scope: used.scopes, ..Endpoints::default() }
+            }
         }
     }
 }
@@ -405,6 +427,9 @@ pub fn sign_in_for(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel:
     if oauth.provider == OAuthProvider::Google && resource != Resource::Mail {
         return Err(NetError::Config("Google sign-in supports mail only, not Microsoft Graph".into()));
     }
+    if oauth.provider == OAuthProvider::Custom && resource != Resource::Mail {
+        return Err(NetError::Config(said!("a sign-in with your own identity provider is for mail only, not Microsoft Graph")));
+    }
     let mut endpoints = Endpoints::for_resource(oauth, resource);
     // (An Outlook.com address is a personal account whatever the settings know yet.)
     if resource != Resource::Mail && oauth.is_personal(login_hint) {
@@ -425,6 +450,11 @@ pub fn sign_in_at(endpoints: &Endpoints, oauth: &OAuth, login_hint: &str, open: 
     if oauth.provider == OAuthProvider::Google {
         return sign_in_google_at(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel);
     }
+    // (Its addresses are its settings': a public client, with no secret. One with a secret signs
+    // in with [`sign_in_custom`], which the host hands it to.)
+    if oauth.provider == OAuthProvider::Custom {
+        return sign_in_custom(&at_endpoints(oauth, endpoints), "", login_hint, open, cancel);
+    }
     sign_in_within(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT)
 }
 
@@ -439,6 +469,10 @@ pub fn sign_in_explained(
 ) -> Result<Tokens, SignInEnd> {
     if oauth.provider == OAuthProvider::Google {
         return google::sign_in_google_refused(endpoints, oauth, GOOGLE_DESKTOP_SECRET, login_hint, open, cancel, SIGN_IN_TIMEOUT)
+            .map_err(SignInEnd::from);
+    }
+    if oauth.provider == OAuthProvider::Custom {
+        return custom::sign_in_custom_refused(&at_endpoints(oauth, endpoints), "", login_hint, open, cancel, SIGN_IN_TIMEOUT)
             .map_err(SignInEnd::from);
     }
     sign_in_refused(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT).map_err(SignInEnd::from)
@@ -591,6 +625,7 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_SETTINGS_WRITE,
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
+        MICROSOFT_GRAPH_GROUPS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -922,6 +957,28 @@ pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, r
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
+/// What the tokens for reading the calendars of Microsoft 365 groups are asked for (#2353):
+/// reading groups, and who signs in. Nothing else.
+fn group_calendars_scope() -> String {
+    format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+}
+
+/// A token for reading the calendars of the Microsoft 365 groups the owner opened by address
+/// (#2353): asked for with `Group.Read.All`, and for nothing less. A sign-in that doesn't cover it
+/// (the organisation's administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the
+/// groups' calendars aren't read, and the job goes on with the rest.
+pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token)
+}
+
+/// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
+pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: group_calendars_scope(), ..endpoints.clone() };
+    let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
+    let tokens = granted(tokens, MICROSOFT_GRAPH_GROUPS)?;
+    Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
+}
+
 /// What the tokens of a to-do job are asked for (#248): what Graph is asked for, and the lists
 /// and tasks of the owner on top.
 fn tasks_scope() -> String {
@@ -1227,7 +1284,7 @@ fn attempt_via(
         ("code_verifier", verifier.as_str()),
         ("scope", endpoints.scope.as_str()),
     ];
-    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id }, &[code.as_str(), verifier.as_str()])
+    trade(&token_endpoint, &fields, "", Expected { provider: oauth.provider, client_id, issuer: "" }, &[code.as_str(), verifier.as_str()])
 }
 
 /// Trade a refresh token for new tokens for the mail servers, without asking the owner anything.
@@ -1265,6 +1322,12 @@ pub fn refresh_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> 
 /// [`refresh_for`] at endpoints other than the provider's usual ones: the tokens are asked for
 /// [`Endpoints::scope`], and a refusal is read as one of a token for `resource`.
 pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str, resource: Resource) -> Result<Tokens, NetError> {
+    if oauth.provider == OAuthProvider::Custom {
+        if resource != Resource::Mail {
+            return Err(NetError::Config(said!("a sign-in with your own identity provider is for mail only, not Microsoft Graph")));
+        }
+        return refresh_custom(&at_endpoints(oauth, endpoints), "", refresh_token);
+    }
     if oauth.provider == OAuthProvider::Google {
         if resource != Resource::Mail {
             return Err(NetError::Config("Google sign-in supports mail only, not Microsoft Graph".into()));
@@ -1278,7 +1341,7 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", client_id), ("refresh_token", refresh_token), ("scope", endpoints.scope.as_str())];
-    let expected = Expected { provider: oauth.provider, client_id };
+    let expected = Expected { provider: oauth.provider, client_id, issuer: "" };
     trade(&token_endpoint, &fields, refresh_token, expected, &[refresh_token]).map_err(|refused| match (resource, refused.about, refused.error) {
         // The sign-in is good and Graph is what it doesn't cover: because nobody agreed to it,
         // or because the provider won't hand it to this application. Asking the owner on the
@@ -1601,7 +1664,7 @@ fn refusal(error: &str, description: &str) -> NetError {
 /// POST the form to the token endpoint and read the tokens out of the answer. `secrets` are
 /// the parts of the form that must not come back in an error.
 fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expected: Expected, secrets: &[&str]) -> Result<Tokens, Refused> {
-    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| secrets.iter().fold(e, |e, secret| e.without(secret)))?;
+    let answer = http::post_form(endpoint, fields, TOKEN_TIMEOUT).map_err(|e| e.without_all(secrets))?;
     tokens_from(&answer, earlier_refresh, expected, mailcraft_time::now(), secrets)
 }
 
@@ -1611,6 +1674,9 @@ fn trade(endpoint: &Url, fields: &[(&str, &str)], earlier_refresh: &str, expecte
 struct Expected<'a> {
     provider: OAuthProvider,
     client_id: &'a str,
+    /// The issuer an own identity provider's settings name ([`OAuthProvider::Custom`]); empty
+    /// for Microsoft and Google, whose issuers are known, and for settings that name none.
+    issuer: &'a str,
 }
 
 /// The tokens in a token endpoint's answer (RFC 6749 §5.1), or why there are none (§5.2), with
@@ -1624,7 +1690,7 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
     if !text("error").is_empty() {
         // A careless server may repeat what it was sent; that is taken out before the text is
         // shortened, as a secret cut in half would no longer be recognised.
-        let hide = |text: &str| secrets.iter().fold(text.to_string(), |text, secret| crate::scrub(&text, secret));
+        let hide = |text: &str| crate::blank_all(text, secrets);
         // Microsoft lists its own numbers for the refusal beside the description that names them.
         let listed = json.as_ref().and_then(|json| json.get("error_codes")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         let codes: Vec<u64> = listed.iter().take(MAX_CODES).filter_map(Value::as_u64).collect();
@@ -1661,7 +1727,12 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
         Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
         _ => None,
     };
-    let lifetime = lifetime.unwrap_or(DEFAULT_LIFETIME).clamp(0, MAX_LIFETIME);
+    // (Its life as the provider said it, up to a day; one said to be none at all, a minute.)
+    let lifetime = match lifetime {
+        Some(seconds) if seconds > 0 => seconds.min(MAX_LIFETIME),
+        Some(_) => MIN_LIFETIME,
+        None => DEFAULT_LIFETIME,
+    };
     // An answer may come without an identity token; one that comes is for this program, from
     // the provider and still good, or the answer is refused, whatever else it carries.
     match json.get("id_token") {
@@ -1675,6 +1746,7 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
         access: access.to_string(),
         refresh: refresh.to_string(),
         expires_at: now.saturating_add(lifetime),
+        issued_at: now,
         granted_scope: text("scope").chars().take(4096).collect(),
         ..identity(text("id_token"))
     })
@@ -1696,9 +1768,8 @@ fn identity(id_token: &str) -> Tokens {
         let shaped = text.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'));
         (shaped && text.len() <= MAX_IDENTITY && !text.chars().any(|c| c.is_whitespace() || unprintable(c))).then(|| text.to_string())
     };
-    // A name is one line, of a length a name has.
-    let words: Vec<&str> = claim("name").split(|c: char| c.is_whitespace() || unprintable(c)).filter(|word| !word.is_empty()).collect();
-    let name: String = words.join(" ").chars().take(MAX_IDENTITY).collect();
+    // A name is kept as names are (#454), of a length a name has.
+    let name = mailcraft_names::incoming(claim("name"), MAX_IDENTITY).unwrap_or_default();
     // The directory that signed them in (`tid`: a GUID), which is how an organisation's account
     // is told from a personal one. Anything that isn't shaped like one says nothing.
     let tenant = claim("tid").trim();
@@ -1719,7 +1790,8 @@ fn claims(id_token: &str) -> Option<Value> {
 
 /// Whether `tid` is shaped like the id of a Microsoft directory (a GUID).
 fn directory_id(tid: &str) -> bool {
-    tid.len() == 36 && tid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+    // (8-4-4-4-12 hex digits: the dashes where a GUID has them, and nowhere else.)
+    tid.len() == 36 && tid.bytes().enumerate().all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_hexdigit() })
 }
 
 /// Whether an identity token is from the provider, for this program and still good (OpenID
@@ -1738,21 +1810,31 @@ fn vouched(id_token: &str, expected: Expected, now: i64) -> Result<(), &'static 
         OAuthProvider::Microsoft => {
             text("tid").filter(|tid| directory_id(tid)).is_some_and(|tid| text("iss") == Some(&format!("{MICROSOFT_LOGIN}/{tid}/v2.0")))
         }
+        // The owner's own provider is the issuer its settings name, byte for byte (§3.1.3.7
+        // step 2); settings that name none (addresses typed by hand, a plain OAuth 2.0 server)
+        // leave nothing to hold it to, as when its page sends the owner back (RFC 9207).
+        OAuthProvider::Custom => expected.issuer.is_empty() || text("iss") == Some(expected.issuer),
     };
     if !from_provider {
         return Err("is from another server");
     }
     // `aud` is our client id or a list with it in; with others beside it, `azp` has to say the
-    // token was given to us.
-    let ours = Some(expected.client_id);
+    // token was given to us. A Microsoft client id is a GUID, the same in either case: the owner's
+    // own may be entered in upper case, and the directory writes it in lower (#2426).
+    let ours = |id: &Value| {
+        id.as_str().is_some_and(|id| match expected.provider {
+            OAuthProvider::Microsoft if directory_id(id) => id.eq_ignore_ascii_case(expected.client_id),
+            _ => id == expected.client_id,
+        })
+    };
     let (for_us, shared) = match claims.get("aud") {
-        Some(Value::String(one)) => (one == expected.client_id, false),
-        Some(Value::Array(many)) => (many.iter().any(|aud| aud.as_str() == ours), many.len() > 1),
+        Some(one @ Value::String(_)) => (ours(one), false),
+        Some(Value::Array(many)) => (many.iter().any(ours), many.len() > 1),
         _ => (false, false),
     };
     let given_to_us = match claims.get("azp") {
         None => !shared,
-        Some(azp) => azp.as_str() == ours,
+        Some(azp) => ours(azp),
     };
     if !for_us || !given_to_us {
         return Err("is for another program");
@@ -2050,9 +2132,22 @@ impl Redirect {
         Redirect::listen_avoiding(blocked_port)
     }
 
+    /// Listen on `port` of 127.0.0.1 alone: for a provider whose registration names the port, with
+    /// a redirect to the IP literal (no browser takes `127.0.0.1` to be IPv6). A port somebody
+    /// else has is refused rather than another taken: the provider wouldn't send the owner there.
+    fn listen_at(port: u16) -> Result<Redirect, NetError> {
+        if port == 0 || blocked_port(port) {
+            return Err(NetError::Config(said!("that redirect port can't be used: choose another, or automatic")));
+        }
+        let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+            .map_err(|_| NetError::Config(said!("port {port} on this computer is in use: choose another redirect port, or automatic", port)))?;
+        v4.set_nonblocking(true).map_err(|_| NetError::Config(said!("couldn't open a port on this computer for the sign-in to come back to")))?;
+        Ok(Redirect { listeners: vec![v4], port })
+    }
+
     /// [`listen`](Self::listen) with the test for a port a browser refuses given, so a test can drive it.
     fn listen_avoiding(blocked: impl Fn(u16) -> bool) -> Result<Redirect, NetError> {
-        let failed = || NetError::Config("couldn't open a port on this computer for the sign-in to come back to".into());
+        let failed = || NetError::Config(said!("couldn't open a port on this computer for the sign-in to come back to"));
         for attempt in 1..=MAX_PORT_TRIES {
             let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| failed())?;
             let port = v4.local_addr().map_err(|_| failed())?.port();
@@ -2174,8 +2269,8 @@ pub fn sign_in_via(
     if matches!(via, RedirectStrategy::Loopback) {
         return sign_in_at(endpoints, oauth, login_hint, open, cancel);
     }
-    if oauth.provider == OAuthProvider::Google {
-        return Err(NetError::Config("Google sign-in comes back through a loopback port only".into()));
+    if oauth.provider != OAuthProvider::Microsoft {
+        return Err(NetError::Config(said!("a sign-in with {provider} comes back through a loopback port only", provider = oauth.provider.label())));
     }
     sign_in_refused_via(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT, via).map_err(|refused| refused.error)
 }
@@ -2192,15 +2287,38 @@ pub fn sign_in_explained_via(
     if matches!(via, RedirectStrategy::Loopback) {
         return sign_in_explained(endpoints, oauth, login_hint, open, cancel);
     }
-    if oauth.provider == OAuthProvider::Google {
-        return Err(SignInEnd::Other(NetError::Config("Google sign-in comes back through a loopback port only".into())));
+    if oauth.provider != OAuthProvider::Microsoft {
+        return Err(SignInEnd::Other(NetError::Config(said!(
+            "a sign-in with {provider} comes back through a loopback port only",
+            provider = oauth.provider.label()
+        ))));
     }
     sign_in_refused_via(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT, via).map_err(SignInEnd::from)
 }
 
 mod google;
 pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
+mod custom;
+pub use custom::{refresh_custom, revoke_custom, sign_in_custom, sign_in_custom_explained};
 
+/// An own identity provider's settings with the addresses `endpoints` gives in place of its own
+/// (what the `…_at` functions are for).
+fn at_endpoints(oauth: &OAuth, endpoints: &Endpoints) -> OAuth {
+    let mut oauth = oauth.clone();
+    if !endpoints.authorize.trim().is_empty() {
+        oauth.authorize = endpoints.authorize.clone();
+    }
+    if !endpoints.token.trim().is_empty() {
+        oauth.token = endpoints.token.clone();
+    }
+    oauth
+}
+pub mod discovery;
+
+#[cfg(test)]
+mod custom_tests;
+#[cfg(test)]
+mod discovery_tests;
 #[cfg(test)]
 mod google_tests;
 #[cfg(test)]

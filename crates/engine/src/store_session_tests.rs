@@ -222,6 +222,62 @@ fn rules_that_wait_read_the_body_kept_on_disk_when_the_mailbox_is_opened_again()
     assert_eq!(s.mailbox.messages.values().filter(|m| m.folder == archive).count(), 2);
 }
 
+#[test]
+fn waiting_rules_count_saved_body_loads_against_the_period_budget() {
+    use mailcraft_model::{Body, FlagStatus, FolderKind, RulesWaiting};
+
+    let tmp = Temp::new("waiting-rules-load-budget");
+    let path = tmp.file();
+    let mut session = Session::empty();
+    let added = session.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let inbox = session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    // A rule that used to need the body was removed while these messages waited.
+    session
+        .run(
+            "rules.add",
+            &json!({"name": "Flag reports", "conditions": [{"type": "subjectContains", "value": "Report"}], "actions": [{"type": "flag"}]}),
+        )
+        .unwrap();
+    let line = "Routine status update.\n";
+    let body = Body { text: line.repeat(INLINE_MAX / line.len() + 1), html: None };
+    let [first, second] = ["Report one", "Report two"].map(|subject| {
+        let waiting = RulesWaiting { folder: inbox, deferred: true, ..Default::default() };
+        session
+            .mailbox
+            .add_message(Message {
+                folder: inbox,
+                account,
+                subject: subject.into(),
+                body: body.clone(),
+                rules_waiting: Some(Box::new(waiting)),
+                ..Default::default()
+            })
+            .unwrap()
+    });
+    save(&path, &session.mailbox).unwrap();
+    clear_cache();
+    let mut session = session_without_bodies(&path);
+    let bytes = body.text.len() as u64;
+    assert_eq!(session.mailbox.message(first).unwrap().kept_body_bytes(), Some(bytes));
+    assert_eq!(session.mailbox.message(second).unwrap().kept_body_bytes(), Some(bytes));
+    (session.rule_work, session.rule_period) = (bytes + bytes / 2, Duration::ZERO);
+
+    session.rules_tick();
+    let done = session.mailbox.message(first).unwrap();
+    assert_eq!(done.flag, FlagStatus::Flagged);
+    assert!(done.rules_waiting.is_none());
+    let still_waiting = session.mailbox.message(second).unwrap();
+    assert!(still_waiting.body_is_kept() && still_waiting.rules_waiting.is_some());
+
+    // A fresh period always lets the first body through, even when it exceeds the budget.
+    session.rule_work = 1;
+    session.rules_tick();
+    let done = session.mailbox.message(second).unwrap();
+    assert_eq!(done.flag, FlagStatus::Flagged);
+    assert!(done.rules_waiting.is_none());
+}
+
 /// One whose body on disk can't be read: its rules wait on, at every turn, and never read the
 /// notice put in the body's place (which doesn't say "quixotic": "Bin" would delete it). It is
 /// not here whole (`Message::partly_here`) until a read succeeds.
@@ -894,4 +950,170 @@ fn run_rules_now_doesnt_delete_on_the_note_of_a_text_that_couldnt_be_read() {
         s.mailbox.message(victim).is_some_and(|m| m.folder == inbox),
         "deleted on MailCraft's note in place of its text: matched {matched:?} of {kept_outside} kept on disk, {left} of 24 left in the Inbox"
     );
+}
+
+/// Mail set aside with a folder its server deleted is in no mailbox file while it waits to be
+/// seen in another folder (#2400). The save that drops its record keeps its content from the
+/// sweep; a category renamed meanwhile makes it another message (CodeRabbit on #2401), whose
+/// content must be kept too: seen again, it is not fetched again.
+#[test]
+fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_save_and_a_sweep() {
+    use mailcraft_model::FolderKind;
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage};
+
+    use crate::cmd::graph_mail::apply_graph_mail;
+
+    let tmp = Temp::new("set-aside");
+    let path = tmp.file();
+    let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+    let listing = |folders| GraphMailResult { listing: Some(FolderListing { folders, complete: true }), partial: true, ..Default::default() };
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "owner@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let take = |s: &mut Session, mut r: GraphMailResult| {
+        r.account = account;
+        r.email = "owner@example.org".into();
+        apply_graph_mail(s, r).unwrap()
+    };
+    take(
+        &mut s,
+        listing(vec![
+            folder("in", "Inbox", FolderKind::Inbox),
+            folder("ar", "Archive", FolderKind::Archive),
+            folder("pr", "Projects", FolderKind::Custom),
+        ]),
+    );
+    let color = s.run("category.list", &json!({"account": account})).unwrap()["colors"][0].as_str().unwrap_or("#E74856").to_string();
+    s.run("category.set", &json!({"name": "Old", "color": color, "account": account})).unwrap();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let file = noise(2400, 9_000);
+    let mut m = Message {
+        account,
+        folder: projects,
+        subject: "Plans".into(),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
+        read: true,
+        categories: vec!["Old".into()],
+        ..Default::default()
+    };
+    m.body.text = long_text(2400);
+    m.attachments.push(Attachment::new("plans.bin", "application/octet-stream", file.clone()));
+    let id = s.mailbox.add_message(m).unwrap();
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    // Opened again: its file is on disk, not in memory.
+    let mut s = session_without_bodies(&path);
+    assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+
+    // Projects is gone from the listing: its mail is set aside. A category is renamed, then the
+    // autosaves and a sweep follow.
+    take(&mut s, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
+    assert!(s.mailbox.message(id).is_none() && s.mailbox.gone_with_folders.len() == 1);
+    s.run("category.rename", &json!({"from": "Old", "to": "New", "account": account})).unwrap();
+    // Undo no longer holds the message as it was before the rename (the history is cut short).
+    s.forget_history();
+    for _ in 0..2 {
+        if let Some(m) = s.mailbox.messages.values_mut().next() {
+            std::sync::Arc::make_mut(m).read ^= true;
+        }
+        save(&path, &s.mailbox).unwrap();
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail set aside is kept");
+
+    // Seen in the Archive: the same message, renamed, with its file.
+    let there = GraphMessage {
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
+        subject: "Plans".into(),
+        ..Default::default()
+    };
+    let page = MessagePage { folder: "ar".into(), messages: vec![there], ..Default::default() };
+    take(&mut s, GraphMailResult { pages: vec![page], partial: true, ..Default::default() });
+    let back = s.mailbox.message(id).unwrap();
+    assert!(!back.unfetched && back.categories == ["New"]);
+    clear_cache();
+    assert_eq!(s.content(id, crate::Part::Attachment(0)).unwrap().as_slice(), file.as_slice());
+}
+
+/// CodeRabbit on #2401: mail a listing sets aside on its own (Send/Receive takes it in without a
+/// command) keeps its content through the saves and a sweep, after the server's word made it
+/// another message.
+#[test]
+fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through_a_sweep() {
+    use mailcraft_model::FolderKind;
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage};
+
+    use crate::cmd::graph_mail::apply_graph_mail;
+
+    let tmp = Temp::new("set-aside-direct");
+    let path = tmp.file();
+    let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+    let listing = |folders| GraphMailResult { listing: Some(FolderListing { folders, complete: true }), partial: true, ..Default::default() };
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "owner@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let take = |s: &mut Session, mut r: GraphMailResult| {
+        r.account = account;
+        r.email = "owner@example.org".into();
+        apply_graph_mail(s, r).unwrap()
+    };
+    take(
+        &mut s,
+        listing(vec![
+            folder("in", "Inbox", FolderKind::Inbox),
+            folder("ar", "Archive", FolderKind::Archive),
+            folder("pr", "Projects", FolderKind::Custom),
+        ]),
+    );
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let file = noise(2401, 9_000);
+    let mut m = Message {
+        account,
+        folder: projects,
+        subject: "Plans".into(),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
+        read: true,
+        ..Default::default()
+    };
+    m.body.text = long_text(2401);
+    m.attachments.push(Attachment::new("plans.bin", "application/octet-stream", file.clone()));
+    let id = s.mailbox.add_message(m).unwrap();
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    // What the owner did since the save, held by Undo: a copy of the message that no file names.
+    s.run("mail.markUnread", &json!({"ids": [id]})).unwrap();
+    // Projects is gone from the listing, taken in without a command; Undo is let go of.
+    take(&mut s, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
+    assert!(s.mailbox.message(id).is_none() && s.mailbox.gone_with_folders.len() == 1);
+    s.forget_history();
+    for _ in 0..2 {
+        if let Some(m) = s.mailbox.messages.values_mut().next() {
+            std::sync::Arc::make_mut(m).read ^= true;
+        }
+        save(&path, &s.mailbox).unwrap();
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail set aside is kept");
+    let there = GraphMessage {
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
+        subject: "Plans".into(),
+        ..Default::default()
+    };
+    take(
+        &mut s,
+        GraphMailResult {
+            pages: vec![MessagePage { folder: "ar".into(), messages: vec![there], ..Default::default() }],
+            partial: true,
+            ..Default::default()
+        },
+    );
+    assert!(!s.mailbox.message(id).unwrap().unfetched);
+    // Seen again, it is a new copy no file names yet (CodeRabbit on #2401): a sweep before the
+    // next save, after another change to it from the server, leaves its content alone.
+    if let Some(m) = s.mailbox.messages.get_mut(&id) {
+        std::sync::Arc::make_mut(m).pinned ^= true;
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail seen again is kept until a save names it");
+    clear_cache();
+    assert_eq!(s.content(id, crate::Part::Attachment(0)).unwrap().as_slice(), file.as_slice());
 }

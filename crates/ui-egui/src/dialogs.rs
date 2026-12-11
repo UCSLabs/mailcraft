@@ -125,6 +125,8 @@ pub enum Dialog {
         password: String,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
+        /// The outgoing (SMTP) server's own password, not the account's (#1089).
+        outgoing: bool,
     },
     /// A message being written has unsaved changes and something wants to close it or put
     /// another in its place (#442).
@@ -178,6 +180,9 @@ pub enum Dialog {
     /// People › Merge Duplicates (#506, [`crate::merge_contacts`]): it only collects what to
     /// merge, then runs `people.merge`.
     MergeContacts(Box<crate::merge_contacts::MergeContacts>),
+    /// Folder › Clean Up › Senders (#1207, [`crate::senders`]): it only lets the owner tick
+    /// senders, then runs Unsubscribe, Delete All or Move All once it has closed.
+    Senders(Box<crate::senders::Senders>),
     /// An account's Digital signatures: the key it signs with, and whether always (#30).
     DigitalSignatures(Box<crate::digital_signatures::DigitalSignatures>),
     /// A smartcard's PIN, asked when a signature wanted it (#30).
@@ -253,6 +258,9 @@ pub struct Question {
     pub cancel: Option<String>,
     /// A box under the text, such as Don't ask again.
     pub tick: Option<Box<Tick>>,
+    /// Whether the action gets the keyboard when it is first drawn. Kept with the question, so
+    /// later frames don't take the keyboard back after the owner moves on.
+    pub(crate) focus_action: bool,
     /// A batch of calendar items, or the one event a legacy Move, Edit or Delete names: what the
     /// question showed, kept with the question itself and never in its parameters, so that the
     /// owner's yes reaches exactly that set or event ([`crate::dialogs::bind_calendar`], U-2). A
@@ -290,10 +298,17 @@ impl Question {
             note: None,
             cancel: None,
             tick: None,
+            focus_action: false,
             calendar: None,
             cut: None,
             listing: None,
         }
+    }
+
+    /// The action gets the keyboard when it is first drawn.
+    fn focus_action(mut self) -> Question {
+        self.focus_action = true;
+        self
     }
 
     /// With a box under the text, not ticked, whose `then` runs first when the owner goes ahead
@@ -362,6 +377,7 @@ impl Dialog {
             Dialog::ImportTree(_) => "importTree",
             Dialog::ImportPst(_) => "importPst",
             Dialog::MergeContacts(_) => "mergeContacts",
+            Dialog::Senders(_) => "senders",
             Dialog::DigitalSignatures(_) => "digitalSignatures",
             Dialog::SigningPin(_) => "signingPin",
             Dialog::EncryptStop(_) => "encryptStop",
@@ -486,7 +502,12 @@ impl Dialog {
                 let at = app.session.now();
                 Dialog::DateTime { choices: mailcraft_engine::cmd::writing_tools::date_time_choices(&app.session, at), selected: 0, at }
             }
-            "password" => Dialog::Password { account: id("account")?, password: String::new(), shown: false },
+            "password" => Dialog::Password {
+                account: id("account")?,
+                password: String::new(),
+                shown: false,
+                outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
+            },
             // Opened by name (`ui.dialog`, which an agent may run), it has nothing waiting for its
             // answer: what runs after it is only ever set by the window itself (`leaving`), or the
             // owner's click would run what an agent named, past what it may do (#442).
@@ -531,7 +552,9 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
     if name == "viewSource" {
         // (The engine reads the source; when it refuses, there is no dialog.)
         let named = params.get("id").map_or_else(|| json!({}), |id| json!({"id": id}));
-        let answer = app.session.run("mail.viewSource", &named).ok()?;
+        // (The details of a message are a command of their own.)
+        let command = if params.get("details").and_then(Value::as_bool) == Some(true) { "mail.details" } else { "mail.viewSource" };
+        let answer = app.session.run(command, &named).ok()?;
         return crate::view_source::Source::from_answer(&answer).map(|s| Dialog::ViewSource(Box::new(s)));
     }
     if name == "print" {
@@ -551,6 +574,10 @@ pub(crate) fn open_dialog(app: &mut MailApp, name: &str, params: &Value) -> Opti
         app.session.compose.as_ref()?;
         let kind = if name == "attachItem" { crate::pick_item::PickKind::Message } else { crate::pick_item::PickKind::Contact };
         return Some(Dialog::Pick(Box::new(crate::pick_item::Pick::new(kind))));
+    }
+    if name == "senders" {
+        // (The engine counts; when it refuses, there is no dialog.)
+        return crate::senders::Senders::open(app, params).map(|d| Dialog::Senders(Box::new(d)));
     }
     if name == "digitalSignatures" {
         let account =
@@ -681,7 +708,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             };
             // It goes ahead with what it counted, not with what the selection stands for when the
             // owner says yes: a message that came into the conversation meanwhile wasn't counted (#503).
-            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")))
+            Some(Question::new(tl!("Delete Permanently"), text, tl!("Delete"), pinned(mb, &ids, "confirmed")).focus_action())
         }
         // A contact has no Deleted Items to go to: deleting one is for good (#186). One the
         // account may only read can't be deleted here, and the command says so without asking.
@@ -2185,6 +2212,8 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "people.edit" if empty => Some("editContact"),
         // Which contacts, and what the kept one has, are chosen in Merge Duplicates (#506).
         "people.merge" if !has("keep") => Some("mergeContacts"),
+        // The senders of a folder are a list to tick, in a dialog of their own (#1207).
+        "mail.senders" => Some("senders"),
         // Which contacts folder, and what to do about somebody there already (#1144).
         "people.moveToFolder" if !has("folder") => Some("moveContacts"),
         "tasks.new" if !has("title") => Some("task"),
@@ -2471,6 +2500,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     });
     let mut close = escape;
     let mut reopen: Option<Dialog> = None;
+    // What Senders runs once it has closed, so that the question or dialog it leads to is shown.
+    let mut then: Option<Vec<(String, Value)>> = None;
+    // The messages Senders' Move All moves: pinned in the Move Items it opens.
+    let mut moving: Option<Vec<mailcraft_model::Id>> = None;
     // The Verify dialog's answer, run with the dialog in its place (`ui.markKeyVerified` does
     // nothing without it).
     let mut mark: Option<Value> = None;
@@ -2734,7 +2767,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 *reading = None;
             }
             let open = window(ctx, tl!("Open Shared Calendar"), 420.0, |ui| {
-                ui.label(tl!("The e-mail address of the person whose calendar you want to open"));
+                ui.label(tl!("The e-mail address of the person or Microsoft 365 group whose calendar you want to open"));
                 let field = egui::TextEdit::singleline(address).hint_text("colleague@example.org").desired_width(f32::INFINITY);
                 let resp = crate::text_menu::field(ui.add_enabled(reading.is_none(), field));
                 if reading.is_none() && error.is_empty() {
@@ -2934,14 +2967,30 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 app.want_body_focus();
             }
         }
-        Dialog::Password { account, password, shown } => {
+        Dialog::Password { account, password, shown, outgoing } => {
             let watch = app.secret_watch();
             let who = app.session.mailbox.account(*account).map(|a| a.email.clone()).unwrap_or_default();
             // (A JMAP server may take a bearer token instead.)
             let token = app.session.mailbox.account(*account).and_then(|a| a.jmap.as_ref()).is_some_and(|server| server.bearer);
-            let asked = if token { tl!("Access token for {account}") } else { tl!("Password for {account}") };
+            let asked = if *outgoing {
+                tl!("Password for the outgoing server of {account}")
+            } else if token {
+                tl!("Access token for {account}")
+            } else {
+                tl!("Password for {account}")
+            };
+            // Asked again because the Exchange server turned the last one down (#971).
+            let turned_down = app.ews_turned_down(*account);
             let mut submit = false;
             let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
+                if turned_down {
+                    ui.label(
+                        egui::RichText::new(tl!(
+                            "The server turned down the sign-in. Type the password again. If it was right, check the user name in the account's settings (File › Info)."
+                        ))
+                        .color(t.orange),
+                    );
+                }
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
@@ -2958,7 +3007,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let r = app.execute("ui.sync", json!({"account": account, "password": password}));
+                let params =
+                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
                 if let Err(e) = r {
@@ -2992,7 +3043,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             close |= !open;
         }
         Dialog::ViewSource(source) => {
-            let title = crate::i18n::fmt(tl!("Source of {subject}"), &[("subject", &source.subject)]);
+            let shown = if source.details { tl!("Details of {subject}") } else { tl!("Source of {subject}") };
+            let title = crate::i18n::fmt(shown, &[("subject", &source.subject)]);
             let open = window(ctx, &title, 720.0, |ui| close |= crate::view_source::show(ui, source, &t));
             close |= !open;
         }
@@ -3052,7 +3104,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     app.hit.add("questionTick", 0, r.rect);
                 }
                 ui.add_space(6.0);
-                // Cancel is the one Enter and Escape reach: going ahead takes a deliberate click.
+                // Escape cancels. Delete Permanently focuses Delete once so Enter confirms it;
+                // every other question keeps going ahead as a deliberate click.
                 if answers_one_under_the_other(ui, &ask.action, &ask.more, ask.cancel.as_deref()) {
                     // Several ways of going ahead: one under the other, each saying what it does.
                     // (So is one the question's own width can't hold in a row: a row too wide for
@@ -3063,6 +3116,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         let answer = ui.add(egui::Button::new(label.as_str()).min_size(vec2(ui.available_width(), 28.0)));
                         if i == 0 {
                             app.hit.add("questionAction", 0, answer.rect);
+                            if std::mem::take(&mut ask.focus_action) {
+                                answer.request_focus();
+                            }
                         }
                         if answer.clicked() {
                             picked = Some(with.clone());
@@ -3089,6 +3145,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         }
                         let action = ui.add(egui::Button::new(ask.action.as_str()).min_size(vec2(72.0, 26.0)));
                         app.hit.add("questionAction", 0, action.rect);
+                        if std::mem::take(&mut ask.focus_action) {
+                            action.request_focus();
+                        }
+                        // Cancel is drawn first, but Tab from Delete goes to it rather than to the
+                        // window's close button.
+                        if command.as_str() == "mail.deletePermanently" {
+                            ui.memory_mut(|memory| {
+                                memory.interested_in_focus(action.id, ui.layer_id());
+                                memory.interested_in_focus(cancel.id, ui.layer_id());
+                            });
+                        }
                         if action.clicked() {
                             picked = Some(ask.with.clone());
                         }
@@ -3276,8 +3343,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         Dialog::SigningPin(dialog) => {
             let mut done = false;
             let open = window(ctx, tl!("Smartcard PIN"), crate::digital_signatures::WIDTH, |ui| done = dialog.show(app, ui, enter));
-            // Escape or the window's X: closed without a PIN, which the host is told (Cancel
-            // told it already).
+            // The owner's own Escape or the window's X: closed without a PIN, which the host is
+            // told (Cancel told it already). Injected ones leave the question open (#2422).
+            let open = open || app.driven;
+            close &= !app.driven;
             if (close || !open) && !done {
                 dialog.close(app);
             }
@@ -3297,6 +3366,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let mut done = false;
             let open = window(ctx, tl!("Merge Duplicate Contacts"), crate::merge_contacts::WIDTH, |ui| done = dialog.show(app, ui, enter));
             close |= !open || done;
+        }
+        Dialog::Senders(dialog) => {
+            let open = window(ctx, tl!("Senders"), crate::senders::WIDTH, |ui| then = dialog.show(app, ui, enter));
+            close |= !open || then.is_some();
+            moving = dialog.moving.take();
         }
         Dialog::Print(dialog) => {
             let mut done = false;
@@ -3413,6 +3487,15 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // Closed. The window that opened it does not keep the next dialog: one opened below, or by
     // the main window in the rest of this frame, belongs to whoever opens it.
     app.windows.dialog_for = None;
+    for (id, params) in then.into_iter().flatten() {
+        if let Err(e) = app.run(&id, params) {
+            app.status(e);
+            break;
+        }
+    }
+    if let (Some(ids), Some(Dialog::MoveItems(d))) = (moving, app.dialog.as_mut()) {
+        d.only(ids);
+    }
     // Command search hands over the command it picked.
     if let Some(Dialog::Commands { query: id, selected: usize::MAX }) = reopen {
         let id = match id.as_str() {

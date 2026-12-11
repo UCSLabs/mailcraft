@@ -279,6 +279,7 @@ fn add_shared_mailbox_keeps_only_a_mailbox_whose_inbox_could_be_read() {
         (SharedRefusal::NoAccess, "You don't have access to support@example.org. If access was just given, try again in an hour."),
         (SharedRefusal::NoMailbox, "There's no mailbox at support@example.org."),
         (SharedRefusal::NotThroughGraph, "can't be reached through Microsoft Graph"),
+        (SharedRefusal::IsGroup, "support@example.org is a Microsoft 365 group, not a shared mailbox."),
     ] {
         let refused = GraphMailResult { email: SHARED.into(), refused: Some(why), errors: vec![format!("{}.", why.said())], ..Default::default() };
         add_in_dialog(&mut app, &answers, owner, SHARED, vec![refused]);
@@ -597,6 +598,7 @@ fn add_shared_mailbox_waits_for_a_sign_in_being_renewed() {
         sync: false,
         browser: false,
         opening: app.session.openings(),
+        client: String::new(),
         rx,
         cancel: cancel.clone(),
     });

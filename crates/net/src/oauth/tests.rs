@@ -18,7 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
 /// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
-const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1" };
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1", issuer: "" };
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
@@ -1329,7 +1329,7 @@ fn how_long_a_token_lasts() {
     };
     assert_eq!(
         lasting(r#","expires_in":3599"#),
-        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, ..Default::default() }
+        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, issued_at: 1_000, ..Default::default() }
     );
     assert_eq!(lasting(r#","expires_in":" 3600 ""#).expires_at, 4_600);
     assert_eq!(lasting(r#","expires_in":90.9"#).expires_at, 1_090);
@@ -1337,13 +1337,23 @@ fn how_long_a_token_lasts() {
     for unsaid in ["", r#","expires_in":null"#, r#","expires_in":"soon""#, r#","expires_in":[3600]"#] {
         assert_eq!(lasting(unsaid).expires_at, 1_000 + DEFAULT_LIFETIME, "{unsaid}");
     }
-    // Already over, and longer than any token lasts.
+    // Said to have no life at all: a minute, so that it is used as it comes rather than renewed
+    // again and again before anything is done with it. A short life it does have is the life it
+    // has, never more (#1844 review).
     for over in [r#","expires_in":0"#, r#","expires_in":-5"#, r#","expires_in":"-99999999999999""#, r#","expires_in":-1e300"#] {
-        assert_eq!(lasting(over).expires_at, 1_000, "{over}");
+        assert_eq!(lasting(over).expires_at, 1_000 + MIN_LIFETIME, "{over}");
+        assert!(lasting(over).fresh(1_000), "used as it comes: {over}");
     }
+    let short = lasting(r#","expires_in":30"#);
+    assert_eq!(short.expires_at, 1_030);
+    assert!(short.fresh(1_000) && !short.fresh(1_030), "fresh as it comes, never past its end");
     for forever in [r#","expires_in":99999999999"#, r#","expires_in":1e300"#, r#","expires_in":18446744073709551615"#] {
         assert_eq!(lasting(forever).expires_at, 1_000 + MAX_LIFETIME, "{forever}");
     }
+    // Never believed for more than a day after it was issued, whatever the server says (#2633).
+    assert_eq!(MAX_LIFETIME, 86_400);
+    assert_eq!(lasting(r#","expires_in":100000"#).expires_at, 1_000 + 86_400);
+    assert_eq!(lasting(r#","expires_in":86400"#).expires_at, 1_000 + 86_400);
     // A clock at the end of time doesn't wrap around.
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","expires_in":3600}"#.to_vec() };
     assert_eq!(tokens_from(&answer, "", MS, i64::MAX, &[]).unwrap().expires_at, i64::MAX);
@@ -1426,7 +1436,9 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
     let long = who(&id_token(&format!(r#"{{"name":"{}","email":"{}@example.org"}}"#, "é".repeat(1_000), "a".repeat(300))));
     assert_eq!((long.0.chars().count(), long.1.as_str()), (MAX_IDENTITY, ""));
     let odd = id_token(r#"{"name":"  Ada\r\n\tLovelace\u0000\u001b[31m \u202egro.elpmaxe  ","email":"ada@example.org\r\nBcc: eve@example.org"}"#);
-    assert_eq!(who(&odd), named("Ada Lovelace [31m gro.elpmaxe", ""));
+    // (A name as every name coming in is, #454: a line break or a tab parts words with one space,
+    // and what shows nothing goes.)
+    assert_eq!(who(&odd), named("Ada Lovelace[31m gro.elpmaxe", ""));
     for not_an_address in ["ada", "@example.org", "ada@", "a@b@c", "ada lovelace@example.org", "ada@exam\u{202e}ple.org", "ada@example.org\u{0}"] {
         let claims = serde_json::json!({ "email": not_an_address, "preferred_username": not_an_address }).to_string();
         assert_eq!(who(&id_token(&claims)), named("", ""), "{not_an_address:?}");
@@ -1436,6 +1448,15 @@ fn a_hostile_identity_token_leaves_the_name_empty() {
     assert!(tokens_from(&answer, "kept", MS, 1_000, &[]).is_err());
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","id_token":42}"#.to_vec() };
     assert!(tokens_from(&answer, "", MS, 1_000, &[]).is_err());
+}
+
+#[test]
+fn a_refusal_that_repeats_two_overlapping_secrets_keeps_no_part_of_either() {
+    // #2426: blanked one after the other, "abc" would leave the "d" of "bcd" behind.
+    let answer = Answer { status: 400, body: br#"{"error":"invalid_grant","error_description":"code abcdx was used"}"#.to_vec() };
+    let Err(refused) = tokens_from(&answer, "", MS, 1_000, &["abc", "bcd"]) else { panic!("a refusal") };
+    let said = refused.error.to_string();
+    assert!(said.contains("code ***x was used"), "{said}");
 }
 
 #[test]
@@ -1724,15 +1745,26 @@ fn the_identity_token_says_which_directory_signed_in() {
     );
 }
 
+#[test]
+fn the_name_of_a_sign_in_is_kept_as_names_are() {
+    // A line break or a tab parts words, and what shows nothing goes (#454): not only the marks
+    // that turn the text around.
+    let name = |said: &str| who(&id_token(&serde_json::json!({ "name": said, "email": "ada@example.org" }).to_string())).0;
+    assert_eq!(name("Ada\n\tLovelace"), "Ada Lovelace");
+    assert_eq!(name("Ada\u{200b} Love\u{feff}lace\u{202e}"), "Ada Lovelace");
+    assert_eq!(name("\u{200b}\u{3164}"), "");
+    assert_eq!(name(&"\u{200b}".repeat(1_000)), "");
+}
+
 // ---- an administrator's approval ----
 
 /// What an administrator is asked to approve: everything the program asks an owner for, and what
 /// later shared-mailbox slices will ask for.
-const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared offline_access openid profile email";
+const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All offline_access openid profile email";
 /// The same, service by service.
 const ADMIN_SCOPES_MAIL: &str =
     "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid profile email";
-const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared offline_access openid profile email";
+const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All offline_access openid profile email";
 /// A directory's id and an application's, both invented.
 const DIRECTORY: &str = "3a1c5e7b-9d2f-4a6c-8e0b-1d3f5a7c9e2b";
 const APPLICATION: &str = "0f6c8d2a-1b3e-4c5d-9e7f-a1b2c3d4e5f6";
@@ -2212,6 +2244,32 @@ fn calendars_opened_by_address_are_asked_for_with_their_permission_and_nothing_m
     assert_eq!(server.asked(), 1);
     // An ordinary sign-in and the others' refreshes don't carry it.
     assert!(!shared_scope().contains("Calendars.ReadWrite.Shared"));
+}
+
+#[test]
+fn group_calendars_are_asked_for_with_reading_groups_and_nothing_of_other_peoples_mailboxes() {
+    let granted = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"groups-access","refresh_token":"re-fresh-3"}"#;
+    let unasked = r#"{"error":"invalid_grant","error_description":"AADSTS65001: The user or administrator has not consented to use the application with ID 'client-1' named 'MailCraft'.","error_codes":[65001],"suberror":"consent_required"}"#;
+    let server = FakeHttp::answering(ok(granted));
+    let got = refresh_graph_group_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap();
+    assert_eq!((got.tokens.access.as_str(), got.tokens.refresh.as_str(), server.asked()), ("groups-access", "re-fresh-3", 1));
+    // Reading groups, and who signs in: nothing else, and never writing them.
+    assert_eq!(form_of(&server, 0)["scope"], "https://graph.microsoft.com/Group.Read.All offline_access openid profile email");
+    // A token that the server says covers less than reading groups is no token for them.
+    let narrower = r#"{"token_type":"Bearer","expires_in":3600,"access_token":"plain","refresh_token":"re-fresh-4","scope":"https://graph.microsoft.com/Calendars.ReadWrite"}"#;
+    let server = FakeHttp::answering(ok(narrower));
+    assert!(refresh_graph_group_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
+    // Not consented to by the organisation: nothing is read without it.
+    let server = FakeHttp::answering(response("400 Bad Request", unasked));
+    assert!(refresh_graph_group_calendars_at(&endpoints_of(&server), &oauth(), "re-fresh").unwrap_err().is_consent_needed());
+    assert_eq!(server.asked(), 1);
+    // No sign-in's page, nor any other job's token, asks for it.
+    for resource in [Resource::Mail, Resource::Graph, Resource::GraphMail] {
+        let page = Endpoints::for_resource(&oauth(), resource);
+        let all = format!("{} {} {} {}", page.scope, page.consent, page.fewer, page.lesser);
+        assert!(!all.contains("Group."), "{all}");
+    }
+    assert!(!opened_calendars_scope().contains("Group.") && !shared_calendar_scope().contains("Group."));
 }
 
 const TASKS_SCOPE: &str = "https://graph.microsoft.com/Tasks.ReadWrite";

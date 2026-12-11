@@ -80,6 +80,34 @@ fn a_zimbra_account_is_added_and_its_commands_answer() {
 }
 
 #[test]
+fn a_result_for_another_zimbra_server_is_refused() {
+    let mut s = switched_on();
+    let id = s.run("account.add", &zimbra("ada@example.org")).unwrap()["id"].as_u64().unwrap();
+    // (The piece names its login too: one that doesn't is refused as another account's before its
+    // server is ever read.)
+    let result = |url: &str| json!({"result": {"account": id, "email": "ada@example.org", "url": url, "username": "ada"}});
+    // Another host's result is refused even though it names this account and its login.
+    assert!(said(s.run("sync.applyZimbra", &result("https://other.example.org"))).contains("server"));
+    // A trailing slash or other case still names the account's server: whatever else it is refused
+    // for, it is not refused for naming another.
+    for url in [URL, "https://zimbra.example.org/", "HTTPS://ZIMBRA.EXAMPLE.ORG"] {
+        if let Err(e) = s.run("sync.applyZimbra", &result(url)) {
+            assert!(!e.to_string().contains("server"), "{url}: {e}");
+        }
+    }
+    // (A path is the server's own: another one is another service at that host.)
+    assert!(said(s.run("sync.applyZimbra", &result("https://zimbra.example.org/other"))).contains("server"));
+    // A result that names no server is refused, and said to name none (#2428).
+    for url in ["", "  "] {
+        assert!(said(s.run("sync.applyZimbra", &result(url))).contains("names no Zimbra server"), "{url:?}");
+    }
+    assert!(
+        said(s.run("sync.applyZimbra", &json!({"result": {"account": id, "email": "ada@example.org", "username": "ada"}})))
+            .contains("names no Zimbra server")
+    );
+}
+
+#[test]
 fn a_null_zimbra_field_is_not_asking_for_a_zimbra_account() {
     // account.list emits "zimbra": null for every other kind; sending that shape back edits the
     // account, switch off or not, since it asks for nothing of Zimbra's.
