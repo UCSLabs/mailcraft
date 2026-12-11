@@ -1837,6 +1837,7 @@ mod tests {
             ("pl", include_str!("../../i18n/po/pl.po")),
             ("sl", include_str!("../../i18n/po/sl.po")),
             ("cs", include_str!("../../i18n/po/cs.po")),
+            ("ru", include_str!("../../i18n/po/ru.po")),
             ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
             ("pt_PT", include_str!("../../i18n/po/pt_PT.po")),
             ("tr", include_str!("../../i18n/po/tr.po")),
