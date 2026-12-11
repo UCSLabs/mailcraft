@@ -70,6 +70,9 @@ fn to_be_encrypted(m: &Message) -> bool {
 pub fn draft_up(m: &Message) -> Option<DraftUp> {
     let sd = m.server_draft.as_ref()?;
     let id = m.server.as_ref().filter(|s| !s.gone).map(|s| s.id.clone()).unwrap_or_default();
+    // A draft already on the server can be turned off before its baseline is stored. One the
+    // server has never had, that asks for none, still says nothing of the flag.
+    let on_server = !id.is_empty();
     let now = DraftState::of(m);
     let synced = sd.synced.as_ref();
     let differs = |same: &dyn Fn(&DraftState) -> bool| !synced.is_some_and(same);
@@ -85,6 +88,10 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
     Some(DraftUp {
         message: m.id,
         of: if id.is_empty() { sd.of.clone() } else { None },
+        // What it answers, for a draft the server hasn't got yet (#1814): written when it is made
+        // by itself, so that an answer to mail of another account or of this computer threads.
+        in_reply_to: if id.is_empty() { m.in_reply_to.clone() } else { String::new() },
+        references: if id.is_empty() { m.references.clone() } else { Vec::new() },
         id,
         marker: sd.marker.clone(),
         change_key: m.server.as_ref().filter(|s| !s.gone).map(|s| s.change_key.clone()).unwrap_or_default(),
@@ -99,6 +106,13 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
         importance: differs(&|was| was.importance == now.importance).then_some(m.importance),
         // (Nor of a read receipt, for a draft the server never had that asks for none.)
         read_receipt: differs(&|was| was.read_receipt == now.read_receipt).then_some(m.read_receipt).filter(|on| synced.is_some() || *on),
+        // (Nor of a delivery receipt, for a draft the server never had that asks for none.)
+        // A draft saved again, still with no id and no baseline, may already exist: the create
+        // that asked can have landed and the answer and the lookup both been lost. Turning the
+        // flag off still has to say false, or that copy keeps the request.
+        delivery_receipt: differs(&|was| was.delivery_receipt == now.delivery_receipt)
+            .then_some(m.delivery_receipt)
+            .filter(|on| synced.is_some() || *on || on_server || sd.saves > 1),
         attachments,
     })
 }
@@ -119,6 +133,7 @@ pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
         reply_to: Some(m.reply_to.clone()),
         importance: Some(m.importance),
         read_receipt: Some(m.read_receipt),
+        delivery_receipt: Some(m.delivery_receipt),
         attachments: Some(up.attachments.unwrap_or_else(|| AttachmentsUp { here: m.attachments.iter().map(AttachmentUp::of).collect(), synced })),
         ..up
     })
@@ -162,11 +177,14 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
         .filter(|m| m.account == account && may_have_clear_copy(mb, m, now))
         .filter_map(|m| m.server_draft.as_ref().map(|sd| &sd.marker))
         .filter(|marker| !kept.contains(marker));
+    // Only markers of this mailbox's own tag: one made before the tag existed may be another
+    // install's too, and what it finds there may be that one's draft (#2425).
+    let own = format!("mailcraft-draft-{}-", mb.draft_tag);
     for marker in of_messages.chain(kept.iter().copied()) {
         if out.len() >= MAX_CLEAR_COPIES {
             break;
         }
-        if !marker.is_empty() && !out.contains(marker) {
+        if !mb.draft_tag.is_empty() && marker.starts_with(&own) && !out.contains(marker) {
             out.push(marker.clone());
         }
     }
@@ -175,8 +193,9 @@ pub fn clear_copies(mb: &Mailbox, account: Id, now: i64) -> Vec<String> {
 
 /// Whether `m`, a message of `account`'s, may have left a clear copy on the server by a save whose
 /// answer was lost: it went, or goes, Encrypted (by its own choice or by the account's setting:
-/// planned now), and carries the marker of a save. (Never one the server has as its draft, by its
-/// id: that copy is what goes, or went, unencrypted, and is not taken away.)
+/// planned now), and carries the marker of a save. (The copy the server has as its draft carries
+/// the marker too: a look finds it with the others and moves it to Deleted Items, and the message
+/// no longer knows it as its server copy, `clear_copies_done`.)
 fn went_encrypted_with_marker(mb: &Mailbox, m: &Message, now: i64) -> bool {
     if !m.server_draft.as_ref().is_some_and(|sd| !sd.marker.is_empty()) {
         return false;
@@ -187,7 +206,8 @@ fn went_encrypted_with_marker(mb: &Mailbox, m: &Message, now: i64) -> bool {
     m.encrypt.is_none()
         && m.server.as_ref().is_none_or(|s| s.gone)
         && mb.account(m.account).is_some_and(|a| a.encryption.when_possible)
-        && super::encrypting::decided(mb, m.clone(), now).encrypt_with.is_some()
+        // (Planned as the run plans it, signing first, #2222.)
+        && super::signing::decided(mb, m.clone(), now).encrypt_with.is_some()
 }
 
 /// Keep looking for the clear copies of message `id` of `account` after it is gone from here (sent,
@@ -213,19 +233,19 @@ pub(crate) fn add_marker(mb: &mut Mailbox, account: Id, marker: String, until: i
         kept.until = later;
         return changed;
     }
-    // (The oldest go first: bounded.)
-    while mb.clear_markers.len() >= mailcraft_model::sync::MAX_CLEAR_MARKERS {
-        mb.clear_markers.remove(0);
-    }
+    // (The oldest go first, all at once: bounded, and a list longer than the cap, a file's that
+    // `repair` didn't see, costs one pass, #2432.)
+    let over = (mb.clear_markers.len() + 1).saturating_sub(mailcraft_model::sync::MAX_CLEAR_MARKERS);
+    mb.clear_markers.drain(..over);
     mb.clear_markers.push(mailcraft_model::sync::ClearMarker { account, marker, until, told: false });
     true
 }
 
-/// Take in a look for the clear copies with `looked.marker`, made at `now`: the owner is told of
-/// every copy found, taken away or not (a copy the server keeps, once). A message whose look read
-/// the whole list isn't looked for by itself again, but its marker is, by the mailbox's list, until
-/// a save of it whose answer was lost can no longer arrive; a marker on that list goes from it after
-/// a whole look from then on. Whether anything changed.
+/// Take in a look for the clear copies with `looked.marker`, taken in at `now`: the owner is told
+/// of every copy found, taken away or not (a copy the server keeps, once). A message whose look
+/// read the whole list isn't looked for by itself again, but its marker is, by the mailbox's list,
+/// until a save of it whose answer was lost can no longer arrive; a marker on that list goes from
+/// it after a whole look that set out from then on (`looked.started`). Whether anything changed.
 pub fn clear_copies_done(
     mb: &mut Mailbox,
     account: Id,
@@ -242,6 +262,24 @@ pub fn clear_copies_done(
         .map(|m| m.id)
         .collect();
     let mut changed = !ids.is_empty();
+    // The server's copy a message knew of was one of them: it has none now (nothing is taken away
+    // when it goes, which would take the copy out of Deleted Items for good). Whether its own look
+    // or the mailbox's list found it (#2222).
+    let had_one: Vec<Id> = mb
+        .messages
+        .values()
+        .filter(|m| m.account == account && m.server.as_ref().is_some_and(|server| looked.taken.contains(&server.id)))
+        .map(|m| m.id)
+        .collect();
+    for id in had_one {
+        if let Ok(m) = mb.message_mut(id) {
+            m.server = None;
+            changed = true;
+        }
+    }
+    // (A copy the server keeps is said once, however many looks find it: #2222.)
+    let told_before = mb.clear_markers.iter().any(|c| c.account == account && c.marker == *marker && c.told);
+    let shown = mailcraft_model::sync::ClearCopies { refused: if told_before { 0 } else { looked.refused }, ..looked.clone() };
     let mut told = false;
     for id in &ids {
         let Ok(m) = mb.message_mut(*id) else { continue };
@@ -251,13 +289,8 @@ pub fn clear_copies_done(
         if let Some(sd) = m.server_draft.as_mut() {
             sd.clear_looked = !looked.unfinished;
         }
-        // The server's copy this message knew of was one of them: it has none now (nothing is
-        // taken away when it goes, which would take the copy out of Deleted Items for good).
-        if m.server.as_ref().is_some_and(|server| looked.taken.contains(&server.id)) {
-            m.server = None;
-        }
         let subject: String = m.subject.chars().filter(|c| !c.is_control()).take(60).collect();
-        say(&subject, looked, lang, said);
+        say(&subject, &shown, lang, said);
         told = true;
     }
     // Looked for again until a save whose answer was lost can no longer arrive; one whose look
@@ -268,18 +301,18 @@ pub fn clear_copies_done(
     if let Some(at) = mb.clear_markers.iter().position(|c| c.account == account && c.marker == *marker) {
         let kept = mb.clear_markers.get(at).cloned().unwrap_or_default();
         if !told {
-            // (A copy the server keeps is said once; one taken away each time it is.)
-            let refused = if kept.told { 0 } else { looked.refused };
-            say(lang.t("(a message sent Encrypted)"), &mailcraft_model::sync::ClearCopies { refused, ..looked.clone() }, lang, said);
-            if looked.refused > 0 && !kept.told {
-                if let Some(c) = mb.clear_markers.get_mut(at) {
-                    c.told = true;
-                }
-                changed = true;
-            }
+            say(lang.t("(a message sent Encrypted)"), &shown, lang, said);
             changed |= !looked.taken.is_empty();
         }
-        if !looked.unfinished && now >= kept.until {
+        if looked.refused > 0 && !kept.told {
+            if let Some(c) = mb.clear_markers.get_mut(at) {
+                c.told = true;
+            }
+            changed = true;
+        }
+        // (By when the look set out, not when its answer is taken in: a save that arrived while it
+        // was under way may not have been in its list, #2222.)
+        if !looked.unfinished && looked.started >= kept.until {
             mb.clear_markers.remove(at);
             changed = true;
         } else if at.saturating_add(1) < mb.clear_markers.len() {
@@ -416,7 +449,7 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
                 m.server = Some(ServerMessage {
                     id: done.id.clone(),
                     folder,
-                    read: m.read,
+                    read: Some(m.read),
                     flag: m.flag,
                     flag_due: m.flag_due,
                     categories: m.categories.clone(),
@@ -450,6 +483,9 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         }
         if let Some(read_receipt) = change.read_receipt {
             state.read_receipt = read_receipt;
+        }
+        if let Some(delivery_receipt) = change.delivery_receipt {
+            state.delivery_receipt = delivery_receipt;
         }
         if let Some(importance) = change.importance {
             state.importance = importance;
@@ -488,6 +524,10 @@ pub fn keep_twice(mb: &mut Mailbox, here: Id, there: Option<Message>) -> Option<
         None => Some(here),
     }
 }
+
+#[cfg(test)]
+#[path = "graph_drafts_clear_tests.rs"]
+mod clear_tests;
 
 #[cfg(test)]
 mod tests {

@@ -54,6 +54,14 @@ pub fn write(message: &Message, opts: &WriteOptions) -> Vec<u8> {
     mime::write(&from_model(message), opts)
 }
 
+/// `message` as it goes to other people (#2350): [`write()`] without the marks that are this
+/// mailbox's alone (read, answered, flagged), which would go out as `Status`, `X-Status` and
+/// `X-MailCraft-Flag`.
+pub fn write_to_send(message: &Message, opts: &WriteOptions) -> Vec<u8> {
+    let unmarked = Message { read: false, answered: false, flag: FlagStatus::None, ..message.clone() };
+    write(&unmarked, opts)
+}
+
 /// `message` as [`write()`] writes it, for a copy put on a mail server
 /// ([`mailcraft_mime::write_placed`]).
 pub fn write_placed(message: &Message, opts: &WriteOptions, marker: &str) -> Vec<u8> {
@@ -136,6 +144,7 @@ fn unmarked(m: mime::Message) -> Message {
         read_header_cut,
         headers_cut,
         fresh_stamps,
+        results_end_dropped,
         original,
     } = m;
     // What is read by name stays on the message; every other line goes to its block, in place.
@@ -156,7 +165,7 @@ fn unmarked(m: mime::Message) -> Message {
         hidden_text,
         attachments: attachments
             .into_iter()
-            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, kept: None })
+            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, ..Default::default() })
             .collect(),
         read,
         flag: match flag {
@@ -181,6 +190,8 @@ fn unmarked(m: mime::Message) -> Message {
         headers_cut,
         fresh_stamps,
         hops_kept: true,
+        // (Not when a field read into the message ended a run of them: where it ended is lost.)
+        results_ends_kept: !results_end_dropped,
         original: original.map(|data| Original { data, kept: None }),
         ..Message::default()
     }
@@ -290,6 +301,7 @@ pub fn from_model(m: &Message) -> mime::Message {
         read_header_cut: m.read_header_cut,
         headers_cut: m.headers_cut,
         fresh_stamps: m.fresh_stamps,
+        results_end_dropped: !m.results_ends_kept,
         original: m.original.as_ref().filter(|o| !o.data.is_empty()).map(|o| o.data.clone()),
     }
 }
@@ -339,6 +351,8 @@ mod adapter_tests;
 mod drawn_tests;
 #[cfg(test)]
 mod encrypting_tests;
+#[cfg(test)]
+mod send_tests;
 #[cfg(test)]
 mod signing_tests;
 #[cfg(test)]

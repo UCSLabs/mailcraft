@@ -79,6 +79,40 @@ fn by_hand_it_asks_first_and_a_script_is_never_asked() {
 }
 
 #[test]
+fn waiting_mail_rules_stop_after_data_removal() {
+    use mailcraft_model::{FlagStatus, Mailbox, Message, RuleWaiting, RulesWaiting};
+
+    let mut a = app(&Host::default(), &Store::default());
+    let inbox = a.session.mailbox.inbox().unwrap();
+    let account = a.session.mailbox.folder(inbox).unwrap().account;
+    a.execute(
+        "rules.add",
+        json!({"name": "Flag reminders", "conditions": [{"type": "subjectContains", "value": "Reminder"}], "actions": [{"type": "flag"}]}),
+    )
+    .unwrap();
+    let rule = a.session.mailbox.rules[0].id;
+    let waiting = |mailbox: &mut Mailbox, subject: &str| {
+        let rules = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+        mailbox
+            .add_message(Message { account, folder: inbox, subject: subject.into(), rules_waiting: Some(Box::new(rules)), ..Default::default() })
+            .unwrap()
+    };
+    a.session.rule_period = std::time::Duration::ZERO;
+    let ctx = egui::Context::default();
+    let before = waiting(&mut a.session.mailbox, "Reminder before removal");
+    a.logic(&ctx);
+    assert_eq!(a.session.mailbox.message(before).unwrap().flag, FlagStatus::Flagged);
+
+    let after = waiting(&mut a.session.mailbox, "Reminder still waiting");
+    a.execute("ui.removeAllData", json!({})).unwrap();
+    assert!(a.data_removed);
+    a.logic(&ctx);
+    let message = a.session.mailbox.message(after).unwrap();
+    assert_ne!(message.flag, FlagStatus::Flagged);
+    assert!(message.rules_waiting.is_some());
+}
+
+#[test]
 fn an_agent_may_never_run_it_and_nothing_is_offered_without_a_host() {
     assert_eq!(mailcraft_engine::agent::access("ui.removeAllData"), Some(mailcraft_engine::agent::Access::Never));
     let (host, store) = (Host::default(), Store::default());
@@ -323,7 +357,7 @@ fn what_was_remembered_for_a_mailbox_that_is_no_longer_open_goes_too() {
     a.remember("refresh", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented-refresh-token");
     assert_eq!(store.0.lock().unwrap().len(), 1);
     // Another mailbox takes its place; the entry is still in the store.
-    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
     // The settings file names the entry and holds nothing secret.
     let saved = serde_json::to_string(&a.ui).unwrap();
     assert!(saved.contains("avery@mail.example") && !saved.contains("invented-refresh-token"));
@@ -339,7 +373,7 @@ fn turning_remembering_off_forgets_the_entries_of_other_mailboxes_too() {
     a.ui.remember_sign_in = true;
     a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
-    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""));
+    a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
     assert!(store.0.lock().unwrap().is_empty());
     assert!(a.ui.remembered_keys.is_empty());

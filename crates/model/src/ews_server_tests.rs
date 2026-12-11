@@ -126,11 +126,47 @@ fn an_address_on_a_microsoft_host_is_refused_and_a_lookalike_is_not() {
 }
 
 #[test]
+fn the_fingerprint_of_the_signature_taken_in_is_kept_with_the_server_and_opens_as_nothing_from_an_older_file() {
+    let mut server = EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let json = serde_json::to_string(&server).unwrap();
+    assert!(!json.contains("signatureSeen") && !json.contains("signatureName"), "nothing seen, nothing written");
+    server.signature_seen = 0xfeed_beef;
+    server.signature_name = "ada@example.org (Exchange)".into();
+    let json = serde_json::to_string(&server).unwrap();
+    assert!(json.contains(r#""signatureSeen":4276993775"#) && json.contains(r#""signatureName":"ada@example.org (Exchange)""#), "{json}");
+    assert_eq!(serde_json::from_str::<EwsServer>(&json).unwrap(), server);
+    let old = serde_json::from_str::<EwsServer>(r#"{"url":"https://mail.example.org/EWS/Exchange.asmx"}"#).unwrap();
+    assert_eq!((old.signature_seen, old.signature_name.as_str()), (0, ""));
+    let shown = format!("{server:?}");
+    assert!(!shown.contains("4276993775") && !shown.contains("ada@"), "a fingerprint of somebody's text, and their address, are not shown");
+}
+
+#[test]
 fn google_hosts_are_google_s_and_nothing_that_looks_like_them() {
     for host in ["gmail.com", "apidata.googleusercontent.com", "www.googleapis.com", "calendar.google.com.", "Mail.Google.COM", "googlemail.com"] {
         assert!(is_google_host(host), "{host}");
     }
     for host in ["evilgoogle.com", "google.com.evil.example", "notgmail.com", "dav.example.org", "", "googleusercontent.com.example.org"] {
         assert!(!is_google_host(host), "{host}");
+    }
+}
+
+/// The servers a sign-in with an own identity provider never names or goes to (#1844 review):
+/// Microsoft's in every cloud, Google's, whatever the case, spaces and a dot at the end.
+#[test]
+fn microsofts_and_googles_mail_servers_are_told_apart_from_an_owners_own() {
+    for host in [
+        "outlook.office365.com",
+        "smtp.office365.com",
+        "OUTLOOK.OFFICE365.US",
+        "partner.outlook.cn",
+        "imap.gmail.com.",
+        " smtp.gmail.com ",
+        "imap.googlemail.com",
+    ] {
+        assert!(is_microsoft_or_google_host(host), "{host}");
+    }
+    for host in ["mail.example.org", "outlook.example.org", "gmail.com.example.org", "192.0.2.10", ""] {
+        assert!(!is_microsoft_or_google_host(host), "{host}");
     }
 }

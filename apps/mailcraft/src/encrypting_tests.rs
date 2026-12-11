@@ -10,7 +10,7 @@ use std::sync::Arc;
 use mailcraft_model::digital_signature::SignatureFormat;
 use mailcraft_model::encrypting::{EncryptTo, Encryption};
 use mailcraft_model::signing::SigningKey;
-use mailcraft_model::sync::{SendOutcome, SendUp};
+use mailcraft_model::sync::SendUp;
 use mailcraft_model::{Address, Body, Message, Original};
 use pgp::composed::{EncryptionCaps, KeyType, Message as PgpMessage, SecretKeyParamsBuilder, SignedPublicKey, SignedSecretKey, SubkeyParamsBuilder};
 use pgp::crypto::ecc_curve::ECCCurve;
@@ -20,7 +20,7 @@ use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
 
 use crate::encrypting::encrypt_with;
-use crate::signing::{Refused, held_sends, sign_outbox_with, sign_sends_with};
+use crate::signing::{Refused, sign_outbox_with, sign_sends_with};
 
 const NOW: i64 = 4_000_000_000;
 /// Inside the test certificates validity (2020 to 2060).
@@ -334,9 +334,7 @@ fn without_the_owners_own_key_it_is_held_and_never_sent_in_the_clear() {
     let unsigned =
         sign_sends_with(&mut sends, &|m| encrypt_with(m, NOW, &mut seeded(3), &no_own).map_err(|why| Refused { why, encrypting: true }), &|| false);
     assert!(sends.is_empty());
-    let held = held_sends(unsigned);
-    let SendOutcome::Held { why, lost } = &held[0].outcome else { panic!("held") };
-    assert!(!lost && why.starts_with("It couldn't be Encrypted: none of your own keys"), "{why}");
+    assert!(unsigned[0].encrypting && unsigned[0].why.starts_with("none of your own keys"), "{unsigned:?}");
 }
 
 #[test]
@@ -453,4 +451,21 @@ fn the_owners_own_key_found_before_is_checked_again_when_used() {
     assert!(!still_usable(SignatureFormat::Smime, SMIME_OWNER, NOW), "expired in 2060");
     assert!(still_usable(SignatureFormat::OpenPgp, &public(&secret("Ada <ada@mail.example>", 7)), NOW));
     assert!(!still_usable(SignatureFormat::OpenPgp, b"junk", NOW));
+}
+
+/// #2222 (CodeRabbit on #1116): a look for the owner's own key that found none is kept a while, so
+/// that each save of a draft in between is refused at once and doesn't wait on GnuPG again.
+#[test]
+fn a_draft_save_doesnt_look_again_for_an_own_key_not_found() {
+    use mailcraft_engine::cmd::encrypting::Sealer;
+    static LOOKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn none(_: SignatureFormat, _: &str, _: Option<&str>, _: i64) -> Result<Vec<u8>, String> {
+        LOOKS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err("none found".into())
+    }
+    let sealer = crate::encrypting::DraftSealer::looking_with(none);
+    for _ in 0..3 {
+        assert_eq!(sealer.seal(SignatureFormat::OpenPgp, "ada@example.org", b"x", NOW), Err("none found".to_string()));
+    }
+    assert_eq!(LOOKS.load(std::sync::atomic::Ordering::SeqCst), 1);
 }

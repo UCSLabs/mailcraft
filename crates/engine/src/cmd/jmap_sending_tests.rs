@@ -112,6 +112,45 @@ fn a_message_the_server_took_leaves_the_outbox_and_its_original_is_marked_answer
 }
 
 #[test]
+fn a_delivery_receipt_is_not_asked_and_the_owner_is_told() {
+    let (mut s, _, jmap, _) = mailbox();
+    s.run("mail.new", &json!({"account": jmap, "to": "bo@example.org", "subject": "Arrive"})).unwrap();
+    s.run("compose.deliveryReceipt", &json!({"value": true})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let answer = answered(&mut s, jmap, id, SendOutcome::Sent);
+    assert_eq!(
+        (answer["sent"].as_u64(), answer["errors"][0].as_str()),
+        (Some(1), Some("Sent 'Arrive' without a delivery receipt: a JMAP account does not ask yet"))
+    );
+    assert!(s.mailbox.message(id).is_none());
+    // The notice is not a refusal. The piece that ends the run still says the send went,
+    // so what is still queued is not held back.
+    let end = apply_jmap_mail(&mut s, JmapMailResult { account: jmap, email: JMAP.into(), whole: true, ..Default::default() }).unwrap();
+    assert_eq!(end["refused"].as_u64(), Some(0));
+    assert!(s.sync_status.contains("without a delivery receipt"), "{}", s.sync_status);
+}
+
+#[test]
+fn a_notice_is_not_counted_against_a_later_refusal_when_another_run_takes_the_shared_lines() {
+    let (mut s, _, jmap, _) = mailbox();
+    s.run("mail.new", &json!({"account": jmap, "to": "bo@example.org", "subject": "Arrive"})).unwrap();
+    s.run("compose.deliveryReceipt", &json!({"value": true})).unwrap();
+    let sent_id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let notice = answered(&mut s, jmap, sent_id, SendOutcome::Sent);
+    assert_eq!(notice["errors"][0].as_str(), Some("Sent 'Arrive' without a delivery receipt: a JMAP account does not ask yet"));
+    // An Exchange push that finishes during this run drains the shared list and leaves a notice
+    // count that lived beside it. The notice stays with this account.
+    let _drained = std::mem::take(&mut s.graph_said);
+    let held_id = written(&mut s, jmap, "Plans");
+    answered(&mut s, jmap, held_id, SendOutcome::Held { lost: false, why: "the server takes no mail for bo@example.org".into() });
+    let end = apply_jmap_mail(&mut s, JmapMailResult { account: jmap, email: JMAP.into(), whole: true, ..Default::default() }).unwrap();
+    assert_eq!(end["refused"].as_u64(), Some(1), "the notice is not a refusal, and the hold is");
+    assert!(s.sync_status.contains("without a delivery receipt"), "{}", s.sync_status);
+    assert!(s.sync_status.contains("Couldn't send 'Plans'"), "{}", s.sync_status);
+    assert!(s.mailbox.message(held_id).unwrap().held.contains("wasn't sent"));
+}
+
+#[test]
 fn a_message_the_server_refused_is_held_with_the_reason_until_send_again() {
     let (mut s, _, jmap, _) = mailbox();
     let id = written(&mut s, jmap, "Plans");

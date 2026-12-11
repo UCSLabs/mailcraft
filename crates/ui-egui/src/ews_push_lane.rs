@@ -204,6 +204,8 @@ impl MailApp {
         if self.unconfirmed {
             request.trusted.clear();
         }
+        // A read of its calendar alone may have been asked for before what this run sends (#2418).
+        self.ews_calendar_stop_for(account);
         let baseline = self.waiting_to_go(account);
         if !self.hand_extra(account, request, secret, false, quiet, baseline) {
             return false;
@@ -218,7 +220,7 @@ impl MailApp {
     fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
-        let job = EwsJob { request, secret, cancel: cancel.clone() };
+        let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         self.ews_extra.push(ExtraRun {
             account,
@@ -351,11 +353,17 @@ impl MailApp {
         if piece.server_answered() {
             self.keep_extra_password(at);
         }
+        let mut saw = false;
         if !push_only {
             self.note_read_piece(at, &piece);
+            saw = self.folder_look_saw(account, &piece);
         }
+        let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
+                self.folder_look_taken(saw);
+                // (The days of the calendar it read count as read, as for the first run's, #2418.)
+                self.ews_calendar_run_read(stretch, &said);
                 // (A rule's desktop alert for mail this run took in, as for the first run's.)
                 crate::alerts::downloaded(self, &said);
                 self.note_ews_answer(account, &said, last && !push_only);

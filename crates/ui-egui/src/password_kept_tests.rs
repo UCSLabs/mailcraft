@@ -346,3 +346,96 @@ fn typed_smtp_refusal_is_not_cleared_by_later_imap_success() {
     assert_eq!(store.get(&key), None);
     assert!(!app.passwords.contains_key(&id));
 }
+
+/// An IMAP account whose outgoing server signs in with a name and password of its own (#1089),
+/// with mail waiting to go and a Send/Receive of it under way.
+fn own_outgoing_run(store: &Store) -> (MailApp, u64, Pipe<SyncResult>) {
+    let mut a = app(store);
+    let pipe: Pipe<SyncResult> = Pipe::default();
+    let feed = pipe.clone();
+    a.services.sync = Some(Box::new(move |_: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        *feed.lock().unwrap() = Some(tx);
+        rx
+    }));
+    let added = a.execute(
+        "account.add",
+        json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.mail.example", "port": 465}}),
+    );
+    let id = added.unwrap()["id"].as_u64().unwrap();
+    a.execute("account.edit", json!({"id": id, "outgoingOwnSignIn": true, "outgoingUsername": "relay@mail.example"})).unwrap();
+    a.adopt_outgoing_password(id, "relay-secret".into());
+    let outbox = a.session.mailbox.folder_of_kind(id, mailcraft_model::FolderKind::Outbox).unwrap();
+    let waiting = mailcraft_model::Message {
+        account: id,
+        folder: outbox,
+        to: vec![mailcraft_model::Address::new("Bob", "bob@example.org")],
+        subject: "Waiting".into(),
+        ..Default::default()
+    };
+    a.session.mailbox.add_message(waiting).unwrap();
+    assert_eq!(a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap()["started"], true);
+    (a, id, pipe)
+}
+
+fn smtp_kept(a: &MailApp, store: &Store, id: u64) -> Option<String> {
+    store.get(&MailApp::secret_key("smtp", a.session.mailbox.account(id).unwrap()))
+}
+
+#[test]
+fn both_servers_refusing_forgets_both_passwords_and_one_refusing_only_its_own() {
+    // Both refused in one run: neither password is sent again.
+    let store = Store::default();
+    let (mut a, id, pipe) = own_outgoing_run(&store);
+    let refused =
+        SyncResult { account: id, auth_refused: Some(true), smtp_auth_refused: Some(true), errors: vec!["refused".into()], ..Default::default() };
+    send(&mut a, &pipe, refused);
+    assert!(!a.passwords.contains_key(&id) && !a.outgoing_passwords.contains_key(&id));
+    // Only the outgoing server refused: the incoming password it let in stays.
+    let store = Store::default();
+    let (mut a, id, pipe) = own_outgoing_run(&store);
+    let refused =
+        SyncResult { account: id, auth_refused: Some(false), smtp_auth_refused: Some(true), errors: vec!["refused".into()], ..Default::default() };
+    send(&mut a, &pipe, refused);
+    assert!(a.passwords.contains_key(&id) && !a.outgoing_passwords.contains_key(&id));
+}
+
+#[test]
+fn an_outgoing_password_the_server_took_is_kept_when_the_run_is_called_off_later() {
+    let store = Store::default();
+    let (mut a, id, pipe) = own_outgoing_run(&store);
+    send(&mut a, &pipe, SyncResult { account: id, smtp_signed_in: Some(true), stopped: true, auth_refused: Some(false), ..Default::default() });
+    assert_eq!(smtp_kept(&a, &store, id).as_deref(), Some("relay-secret"));
+}
+
+#[test]
+fn a_verdict_on_the_outgoing_sign_in_is_for_the_name_the_run_used() {
+    let store = Store::default();
+    let (mut a, id, pipe) = own_outgoing_run(&store);
+    // The name changes while the run is under way, and the same password is typed for it.
+    a.execute("account.edit", json!({"id": id, "outgoingUsername": "other@mail.example"})).unwrap();
+    a.adopt_outgoing_password(id, "relay-secret".into());
+    let refused =
+        SyncResult { account: id, auth_refused: Some(false), smtp_auth_refused: Some(true), errors: vec!["refused".into()], ..Default::default() };
+    send(&mut a, &pipe, refused);
+    assert_eq!(a.outgoing_passwords.get(&id).map(String::as_str), Some("relay-secret"), "the new name's password is not the refused one's");
+}
+
+#[test]
+fn undoing_an_outgoing_name_change_keeps_the_incoming_password() {
+    let store = Store::default();
+    let mut a = app(&store);
+    let added = a.execute(
+        "account.add",
+        json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.mail.example", "port": 465}}),
+    );
+    let id = added.unwrap()["id"].as_u64().unwrap();
+    a.execute("account.edit", json!({"id": id, "outgoingOwnSignIn": true, "outgoingUsername": "relay@mail.example"})).unwrap();
+    a.adopt_password(id, TYPED.into());
+    a.adopt_outgoing_password(id, "relay-secret".into());
+    a.execute("account.edit", json!({"id": id, "outgoingUsername": "other@mail.example"})).unwrap();
+    a.adopt_outgoing_password(id, "other-secret".into());
+    a.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(a.passwords.get(&id).map(String::as_str), Some(TYPED));
+    assert!(!a.outgoing_passwords.contains_key(&id));
+}

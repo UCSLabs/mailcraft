@@ -222,6 +222,62 @@ fn rules_that_wait_read_the_body_kept_on_disk_when_the_mailbox_is_opened_again()
     assert_eq!(s.mailbox.messages.values().filter(|m| m.folder == archive).count(), 2);
 }
 
+#[test]
+fn waiting_rules_count_saved_body_loads_against_the_period_budget() {
+    use mailcraft_model::{Body, FlagStatus, FolderKind, RulesWaiting};
+
+    let tmp = Temp::new("waiting-rules-load-budget");
+    let path = tmp.file();
+    let mut session = Session::empty();
+    let added = session.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let inbox = session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    // A rule that used to need the body was removed while these messages waited.
+    session
+        .run(
+            "rules.add",
+            &json!({"name": "Flag reports", "conditions": [{"type": "subjectContains", "value": "Report"}], "actions": [{"type": "flag"}]}),
+        )
+        .unwrap();
+    let line = "Routine status update.\n";
+    let body = Body { text: line.repeat(INLINE_MAX / line.len() + 1), html: None };
+    let [first, second] = ["Report one", "Report two"].map(|subject| {
+        let waiting = RulesWaiting { folder: inbox, deferred: true, ..Default::default() };
+        session
+            .mailbox
+            .add_message(Message {
+                folder: inbox,
+                account,
+                subject: subject.into(),
+                body: body.clone(),
+                rules_waiting: Some(Box::new(waiting)),
+                ..Default::default()
+            })
+            .unwrap()
+    });
+    save(&path, &session.mailbox).unwrap();
+    clear_cache();
+    let mut session = session_without_bodies(&path);
+    let bytes = body.text.len() as u64;
+    assert_eq!(session.mailbox.message(first).unwrap().kept_body_bytes(), Some(bytes));
+    assert_eq!(session.mailbox.message(second).unwrap().kept_body_bytes(), Some(bytes));
+    (session.rule_work, session.rule_period) = (bytes + bytes / 2, Duration::ZERO);
+
+    session.rules_tick();
+    let done = session.mailbox.message(first).unwrap();
+    assert_eq!(done.flag, FlagStatus::Flagged);
+    assert!(done.rules_waiting.is_none());
+    let still_waiting = session.mailbox.message(second).unwrap();
+    assert!(still_waiting.body_is_kept() && still_waiting.rules_waiting.is_some());
+
+    // A fresh period always lets the first body through, even when it exceeds the budget.
+    session.rule_work = 1;
+    session.rules_tick();
+    let done = session.mailbox.message(second).unwrap();
+    assert_eq!(done.flag, FlagStatus::Flagged);
+    assert!(done.rules_waiting.is_none());
+}
+
 /// One whose body on disk can't be read: its rules wait on, at every turn, and never read the
 /// notice put in the body's place (which doesn't say "quixotic": "Bin" would delete it). It is
 /// not here whole (`Message::partly_here`) until a read succeeds.
@@ -591,6 +647,301 @@ fn a_pending_draft_and_an_outbox_message_reopened_from_disk_go_up_with_their_rea
     assert!(req.sends.is_empty() && req.drafts.is_empty(), "{:?} {:?}", req.sends.len(), req.drafts.len());
 }
 
+/// #575 review: arranged by attachments, an invitation whose calendar part waits on disk, and a
+/// message whose HTML waits on disk with a picture it never shows, stay where they are when they
+/// are opened and when they are let go of again. Only the picture's paperclip changes when
+/// its HTML is read. The sort goes by the list of parts alone.
+#[test]
+fn arranged_by_attachments_opening_a_message_or_letting_it_go_never_moves_it() {
+    let tmp = Temp::new("sort-files");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for &id in &ids {
+        mb.message_mut(id).unwrap().attachments.clear();
+    }
+    let (invite, logo) = (ids[3], ids[8]);
+    // As Exchange sends them: the calendar part is past `INLINE_MAX`.
+    let mut ics = b"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n".to_vec();
+    ics.extend("X-PAD:0123456789\r\n".repeat(200).bytes());
+    ics.extend(b"END:VEVENT\r\nEND:VCALENDAR\r\n");
+    mb.message_mut(invite).unwrap().attachments.push(Attachment::new("invite.ics", "text/calendar", ics));
+    // A signature logo with a Content-ID that no `cid:` in the HTML names.
+    let m = mb.message_mut(logo).unwrap();
+    m.body.html = Some(format!("<p>{}</p>", "Regards. ".repeat(300)));
+    m.attachments.push(Attachment {
+        content_id: "logo@x.example".into(),
+        inline: true,
+        ..Attachment::new("logo.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec())
+    });
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    assert!(!s.mailbox.message(invite).unwrap().attachments[0].is_loaded());
+    assert!(s.mailbox.message(logo).unwrap().body_is_kept());
+    s.run("view.sort", &json!({"by": "attachments"})).unwrap();
+    let order = |s: &mut Session| s.rows().iter().map(|r| r.id).collect::<Vec<_>>();
+    let clips = |s: &Session| [invite, logo].map(|id| crate::columns::has_files(s.mailbox.message(id).unwrap()));
+    let (before, clipped) = (order(&mut s), clips(&s));
+    assert_eq!(clipped, [false, false]);
+    let at = before.iter().position(|&id| id == invite);
+    s.run("mail.select", &json!({"id": invite})).unwrap();
+
+    // Both are read whole. The picture gets a paperclip.
+    for id in [invite, logo] {
+        assert!(s.load_message(id).unwrap());
+    }
+    assert_eq!(clips(&s), [false, true]);
+    let opened = order(&mut s);
+    assert_eq!(opened, before);
+    assert_eq!(opened.iter().position(|&id| id == invite), at);
+
+    // Let go of again: nothing selected, and room for next to nothing.
+    s.run("mail.select", &json!({"ids": []})).unwrap();
+    s.loaded_budget = 1;
+    let other = *ids.iter().find(|id| ![invite, logo].contains(id)).unwrap();
+    s.load_message(other).unwrap();
+    assert!(!s.mailbox.message(invite).unwrap().attachments[0].is_loaded());
+    assert!(s.mailbox.message(logo).unwrap().body_is_kept());
+    assert_eq!(clips(&s), clipped);
+    assert_eq!(order(&mut s), before);
+}
+
+/// #575 review: a PDF in place (Apple Mail sends one with a `Content-ID` the HTML names) is a file:
+/// a message of no server's with one sorts with files, as its row wears the paperclip; a picture
+/// in place doesn't, and a part said to be of another type counts as a file whatever its bytes.
+/// None of it moves as the message is opened and let go of again.
+#[test]
+fn arranged_by_attachments_a_pdf_in_place_sorts_with_files() {
+    let tmp = Temp::new("sort-inline-pdf");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for &id in &ids {
+        mb.message_mut(id).unwrap().attachments.clear();
+    }
+    let (pdf, picture, octets) = (ids[2], ids[5], ids[7]);
+    let png = |len: usize| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.resize(len, 0);
+        bytes
+    };
+    for (id, cid, part) in [
+        (pdf, "doc1", Attachment::new("figures.pdf", "application/pdf", noise(11, 4_000))),
+        (picture, "pic1", Attachment::new("chart.png", "image/png", png(4_000))),
+        (octets, "pic2", Attachment::new("chart.png", "application/octet-stream", png(4_000))),
+    ] {
+        let m = mb.message_mut(id).unwrap();
+        m.body.html = Some(format!("<p>{}</p><img src=\"cid:{cid}\">", "The figures. ".repeat(200)));
+        m.attachments.push(Attachment { content_id: cid.into(), inline: true, ..part });
+        assert_eq!((m.server_attachments, m.attachments_changed_here), (None, None));
+    }
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    for id in [pdf, picture, octets] {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.body_is_kept() && !m.attachments[0].is_loaded(), "{id} kept on disk");
+    }
+    s.run("view.sort", &json!({"by": "attachments"})).unwrap();
+    let order = |s: &mut Session| s.rows().iter().map(|r| r.id).collect::<Vec<_>>();
+    let sorted = |s: &Session| [pdf, picture, octets].map(|id| crate::columns::sorts_with_files(s.mailbox.message(id).unwrap()));
+    let pdf_clip = |s: &Session| crate::columns::has_files(s.mailbox.message(pdf).unwrap());
+    let before = order(&mut s);
+    assert_eq!(sorted(&s), [true, false, true]);
+    assert!(pdf_clip(&s), "the PDF wears the paperclip");
+    // The only two with files make one end of the list, and the picture isn't among them.
+    let ends = [&before[..2], &before[before.len() - 2..]];
+    assert!(ends.iter().any(|end| end.contains(&pdf) && end.contains(&octets)), "{before:?}");
+
+    // Opened: read whole, nothing moves.
+    for id in [pdf, picture, octets] {
+        assert!(s.load_message(id).unwrap());
+        assert!(s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+    }
+    assert_eq!((order(&mut s), sorted(&s), pdf_clip(&s)), (before.clone(), [true, false, true], true));
+
+    // Let go of again.
+    s.loaded_budget = 1;
+    let other = *ids.iter().find(|id| ![pdf, picture, octets].contains(id)).unwrap();
+    s.load_message(other).unwrap();
+    for id in [pdf, picture, octets] {
+        assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded(), "{id} let go of");
+    }
+    assert_eq!((order(&mut s), sorted(&s), pdf_clip(&s)), (before, [true, false, true], true));
+}
+
+/// #575 review: a server's messages, arranged by attachments, go by what the server said of their
+/// files: a calendar file attached, which reads as an invitation, sorts with files and wears the
+/// paperclip, and neither changes as its bytes are read from disk and let go of again.
+#[test]
+fn arranged_by_attachments_a_servers_message_goes_by_what_its_server_said() {
+    let tmp = Temp::new("sort-server-files");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for &id in &ids {
+        mb.message_mut(id).unwrap().attachments.clear();
+    }
+    let (attached, invite) = (ids[3], ids[8]);
+    let mut ics = b"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n".to_vec();
+    ics.extend("X-PAD:0123456789\r\n".repeat(200).bytes());
+    ics.extend(b"END:VEVENT\r\nEND:VCALENDAR\r\n");
+    for (id, has) in [(attached, true), (invite, false)] {
+        let m = mb.message_mut(id).unwrap();
+        m.attachments.push(Attachment::new("invite.ics", "text/calendar", ics.clone()));
+        m.server_attachments = Some(has);
+    }
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.run("view.sort", &json!({"by": "attachments"})).unwrap();
+    let order = |s: &mut Session| s.rows().iter().map(|r| r.id).collect::<Vec<_>>();
+    let clips = |s: &Session| [attached, invite].map(|id| crate::columns::has_files(s.mailbox.message(id).unwrap()));
+    let before = order(&mut s);
+    let sorted = |id| crate::columns::sorts_with_files(s.mailbox.message(id).unwrap());
+    assert_eq!([sorted(attached), sorted(invite)], [true, false]);
+    assert_eq!(clips(&s), [true, false]);
+    for id in [attached, invite] {
+        assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+        assert!(s.load_message(id).unwrap());
+    }
+    assert_eq!((order(&mut s), clips(&s)), (before.clone(), [true, false]));
+    s.loaded_budget = 1;
+    let other = *ids.iter().find(|id| ![attached, invite].contains(id)).unwrap();
+    s.load_message(other).unwrap();
+    assert!(!s.mailbox.message(attached).unwrap().attachments[0].is_loaded());
+    assert_eq!((order(&mut s), clips(&s)), (before, [true, false]));
+}
+
+#[test]
+fn a_file_mailbox_keeps_its_calendar_paperclips_when_attachment_bytes_are_released() {
+    let tmp = Temp::new("calendar-paperclips");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let mut ids = mb.messages.keys().copied();
+    let cases = [ids.next().unwrap(), ids.next().unwrap(), ids.next().unwrap()];
+    let other = ids.find(|id| mb.message(*id).unwrap().body.text.len() > INLINE_MAX).unwrap();
+    let calendar = |method| {
+        let lines = "X-NOTE:Routine planning calendar.\r\n";
+        let pad = lines.repeat(INLINE_MAX / lines.len() + 1);
+        format!("BEGIN:VCALENDAR\r\nMETHOD:{method}\r\nBEGIN:VEVENT\r\n{pad}END:VEVENT\r\nEND:VCALENDAR\r\n").into_bytes()
+    };
+    for (id, method) in cases.into_iter().zip(["REQUEST", "PUBLISH", "REQUEST"]) {
+        let m = mb.message_mut(id).unwrap();
+        m.server_attachments = None;
+        m.attachments_changed_here = None;
+        m.attachments = vec![Attachment::new("calendar.ics", "text/calendar", calendar(method))];
+    }
+    mb.message_mut(cases[2]).unwrap().attachments.push(Attachment::new("agenda.pdf", "application/pdf", vec![7; 64]));
+    let clips = |mb: &Mailbox| cases.map(|id| crate::columns::has_files(mb.message(id).unwrap()));
+    assert_eq!(clips(&mb), [false, true, true]);
+
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut session = session_without_bodies(&path);
+    assert!(cases.iter().all(|id| !session.mailbox.message(*id).unwrap().attachments[0].is_loaded()));
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+    for id in cases {
+        assert!(session.load_message(id).unwrap());
+    }
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+
+    session.loaded_budget = 1;
+    assert!(session.load_message(other).unwrap());
+    assert!(cases.iter().all(|id| !session.mailbox.message(*id).unwrap().attachments[0].is_loaded()));
+    assert_eq!(clips(&session.mailbox), [false, true, true]);
+}
+
+/// A mailbox whose index names an oversized invitation on disk without classifying it.
+fn old_index_invitation(path: &Path) -> Id {
+    let mut mb = mailbox(2);
+    let id = *mb.messages.keys().next().unwrap();
+    let mut bytes = b"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\n".to_vec();
+    bytes.resize(crate::session::MAX_CALENDAR_PART + 1, b'x');
+    let stored = stash(path, &Digest::of(&bytes), &bytes).unwrap();
+    let m = mb.message_mut(id).unwrap();
+    m.server_attachments = None;
+    m.attachments_changed_here = None;
+    // An older index names the bytes on disk without saying whether they are a meeting part.
+    m.attachments = vec![Attachment { kept: Some(stored), ..Attachment::new("invite.ics", "text/calendar", Vec::new()) }];
+    save(path, &mb).unwrap();
+    id
+}
+
+#[test]
+fn saving_an_oversized_invitation_from_an_old_index_learns_its_paperclip() {
+    let tmp = Temp::new("old-calendar-paperclip");
+    let path = tmp.file();
+    let id = old_index_invitation(&path);
+    let mut session = session_without_bodies(&path);
+    session.load_for_display(id).unwrap();
+    let clip = |s: &Session| {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        crate::columns::has_files(m)
+    };
+    assert!(clip(&session));
+    assert!(session.file_is_current());
+    session.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert!(!clip(&session));
+    assert!(!session.file_is_current());
+    session.run("file.save", &json!({})).unwrap();
+    clear_cache();
+    assert!(!clip(&session_without_bodies(&path)));
+}
+
+#[test]
+fn undo_and_redo_of_a_flag_keep_the_learned_invitation_classification() {
+    use mailcraft_model::FlagStatus;
+
+    let tmp = Temp::new("undo-calendar-paperclip");
+    let path = tmp.file();
+    let id = old_index_invitation(&path);
+    let mut session = session_without_bodies(&path);
+    let state = |s: &Session| {
+        let m = s.mailbox.message(id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        (m.flag, crate::columns::has_files(m))
+    };
+    assert_eq!(state(&session), (FlagStatus::None, true));
+    session.run("mail.toggleFlag", &json!({"id": id})).unwrap();
+    session.run("mail.saveAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::Flagged, false));
+    session.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::None, false));
+    session.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(state(&session), (FlagStatus::Flagged, false));
+}
+
+/// #575 review: a file removed from an invitation whose calendar part is on disk: what is left
+/// is the meeting's own calendar part, read to know it, so the paperclip goes.
+#[test]
+fn a_file_removed_from_an_invitation_kept_on_disk_takes_the_paperclip_with_it() {
+    let tmp = Temp::new("remove-from-invite");
+    let path = tmp.file();
+    let mut mb = mailbox(12);
+    let ids: Vec<Id> = mb.messages.keys().copied().collect();
+    for &id in &ids {
+        mb.message_mut(id).unwrap().attachments.clear();
+    }
+    let invite = ids[3];
+    let mut ics = b"BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\n".to_vec();
+    ics.extend("X-PAD:0123456789\r\n".repeat(200).bytes());
+    ics.extend(b"END:VEVENT\r\nEND:VCALENDAR\r\n");
+    let m = mb.message_mut(invite).unwrap();
+    m.attachments.push(Attachment::new("agenda.pdf", "application/pdf", vec![7; 64]));
+    m.attachments.push(Attachment::new("invite.ics", "text/calendar", ics));
+    m.server_attachments = Some(true);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    assert!(!s.mailbox.message(invite).unwrap().attachments[1].is_loaded());
+    s.run("mail.removeAttachment", &json!({"id": invite, "index": 0})).unwrap();
+    let m = s.mailbox.message(invite).unwrap();
+    assert_eq!((crate::columns::sorts_with_files(m), crate::columns::has_files(m), m.attachments_changed_here), (false, false, Some(false)));
+}
+
 /// A session whose "Brewing notes" conversation has two messages in `kind`: the newer with
 /// "zymurgy" in a short body kept in the file, the older with it in a long body back on disk
 /// after a search; conversation view, that search, and the conversation's row clicked (#503).
@@ -700,4 +1051,170 @@ fn run_rules_now_doesnt_delete_on_the_note_of_a_text_that_couldnt_be_read() {
         s.mailbox.message(victim).is_some_and(|m| m.folder == inbox),
         "deleted on MailCraft's note in place of its text: matched {matched:?} of {kept_outside} kept on disk, {left} of 24 left in the Inbox"
     );
+}
+
+/// Mail set aside with a folder its server deleted is in no mailbox file while it waits to be
+/// seen in another folder (#2400). The save that drops its record keeps its content from the
+/// sweep; a category renamed meanwhile makes it another message (CodeRabbit on #2401), whose
+/// content must be kept too: seen again, it is not fetched again.
+#[test]
+fn mail_set_aside_with_a_deleted_folder_keeps_its_content_through_a_rename_a_save_and_a_sweep() {
+    use mailcraft_model::FolderKind;
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage};
+
+    use crate::cmd::graph_mail::apply_graph_mail;
+
+    let tmp = Temp::new("set-aside");
+    let path = tmp.file();
+    let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+    let listing = |folders| GraphMailResult { listing: Some(FolderListing { folders, complete: true }), partial: true, ..Default::default() };
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "owner@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let take = |s: &mut Session, mut r: GraphMailResult| {
+        r.account = account;
+        r.email = "owner@example.org".into();
+        apply_graph_mail(s, r).unwrap()
+    };
+    take(
+        &mut s,
+        listing(vec![
+            folder("in", "Inbox", FolderKind::Inbox),
+            folder("ar", "Archive", FolderKind::Archive),
+            folder("pr", "Projects", FolderKind::Custom),
+        ]),
+    );
+    let color = s.run("category.list", &json!({"account": account})).unwrap()["colors"][0].as_str().unwrap_or("#E74856").to_string();
+    s.run("category.set", &json!({"name": "Old", "color": color, "account": account})).unwrap();
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let file = noise(2400, 9_000);
+    let mut m = Message {
+        account,
+        folder: projects,
+        subject: "Plans".into(),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
+        read: true,
+        categories: vec!["Old".into()],
+        ..Default::default()
+    };
+    m.body.text = long_text(2400);
+    m.attachments.push(Attachment::new("plans.bin", "application/octet-stream", file.clone()));
+    let id = s.mailbox.add_message(m).unwrap();
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    // Opened again: its file is on disk, not in memory.
+    let mut s = session_without_bodies(&path);
+    assert!(!s.mailbox.message(id).unwrap().attachments[0].is_loaded());
+
+    // Projects is gone from the listing: its mail is set aside. A category is renamed, then the
+    // autosaves and a sweep follow.
+    take(&mut s, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
+    assert!(s.mailbox.message(id).is_none() && s.mailbox.gone_with_folders.len() == 1);
+    s.run("category.rename", &json!({"from": "Old", "to": "New", "account": account})).unwrap();
+    // Undo no longer holds the message as it was before the rename (the history is cut short).
+    s.forget_history();
+    for _ in 0..2 {
+        if let Some(m) = s.mailbox.messages.values_mut().next() {
+            std::sync::Arc::make_mut(m).read ^= true;
+        }
+        save(&path, &s.mailbox).unwrap();
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail set aside is kept");
+
+    // Seen in the Archive: the same message, renamed, with its file.
+    let there = GraphMessage {
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
+        subject: "Plans".into(),
+        ..Default::default()
+    };
+    let page = MessagePage { folder: "ar".into(), messages: vec![there], ..Default::default() };
+    take(&mut s, GraphMailResult { pages: vec![page], partial: true, ..Default::default() });
+    let back = s.mailbox.message(id).unwrap();
+    assert!(!back.unfetched && back.categories == ["New"]);
+    clear_cache();
+    assert_eq!(s.content(id, crate::Part::Attachment(0)).unwrap().as_slice(), file.as_slice());
+}
+
+/// CodeRabbit on #2401: mail a listing sets aside on its own (Send/Receive takes it in without a
+/// command) keeps its content through the saves and a sweep, after the server's word made it
+/// another message.
+#[test]
+fn mail_set_aside_by_a_listing_taken_without_a_command_keeps_its_content_through_a_sweep() {
+    use mailcraft_model::FolderKind;
+    use mailcraft_model::sync::{FolderListing, GraphFolder, GraphMailResult, GraphMessage, MessagePage, ServerMessage};
+
+    use crate::cmd::graph_mail::apply_graph_mail;
+
+    let tmp = Temp::new("set-aside-direct");
+    let path = tmp.file();
+    let folder = |id: &str, name: &str, kind| GraphFolder { id: id.into(), name: name.into(), kind, ..Default::default() };
+    let listing = |folders| GraphMailResult { listing: Some(FolderListing { folders, complete: true }), partial: true, ..Default::default() };
+    let mut s = Session::empty();
+    let account = s.run("account.add", &json!({"email": "owner@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    let take = |s: &mut Session, mut r: GraphMailResult| {
+        r.account = account;
+        r.email = "owner@example.org".into();
+        apply_graph_mail(s, r).unwrap()
+    };
+    take(
+        &mut s,
+        listing(vec![
+            folder("in", "Inbox", FolderKind::Inbox),
+            folder("ar", "Archive", FolderKind::Archive),
+            folder("pr", "Projects", FolderKind::Custom),
+        ]),
+    );
+    let projects = s.mailbox.folder_by_server(account, "pr").unwrap();
+    let file = noise(2401, 9_000);
+    let mut m = Message {
+        account,
+        folder: projects,
+        subject: "Plans".into(),
+        server: Some(ServerMessage { id: "m1".into(), folder: "pr".into(), read: Some(true), ..Default::default() }),
+        read: true,
+        ..Default::default()
+    };
+    m.body.text = long_text(2401);
+    m.attachments.push(Attachment::new("plans.bin", "application/octet-stream", file.clone()));
+    let id = s.mailbox.add_message(m).unwrap();
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    // What the owner did since the save, held by Undo: a copy of the message that no file names.
+    s.run("mail.markUnread", &json!({"ids": [id]})).unwrap();
+    // Projects is gone from the listing, taken in without a command; Undo is let go of.
+    take(&mut s, listing(vec![folder("in", "Inbox", FolderKind::Inbox), folder("ar", "Archive", FolderKind::Archive)]));
+    assert!(s.mailbox.message(id).is_none() && s.mailbox.gone_with_folders.len() == 1);
+    s.forget_history();
+    for _ in 0..2 {
+        if let Some(m) = s.mailbox.messages.values_mut().next() {
+            std::sync::Arc::make_mut(m).read ^= true;
+        }
+        save(&path, &s.mailbox).unwrap();
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail set aside is kept");
+    let there = GraphMessage {
+        server: ServerMessage { id: "m1".into(), folder: "ar".into(), read: Some(true), ..Default::default() },
+        subject: "Plans".into(),
+        ..Default::default()
+    };
+    take(
+        &mut s,
+        GraphMailResult {
+            pages: vec![MessagePage { folder: "ar".into(), messages: vec![there], ..Default::default() }],
+            partial: true,
+            ..Default::default()
+        },
+    );
+    assert!(!s.mailbox.message(id).unwrap().unfetched);
+    // Seen again, it is a new copy no file names yet (CodeRabbit on #2401): a sweep before the
+    // next save, after another change to it from the server, leaves its content alone.
+    if let Some(m) = s.mailbox.messages.get_mut(&id) {
+        std::sync::Arc::make_mut(m).pinned ^= true;
+    }
+    sweep(&path, Duration::ZERO).unwrap();
+    assert!(blob_file(&path, &file).exists(), "the content of mail seen again is kept until a save names it");
+    clear_cache();
+    assert_eq!(s.content(id, crate::Part::Attachment(0)).unwrap().as_slice(), file.as_slice());
 }

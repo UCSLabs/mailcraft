@@ -96,7 +96,18 @@ fn the_dialog_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(matches!(a.dialog, Some(crate::dialogs::Dialog::DavPassword(_))));
     // Another file, whose account may have the same id: what is typed would be held for it.
     let other = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0).mailbox;
-    a.session.replace_mailbox(other);
+    a.session.replace_mailbox(other, None);
     a.drop_secrets_if_replaced();
     assert!(a.dialog.is_none());
+}
+
+/// Settings an account of its kind may not have are never used: File › Info asks for no password
+/// for them (#2419).
+#[test]
+fn nothing_is_asked_for_an_account_that_may_have_no_calendar_server() {
+    let (mut a, id) = app(true, CAL);
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Microsoft;
+    assert!(a.session.mailbox.account(id).unwrap().dav.is_some());
+    assert!(a.dav_origins_wanting_password(id).is_empty());
+    assert!(DavPasswordAsk::open(&a, id).is_none());
 }

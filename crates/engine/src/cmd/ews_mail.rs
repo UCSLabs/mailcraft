@@ -149,7 +149,7 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 /// The account `account` and the server it is reached at, when it is an Exchange server account
 /// whose server settings may be used ([`EwsServer::problem`]: a mailbox file can say anything).
 /// An online archive is reached at its owner's server, with its owner's sign-in (#1818).
-fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
+pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
         return Err(failed!("{name} isn't an Exchange server account", name = a.name));
@@ -200,11 +200,14 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     let inbox = mb.folder_of_kind(account, FolderKind::Inbox).and_then(server_id);
     // An online archive is read the way Outlook reads it (#1818): its folder list, and the mail of
     // the folder on screen when that is one of its folders (and of its Inbox); never all of it.
+    // (The Inbox is read first anyway.)
+    let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
     request.scope = if light || request.archive {
-        // (The Inbox is read anyway.)
-        let on_screen = server_id(s.view.folder).filter(|id| Some(id) != inbox.as_ref());
         EwsScope::Light { also: on_screen.into_iter().collect() }
     } else {
+        // A run of every folder reads the one on screen right after the Inbox, as Outlook's
+        // cached mode gives the folder the owner is looking at the first turn.
+        request.on_screen = on_screen.unwrap_or_default();
         EwsScope::All
     };
     request.changes = graph_mail::folder_changes(mb, account, MAX_FOLDER_CHANGES).0;
@@ -237,9 +240,20 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
         .take(MAX_EWS_STATES)
         .map(|server| EwsFolderState { folder: server.id.clone(), state: server.sync_state.clone() })
         .collect();
+    // The calendars after the mail: a full run only (not an Inbox pass, a light look or an online
+    // archive's run, whose calendars are the mailbox's), so that the calendar stays current
+    // without holding mail up. A month back and a year ahead (#1274).
+    if !light && !request.inbox_pass && !request.archive {
+        use super::ews_directory::{Part, ews_directory_request, send_receive_stretch};
+        let (from, to) = send_receive_stretch(s);
+        request.directory = ews_directory_request(s, account, Some(from), Some(to), Part::Whole, false).ok().map(Box::new);
+    }
     // The conversation ids of mail listed before they were asked for, in a run of every folder (#795).
     if !light {
         request.threads = super::thread_ids::to_ask(mb, account);
+        // And the owner's signature, which Outlook on the web keeps in the mailbox (#484): only in a
+        // run of the mailbox itself, as an online archive (#1818) has no options of its own.
+        request.signature = !request.archive;
     }
     Ok(request)
 }
@@ -266,6 +280,8 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
         return None;
     }
     request.push_only = true;
+    // (It reads nothing: nor the archive's place, #2417.)
+    request.probe_archive = false;
     request.states.clear();
     request.threads.clear();
     request.hierarchy.clear();
@@ -284,9 +300,13 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         ews_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?
     };
     request.background = p::bool(v, "background").unwrap_or(false);
+    super::graph_send::note_sends(s, &request.sends);
     // A run begins: nothing lost in an earlier one is held against it (one that reads nothing
-    // doesn't begin a read).
-    if !request.inbox_pass && !request.push_only {
+    // doesn't begin a read, and neither does a light look at the Inbox and the folder on screen:
+    // it never sweeps, and what a whole run of the mailbox noted as lost stays noted. An online
+    // archive's run is only ever light, and begins its own read).
+    let light_look = matches!(request.scope, EwsScope::Light { .. }) && !request.archive;
+    if !request.inbox_pass && !request.push_only && !light_look {
         s.ews_run_cut.remove(&account);
         s.ews_run_read.remove(&account);
     }
@@ -395,14 +415,22 @@ fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
 /// run was for, and at the server the run read when the result says which (`url`). (An answer for
 /// another account, the mailbox having been replaced while the run was under way, would tie this
 /// one's folders to a stranger's server; so would an answer from the server an account named
-/// before its address was changed.)
-fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str) -> Result<String, CmdError> {
+/// before its address was changed.) Nor, when the result says the name it signed in as
+/// (`username`), one signed in as another name: that may be another mailbox, whose signature
+/// (#484) and states are not this one's.
+fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) -> Result<String, CmdError> {
     let (a, server) = ews_account(mb, account)?;
     if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
     if !url.is_empty() && server.url.trim() != url.trim() {
         return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
+    }
+    // (Compared as `account.edit` compares the name: in lower case, so that a name it takes as
+    // the same mailbox is never another account here.)
+    let signs_in_as = Some(server.username.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
+    if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
     Ok(a.name.clone())
 }
@@ -519,8 +547,8 @@ fn sweep_read(mb: &mut mailcraft_model::Mailbox, account: Id, read: &std::collec
 fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     result.check().map_err(|why| failed!("the result {why}", why = mailcraft_i18n::Arg::words(why)))?;
     let account = result.account;
-    let name = receiving(&s.mailbox, account, &result.email, &result.url)?;
-    let (result, cut) = ews_down::bounded(result);
+    let name = receiving(&s.mailbox, account, &result.email, &result.url, &result.username)?;
+    let (mut result, cut) = ews_down::bounded(result);
     if ews_down::state_bytes_after(&s.mailbox, account, &result) > MAX_EWS_STATE_BYTES {
         // (The sync states kept for one account are held to a total, as one is held to a size: a
         // piece that would go over is refused whole, and what it was for is read again.)
@@ -582,7 +610,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let mut sent = 0;
     for done in &result.sent {
         let sent_at = s.now();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, Some(sent_at)) {
+        let mut notices = Vec::new();
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
+            refused.extend(notices);
             sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
             taken.updated += 1;
             s.graph_index = Default::default();
@@ -590,9 +620,27 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     errors.extend(refused.iter().cloned());
     s.graph_said.extend(refused);
+    // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
+    // the run's problems, as for IMAP and Graph (#2424).
+    let mut unsigned = Vec::new();
+    if super::signing::hold_unsigned(&mut s.mailbox, account, &result.unsigned, s.interface_language, &mut unsigned) {
+        taken.updated += 1;
+    }
+    // (Said at the run's end too, as what was refused is: a later piece may end it.)
+    errors.extend(unsigned.iter().cloned());
+    s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
-        let lost;
-        (down.removed, lost) = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
+        let ews_down::FoldersTaken { removed, lost, kept } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
+        down.removed = removed;
+        // Mail only here that was in a folder the list leaves out is told, not moved quietly (#747).
+        if let Some(kept) = kept {
+            let line = s.interface_language.tn(
+                u64::try_from(kept.count).unwrap_or(u64::MAX),
+                "{n} message that was only on this computer was in a folder the server no longer lists. It is now in the folder \"{name}\".",
+                "{n} messages that were only on this computer were in a folder the server no longer lists. They are now in the folder \"{name}\".",
+            );
+            errors.push(mailcraft_i18n::fmt(line, &[("n", &kept.count.to_string()), ("name", &sync_progress::shown(&kept.folder))]));
+        }
         // The folder list goes on from here (with the folders it brought, in one step), or from
         // its start when one of the server's own folders is missing here (#779). (A read from its
         // start past a folder it couldn't read goes on from where it ended too: what is deleted
@@ -622,6 +670,26 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     s.graph_index = index;
     down.end_piece(s, account, result.partial);
+    // The calendars the run brought after its mail. A part that goes wrong is
+    // said and leaves the mail it brought as it is.
+    let mut directory_auth = false;
+    // (Whether the calendars it brought were taken in whole: only then are those days read.)
+    let mut calendar_taken = false;
+    if let Some(directory) = &result.directory {
+        match super::ews_directory::apply_ews_directory(s, directory) {
+            Ok(applied) => {
+                if let Some(lines) = applied.get("errors").and_then(Value::as_array) {
+                    errors.extend(lines.iter().filter_map(Value::as_str).map(str::to_owned));
+                }
+                directory_auth = applied.get("authRefused").and_then(Value::as_bool).unwrap_or(false);
+                calendar_taken = applied.get("calendarsTaken").and_then(Value::as_bool) == Some(true);
+            }
+            Err(e) => errors.push(e.to_string()),
+        }
+    }
+    if directory_auth {
+        result.auth_refused = true;
+    }
     // A rule moved new mail out of the account (#567): there is no going back past it
     // ([`super::graph_mail::apply_graph_mail`] says why).
     if down.left > 0 {
@@ -658,9 +726,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // The conversations of mail listed before they were asked for (#795).
     let threaded = super::thread_ids::take(&mut s.mailbox, account, &result.threads);
+    // The signature the server keeps for the owner (#484).
+    let signed = result.signature.as_ref().and_then(|found| super::ews_signature::take(&mut s.mailbox, account, found));
+    if let Some(name) = &signed {
+        // An open copy with no changes shows it, so that saving it doesn't put the old one back.
+        super::signature::follow_unedited(s, name);
+    }
     // What the server said of an online archive (#1818).
     let archived = result.archive.is_some_and(|seen| take_archive(s, account, seen));
-    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded {
+    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.
@@ -738,6 +812,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         "untrusted": result.untrusted,
         "unreadableFolders": blocked,
         "readFailed": read_failed,
+        "calendarTaken": calendar_taken,
         "stopped": result.stopped,
         "new": down.new,
         "changed": down.changed,
@@ -756,7 +831,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
 /// wouldn't give, as for Graph.
 pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let account = result.account;
-    receiving(&s.mailbox, account, &result.email, "")?;
+    receiving(&s.mailbox, account, &result.email, "", "")?;
     let result = ews_down::bounded_fetch(result);
     let missing: Vec<(Id, String)> = result.missing.iter().map(|id| (account, id.clone())).collect();
     let answer = graph_mail::apply_graph_fetch(s, result)?;
@@ -773,5 +848,17 @@ mod tests;
 pub(crate) mod up_tests;
 
 #[cfg(test)]
+#[path = "ews_sent_copy_tests.rs"]
+mod sent_copy_tests;
+
+#[cfg(test)]
+#[path = "ews_refused_send_tests.rs"]
+mod refused_send_tests;
+
+#[cfg(test)]
 #[path = "ews_well_known_tests.rs"]
 mod well_known_tests;
+
+#[cfg(test)]
+#[path = "ews_on_screen_tests.rs"]
+mod on_screen_tests;

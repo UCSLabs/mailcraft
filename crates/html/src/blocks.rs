@@ -1826,7 +1826,8 @@ impl Builder {
             }
             let (src, data) = data::picture(&picture.src, self.decode, &mut self.budget);
             picture.src = src;
-            picture.data = Some(data?);
+            // A drawing (#565) is shown as a picture of an `<img>` only, not behind a box (#601).
+            picture.data = Some(data.filter(|p| !data::looks_like_svg(&p.0))?);
         }
         Some(picture)
     }
@@ -2057,9 +2058,10 @@ impl Builder {
     }
 
     /// Text or a picture outside every cell of a table that only a stray `<tr>` or `<td>` started
-    /// ends that table: it comes after it, not before.
+    /// ends that table: it comes after it, not before. Never under hidden content: closing the
+    /// table there would close what hides it too, and show what it hides.
     fn settle(&mut self) {
-        if self.implied == 0 {
+        if self.implied == 0 || self.hidden > 0 || self.template > 0 {
             return;
         }
         let mut target = None;
@@ -2609,6 +2611,8 @@ impl Builder {
         let source = if self.frames.len() < MAX_TABLE_DEPTH { self.bg_source(tag, &css, true) } else { None };
         // (Decoded when the table is made, if it stays: [`Builder::end_table`].)
         let bg_picture = Self::bg_pending(source, &css);
+        // (A table after a stray cell ends the table that cell started, as text there does.)
+        self.settle();
         let build = TableBuild {
             rows: Vec::new(),
             row_group_start: 0,
@@ -3295,6 +3299,11 @@ impl Builder {
                 bg_picture,
             }),
         };
+        // (A box after a stray cell ends the table that cell started, as text there does: it
+        // comes after that table, not before it.)
+        if boxed {
+            self.settle();
+        }
         if margin_above {
             self.want_space(1);
         }
@@ -3686,6 +3695,11 @@ pub(crate) fn css_of(tag: &Tag<'_>) -> Css {
         None => tag.attr("style").map(|s| Css::parse(&s)).unwrap_or_default(),
         Some(applied) => sheet::css_with(applied, tag.attr("style").as_deref()),
     };
+    // Native table cells can grow to fit their content even with a zero maximum width.
+    if css.zero_max_width_only && matches!(tag.name.as_str(), "td" | "th") {
+        css.hidden = false;
+        css.max_width = None;
+    }
     // (`dir` is a style a browser gives the element, which the message's own beats.)
     css.direction = css.direction.or_else(|| tag.attr("dir").as_deref().and_then(Dir::attr));
     css

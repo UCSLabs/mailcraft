@@ -154,6 +154,13 @@ pub(crate) fn weak_key(key: &impl KeyDetails) -> Option<&'static str> {
     }
 }
 
+/// Whether `key` is ECDH on a curve other than P-256, P-384, P-521 and Curve25519: the ones rPGP
+/// encrypts to and `decrypt` reads (#2421).
+fn other_curve(key: &impl KeyDetails) -> bool {
+    use pgp::types::EcdhPublicParams as E;
+    matches!(key.public_params(), PublicParams::ECDH(p) if !matches!(p, E::Curve25519Legacy { .. } | E::P256 { .. } | E::P384 { .. } | E::P521 { .. }))
+}
+
 /// A revocation of a key or subkey (RFC 9580 §5.2.3.31): a hard one (compromised, or no reason
 /// a reader knows) undoes every signature the key made; a soft one (superseded, retired) only
 /// those made at or after it.
@@ -234,6 +241,8 @@ pub(crate) struct Encrypting {
     /// It, or the key it belongs to, has a revocation that checks.
     pub(crate) revoked: bool,
     pub(crate) weak: Option<&'static str>,
+    /// An ECDH key on a curve rPGP doesn't encrypt to, nor decrypt reads (brainpool, secp256k1).
+    pub(crate) other_curve: bool,
     /// What a subkey's binding signature says it reads, when it says (RFC 9580 §12.2: preferences
     /// may be given there too, and are kept to with the key's own): `None` for the primary key,
     /// and for a binding that says nothing.
@@ -463,6 +472,7 @@ impl PublicKey {
                 expires: earlier(expiry(primary_created, newest), signature_until(newest)),
                 revoked: primary_revoked,
                 weak: weak_key(primary),
+                other_curve: other_curve(primary),
                 prefs: None,
             });
         }
@@ -531,6 +541,7 @@ impl PublicKey {
                     expires: earlier(expiry(sub_created, binding), signature_until(binding)),
                     revoked: primary_revoked || sub_revocation.is_some(),
                     weak: weak_key(&sub.key),
+                    other_curve: other_curve(&sub.key),
                     // (Only what the binding says: its absence leaves the key's own.)
                     prefs: (!binding.preferred_symmetric_algs().is_empty() || !binding.preferred_aead_algs().is_empty()).then(|| Prefs {
                         symmetric: binding.preferred_symmetric_algs().to_vec(),
@@ -792,7 +803,12 @@ fn merge(old: &SignedPublicKey, new: &SignedPublicKey) -> SignedPublicKey {
 fn revocations_only(key: &SignedPublicKey) -> SignedPublicKey {
     let mut only = key.clone();
     only.details.direct_signatures.clear();
-    only.details.users.clear();
+    // (A User ID's own revocation too: without it, the other copy's certification would make the
+    // address the key's again, CodeRabbit on #2236.)
+    for user in &mut only.details.users {
+        user.signatures.retain(|s| s.typ() == Some(SignatureType::CertRevocation));
+    }
+    only.details.users.retain(|u| !u.signatures.is_empty());
     only.details.user_attributes.clear();
     for sub in &mut only.public_subkeys {
         sub.signatures.retain(|s| s.typ() == Some(SignatureType::SubkeyRevocation));
@@ -824,6 +840,22 @@ impl KeyRing {
         };
         let recheck = |merged: SignedPublicKey| crate::guard(|| PublicKey::checked(merged, &mut Budget::new(MAX_CHECKS_PER_CALL))).flatten();
         let merged = recheck(merge(&old.key, &key.key)).or_else(|| recheck(merge(&old.key, &revocations_only(&key.key))));
+        match merged {
+            Some(merged) if merged.to_bytes() != old.to_bytes() => {
+                *old = merged;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Takes in only the revocations `key` carries, for a key already here with the same
+    /// fingerprint (for when the whole of both would be too large to keep, #2222). Whether the
+    /// ring changed; a key not here isn't added.
+    pub fn insert_revocations(&mut self, key: &PublicKey) -> bool {
+        let Some(old) = self.keys.iter_mut().find(|k| k.fingerprint == key.fingerprint) else { return false };
+        let merged =
+            crate::guard(|| PublicKey::checked(merge(&old.key, &revocations_only(&key.key)), &mut Budget::new(MAX_CHECKS_PER_CALL))).flatten();
         match merged {
             Some(merged) if merged.to_bytes() != old.to_bytes() => {
                 *old = merged;

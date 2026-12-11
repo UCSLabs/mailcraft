@@ -807,7 +807,7 @@ fn hostile_calendar_answers_give_events_or_nothing() {
     assert_eq!((event.title.chars().count(), event.description.chars().count(), event.attendees.len()), (500, 100_000, MAX_PEOPLE));
     assert!(event.title.starts_with("Budget  review") && !event.title.contains('\r') && !event.location.contains('\u{0}'), "{:?}", event.location);
     // A name of one line is kept; an address that isn't one is not.
-    assert_eq!(event.organizer, Some(Address { name: "Bo  Bcc: eve@example.org".into(), email: String::new() }));
+    assert_eq!(event.organizer, Some(Address { name: "Bo Bcc: eve@example.org".into(), email: String::new() }));
 }
 
 #[test]
@@ -1288,6 +1288,7 @@ proptest! {
                 [usize::from(*kind)],
             event: 7,
             remote: if flags.0 { remote.clone() } else { String::new() },
+            change_key: String::new(),
             token: mark.clone(),
             fields: EventFields {
                 title: Some(title.clone()),
@@ -1311,6 +1312,7 @@ proptest! {
             send: flags.0,
             comment: title.clone(),
             meeting: flags.0,
+            tries: u32::from(flags.1),
         }).collect::<Vec<_>>();
         let upload = EventsUpload { account: 3, email: "ada@example.org".into(), ops, ..Default::default() };
         let uploaded = push_events_at(&server.url(""), TOKEN, &upload, &EventOptions { zone, ..Default::default() });
@@ -2219,7 +2221,7 @@ fn the_accounts_calendars_come_with_their_groups_and_colours() {
         [
             ("c-main", "Calendar", "My Calendars", None, false, true),
             // The colour as Graph gives it; by its name in our own shade when it gives none.
-            ("c-team", "Team  plans", "My Calendars", Some(Rgb(0x2E, 0x8B, 0x57)), false, false),
+            ("c-team", "Team plans", "My Calendars", Some(Rgb(0x2E, 0x8B, 0x57)), false, false),
             ("c-pink", "Pink", "My Calendars", Some(Rgb(0xD9, 0x6C, 0xA6)), false, false),
             // Read only; and only one calendar is the main one, whatever is said.
             ("c-holidays", "Holidays", "Other Calendars", None, true, false),
@@ -2621,3 +2623,28 @@ fn graph_requests_reuse_their_connection() {
     }
 }
 mod meetings;
+
+#[test]
+fn an_encrypted_message_with_a_bcc_recipient_who_has_no_message_of_their_own_is_refused() {
+    // (#2222: checked whole, as SMTP and Exchange do, before anything goes.)
+    use mailcraft_model::digital_signature::SignatureFormat;
+    use mailcraft_model::encrypting::{BlindCopy, EncryptTo, Encryption};
+    let server = FakeHttp::answering(ACCEPTED.to_vec());
+    let sealed = || mailcraft_model::Original::new(mailcraft_mime::smime_enveloped(&[0x30, 0x03, 0x02, 0x01, 0x01]).unwrap()).unwrap();
+    let message = Message {
+        bcc: vec![Address::new("", "erin@example.org"), Address::new("", "finn@example.org")],
+        encrypt: Some(true),
+        encrypt_with: Some(Encryption {
+            format: SignatureFormat::Smime,
+            recipients: vec![EncryptTo { address: "bo@example.org".into(), fingerprint: "AB".into(), key: Arc::new(vec![1]), own: false }],
+            own_address: "owner@example.org".into(),
+        }),
+        original: Some(sealed()),
+        blind_copies: vec![BlindCopy { address: "erin@example.org".into(), original: sealed() }],
+        ..message()
+    };
+    match send_at(&server.url(""), TOKEN, &message, &SendOptions::default()) {
+        Err(NetError::Config(why)) => assert!(why.to_string().contains("Encrypted"), "{why}"),
+        other => panic!("expected it refused, got {other:?}"),
+    }
+}

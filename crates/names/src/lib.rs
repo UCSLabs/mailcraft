@@ -15,6 +15,10 @@
 //! - [`shown`], for a name as it is shown: the same, and cut with an ellipsis where it doesn't
 //!   fit. Only what is shown is cut; the name as kept stays as it is.
 //!
+//! A name a server finds something by (a category) doesn't go through [`incoming`]: the same name
+//! cleaned here would be another there. It keeps the server's spelling but for its line breaks
+//! and other control characters, which become spaces, and its length.
+//!
 //! A name loses control characters, format characters and the rest of Unicode's default-ignorable
 //! code points (`Default_Ignorable_Code_Point`, Unicode 17.0: the Hangul fillers, the combining
 //! grapheme joiner, the Khmer inherent vowels and the code points Unicode keeps for more such

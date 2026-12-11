@@ -13,7 +13,8 @@
 //!   whose answer was lost is looked for again before anything else is done; not found, it waits
 //!   for the next run. A make is never asked twice in a run.
 //! - **Changed in place** (`PATCH /me/messages/{id}`) in the fields that differ from what the
-//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance.
+//!   server last had: subject, body, To, Cc, Bcc, Reply-To, importance, and whether it asks for a
+//!   read or a delivery receipt.
 //! - **Its attachments** brought in step with those here: the server's are listed, those it
 //!   should keep are matched by what was put there before (or, for those that came from
 //!   elsewhere, a copy of a forwarded message's, by name, type **and content**: a name alone
@@ -26,9 +27,13 @@
 //! (`/users/{address}/messages`, its own Drafts), never the owner's; one that won't let the owner
 //! in, by Graph's code, stops its drafts, which wait here.
 //!
-//! `In-Reply-To` and `References` can't be written by a client (Graph takes only `x-` headers in
-//! `internetMessageHeaders`): an answer has them from create-reply. No subject, address, name or
-//! id of a draft goes into a log line or an error; what the server answers is hostile JSON.
+//! `In-Reply-To` and `References`: an answer made with create-reply has them from the server. One
+//! made by itself (an answer to mail the server hasn't got: a local folder, another account) has
+//! them written as the MAPI properties behind the two headers, `PidTagInReplyToId` and
+//! `PidTagInternetReferences`, which Graph puts into the draft's MIME and keeps when it is changed
+//! and sent (#1814); Graph takes no such header in `internetMessageHeaders` (only `x-` ones, 400
+//! otherwise). No subject, address, name or id of a draft goes into a log line or an error; what
+//! the server answers is hostile JSON.
 
 use mailcraft_charset::base64::STANDARD;
 use mailcraft_model::sync::{AttachmentUp, ClearCopies, DraftDone, DraftKind, DraftUp, MAX_DRAFTS, SyncedAttachment};
@@ -52,6 +57,16 @@ const MAX_ATTACHMENT: u64 = 150 * 1024 * 1024;
 const MAX_LISTED: usize = 500;
 const MAX_RECIPIENTS: usize = 500;
 const MAX_MARKER: usize = 100;
+/// The MAPI properties behind `In-Reply-To` and `References` (MS-OXPROPS `PidTagInReplyToId`,
+/// `PidTagInternetReferences`), and the most of a `References` chain written: its root and its
+/// newest ids, at most this many, and at most this many bytes together: a line's 998 (RFC 5322
+/// 2.1.1) less `References: `, so that the header is one line however Exchange writes it.
+const IN_REPLY_TO: &str = "String 0x1042";
+const REFERENCES: &str = "String 0x1039";
+const MAX_REFERENCES: usize = 32;
+const MAX_REFERENCES_BYTES: usize = 998 - "References: ".len();
+/// Longest `Message-ID` written into one of them, without its angle brackets.
+const MAX_MESSAGE_ID: usize = 250;
 
 /// Where the messages of the mailbox are: `/v1.0/me/messages`, or a shared mailbox's own
 /// (`/v1.0/users/{address}/messages`, #70). A draft written in a shared mailbox is made, changed
@@ -211,6 +226,8 @@ struct Found {
     created: Option<mailcraft_time::Timestamp>,
     /// The folder it was listed in (Drafts), if the server said.
     folder: String,
+    /// The server's clock when it was listed (the answer's `Date`), if it said.
+    listed: Option<mailcraft_time::Timestamp>,
 }
 
 /// How many pages of a list of drafts are read (fifty each) before it is said to be unfinished.
@@ -242,7 +259,7 @@ pub(super) fn by_internet_id(id: &str) -> Option<String> {
 fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), NetError> {
     let query = http::form(&[("$filter", filter), ("$select", "id,isDraft,internetMessageId,createdDateTime,parentFolderId"), ("$top", "50")]);
     let mut url = graph.url(&format!("{}?{query}", graph.mail_path("/mailFolders/drafts/messages")));
-    let (mut drafts, mut left) = (Vec::new(), 0usize);
+    let (mut drafts, mut left, mut unusable) = (Vec::new(), 0usize, 0usize);
     let mut whole = false;
     for _ in 0..MAX_LIST_PAGES {
         let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
@@ -261,8 +278,13 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
                     internet_id: text(m, "internetMessageId").to_string(),
                     created: super::super::instant(text(m, "createdDateTime")),
                     folder: text(m, "parentFolderId").to_string(),
+                    listed: reply.date,
                 }),
-                _ => left += 1,
+                // (A draft with no id a request can name can't be taken away: the look is not
+                // finished, and it is looked for again next run, #2222.)
+                // Nor one that doesn't say whether it is a draft (CodeRabbit on #2236).
+                (Some(true), None) | (None, _) => unusable += 1,
+                (Some(false), _) => left += 1,
             }
         }
         match super::down::link_of(graph, &json, "@odata.nextLink") {
@@ -277,7 +299,12 @@ fn drafts_where(graph: &Graph<'_>, filter: &str) -> Result<(Vec<Found>, bool), N
     if left > 0 {
         log::info!("graph drafts: {left} messages found with a draft's marker are no draft any more and are left alone");
     }
-    Ok((drafts, whole))
+    if unusable > 0 {
+        log::info!(
+            "graph drafts: {unusable} messages found with a marker have no id that can be used or don't say whether they are drafts; the look is not finished"
+        );
+    }
+    Ok((drafts, whole && unusable == 0))
 }
 
 /// Whether the message `at` is a draft right now (asked just before it is taken away: a draft sent
@@ -293,9 +320,20 @@ pub(super) fn still_a_draft(graph: &Graph<'_>, at: &str, folder: &str) -> Result
     let reply = graph.call(Kind::Read, &url, "GET", &[], None, WRITE_TIMEOUT, MAX_PAGE)?;
     match reply.status {
         200 => {
+            // (An answer that doesn't say whether it is a draft is no answer: an error, and the copy
+            // is looked for again next run, never taken for one that is no draft, #2222.)
             let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
-            let draft = json.get("isDraft").and_then(Value::as_bool) == Some(true);
-            Ok(draft && (folder.is_empty() || text(&json, "parentFolderId") == folder))
+            let draft = json
+                .get("isDraft")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| super::super::nonsense("Microsoft Graph didn't say whether a message is a draft"))?;
+            // (Nor one that doesn't say where it is, when the list said: never taken for moved out,
+            // CodeRabbit on #2236.)
+            let parent = json.get("parentFolderId").and_then(Value::as_str);
+            if draft && !folder.is_empty() && parent.is_none_or(str::is_empty) {
+                return Err(super::super::nonsense("Microsoft Graph didn't say which folder a draft is in"));
+            }
+            Ok(draft && (folder.is_empty() || parent == Some(folder)))
         }
         404 => Ok(false),
         _ => Err(graph.refusal(Doing::Mail, &reply, "")),
@@ -327,11 +365,12 @@ pub(super) fn purge_matching(graph: &Graph<'_>, filter: &str, keep: &str) -> Res
 /// recovery: an edit the owner made to it elsewhere is never lost for good. The ids of those taken
 /// away, how many the server refused to, and whether the list was read to its end (when not, the
 /// marker is looked for again next run); nothing is looked for with a marker of no shape this
-/// program makes (it is answered as looked for, nothing found).
-pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str) -> Result<ClearCopies, NetError> {
-    let mut out = ClearCopies { marker: marker.to_string(), ..Default::default() };
+/// program makes (it is answered as looked for, nothing found). Into `out`, which keeps what was
+/// taken away before an error (CodeRabbit on #2236).
+pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str, out: &mut ClearCopies) -> Result<(), NetError> {
+    *out = ClearCopies { marker: marker.to_string(), started: mailcraft_time::now(), ..Default::default() };
     if !marker_ok(marker) {
-        return Ok(out);
+        return Ok(());
     }
     let (found, whole) = drafts_where(graph, &marker_filter(marker))?;
     out.unfinished = !whole;
@@ -353,7 +392,7 @@ pub(super) fn purge_clear_copies(graph: &Graph<'_>, marker: &str) -> Result<Clea
             _ => return Err(graph.refusal(Doing::Mail, &reply, "")),
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Take away, beyond recovery, the drafts the copies for Bcc recipients left behind (a send that was
@@ -365,9 +404,11 @@ pub(super) fn purge_orphan_copies(graph: &Graph<'_>, keep: &[String]) -> Result<
     let keep: Vec<String> = keep.iter().map(|id| format!("<{}>", id.trim().trim_start_matches('<').trim_end_matches('>'))).collect();
     let (found, _) = drafts_where(graph, &marker_filter(BCC_COPY_MARKER))?;
     // (Not those made in the last quarter of an hour: another computer of the owner's may be sending
-    // one this moment, and its Outbox is not this one's.)
-    let before = mailcraft_time::now().saturating_sub(ORPHAN_AFTER_SECONDS);
-    for Found { id, internet_id, created, folder } in found {
+    // one this moment, and its Outbox is not this one's. By the server's clock, which made them,
+    // when this one's is ahead of it: a fast clock here never takes a copy for an old one, #2425.)
+    let here = mailcraft_time::now();
+    for Found { id, internet_id, created, folder, listed } in found {
+        let before = listed.map_or(here, |there| there.min(here)).saturating_sub(ORPHAN_AFTER_SECONDS);
         if created.is_none_or(|at| at > before) {
             continue;
         }
@@ -421,7 +462,7 @@ fn refused(graph: &Graph<'_>, reply: &Reply, what: &str) {
 }
 
 /// The draft in Drafts that carries `marker`, when there is one: its id and folder.
-fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, NetError> {
+pub(super) fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, NetError> {
     let filter = format!("singleValueExtendedProperties/any(ep: ep/id eq '{MARKER}' and ep/value eq '{marker}')");
     let query = http::form(&[("$filter", &filter), ("$select", "id,parentFolderId"), ("$top", "1")]);
     let reply = graph.call(
@@ -434,7 +475,12 @@ fn look(graph: &Graph<'_>, marker: &str) -> Result<Option<(String, String)>, Net
         MAX_PAGE,
     )?;
     if reply.status != 200 {
-        return Err(graph.refusal(Doing::Mail, &reply, ""));
+        // Nothing has been sent. A timeout or a server error on the lookup is tried again.
+        // `refusal` of a 500 is `Rejected`, which the Outbox reads as "it may have gone".
+        return Err(match reply.status {
+            408 | 500 | 502 => NetError::Busy { text: "Microsoft Graph is busy; try again later".into(), retry_after: None },
+            _ => graph.refusal(Doing::Mail, &reply, ""),
+        });
     }
     let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
     let first = json.get("value").and_then(Value::as_array).and_then(|all| all.first());
@@ -465,8 +511,23 @@ fn make(graph: &Graph<'_>, d: &DraftUp) -> Result<Made, NetError> {
             other => return Ok(other),
         }
     }
+    let thread = thread_properties(d);
+    match by_itself(graph, d, &thread)? {
+        // Refused with what it answers: not made, so made again without, rather than not at all.
+        Made::Refused(400) if !thread.is_empty() => {
+            log::info!("graph drafts: a draft made with what it answers was refused; it is made without");
+            by_itself(graph, d, &[])
+        }
+        other => Ok(other),
+    }
+}
+
+/// Make the draft from its fields, its marker and `thread` written with it.
+fn by_itself(graph: &Graph<'_>, d: &DraftUp, thread: &[Value]) -> Result<Made, NetError> {
     let mut body = fields(d);
-    body.insert("singleValueExtendedProperties".into(), marker);
+    let mut properties = vec![json!({"id": MARKER, "value": d.marker})];
+    properties.extend_from_slice(thread);
+    body.insert("singleValueExtendedProperties".into(), Value::Array(properties));
     let body = Value::Object(body).to_string();
     let url = graph.url(&messages(graph));
     made(graph, graph.call(Kind::Once, &url, "POST", &[("Content-Type", "application/json")], Some(&body), WRITE_TIMEOUT, MAX_PAGE), &body, true)
@@ -510,6 +571,46 @@ fn recipients(list: &[Address]) -> Value {
     )
 }
 
+/// What a draft made by itself answers, as the two extended properties that become its
+/// `In-Reply-To` and `References` headers (#1814). Only ids that can be a header's are written
+/// (no space, control, angle bracket, nor more than [`MAX_MESSAGE_ID`] bytes): what comes from a
+/// message is hostile, and a line break would be a header of its own. A long chain keeps its root
+/// and its newest ids, as an answer's own are kept (`compose::references_of`); one that names
+/// none, when the draft answers a message, is that message.
+fn thread_properties(d: &DraftUp) -> Vec<Value> {
+    let fit = |id: &&String| !id.is_empty() && id.len() <= MAX_MESSAGE_ID && id.bytes().all(|b| b.is_ascii_graphic() && b != b'<' && b != b'>');
+    let answers = Some(&d.in_reply_to).filter(fit);
+    let mut chain: Vec<&String> = d.references.iter().filter(fit).collect();
+    if chain.is_empty()
+        && let Some(id) = answers
+    {
+        chain.push(id);
+    }
+    // Each id as `<id>` and a space between: a root's is at most MAX_MESSAGE_ID + 3, well under.
+    let cost = |id: &String| id.len().saturating_add(3);
+    let (root, rest) = chain.split_first().map_or((None, &[][..]), |(root, rest)| (Some(*root), rest));
+    let mut bytes = root.map_or(0, cost);
+    let mut kept = Vec::new();
+    for id in rest.iter().rev().take(MAX_REFERENCES.saturating_sub(1)) {
+        let more = cost(id);
+        if bytes.saturating_add(more) > MAX_REFERENCES_BYTES {
+            break;
+        }
+        bytes = bytes.saturating_add(more);
+        kept.push(format!("<{id}>"));
+    }
+    kept.extend(root.map(|id| format!("<{id}>")));
+    kept.reverse();
+    let mut out = Vec::new();
+    if let Some(id) = answers {
+        out.push(json!({"id": IN_REPLY_TO, "value": format!("<{id}>")}));
+    }
+    if !kept.is_empty() {
+        out.push(json!({"id": REFERENCES, "value": kept.join(" ")}));
+    }
+    out
+}
+
 /// The fields a draft names, as Graph writes a message.
 fn fields(d: &DraftUp) -> Map<String, Value> {
     let mut out = Map::new();
@@ -534,6 +635,9 @@ fn fields(d: &DraftUp) -> Map<String, Value> {
     }
     if let Some(read_receipt) = d.read_receipt {
         out.insert("isReadReceiptRequested".into(), json!(read_receipt));
+    }
+    if let Some(delivery_receipt) = d.delivery_receipt {
+        out.insert("isDeliveryReceiptRequested".into(), json!(delivery_receipt));
     }
     out
 }
