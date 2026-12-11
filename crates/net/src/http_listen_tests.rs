@@ -61,7 +61,7 @@ const HEAD_CHUNKED: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream
 
 /// The pieces of the body until they make `expected` (a read may bring a part of a chunk); it must
 /// come before the body ends.
-fn until(body: &mut https::Listening, within: Duration, expected: &[u8]) {
+fn until(body: &mut https::Listening, within: Duration, expected: &[u8]) -> Vec<u8> {
     let mut all = Vec::new();
     while all.len() < expected.len() {
         match body.next(within, &|| false).unwrap() {
@@ -69,7 +69,9 @@ fn until(body: &mut https::Listening, within: Duration, expected: &[u8]) {
             None => panic!("the body ended after {all:?}"),
         }
     }
-    assert_eq!(all, expected);
+    // A read may bring what comes after it too: that is handed back.
+    assert_eq!(all.get(..expected.len()), Some(expected), "{all:?}");
+    all.split_off(expected.len())
 }
 
 /// Every piece of the body up to its end, or the error that ended it.
@@ -98,8 +100,9 @@ fn a_chunked_stream_comes_a_chunk_at_a_time_with_the_credential_in_its_header() 
     assert_eq!(head.status, 200);
     assert_eq!(head.content_type.as_deref(), Some("text/event-stream"));
     assert!(head.body.is_empty());
-    until(&mut body, Duration::from_secs(5), b"event: ");
-    let (rest, error) = drain(&mut body, Duration::from_secs(5));
+    let mut rest = until(&mut body, Duration::from_secs(5), b"event: ");
+    let (more, error) = drain(&mut body, Duration::from_secs(5));
+    rest.extend_from_slice(&more);
     assert_eq!(rest, b"ping\n");
     assert!(error.is_none());
     let request = seen.lock().unwrap().clone();
@@ -146,7 +149,7 @@ fn a_silent_stream_is_called_off_after_its_time_and_not_before() {
     let (url, _) = server(vec![Step::Send(HEAD_CHUNKED), Step::Wait(1_500), Step::Send(b"3\r\nyes\r\n"), Step::Wait(5_000)]);
     let (_, mut body) = https::listen(&get(&url, &[]), Duration::from_secs(5), &|| false).unwrap();
     // A wait longer than any one read's still brings what comes within the time given.
-    until(&mut body, Duration::from_secs(4), b"yes");
+    assert!(until(&mut body, Duration::from_secs(4), b"yes").is_empty());
     let began = Instant::now();
     let error = body.next(Duration::from_millis(600), &|| false).unwrap_err();
     assert!(https::is_silent(&error), "{error}");
