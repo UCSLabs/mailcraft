@@ -372,6 +372,14 @@ fn stop(result: &mut SyncResult, what: Text, error: &NetError) -> bool {
     !error.is_fatal()
 }
 
+/// An IMAP refusal that can clear without changing the message or its destination.
+fn temporary_sent_refusal(error: &NetError) -> bool {
+    let NetError::Proto(ProtoError::Rejected(why)) = error else { return false };
+    let reply = why.to_string();
+    let code = reply.strip_prefix('[').and_then(|rest| rest.split_once(']')).and_then(|(code, _)| code.split_ascii_whitespace().next());
+    code.is_some_and(|code| ["OVERQUOTA", "UNAVAILABLE", "INUSE"].iter().any(|temporary| code.eq_ignore_ascii_case(temporary)))
+}
+
 /// `Err` when the connection `e` came from can't be used any more; a refusal is `Ok`.
 fn fatal(e: impl Into<NetError>) -> Result<(), NetError> {
     let e = e.into();
@@ -887,7 +895,10 @@ impl<'a> Push<'a> {
                         // the same, and the next run looks for it there.
                         return false;
                     }
-                    result.unplaced.push(message.id);
+                    // A temporary refusal leaves this Sent copy queued for another run.
+                    if !*sent_copy || !temporary_sent_refusal(&e) {
+                        result.unplaced.push(message.id);
+                    }
                 }
             }
         }

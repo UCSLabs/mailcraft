@@ -2478,8 +2478,10 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         if !mb.message(id).is_some_and(|m| m.account == account && m.folder == sent_items && m.uid == 0 && !m.sealed_draft) {
             continue;
         }
+        // Removing an attachment while the run was underway invalidated the original.
         if retry.signed
             && let Ok(m) = mb.message_mut(id)
+            && !m.parts_removed
         {
             m.original = retry.original.clone();
         }
@@ -2717,11 +2719,11 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
     }
     for id in unplaced {
         let Some(at) = waiting(mb, *id).filter(|at| *at < mb.queued.len()) else { continue };
-        let (copy, from) = match mb.queued.remove(at) {
-            Queued::PlaceMessage { copy, from, .. } => (copy, from),
-            _ => (false, None),
-        };
-        super::graph_place::put_back(mb, *id, copy, from);
+        // A refused Sent upload ends only the upload. The message was already sent and
+        // belongs in Sent, with no move to undo.
+        if let Queued::PlaceMessage { copy, from, sent_copy: false, .. } = mb.queued.remove(at) {
+            super::graph_place::put_back(mb, *id, copy, from);
+        }
     }
 }
 

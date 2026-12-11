@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync, apply_sync_part, sync_request, unpushed};
+use mailcraft_model::sync::SyncRequest;
 use mailcraft_model::{Account, FlagStatus, FolderKind, Id, Mailbox};
 use serde_json::{Value, json};
 
@@ -853,35 +854,46 @@ fn a_resends_sent_copy_waits_for_the_next_run_if_imap_disconnects_before_append(
     assert!(String::from_utf8_lossy(&body).contains("Bcc: private@example.org"));
 }
 
+// A signed MIME body with an attachment, as kept by the desktop worker, including the
+// signature part. The test server checks the bytes it gets, not the certificate.
+const SIGNED_PLANS: &[u8] = b"MIME-Version: 1.0\r\n\
+    Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\r\n\
+    --signed\r\nContent-Type: multipart/mixed; boundary=\"mixed\"\r\n\r\n\
+    --mixed\r\nContent-Type: text/plain\r\n\r\nThe signed text.\r\n\
+    --mixed\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"plans.txt\"\r\n\r\nPlans\r\n\
+    --mixed--\r\n\
+    --signed\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n\
+    --signed--\r\n";
+
+fn signed_plans(r: &mut Rig) -> (Id, SyncRequest) {
+    r.sync();
+    r.run("mail.new", json!({"to": "bob@example.org", "subject": "Signed plans", "body": "The signed text.", "account": r.account}));
+    r.run("compose.attach", json!({"name": "plans.txt", "data": "UGxhbnM="}));
+    let id = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    assert!(r.s.mailbox.message(id).unwrap().original.is_none());
+    let mut request = sync_request(&r.s, r.account).unwrap();
+    request.password = PASSWORD.into();
+    request.outbox[0].sign_with = Some(mailcraft_model::signing::SigningKey {
+        format: mailcraft_model::digital_signature::SignatureFormat::Smime,
+        fingerprint: "A".repeat(64),
+        label: "Test certificate".into(),
+    });
+    request.outbox[0].original = mailcraft_model::Original::new(SIGNED_PLANS.to_vec());
+    (id, request)
+}
+
 #[test]
 fn an_imap_sent_copy_retry_requires_the_original_signed_bytes() {
-    // Only the desktop worker's copy of the message gets the signed MIME body.
-    let signed = b"MIME-Version: 1.0\r\n\
-        Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=\"signed\"\r\n\r\n\
-        --signed\r\nContent-Type: text/plain\r\n\r\nThe signed text.\r\n\
-        --signed\r\nContent-Type: application/pkcs7-signature\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n\
-        --signed--\r\n";
     for lose_original in [false, true] {
         let mut r = Rig::new(true, true);
-        r.sync();
-        r.run("mail.new", json!({"to": "bob@example.org", "subject": "Signed plans", "body": "The signed text.", "account": r.account}));
-        let id = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
-        assert!(r.s.mailbox.message(id).unwrap().original.is_none());
-        let mut request = sync_request(&r.s, r.account).unwrap();
-        request.password = PASSWORD.into();
-        request.outbox[0].sign_with = Some(mailcraft_model::signing::SigningKey {
-            format: mailcraft_model::digital_signature::SignatureFormat::Smime,
-            fingerprint: "A".repeat(64),
-            label: "Test certificate".into(),
-        });
-        request.outbox[0].original = mailcraft_model::Original::new(signed.to_vec());
+        let (id, request) = signed_plans(&mut r);
         r.imap.world().hang_up_on = Some(" LIST ".into());
         let mut totals = SyncTotals::default();
         mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
             apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
         });
         assert_eq!(totals.sent, 1, "{:?}", totals.errors);
-        assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(signed));
+        assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(SIGNED_PLANS));
         assert!(r.server("Sent Items").is_empty());
 
         let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
@@ -903,8 +915,84 @@ fn an_imap_sent_copy_retry_requires_the_original_signed_bytes() {
             let mut world = r.imap.world();
             let copies = &world.mailbox("Sent Items").messages;
             assert_eq!(copies.len(), 1);
-            assert!(copies[0].body.ends_with(signed), "APPEND must keep the exact signed MIME block");
+            assert!(copies[0].body.ends_with(SIGNED_PLANS), "APPEND must keep the exact signed MIME block");
         }
+        assert_eq!(r.smtp.world().delivered.len(), 1);
+    }
+}
+
+#[test]
+fn an_imap_sent_copy_retry_does_not_restore_a_removed_attachment() {
+    let mut r = Rig::new(true, true);
+    let (id, request) = signed_plans(&mut r);
+    let sent = r.folder(FolderKind::Sent);
+    r.imap.world().hang_up_on = Some(" LIST ".into());
+    let mut totals = SyncTotals::default();
+    mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        let accepted = piece.sent.contains(&id);
+        apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        if accepted {
+            assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+            r.run("mail.removeAttachment", json!({"id": id, "index": 0}));
+        }
+    });
+    assert_eq!(totals.sent, 1);
+    assert!(r.smtp.world().delivered[0].data.as_bytes().ends_with(SIGNED_PLANS));
+    let local = r.s.mailbox.message(id).unwrap();
+    assert!(local.parts_removed && local.attachments.is_empty());
+    assert!(local.original.is_none(), "the late retry result must not bring back the old MIME body");
+
+    r.imap.world().hang_up_on = None;
+    let mut retry = sync_request(&r.s, r.account).unwrap();
+    retry.password = PASSWORD.into();
+    assert!(retry.outbox.is_empty());
+    assert!(retry.places.iter().any(|place| place.message.id == id && place.signed_sent_copy));
+    let result = mailcraft_net::sync(&retry);
+    assert!(result.errors.iter().any(|e| e.contains("the original signed bytes are missing")), "{:?}", result.errors);
+    apply_sync(&mut r.s, result).unwrap();
+    assert!(r.server("Sent Items").is_empty());
+    assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+    assert_eq!(r.smtp.world().delivered.len(), 1);
+}
+
+#[test]
+fn an_imap_sent_copy_refusal_keeps_the_local_message_in_sent() {
+    for (code, temporary) in [("OVERQUOTA", true), ("unavailable", true), ("INUSE", true), ("NOPERM", false)] {
+        let mut r = Rig::new(true, true);
+        r.sync();
+        r.run("mail.new", json!({"to": "bob@example.org", "subject": "Plans", "body": "The plans.", "account": r.account}));
+        let id = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+        let mut request = sync_request(&r.s, r.account).unwrap();
+        request.password = PASSWORD.into();
+        let sent = r.folder(FolderKind::Sent);
+        r.imap.world().hang_up_on = Some(" LIST ".into());
+        let result = mailcraft_net::sync(&request);
+        assert_eq!(result.sent, [id]);
+        apply_sync(&mut r.s, result).unwrap();
+
+        r.imap.world().hang_up_on = None;
+        r.imap.world().answers.push((" APPEND ".into(), format!("{{tag}} NO [{code}] can't keep this copy\r\n")));
+        let mut retry = sync_request(&r.s, r.account).unwrap();
+        let marker = retry.places[0].marker.clone();
+        retry.password = PASSWORD.into();
+        let result = mailcraft_net::sync(&retry);
+        assert!(result.errors.iter().any(|error| error.contains(code)), "{code}: {:?}", result.errors);
+        apply_sync(&mut r.s, result).unwrap();
+        assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent, "{code}");
+        assert!(r.server("Sent Items").is_empty(), "{code}");
+        let next = sync_request(&r.s, r.account).unwrap();
+        assert!(next.outbox.is_empty());
+        if temporary {
+            assert_eq!(next.places[0].marker, marker, "{code}");
+        } else {
+            assert!(next.places.is_empty(), "{code}");
+        }
+
+        r.imap.world().answers.clear();
+        assert_eq!(r.sync()["sent"], 0);
+        assert_eq!(r.server("Sent Items").len(), usize::from(temporary), "{code}");
+        assert_eq!(r.s.mailbox.message(id).unwrap().folder, sent);
+        assert_eq!(r.waiting(), 0);
         assert_eq!(r.smtp.world().delivered.len(), 1);
     }
 }
