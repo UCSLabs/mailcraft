@@ -397,6 +397,30 @@ fn the_column_state_follows_its_rules_without_a_window() {
     // Another message selected: afresh.
     let open = Open::for_frame(Some(open), 59, 10);
     assert_eq!(open.shown_whole(&thread, find), std::collections::HashSet::from([59, 3]));
+    // File › Options waits 5 seconds: what the owner opened is to be read, the rest only once the
+    // column is scrolled, each after 5 seconds in view without a break.
+    let mut open = Open::for_frame(Some(open), 59, 11);
+    open.ask(4);
+    assert_eq!(open.readable(&[3, 4]), vec![4]);
+    assert_eq!(open.due(&[4], 10.0, 5.0).0, Vec::<Id>::new());
+    let (due, next) = open.due(&[4], 14.0, 5.0);
+    assert!(due.is_empty() && next.is_some_and(|d| (d.as_secs_f64() - 1.0).abs() < 0.01), "{next:?}");
+    // Out of view a moment: it starts again.
+    open.due(&[], 14.5, 5.0);
+    assert!(open.due(&[4], 15.0, 5.0).0.is_empty() && open.due(&[4], 19.9, 5.0).0.is_empty());
+    assert_eq!(open.due(&[4], 20.0, 5.0).0, vec![4]);
+    // Read, it is asked for no more; closed, neither.
+    assert!(open.readable(&[4]).is_empty());
+    open.ask(5);
+    open.close(5);
+    assert!(open.readable(&[5]).is_empty());
+    // Scrolled: everything in view is to be read; out of sight, every count starts again.
+    open.note_offset(0.0);
+    open.note_offset(90.0);
+    assert_eq!(open.readable(&[3, 6]), vec![3, 6]);
+    open.due(&[3], 30.0, 5.0);
+    open.stop_waiting();
+    assert!(open.due(&[3], 35.0, 5.0).0.is_empty() && open.due(&[3], 40.0, 5.0).0 == vec![3]);
 }
 
 /// A window on a mailbox whose Inbox holds one conversation of `n` messages, none read, linked
@@ -470,6 +494,98 @@ fn a_message_scrolled_into_view_is_read_and_one_out_of_view_is_not() {
     assert!(!read(&w, ids[0]), "a row was read before it was opened");
     click(&mut w, "conversationRow", ids[0]);
     assert!(read(&w, ids[0]));
+}
+
+/// The window's clock (egui's seconds); its frames are a quarter of a second apart.
+fn clock(w: &testing::Window) -> f64 {
+    w.ctx.input(|i| i.time)
+}
+
+/// Frames until the window's clock reaches `t`.
+fn run_until(w: &mut testing::Window, t: f64) {
+    while clock(w) < t {
+        w.step();
+    }
+}
+
+#[test]
+fn with_file_options_waiting_a_message_in_view_is_read_after_its_seconds() {
+    // File › Options waits 5 seconds.
+    let (mut w, ids) = long_conversation(60, None);
+    w.state_mut().execute("file.options", json!({"readDelay": 5})).unwrap();
+    let newest = *ids.last().unwrap();
+    let selected = clock(&w);
+    w.state_mut().execute("mail.select", json!({"id": newest})).unwrap();
+    w.run_steps(FRAMES_TO_OPEN);
+    let read = |w: &testing::Window, id: Id| w.state().session.mailbox.message(id).unwrap().read;
+    let in_view = |w: &testing::Window| -> Vec<Id> { ids.iter().copied().filter(|id| *id != newest && drawn(w, "conversationCard", *id)).collect() };
+    // The selected message waits too, as it does read alone (`mail.markShownRead`).
+    run_until(&mut w, selected + 4.0);
+    assert!(!read(&w, newest), "the selected message was read before its seconds");
+    run_until(&mut w, selected + 6.0);
+    assert!(read(&w, newest), "the selected message wasn't read after its seconds");
+    // Scrolled into view: not read at once, but after 5 seconds there.
+    let pane = w.state().hit.rect("conversationExpandAll", 0).unwrap().center() + egui::vec2(0.0, 200.0);
+    w.event(egui::Event::PointerMoved(pane));
+    let scrolled = clock(&w);
+    wheel(&mut w, 300.0);
+    w.step();
+    let seen = in_view(&w);
+    assert!(!seen.is_empty());
+    run_until(&mut w, scrolled + 4.0);
+    assert_eq!(in_view(&w), seen);
+    assert!(seen.iter().all(|id| !read(&w, *id)), "a message was read after 4 seconds in view");
+    run_until(&mut w, scrolled + 6.0);
+    assert!(seen.iter().all(|id| read(&w, *id)), "a message 5 seconds in view isn't read");
+    // A row opened waits as well, in view, with no scrolling of its own.
+    for _ in 0..40 {
+        wheel(&mut w, 2_000.0);
+    }
+    w.run_steps(3);
+    assert!(!read(&w, ids[0]));
+    click(&mut w, "conversationRow", ids[0]);
+    let opened = clock(&w);
+    assert!(drawn(&w, "conversationCard", ids[0]));
+    assert!(!read(&w, ids[0]), "a row opened was read before its seconds");
+    run_until(&mut w, opened + 6.0);
+    assert!(read(&w, ids[0]), "a row opened and in view 5 seconds isn't read");
+}
+
+#[test]
+fn with_file_options_waiting_a_message_scrolled_past_in_time_stays_unread() {
+    let (mut w, ids) = long_conversation(60, None);
+    w.state_mut().execute("file.options", json!({"readDelay": 5})).unwrap();
+    let newest = *ids.last().unwrap();
+    w.state_mut().execute("mail.select", json!({"id": newest})).unwrap();
+    w.run_steps(FRAMES_TO_OPEN);
+    let read = |w: &testing::Window, id: Id| w.state().session.mailbox.message(id).unwrap().read;
+    let in_view = |w: &testing::Window| -> Vec<Id> { ids.iter().copied().filter(|id| *id != newest && drawn(w, "conversationCard", *id)).collect() };
+    let pane = w.state().hit.rect("conversationExpandAll", 0).unwrap().center() + egui::vec2(0.0, 200.0);
+    w.event(egui::Event::PointerMoved(pane));
+    // Two seconds in view, then scrolled to the top, out of view, for good.
+    let scrolled = clock(&w);
+    wheel(&mut w, 300.0);
+    run_until(&mut w, scrolled + 2.0);
+    let passed = in_view(&w);
+    assert!(!passed.is_empty());
+    for _ in 0..40 {
+        wheel(&mut w, 2_000.0);
+    }
+    let left = clock(&w);
+    run_until(&mut w, left + 10.0);
+    let gone: Vec<Id> = passed.iter().copied().filter(|id| !in_view(&w).contains(id)).collect();
+    assert!(!gone.is_empty(), "nothing left the view");
+    assert!(gone.iter().all(|id| !read(&w, *id)), "a message scrolled past in 2 seconds was read");
+    // Back in view at once (to the bottom in one turn of the wheel), its seconds start again.
+    let back = clock(&w);
+    wheel(&mut w, -100_000.0);
+    w.step();
+    let again: Vec<Id> = gone.iter().copied().filter(|id| in_view(&w).contains(id)).collect();
+    assert!(!again.is_empty(), "nothing came back into view");
+    run_until(&mut w, back + 3.5);
+    assert!(again.iter().all(|id| !read(&w, *id)), "a message was read before 5 seconds in view at once");
+    run_until(&mut w, back + 6.0);
+    assert!(again.iter().all(|id| read(&w, *id)), "a message back in view 5 seconds isn't read");
 }
 
 /// The mouse wheel turned over the window, `up` points towards the top, then a frame.

@@ -15,8 +15,11 @@
 //! selected one. When File › Options marks what is opened as read, selecting reads the selected
 //! message alone (`mail.select`), so passing over a conversation with the arrow keys leaves the
 //! rest of it unread; another message of the column is read when the owner opens it, or when it
-//! is in view once the owner has scrolled the column ([`read_in_column`]). Opening or closing a
-//! message of the column changes nothing else of the mailbox, nor what is selected.
+//! is in view once the owner has scrolled the column ([`read_in_column`]). When File › Options
+//! waits some seconds before marking read (#1757), the selected message waits as it does read
+//! alone (`mail.markShownRead`), and each other one is read once it has been in view that long
+//! ([`read_due`]). Opening or closing a message of the column changes nothing else of the
+//! mailbox, nor what is selected.
 //!
 //! The earlier messages a message quotes under its own text (the conversation, which is all here
 //! already) are left out of it, with a line under its text that shows them, and hides them again
@@ -32,7 +35,7 @@ use mailcraft_model::{Id, Message};
 use serde_json::json;
 
 use super::conversation_state::{Open, listed};
-use super::{ACTIONS, Place, react, select, view};
+use super::{Place, select, view};
 use crate::MailApp;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 
@@ -129,7 +132,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
                         }
                     } else if row(app, ui, &m, &t, &mut open).clicked() {
                         open.open(m.id);
-                        read_in_column(app, &mut open, &[m.id]);
+                        opened_by_owner(app, &mut open, &[m.id]);
                     }
                     rule(ui, &t);
                 }
@@ -148,10 +151,43 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
     if settled {
         open.note_offset(offset.inner);
     }
-    if open.scrolled_by_owner() {
-        read_in_column(app, &mut open, &in_view);
-    }
+    read_due(app, ui.ctx(), &mut open, &in_view);
     ui.data_mut(|d| d.insert_temp(key(), open));
+}
+
+/// Of the unread messages of the column in view this frame (`in_view`, but the selected one),
+/// those to be read are read ([`Open::readable`]): at once, or, when File › Options waits some
+/// seconds before marking read (#1757), once each has been in view that long ([`Open::due`]),
+/// with a frame asked for when the next one is due. Not while File is open over the mail: the
+/// seconds start again when the column is back in sight, as the selected message's do.
+fn read_due(app: &mut MailApp, ctx: &egui::Context, open: &mut Open, in_view: &[Id]) {
+    let readable = open.readable(in_view);
+    let delay = app.session.prefs.read_delay;
+    if delay == 0 {
+        read_in_column(app, open, &readable);
+        return;
+    }
+    if app.ui.backstage {
+        open.stop_waiting();
+        return;
+    }
+    let (due, next) = open.due(&readable, ctx.input(|i| i.time), f64::from(delay));
+    read_in_column(app, open, &due);
+    if let Some(next) = next {
+        crate::software::repaint_after(ctx, next);
+    }
+}
+
+/// The owner opened `ids` (a row, Expand All): read at once, or, when File › Options waits some
+/// seconds before marking read, once each has been in view that long ([`read_due`]).
+fn opened_by_owner(app: &mut MailApp, open: &mut Open, ids: &[Id]) {
+    if app.session.prefs.read_delay == 0 {
+        read_in_column(app, open, ids);
+    } else {
+        for id in ids {
+            open.ask(*id);
+        }
+    }
 }
 
 /// The conversation's subject, how many messages it has, Expand All and Collapse All, and the
@@ -159,26 +195,12 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, thread:
 fn title(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, listed: &[Id], total: usize, t: &Tokens, open: &mut Open) {
     egui::Frame::NONE.inner_margin(egui::Margin { left: 20, right: 12, top: 12, bottom: 8 }).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-        ui.horizontal(|ui| {
-            let topic = mailcraft_model::normalize_subject(&focus.subject);
-            let subject = if topic.trim().is_empty() { tl!("(no subject)").to_string() } else { topic };
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                for (icon, tip, id) in ACTIONS.iter().rev() {
-                    let sc = crate::widgets::shortcut_text(app, id);
-                    if crate::widgets::icon_button(ui, icon, &format!("{} ({sc})", tl!(tip)), 17.0, true).clicked() {
-                        let _ = app.run(id, json!({}));
-                    }
-                    // React sits between Forward and Delete (#1544).
-                    if *id == "mail.delete" {
-                        ui.push_id(("react", focus.id), |ui| react::button(app, ui, focus));
-                    }
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap().selectable(false));
-                });
-            });
-        });
+        let topic = mailcraft_model::normalize_subject(&focus.subject);
+        let subject = if topic.trim().is_empty() { tl!("(no subject)").to_string() } else { topic };
+        let show_subject = |ui: &mut Ui| {
+            ui.add(egui::Label::new(egui::RichText::new(subject.as_str()).font(semibold(17.0)).color(t.text)).wrap().selectable(false));
+        };
+        super::subject_with_actions(app, ui, focus, &subject, t, show_subject);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 0.0);
             let count = tln!(total, "{n} message in this conversation", "{n} messages in this conversation");
@@ -188,7 +210,7 @@ fn title(app: &mut MailApp, ui: &mut Ui, focus: &Arc<Message>, listed: &[Id], to
             if expand.clicked() {
                 open.expand_all(listed);
                 let whole: Vec<Id> = open.shown_whole(listed, |id| app.session.mailbox.message(id)).into_iter().collect();
-                read_in_column(app, open, &whole);
+                opened_by_owner(app, open, &whole);
             }
             let collapse = ui.link(egui::RichText::new(tl!("Collapse All")).font(regular(11.5)));
             app.hit.add("conversationCollapseAll", 0, collapse.rect);

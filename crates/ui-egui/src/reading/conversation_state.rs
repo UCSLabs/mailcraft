@@ -20,7 +20,10 @@
 //!   the rest of it as it was. Another message of the column is read when the owner opens it (its
 //!   row, Expand All), or when it is in view once the owner has scrolled the column
 //!   ([`Open::note_offset`], [`Open::scrolled_by_owner`]); one read so stays open
-//!   (`super::conversation`).
+//!   (`super::conversation`). When File › Options waits some seconds before what the reading
+//!   pane shows is marked read (#1757), such a message is read once it has been in view that
+//!   long without a break, the one the owner opened too ([`Open::ask`], [`Open::due`]); one that
+//!   leaves the view starts its seconds again when it is back, as the selected message does.
 //! - **Quoted text.** Each message's quoted earlier messages are hidden until the owner asks for
 //!   them ([`Open::toggle_quoted`]).
 //!
@@ -28,6 +31,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 use mailcraft_model::{Id, Message};
 
@@ -56,6 +60,12 @@ pub(crate) struct Open {
     offset: Option<f32>,
     /// The owner scrolled the column since ([`Open::scrolled_by_owner`]).
     by_owner: bool,
+    /// Opened by the owner while File › Options waits before marking read: each is read once it
+    /// has been in view for those seconds ([`Open::ask`]).
+    asked: BTreeSet<Id>,
+    /// When each message waiting to be read came into view, in egui's seconds, while it stays in
+    /// view ([`Open::due`]).
+    waits: HashMap<Id, f64>,
     /// The beginnings of the closed messages' text, by the message they were made of.
     pub(crate) previews: HashMap<Id, (Weak<Message>, Arc<str>)>,
 }
@@ -102,7 +112,51 @@ impl Open {
     /// `id` is closed.
     pub(crate) fn close(&mut self, id: Id) {
         self.opened.retain(|x| *x != id);
+        self.asked.remove(&id);
         self.closed.insert(id);
+    }
+
+    /// The owner opened `id` while File › Options waits before marking read: it is to be read
+    /// once it has been in view for those seconds, scrolled or not ([`Open::due`]).
+    pub(crate) fn ask(&mut self, id: Id) {
+        self.asked.insert(id);
+    }
+
+    /// Of `in_view` (the unread messages of the column in view this frame, but the selected
+    /// one), those to be read: the ones the owner opened ([`Open::ask`]), and all of them once
+    /// the owner has scrolled the column.
+    pub(crate) fn readable(&self, in_view: &[Id]) -> Vec<Id> {
+        in_view.iter().copied().filter(|id| self.scrolled_by_owner() || self.asked.contains(id)).collect()
+    }
+
+    /// Of `readable` (in view this frame, to be read: [`Open::readable`]), those that have now
+    /// been in view for `delay` (File › Options' seconds) without a break, at `now` (egui's
+    /// seconds). A message no longer among them waits no more, and starts again when it is back.
+    /// With them, how long until the next of the others is due, to ask for a frame then.
+    pub(crate) fn due(&mut self, readable: &[Id], now: f64, delay: f64) -> (Vec<Id>, Option<Duration>) {
+        self.waits.retain(|id, _| readable.contains(id));
+        let mut due = Vec::new();
+        let mut next: Option<f64> = None;
+        for id in readable {
+            let since = *self.waits.entry(*id).or_insert(now);
+            let left = delay - (now - since);
+            if left <= 0.0 {
+                due.push(*id);
+            } else {
+                next = Some(next.map_or(left, |n| n.min(left)));
+            }
+        }
+        for id in &due {
+            self.waits.remove(id);
+            self.asked.remove(id);
+        }
+        (due, next.and_then(|left| Duration::try_from_secs_f64(left + 0.001).ok()))
+    }
+
+    /// Nothing counts towards being read while the column is out of sight (File over the mail):
+    /// every message starts its seconds again when it is back.
+    pub(crate) fn stop_waiting(&mut self) {
+        self.waits.clear();
     }
 
     /// Every message of `listed` is opened, the newest last.
@@ -116,6 +170,7 @@ impl Open {
     /// Every message of `listed` but the selected one is closed.
     pub(crate) fn collapse_all(&mut self, listed: &[Id]) {
         self.opened.clear();
+        self.asked.clear();
         self.closed = listed.iter().copied().filter(|id| *id != self.focus).collect();
     }
 
