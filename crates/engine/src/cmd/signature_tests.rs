@@ -615,3 +615,83 @@ fn a_signature_an_earlier_version_named_is_found_by_that_name() {
     assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
     assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
 }
+
+/// Moved to an account without a signature, a message loses it; moved on to one with a
+/// signature, it takes that one again, as it does when it starts there.
+#[test]
+fn an_account_without_a_signature_in_between_leaves_the_next_ones_signature_to_come_in() {
+    let mut s = session();
+    let a = account(&s);
+    let b = run(&mut s, "account.add", json!({"email": "ada@example.org", "name": "Ada"}))["id"].as_u64().unwrap();
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.set", json!({"name": "Ada", "text": "Ada Byron"}));
+    run(&mut s, "signature.defaults", json!({"account": b, "new": "Ada"}));
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    let body = |s: &Session| s.compose.as_ref().unwrap().body.plain();
+    run(&mut s, "mail.new", json!({"account": a, "body": "Hi"}));
+    assert_eq!(body(&s), "Hi\n\nAvery Quinn\nLumen Studio");
+    // The blank line above it goes with it.
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    assert_eq!(body(&s), "Hi");
+    // Back to the account it started from.
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    assert_eq!(body(&s), "Hi\n\nAvery Quinn\nLumen Studio");
+    // On to another with a signature.
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    run(&mut s, "compose.set", json!({"account": b, "from": ""}));
+    assert_eq!(body(&s), "Hi\n\nAda Byron");
+}
+
+/// Started from an account without a signature, a message takes that of the account it is moved to.
+#[test]
+fn a_message_started_without_a_signature_takes_that_of_the_account_it_is_moved_to() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    run(&mut s, "mail.new", json!({"account": none, "body": "Hi"}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain(), "Hi");
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain(), "Hi\n\nAvery Quinn\nLumen Studio");
+    // One put in by hand meanwhile is in it once, whatever account the message moves to.
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    run(&mut s, "compose.signature", json!({"name": "Standard"}));
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain().matches("Avery Quinn").count(), 1);
+}
+
+/// A reply moved to an account without a signature and back has its signature where it started,
+/// above an original quoted in the text, and the text the owner wrote stays above it.
+#[test]
+fn a_reply_gets_its_signature_back_above_the_quoted_original() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    let body = |s: &Session| s.compose.as_ref().unwrap().body.plain();
+    for html in [false, true] {
+        let id = s.mailbox.messages.values().find(|m| m.account == a && m.body.html.is_some() == html && !m.draft).unwrap().id;
+        run(&mut s, "mail.reply", json!({"id": id}));
+        let started = body(&s);
+        assert!(started.starts_with("\n\nAvery Quinn\nLumen Studio"), "{started:?}");
+        run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+        assert!(!body(&s).contains("Avery Quinn\nLumen"), "{:?}", body(&s));
+        run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+        assert_eq!(body(&s), started);
+        // Started without one, with the owner's words on its first line.
+        run(&mut s, "compose.discard", json!({}));
+        run(&mut s, "signature.defaults", json!({"account": a, "reply": ""}));
+        run(&mut s, "mail.reply", json!({"id": id}));
+        run(&mut s, "compose.select", json!({"from": 0}));
+        run(&mut s, "compose.type", json!({"text": "Thanks"}));
+        run(&mut s, "signature.defaults", json!({"account": a, "reply": "Standard"}));
+        run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+        run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+        let written = body(&s);
+        assert!(written.starts_with("Thanks\n\nAvery Quinn\nLumen Studio"), "{written:?}");
+        if !html {
+            assert!(written.contains("Lumen Studio\n\n-----Original Message-----"), "{written:?}");
+        }
+        run(&mut s, "compose.discard", json!({}));
+    }
+}

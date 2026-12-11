@@ -269,7 +269,59 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
         }),
         _ => None,
     };
+    c.signature_left_out = sig.is_none();
     Ok(())
+}
+
+/// Take the signature out of the message for a change of From to an account without one, and
+/// the blank line above it with it: the text is left as a message started there has it.
+fn take_signature_out(c: &mut Compose) -> Result<(), CmdError> {
+    let paragraphs = c.body.text().paragraphs();
+    // The line break before the blank line above it, when there is text (or the line to write a
+    // reply on) above that.
+    let blank = paragraphs.iter().position(|p| p.signature).filter(|a| *a >= 2).and_then(|a| {
+        let empty = paragraphs.get(a - 1).is_some_and(|p| p.chars() == 0);
+        let start: usize = paragraphs.iter().take(a).map(|p| p.chars() + 1).sum();
+        start.checked_sub(2).filter(|_| empty)
+    });
+    put_signature(c, None, 0)?;
+    if let Some(at) = blank {
+        c.body.delete(at, at + 1).map_err(|e| fail(e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Whether `line` is the line an original quoted in the text starts with, in any interface
+/// language.
+fn is_original_line(line: &str) -> bool {
+    mailcraft_i18n::Lang::ALL.iter().any(|lang| line.trim() == lang.t(ORIGINAL))
+}
+
+/// Put `sig` in a message that has none because its account had none, where a message started
+/// with it has it: after the owner's text with a blank line above it, and above an original
+/// quoted in the text.
+fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
+    let paragraphs = c.body.text().paragraphs();
+    let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
+    // The blank line above the original quoted in the text: it stays above the signature, and
+    // another goes under it.
+    let quote = paragraphs
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|(i, p)| is_original_line(&p.text()) && i.checked_sub(1).and_then(|b| paragraphs.get(b)).is_some_and(|b| b.chars() == 0))
+        .map(|(i, _)| start_of(i.saturating_sub(1)));
+    let end = c.body.text().len();
+    let blank_at_end = paragraphs.len() > 1 && paragraphs.last().is_some_and(|p| p.chars() == 0);
+    let at = match quote {
+        Some(at) => at,
+        None if blank_at_end => end,
+        None => {
+            c.body.insert_at(end, "\n", &mailcraft_model::rich::Style::default()).map_err(|e| fail(e.to_string()))?;
+            end + 1
+        }
+    };
+    put_signature(c, Some(sig), at)
 }
 
 /// A message starting with `sig` at `at`: how it starts is not a step to undo.
@@ -349,6 +401,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
         subject: text("subject", link.subject),
         // A blank line, then the signature.
         body: RichBody::from_plain(&if sig.is_some() { format!("{body}\n") } else { body }),
+        signature_left_out: sig.is_none(),
         ..Default::default()
     };
     if let Some(sig) = &sig {
@@ -841,6 +894,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         references: if mode == ComposeMode::Forward { Vec::new() } else { references },
         // A reply to or forward of an Encrypted message is Encrypted too, unless the owner turns it off (#30 R16).
         encrypt: super::encrypting::was_encrypted(&m).then_some(true),
+        signature_left_out: sig.is_none(),
         ..Default::default()
     };
     if let Some(sig) = &sig {
@@ -983,6 +1037,7 @@ fn forward_attached(s: &mut Session, ids: &[Id], focus: Id) -> CmdResult {
         // A line to write on, a blank one, then the signature.
         body: RichBody::from_plain(if sig.is_some() { "\n" } else { "" }),
         attachments,
+        signature_left_out: sig.is_none(),
         ..Default::default()
     };
     if let Some(sig) = &sig {
@@ -1450,10 +1505,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     };
     let new_from = from.clone().unwrap_or_else(|| was_from.clone());
     // Sent from another account or address, the message takes its signature, unless the owner
-    // edited the one in it.
-    // ponytail: a message that started with no signature gets none; add one when owners ask.
+    // edited the one in it. One that has none because its account had none takes it too, unless
+    // the owner has put one in by hand since.
     let swap = match s.compose.as_ref() {
-        Some(c) if (new_account != c.account || !new_from.eq_ignore_ascii_case(&c.from)) && c.signature_unedited() => {
+        Some(c)
+            if (new_account != c.account || !new_from.eq_ignore_ascii_case(&c.from))
+                && (c.signature_unedited() || (c.signature_left_out && c.body.text().signature().is_none())) =>
+        {
             Some(chosen_signature(s, new_account, &new_from, None, is_response(c.mode)))
         }
         _ => None,
@@ -1479,7 +1537,11 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     let c = compose_mut(s)?;
     let before = c.clone();
     if let Some(sig) = swap {
-        put_signature(c, sig.as_ref(), 0)?;
+        match (sig.as_ref(), c.signature.is_some()) {
+            (Some(sig), false) => put_signature_back(c, sig)?,
+            (None, true) => take_signature_out(c)?,
+            (sig, _) => put_signature(c, sig, 0)?,
+        }
         c.signature_file_warning = warning.unwrap_or_default();
     }
     for (key, field) in [("to", &mut c.to), ("cc", &mut c.cc), ("bcc", &mut c.bcc), ("replyTo", &mut c.reply_to)] {

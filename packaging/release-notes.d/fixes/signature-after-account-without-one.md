@@ -1,0 +1,1 @@
+- A message moved in its From line to an account without a signature, and on to one with a signature, gets that account's signature again; so does one started from an account without a signature. The blank line above a signature now goes with it.
