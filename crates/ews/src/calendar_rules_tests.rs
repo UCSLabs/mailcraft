@@ -1460,6 +1460,51 @@ fn a_rejected_retry_withdraws_a_deletion_it_saw_without_confirming() {
     assert!(!out.events[0].complete);
 }
 
+/// The first read confirmed a series gone and kept one event; the retry asks that id by name and
+/// the server answers with an in-window body that no longer fits the run's room. The answer is
+/// the newest word about the id whatever became of its body: the carried deletion waits, while
+/// the bodies kept here stand and the read says it isn't whole (#1365 review).
+#[test]
+fn a_whole_answer_that_doesnt_fit_still_sights_a_carried_deletion() {
+    let big = format!(
+        r#"<t:CalendarItem><t:ItemId Id="m" ChangeKey="k"/><t:UID>uid-m</t:UID><t:Subject>{}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#,
+        "s".repeat(4096)
+    );
+    // (The listing names nothing; the by-name read answers for m with a body too big for the
+    // room; the view says nothing.)
+    let server = Script::new(&[view(""), whole(&[Some(big)]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["m".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 1000);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the body that didn't fit takes no place, and the cut read's bodies stand"
+    );
+    assert!(out.events[0].gone.is_empty(), "the server answered for m: the deletion waits, whatever became of the body");
+    assert!(!out.events[0].complete);
+}
+
 /// A listing that names one item twice - a page that shifted between reads - must not spend
 /// the probe's places on the same appointment and leave the series behind it unasked
 /// (#1365 review).

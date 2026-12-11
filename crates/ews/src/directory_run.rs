@@ -1451,12 +1451,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Only the ones asked about by name: what those answers say — gone, or a kind the
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
-        let (read, all_read, gone, flipped) = self.read_whole(&series_ids, room, by_name, known, &wanted).await?;
-        // (An id the whole read brought is a sighting of the strongest kind: the server has it
-        // now, in whatever shape (#1365 review).)
-        for event in &read {
-            if sighted.len() < candidates.len() && candidates.contains(event.id.as_str()) {
-                sighted.insert(event.id.clone());
+        let (read, all_read, gone, flipped, saw) = self.read_whole(&series_ids, room, by_name, known, &wanted).await?;
+        // (An id the whole read got an answer for is a sighting of the strongest kind: the
+        // server has it now, in whatever shape, kept or not (#1365 review).)
+        for id in &saw {
+            if sighted.len() < candidates.len() && candidates.contains(id.as_str()) {
+                sighted.insert(id.clone());
             }
         }
         // (What else was read whole to know what it is: not read again below, at that version.)
@@ -1589,7 +1589,8 @@ impl<E: HttpExchange> Run<'_, E> {
             room.give_back(&stepped);
         }
         download.events = rest;
-        let (mut events, all_read, _, _) = self.read_whole(&listed, room, &[], &[], &|_| true).await?;
+        // (No sightings to record here: every listed id was sighted as the view walked past it.)
+        let (mut events, all_read, _, _, _) = self.read_whole(&listed, room, &[], &[], &|_| true).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -1712,8 +1713,9 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// The items `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
     /// [`MAX_GET_BATCHES`] requests; whether every one was; those the server says it has no
-    /// such item for; and the expected series that came back as something else (a series that
-    /// turned into a single outside the stretch — a kind change the merge cannot see). An item
+    /// such item for; the expected series that came back as something else (a series that
+    /// turned into a single outside the stretch — a kind change the merge cannot see); and every
+    /// id the server answered with an item, kept or not. An item
     /// the server answers with an error for, or a request it refuses, leaves those items out
     /// and the read not whole: never the end of the read (only what ends the run does). Each
     /// item kept spends `room`; once it is spent the rest is not read, and the read is not
@@ -1726,10 +1728,11 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         expected: &[String],
         wanted: &dyn Fn(&RemoteEvent) -> bool,
-    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>, Vec<String>), Asked> {
+    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>, Vec<String>, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut flipped = Vec::new();
+        let mut saw = Vec::new();
         let mut whole = true;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
@@ -1743,7 +1746,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, &mut flipped, room, known, expected, wanted),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, &mut flipped, &mut saw, room, known, expected, wanted),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -1767,7 +1770,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, &mut flipped, room, known, expected, wanted);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, &mut flipped, &mut saw, room, known, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1785,7 +1788,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, gone, flipped))
+        Ok((out, whole, gone, flipped, saw))
     }
 
     /// Carry out `op`: what became of it, and what stopped the run, if something did.
@@ -2023,7 +2026,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _, _) = self.read_whole(&ids, &mut room, &[], &[], &|_| true).await?;
+        let (items, read_whole, _, _, _) = self.read_whole(&ids, &mut room, &[], &[], &|_| true).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -2119,6 +2122,7 @@ fn took(
     out: &mut Vec<RemoteEvent>,
     gone: &mut Vec<String>,
     flipped: &mut Vec<String>,
+    saw: &mut Vec<String>,
     room: &mut EventsRoom,
     known: &[String],
     expected: &[String],
@@ -2128,6 +2132,10 @@ fn took(
     for (id, item) in ids.iter().zip(items) {
         match item {
             directory::Got::Item(event) => {
+                // (The server has the item, in whatever shape and whether or not this read's
+                // room keeps it: an earlier "gone" for an id answered like this is no longer
+                // the newest word (#1365 review).)
+                saw.push(id.clone());
                 if !wanted(&event) {
                     // (A series the read expected — by name or from a listing — that came back
                     // as something it isn't any more, an out-of-window single, is a kind the

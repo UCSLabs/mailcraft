@@ -1026,10 +1026,11 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
-    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
+    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut saw, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
     assert!(gone.is_empty() && flipped.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert_eq!(saw, ["old", "now"], "an id the server answered is a sighting whether or not the read keeps it");
 }
 
 /// A series the engine still holds that the server turned into an out-of-window single: keeping
@@ -1044,21 +1045,23 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let ids = ["s-1".to_owned()];
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut room, &known, &known, &|e| e.kind == RemoteEventKind::SeriesMaster
+    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut saw, &mut room, &known, &known, &|e| e.kind == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
     assert_eq!(flipped, ["s-1"], "the whole read has the item and it isn't a series any more");
     assert!(gone.is_empty(), "an item the read has is not a 'no such item'");
+    assert_eq!(saw, ["s-1"], "a flipped id was answered all the same: the server has it");
     // (An id the listing brought counts too, not only the ones asked about by name.)
     let single = RemoteEvent { id: "s-2".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut flipped) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&["s-2".to_owned()], items, &mut out, &mut gone, &mut flipped, &mut room, &[], &["s-2".to_owned()], &|e| e.kind
+    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&["s-2".to_owned()], items, &mut out, &mut gone, &mut flipped, &mut saw, &mut room, &[], &["s-2".to_owned()], &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty() && gone.is_empty());
     assert_eq!(flipped, ["s-2"], "a listed expected series that turned single is reported the same way");
+    assert_eq!(saw, ["s-2"]);
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.

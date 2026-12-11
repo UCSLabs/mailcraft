@@ -3773,6 +3773,11 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // away (Graph never calls one complete): one empty answer is no reason to lose every calendar.
     let none_listed = kind == mailcraft_model::AccountKind::Jmap && download.complete && download.calendars.is_empty();
     let mut download = download.clone();
+    // (What the list itself named its main calendar, before `tidy()` left only the first claim:
+    // when that first claim turns out to be a public one refused below, an ordinary claim it
+    // cleared along the way is the list's newest word on the main calendar again (#1365
+    // review).)
+    let main_before: Vec<String> = download.calendars.iter().filter(|calendar| calendar.main).map(|calendar| calendar.id.clone()).collect();
     download.tidy();
     // Calendars opened by address (#70) come from the host, never from a server's list, and
     // only for an address the owner opened under this account.
@@ -3812,6 +3817,16 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         // the sweep below would remove the own calendar standing there with its events — the very
         // loss the refusal is there to prevent (#1270 review).)
         download.complete = false;
+        // (The refused claim may have been the first of two claims, whose tidied-away companion
+        // the list also named main: with no claim standing, the list would be read as one that
+        // never said and its ordinary descriptors left unsettled. The list did say; the other
+        // claim stands (#1365 review). A list whose only main claim was the refused one still
+        // says nothing.)
+        if !download.calendars.iter().any(|calendar| calendar.main)
+            && let Some(main) = download.calendars.iter_mut().find(|calendar| main_before.contains(&calendar.id))
+        {
+            main.main = true;
+        }
     }
     // A list that doesn't say which calendar is the main one can't be told from the calendar
     // that is here already (its events would come a second time, under another calendar's

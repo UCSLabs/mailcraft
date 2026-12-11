@@ -1076,6 +1076,50 @@ fn a_refused_public_main_leaves_the_ordinary_descriptors_unsettled() {
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
 }
 
+/// One list claims the main calendar twice: a public folder that may not claim it at all, and
+/// the account's own. The tidying keeps the first claim and clears the second; the refusal then
+/// takes the first away — but the list did say which calendar is its main one, and the ordinary
+/// descriptor is applied as such instead of being left unsettled by the no-main policy (#1365
+/// review).
+#[test]
+fn a_refused_public_main_yields_the_main_to_the_ordinary_claim_beside_it() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "a refused descriptor keeps the list from being taken whole: {answer}");
+    let main = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id.is_empty())
+        .expect("the refused public claim yields the main to the list's other one");
+    assert!(main.visible, "the ordinary descriptor was applied as the main calendar: {main:?}");
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270
