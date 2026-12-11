@@ -672,7 +672,7 @@ fn legacy_state(keys: &RandomState, s: &Session, id: &str, params: &Value, plann
                 // A skipped day is still the target the command resolves (deleting a day the
                 // series already skips is a no-op that succeeds): keep its intrinsic key.
                 Part::One(intrinsic) => Some((intrinsic, occurrence.shown)),
-                Part::Series => return None,
+                Part::Series | Part::Following(_) => return None,
             }
         }
         None => None,
@@ -716,6 +716,10 @@ fn legacy_state(keys: &RandomState, s: &Session, id: &str, params: &Value, plann
         Part::Series => out.0.write_u8(0),
         Part::One(day) => {
             out.0.write_u8(1);
+            written(&mut out, &day)?;
+        }
+        Part::Following(day) => {
+            out.0.write_u8(2);
             written(&mut out, &day)?;
         }
     }

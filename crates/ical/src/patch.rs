@@ -1,0 +1,416 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! An event changed here, written into the document a calendar server sent (#209 D6):
+//! only the properties that changed here are replaced; every other line of the document (alarms,
+//! attachments, another program's own properties, the zones it names) is kept as it came, folded
+//! as it came (RFC 5545 section 3.1).
+
+/// The properties of the event that are always written anew: the stamps of a change.
+const STAMPS: [&str; 2] = ["DTSTAMP", "LAST-MODIFIED"];
+
+/// Most alarms looked at for the one the reminder is (as many as the reader keeps).
+const MAX_ALARMS: usize = 16;
+
+/// Most lines a document may have to be changed here (a document is at most a megabyte).
+const MAX_LINES: usize = 100_000;
+
+/// One content line with the lines folded into it, as they came, and its name in upper case.
+struct Group<'a> {
+    lines: Vec<&'a str>,
+    name: String,
+}
+
+fn groups(doc: &str) -> Option<Vec<Group<'_>>> {
+    let mut out: Vec<Group<'_>> = Vec::new();
+    for (n, line) in doc.split('\n').enumerate() {
+        if n >= MAX_LINES {
+            return None;
+        }
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line.starts_with([' ', '\t']) {
+            // (A folded line goes with the one before; one with none before is no document.)
+            out.last_mut()?.lines.push(line);
+            continue;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        let name = line.split([':', ';']).next().unwrap_or_default().trim().to_ascii_uppercase();
+        out.push(Group { lines: vec![line], name });
+    }
+    Some(out)
+}
+
+/// The value of a group's first line after its name and parameters (`BEGIN:VEVENT` → `VEVENT`).
+fn value<'a>(g: &Group<'a>) -> &'a str {
+    g.lines.first().and_then(|l| l.split_once(':')).map(|(_, v)| v.trim()).unwrap_or_default()
+}
+
+/// The components a document's groups are in, for each group: the path of `BEGIN`s it is under.
+fn paths(groups: &[Group<'_>]) -> Option<Vec<Vec<String>>> {
+    let mut stack: Vec<String> = Vec::new();
+    let mut out = Vec::with_capacity(groups.len());
+    for g in groups {
+        match g.name.as_str() {
+            "BEGIN" => {
+                out.push(stack.clone());
+                if stack.len() >= 16 {
+                    return None;
+                }
+                stack.push(value(g).to_ascii_uppercase());
+            }
+            "END" => {
+                let ends = value(g).to_ascii_uppercase();
+                if stack.last() != Some(&ends) {
+                    return None;
+                }
+                stack.pop();
+                out.push(stack.clone());
+            }
+            _ => out.push(stack.clone()),
+        }
+    }
+    stack.is_empty().then_some(out)
+}
+
+fn is_event(path: &[String]) -> bool {
+    path.len() == 2 && path.first().is_some_and(|c| c == "VCALENDAR") && path.get(1).is_some_and(|c| c == "VEVENT")
+}
+
+/// Whether a group is a line of one of the event's alarms, or begins or ends one.
+fn in_alarm(g: &Group<'_>, path: &[String]) -> bool {
+    path.get(2).is_some_and(|c| c == "VALARM")
+        || (is_event(path) && matches!(g.name.as_str(), "BEGIN" | "END") && value(g).eq_ignore_ascii_case("VALARM"))
+}
+
+fn events(groups: &[Group<'_>]) -> usize {
+    groups.iter().filter(|g| g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT")).count()
+}
+
+/// A document's zones: each one's `TZID` and the groups of its block.
+fn zones(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(String, std::ops::Range<usize>)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < groups.len() {
+        let top = paths.get(at).is_some_and(|p| p.len() == 1);
+        if top && groups.get(at).is_some_and(|g| g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VTIMEZONE")) {
+            let start = at;
+            let mut tzid = String::new();
+            while at < groups.len() {
+                let Some(g) = groups.get(at) else { break };
+                if g.name == "TZID" && paths.get(at).is_some_and(|p| p.len() == 2) {
+                    tzid = value(g).to_string();
+                }
+                at += 1;
+                if g.name == "END" && value(g).eq_ignore_ascii_case("VTIMEZONE") && paths.get(at - 1).is_some_and(|p| p.len() == 1) {
+                    break;
+                }
+            }
+            out.push((tzid, start..at));
+            continue;
+        }
+        at += 1;
+    }
+    out
+}
+
+/// The groups of the alarm of `groups` that MailCraft shows as the event's reminder: the first
+/// the reader takes one from. Each is read by itself, with the event's times and the zones.
+fn reminder_alarm(groups: &[Group<'_>], paths: &[Vec<String>]) -> Option<std::ops::Range<usize>> {
+    let mut alarms: Vec<std::ops::Range<usize>> = Vec::new();
+    let mut start = None;
+    for (at, (g, p)) in groups.iter().zip(paths).enumerate() {
+        if !is_event(p) || !in_alarm(g, p) {
+            continue;
+        }
+        if g.name == "BEGIN" {
+            start = Some(at);
+        } else if let Some(from) = start.take() {
+            alarms.push(from..at + 1);
+            if alarms.len() >= MAX_ALARMS {
+                break;
+            }
+        }
+    }
+    let lines = |range: std::ops::Range<usize>| groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().copied());
+    let times = groups.iter().zip(paths).filter(|(g, p)| is_event(p) && TIMES.contains(&g.name.as_str())).flat_map(|(g, _)| g.lines.iter().copied());
+    let mut head: Vec<&str> = vec!["BEGIN:VCALENDAR"];
+    head.extend(zones(groups, paths).into_iter().flat_map(|(_, range)| lines(range)));
+    head.push("BEGIN:VEVENT");
+    head.extend(times);
+    alarms.into_iter().find(|alarm| {
+        let mut doc = head.clone();
+        doc.extend(lines(alarm.clone()));
+        doc.extend(["END:VEVENT", "END:VCALENDAR", ""]);
+        crate::parse(&doc.join("\r\n"), &|_| 0).events.first().is_some_and(|e| e.reminder_minutes.is_some())
+    })
+}
+
+/// The properties that say when the event is: named together in what changed, or not at all.
+pub const TIMES: [&str; 3] = ["DTSTART", "DTEND", "DURATION"];
+
+/// `raw` (the server's document of one event) with the event's `changed` properties (`SUMMARY`,
+/// [`TIMES`], `CATEGORIES`…) taken from `fresh` (a document [`crate::write_in`] made of the event
+/// as it is now), its stamps new, its `SEQUENCE` one higher, and, with the times or `EXDATE` (which
+/// names its days in a zone), the zones `fresh` names that `raw` lacks added; everything else as it
+/// came. `VALARM` gives the alarm that is the reminder the trigger of `fresh`'s (added when there is
+/// none, dropped when `fresh` has none); every other alarm stays. `None` when either is not a whole
+/// calendar of exactly one event (a series with changed occurrences is not changed this way).
+pub fn patch_event(raw: &str, fresh: &str, changed: &[&str]) -> Option<String> {
+    let (old, new) = (groups(raw)?, groups(fresh)?);
+    let (old_paths, new_paths) = (paths(&old)?, paths(&new)?);
+    let top = |p: &Vec<String>| is_event(p);
+    if events(&old) != 1 || events(&new) != 1 || !old_paths.iter().any(top) || !new_paths.iter().any(top) {
+        return None;
+    }
+    let wanted = |g: &Group<'_>, p: &[String]| is_event(p) && (STAMPS.contains(&g.name.as_str()) || changed.contains(&g.name.as_str()));
+    let alarms = changed.contains(&"VALARM");
+    let new_alarm: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| alarms && in_alarm(g, p)).map(|(g, _)| g).collect();
+    let mut trigger = new_alarm.iter().find(|g| g.name == "TRIGGER");
+    let stays = trigger.is_some();
+    let reminder = if alarms { reminder_alarm(&old, &old_paths) } else { None };
+    // (A new one goes before the others: the reader takes the first as the reminder.)
+    let mut adding = if reminder.is_none() { new_alarm.as_slice() } else { &[] };
+    let taken: Vec<&Group<'_>> = new.iter().zip(&new_paths).filter(|(g, p)| wanted(g, p)).map(|(g, _)| g).collect();
+    let have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
+    // (A skipped day is named in the series' zone, as `fresh` names it.)
+    let zoned = changed.contains(&"DTSTART") || changed.contains(&"EXDATE");
+    let missing: Vec<std::ops::Range<usize>> = if zoned { zones(&new, &new_paths) } else { Vec::new() }
+        .into_iter()
+        .filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid))
+        .map(|(_, r)| r)
+        .collect();
+    let sequence = old
+        .iter()
+        .zip(&old_paths)
+        .find(|(g, p)| is_event(p) && g.name == "SEQUENCE")
+        .and_then(|(g, _)| value(g).parse::<u32>().ok())
+        .map_or(1, |n| n.saturating_add(1));
+    let mut out = String::with_capacity(raw.len().saturating_add(fresh.len()));
+    let mut push = |line: &str| {
+        out.push_str(line);
+        out.push_str("\r\n");
+    };
+    for (at, (g, path)) in old.iter().zip(&old_paths).enumerate() {
+        let opens_event = g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT");
+        if opens_event {
+            for range in &missing {
+                for line in new.get(range.clone()).into_iter().flatten().flat_map(|g| g.lines.iter()) {
+                    push(line);
+                }
+            }
+        }
+        // (The END of the event is the event's own line: its path is the calendar's.)
+        let closes_event = g.name == "END" && value(g).eq_ignore_ascii_case("VEVENT") && path.len() == 1;
+        if closes_event || (g.name == "BEGIN" && in_alarm(g, path) && is_event(path)) {
+            for line in std::mem::take(&mut adding).iter().flat_map(|g| g.lines.iter()) {
+                push(line);
+            }
+        }
+        if closes_event {
+            for line in taken.iter().flat_map(|g| g.lines.iter()) {
+                push(line);
+            }
+            push(&format!("SEQUENCE:{sequence}"));
+        }
+        if reminder.as_ref().is_some_and(|r| r.contains(&at)) {
+            // The reminder: all of it stays but when it goes off, and that it was seen.
+            if !stays || (path.len() == 3 && g.name == "ACKNOWLEDGED") {
+                continue;
+            }
+            if path.len() == 3 && g.name == "TRIGGER" {
+                for line in trigger.take().into_iter().flat_map(|t| t.lines.iter()) {
+                    push(line);
+                }
+                continue;
+            }
+        }
+        let replaced = wanted(g, path) || (is_event(path) && g.name == "SEQUENCE");
+        if !replaced {
+            for line in &g.lines {
+                push(line);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// What becomes of one changed day of a series (a `VEVENT` with a `RECURRENCE-ID`) in
+/// [`patch_series`].
+pub enum Instance<'a> {
+    /// Kept as it came.
+    Keep,
+    /// Gone (the series skips the day, or no longer has it).
+    Drop,
+    /// Its `changed` properties taken from `fresh`, as [`patch_event`] takes them.
+    Patch { fresh: &'a str, changed: Vec<&'static str> },
+}
+
+/// The groups of each top-level `VEVENT` of a document: where it begins and ends, and the value of
+/// its `RECURRENCE-ID` (`None` for the series itself).
+fn event_blocks(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(std::ops::Range<usize>, Option<String>)> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut rid = None;
+    for (at, (g, p)) in groups.iter().zip(paths).enumerate() {
+        if p.len() == 1 && g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT") {
+            (start, rid) = (Some(at), None);
+        } else if is_event(p) && g.name == "RECURRENCE-ID" && rid.is_none() {
+            rid = Some(unfolded(g).split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default());
+        } else if p.len() == 1
+            && g.name == "END"
+            && value(g).eq_ignore_ascii_case("VEVENT")
+            && let Some(from) = start.take()
+        {
+            out.push((from..at.saturating_add(1), rid.take()));
+        }
+    }
+    out
+}
+
+/// A group's lines unfolded into one.
+fn unfolded(g: &Group<'_>) -> String {
+    let mut out = String::new();
+    for (n, line) in g.lines.iter().enumerate() {
+        out.push_str(if n == 0 { line } else { line.get(1..).unwrap_or_default() });
+    }
+    out
+}
+
+/// A document of `groups`' calendar line, its zones and the groups of `block`, for
+/// [`patch_event`] to change one event of several by.
+fn alone(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usize>) -> String {
+    let mut out = String::from("BEGIN:VCALENDAR\r\n");
+    let lines = |range: std::ops::Range<usize>| groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().copied()).collect::<Vec<_>>();
+    for (_, range) in zones(groups, paths) {
+        for line in lines(range) {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    for line in lines(block) {
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out.push_str("END:VCALENDAR\r\n");
+    out
+}
+
+/// The lines of the one `VEVENT` of `doc`, and its zones whose `TZID` isn't in `have`.
+fn taken_apart(doc: &str, have: &[String]) -> Option<(Vec<String>, Vec<(String, Vec<String>)>)> {
+    let groups = groups(doc)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().next()?;
+    let lines = |range: std::ops::Range<usize>| -> Vec<String> {
+        groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter().map(|l| (*l).to_string())).collect()
+    };
+    let zones =
+        zones(&groups, &paths).into_iter().filter(|(tzid, _)| !tzid.is_empty() && !have.contains(tzid)).map(|(tzid, r)| (tzid, lines(r))).collect();
+    Some((lines(block), zones))
+}
+
+/// The `RECURRENCE-ID` line for the occurrence `apart` days after the start of the series in `raw`,
+/// written as its `DTSTART` is (a zone's clock, UTC, a day, or a floating time), so that the
+/// server knows which occurrence is meant. `None` when `raw` has no series with a start.
+pub fn recurrence_id(raw: &str, apart: i64) -> Option<String> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
+    let start =
+        groups.get(block.clone())?.iter().zip(paths.get(block)?).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))?;
+    let (head, value) = start.split_once(':')?;
+    let value = value.trim();
+    let number = |range: std::ops::Range<usize>| value.get(range).filter(|t| t.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
+    let (month, day) = (u8::try_from(number(4..6)?).ok()?, u8::try_from(number(6..8)?).ok()?);
+    let day = mailcraft_time::Date::new(number(0..4)?, month, day)?.add_days(apart);
+    let rest = value.get(8..).unwrap_or_default();
+    let params = head.get("DTSTART".len()..).unwrap_or_default();
+    Some(format!("RECURRENCE-ID{params}:{:04}{:02}{:02}{rest}", day.year, day.month, day.day))
+}
+
+/// `raw`, the server's document of a series with or without changed days of its own, with the
+/// series itself changed as [`patch_event`] changes one event (its `changed` properties from
+/// `master`), each changed day as `instance` says of its `RECURRENCE-ID` value, and the days of
+/// `added` (a document of the day as [`crate::write_in`] made it, with the series' `UID`, and its
+/// `RECURRENCE-ID` line) written in after the others. Every other line stays as it came, the zones
+/// any of them names that `raw` lacks are added. `None` when `raw` is not a calendar with exactly
+/// one series, or a part can't be written.
+pub fn patch_series<'a>(raw: &str, master: (&str, &[&str]), instance: &dyn Fn(&str) -> Instance<'a>, added: &[(&str, String)]) -> Option<String> {
+    let old = groups(raw)?;
+    let old_paths = paths(&old)?;
+    let blocks = event_blocks(&old, &old_paths);
+    if blocks.iter().filter(|(_, rid)| rid.is_none()).count() != 1 || blocks.len() != events(&old) {
+        return None;
+    }
+    let mut have: Vec<String> = zones(&old, &old_paths).into_iter().map(|(tzid, _)| tzid).collect();
+    let mut missing: Vec<Vec<String>> = Vec::new();
+    let mut take = |doc: &str, have: &mut Vec<String>| -> Option<Vec<String>> {
+        let (lines, zones) = taken_apart(doc, have)?;
+        for (tzid, lines) in zones {
+            have.push(tzid);
+            missing.push(lines);
+        }
+        Some(lines)
+    };
+    // What each block becomes: its lines, or none.
+    let mut written: Vec<Option<Vec<String>>> = Vec::with_capacity(blocks.len());
+    for (block, rid) in &blocks {
+        let own = || -> Vec<String> { old.get(block.clone()).into_iter().flatten().flat_map(|g| g.lines.iter().map(|l| (*l).to_string())).collect() };
+        let doc = |fresh: &str, changed: &[&str]| patch_event(&alone(&old, &old_paths, block.clone()), fresh, changed);
+        written.push(match rid {
+            None => Some(take(&doc(master.0, master.1)?, &mut have)?),
+            Some(rid) => match instance(rid) {
+                Instance::Keep => Some(own()),
+                Instance::Drop => None,
+                Instance::Patch { fresh, changed } => Some(take(&doc(fresh, &changed)?, &mut have)?),
+            },
+        });
+    }
+    let mut more: Vec<Vec<String>> = Vec::new();
+    for (fresh, rid_line) in added {
+        let mut lines = take(fresh, &mut have)?;
+        if lines.len() < 2 {
+            return None;
+        }
+        lines.retain(|l| !l.to_ascii_uppercase().starts_with("RECURRENCE-ID"));
+        lines.insert(1, rid_line.clone());
+        more.push(lines);
+    }
+    let mut out = String::with_capacity(raw.len().saturating_add(1024));
+    let mut push = |line: &str| {
+        out.push_str(line);
+        out.push_str("\r\n");
+    };
+    let first = blocks.first().map(|(b, _)| b.start)?;
+    let mut at = 0;
+    while at < old.len() {
+        if at == first {
+            for line in missing.iter().flatten() {
+                push(line);
+            }
+        }
+        if let Some(n) = blocks.iter().position(|(b, _)| b.start == at) {
+            for line in written.get(n).into_iter().flatten().flatten() {
+                push(line);
+            }
+            at = blocks.get(n).map_or(at + 1, |(b, _)| b.end);
+            continue;
+        }
+        let Some(g) = old.get(at) else { break };
+        let ends = g.name == "END" && old_paths.get(at).is_some_and(Vec::is_empty);
+        if ends {
+            for line in more.iter().flatten() {
+                push(line);
+            }
+        }
+        for line in &g.lines {
+            push(line);
+        }
+        at += 1;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+#[path = "patch_tests.rs"]
+mod tests;

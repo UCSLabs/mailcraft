@@ -561,6 +561,12 @@ msgid "A calendar change couldn't be sent yet and will be tried again: {error}"
 msgstr "Uma alteração de calendário ainda não pôde ser enviada e será tentada de novo: {error}"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "O calendário de um servidor de calendário aceita compromissos a partir daqui, mas ainda não reuniões: o servidor poderia enviar convites por conta própria. Mantenha a reunião num calendário neste computador."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -746,6 +752,18 @@ msgstr "Uma reunião não pode ser movida para o calendário de outra caixa: iss
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Uma reunião é encaminhada para no máximo {n} pessoas de uma vez."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Uma reunião num servidor de calendário ainda não pode ser alterada a partir daqui: altere-a no servidor."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "Uma reunião num servidor de calendário ainda não pode ser eliminada a partir daqui: o servidor poderia enviar cancelamentos por si próprio."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -907,6 +925,16 @@ msgstr "Uma ligação segura com o servidor não pôde ser estabelecida. Escreva
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Uma série e um dos seus dias estão ambos nomeados; nada foi alterado."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "A series kept by the server of {who} can be changed for one day or for all of it from here, not from one day on yet."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "A series on a calendar server with a day changed on its own can't be moved or repeat otherwise from here yet: change it on the server."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -1919,6 +1947,12 @@ msgstr "Um ID de aplicação são letras, dígitos, pontos e traços"
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "Um compromisso marcado como particular mostra só que está ocupado. Ninguém convidado é nomeado."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "Um compromisso num servidor de calendário ainda não pode ser movido daqui para outro calendário."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -13524,6 +13558,12 @@ msgstr "Ativado"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "No Wayland, reinicie o MailCraft após ativar esta opção. É preciso um servidor X11/XWayland alcançável e uma bandeja do sistema."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Num servidor de calendário, por enquanto só é possível alterar a partir daqui o título, a hora, o local, a descrição, o lembrete, as categorias, a privacidade e a repetição de uma marcação: altere o resto no servidor."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -20245,8 +20285,14 @@ msgstr "O calendário \"{name}\" está num servidor JMAP: esta versão lê-o, ma
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
-msgstr "O calendário \"{name}\" está num servidor de calendário: esta versão o lê, mas ainda não pode enviar alterações para ele."
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "O calendário \"{name}\" está num servidor de calendário: esta versão ainda não pode enviar essa alteração para ele."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "O calendário \"{name}\" no servidor de calendário só pode ser lido: o servidor não deixa esta conta alterá-lo."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20385,6 +20431,20 @@ msgstr ""
 "O calendário de {name} está na sua lista de calendários agora, porque foi compartilhado consigo e aceito. Também o abriu pelo endereço, então está lá duas vezes.\n"
 "\n"
 "Remover a cópia aberta pelo endereço? A outra permanece, e nada no servidor muda."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -22629,6 +22689,17 @@ msgid "This account's sign-in never goes to these servers: they need a password 
 msgstr "As credenciais desta conta nunca vão para estes servidores: precisam de uma palavra-passe própria."
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+msgid "This and Following"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
+msgstr "O documento desta marcação do servidor de calendário não é guardado neste computador, pelo que não pode ser alterado a partir daqui: altere-o no servidor."
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "This attachment could not be previewed."
@@ -22843,6 +22914,11 @@ msgstr "Esta cópia do MailCraft não se atualiza sozinha."
 #, fuzzy
 msgid "This copy of MailCraft runs in a Flatpak sandbox, where it can't make sure that a file of this kind opens with the right program. Save it with Save As and open it yourself."
 msgstr "Esta cópia do MailCraft roda numa sandbox Flatpak, onde não pode garantir que um ficheiro deste tipo abra com o programa certo. Guarde com Guardar Como e abra por si mesmo."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/remote.rs
+msgid "This day's series isn't here any more: read the calendar again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23496,9 +23572,29 @@ msgstr "Esta regra não pode ser mantida no servidor: {why}. Roda neste computad
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series is still on its way to the account's server. Change it once it is there (in a moment)."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "Esta série ainda está a caminho do servidor da conta. Altere um dos dias quando estiver lá (em um momento)."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series on a calendar server has a day changed on its own from this day on: change the days one by one, or the series on the server."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "This series' document from the calendar server doesn't say when it starts, so one of its days can't be changed from here."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -32482,6 +32578,42 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+#~ msgstr "O calendário de um servidor de calendário aceita a partir daqui só compromissos únicos, ainda não séries. Mantenha a série num calendário neste computador."
+
+#, fuzzy
+#~ msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Um dia de uma série num servidor de calendário alterado à parte ainda não pode ser eliminado a partir daqui: elimine a série inteira, ou esse dia no servidor."
+
+#, fuzzy
+#~ msgid "A series on a calendar server with a day changed on its own can't be changed from here yet: change it on the server."
+#~ msgstr "Uma série num servidor de calendário com um dia alterado à parte ainda não pode ser alterada a partir daqui: altere-a no servidor."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+#~ msgstr "Um dia de uma série num servidor de calendário ainda não pode ser alterado à parte a partir daqui: altere a série inteira, ou esse dia no servidor."
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Uma série ou reunião num servidor de calendário ainda não pode ser alterada daqui: altere-a no servidor."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Num servidor de calendário, só o título, o horário, o local, a descrição, o lembrete, as categorias e a privacidade de um compromisso podem ser alterados daqui por enquanto: altere o resto no servidor."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Um dia de uma série num servidor de calendário ainda não pode ser eliminado daqui: elimine a série inteira, ou esse dia no servidor."
+
+#, fuzzy
+#~ msgid "This appointment's document from the calendar server isn't kept on this computer (it is too large, or was let go of for room), so it can't be changed from here: change it on the server."
+#~ msgstr "O documento desta marcação do servidor de calendário não é guardado neste computador (é demasiado grande ou foi libertado por falta de espaço), pelo que não pode ser alterado a partir daqui: altere-o no servidor."
+
+#, fuzzy
+#~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
+#~ msgstr "O calendário \"{name}\" está num servidor de calendário: esta versão o lê, mas ainda não pode enviar alterações para ele."
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

@@ -1291,9 +1291,11 @@ pub(crate) fn go_ahead(app: &mut MailApp, command: &str, mut params: Value) -> O
     let named = if command == "ui.openWindow" { params.get("event") } else { params.get("event").or(params.get("id")) };
     let event = named.and_then(Value::as_u64).or(app.session.sel.event.filter(|_| command != "ui.openWindow"));
     if opening && let Some(event) = event {
-        let one = params.get("scope").and_then(Value::as_str) == Some("occurrence");
+        let scope = params.get("scope").and_then(Value::as_str);
+        let one = matches!(scope, Some("occurrence" | "following"));
         let day = params.get("occurrence").and_then(Value::as_str).and_then(mailcraft_time::Date::parse_iso).filter(|_| one);
-        app.session.driver.calendar.opened = params.get("scope").is_some().then_some((event, day));
+        app.session.driver.calendar.opened = scope.is_some().then_some((event, day));
+        app.session.driver.calendar.opened_following = scope == Some("following") && day.is_some();
     }
     let opened = if command == "ui.openWindow" { app.run_or_else(command, params.clone()) } else { app.run(command, params.clone()) };
     if opened.is_err() && command == "ui.openWindow" {
@@ -2064,7 +2066,15 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             &[("name", &name), ("day", &crate::dates::long(day))],
         );
         let one = json!({"scope": "occurrence", "occurrence": day.iso()});
-        return Some(Question::new(title, text, tl!("Just This One"), one).or(tl!("The Entire Series"), json!({"scope": "series"})));
+        let question = Question::new(title, text, tl!("Just This One"), one).or(tl!("The Entire Series"), json!({"scope": "series"}));
+        // (From one day on: a series of the mailbox's own, or of a calendar server; an answer is
+        // for one day or all of them. On the series' first day it is the entire series.)
+        let following = id != "calendar.respond" && day > e.start.date && splits(app, e);
+        return Some(if following {
+            question.or(tl!("This and Following"), json!({"scope": "following", "occurrence": day.iso()}))
+        } else {
+            question
+        });
     }
     if opening {
         return None;
@@ -2133,6 +2143,17 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the
 /// form has, and nothing said of which of a series is meant.
+/// Whether the series `e` can be changed from one of its days on: one of the mailbox's own, or an
+/// appointment on a calendar server (`calendar.edit` says why not for any other).
+fn splits(app: &MailApp, e: &mailcraft_model::Event) -> bool {
+    let mailbox = &app.session.mailbox;
+    use mailcraft_engine::cmd::remote;
+    match remote::keeper(mailbox, &e.origin) {
+        None => true,
+        Some(_) => remote::dav_addable(mailbox, e.calendar) && e.attendees.is_empty() && !e.origin.guest,
+    }
+}
+
 fn from_form(id: &str, params: &Value) -> bool {
     id == "calendar.edit" && params.get("title").is_some() && params.get("scope").is_none() && params.get("occurrence").is_none()
 }
@@ -2172,7 +2193,8 @@ pub fn as_opened(app: &mut MailApp, id: &str, params: Value) -> Value {
     if let Some(map) = params.as_object_mut() {
         match day {
             Some(day) => {
-                map.insert("scope".into(), json!("occurrence"));
+                let following = std::mem::take(&mut app.session.driver.calendar.opened_following);
+                map.insert("scope".into(), json!(if following { "following" } else { "occurrence" }));
                 map.insert("occurrence".into(), json!(day.iso()));
             }
             None => {
@@ -3579,6 +3601,10 @@ pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::Hit
         None
     })
 }
+
+#[cfg(test)]
+#[path = "series_following_tests.rs"]
+mod series_following_tests;
 
 #[cfg(test)]
 mod tests {

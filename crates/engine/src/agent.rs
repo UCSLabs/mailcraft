@@ -2688,7 +2688,8 @@ fn legacy_delete(s: &Session, params: &Value) -> Result<Vec<crate::SelectedEvent
     let target = crate::cmd::calendar::resolve_target(s, event, params).map_err(|e| e.to_string())?;
     let day = match target.part {
         crate::cmd::calendar::Part::One(day) => Some(day),
-        crate::cmd::calendar::Part::Series => None,
+        // (From a day on: the series itself is what changes.)
+        crate::cmd::calendar::Part::Series | crate::cmd::calendar::Part::Following(_) => None,
     };
     Ok(vec![crate::SelectedEvent { id: named, day }])
 }

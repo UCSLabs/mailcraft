@@ -77,6 +77,8 @@ pub struct CalendarDriver {
     /// A recurring item that was opened, and what the owner said was meant: one occurrence (its
     /// day) or the series. What is saved from its form is saved for that.
     pub opened: Option<(Id, Option<Date>)>,
+    /// Whether what was said of [`Self::opened`]'s day is "this one and the ones after it".
+    pub opened_following: bool,
     /// When each account's mailbox was last asked for its working hours (milliseconds).
     pub settings_asked: HashMap<Id, f64>,
     /// The state of the mailbox at which the waiting changes were last looked over for ones
