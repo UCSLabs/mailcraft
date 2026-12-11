@@ -226,6 +226,9 @@ pub struct ImapPlace {
 #[serde(rename_all = "camelCase")]
 pub struct SentCopyRetry {
     pub message: Id,
+    /// The number of attachments in the message the worker sent.
+    #[serde(default)]
+    pub attachment_count: usize,
     #[serde(default, skip_serializing_if = "is_false")]
     pub signed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

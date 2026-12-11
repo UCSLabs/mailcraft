@@ -671,7 +671,7 @@ fn unfiled_before_append(result: &mut SyncResult, owed: &[Message], error: &NetE
             // Signed-and-encrypted mail has its own sealed body, kept by the engine.
             let signed = (message.sign_with.is_some() && message.encrypt_with.is_none()) || mailcraft_mime_model::signed_kind(message).is_some();
             let original = message.original.clone().filter(|original| signed && !original.data.is_empty());
-            SentCopyRetry { message: message.id, signed, original }
+            SentCopyRetry { message: message.id, attachment_count: message.attachments.len(), signed, original }
         }));
         if !matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == transport::STOPPED) {
             for message in owed {

@@ -2481,7 +2481,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
         // Removing an attachment while the run was underway invalidated the original.
         if retry.signed
             && let Ok(m) = mb.message_mut(id)
-            && !m.parts_removed
+            && (!m.parts_removed || m.attachments.len() == retry.attachment_count)
         {
             m.original = retry.original.clone();
         }
@@ -2719,9 +2719,11 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
     }
     for id in unplaced {
         let Some(at) = waiting(mb, *id).filter(|at| *at < mb.queued.len()) else { continue };
-        // A refused Sent upload ends only the upload. The message was already sent and
-        // belongs in Sent, with no move to undo.
-        if let Queued::PlaceMessage { copy, from, sent_copy: false, .. } = mb.queued.remove(at) {
+        // The message was already sent. Keep the upload queued in case the server
+        // accepts it on a later Send/Receive, for example after permissions are fixed.
+        if let Some(Queued::PlaceMessage { copy, from, sent_copy: false, .. }) = mb.queued.get(at) {
+            let (copy, from) = (*copy, *from);
+            mb.queued.remove(at);
             super::graph_place::put_back(mb, *id, copy, from);
         }
     }
