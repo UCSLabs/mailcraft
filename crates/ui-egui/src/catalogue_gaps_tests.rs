@@ -6,7 +6,7 @@
 
 use mailcraft_i18n::{Lang, po};
 
-const POS: [(&str, &str); 17] = [
+const POS: [(&str, &str); 18] = [
     ("cs", include_str!("../../i18n/po/cs.po")),
     ("de", include_str!("../../i18n/po/de.po")),
     ("es", include_str!("../../i18n/po/es.po")),
@@ -17,6 +17,7 @@ const POS: [(&str, &str); 17] = [
     ("ja", include_str!("../../i18n/po/ja.po")),
     ("ka", include_str!("../../i18n/po/ka.po")),
     ("nl", include_str!("../../i18n/po/nl.po")),
+    ("no", include_str!("../../i18n/po/no.po")),
     ("pl", include_str!("../../i18n/po/pl.po")),
     ("ro", include_str!("../../i18n/po/ro.po")),
     ("pt_BR", include_str!("../../i18n/po/pt_BR.po")),
