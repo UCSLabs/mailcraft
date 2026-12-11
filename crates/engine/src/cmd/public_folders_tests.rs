@@ -1322,6 +1322,47 @@ fn a_discarded_claim_stays_with_the_row_that_made_it() {
     );
 }
 
+/// Only an Exchange account has public folders to refuse: another server's list that repeats a
+/// main row under a group named like the label is just the tidying dropping a duplicate - the
+/// list keeps its completeness and its complete-list sweep runs (#1365 review).
+#[test]
+fn a_discarded_duplicate_claim_leaves_another_servers_list_whole() {
+    let mut s = Session::empty();
+    let added = s
+        .run("account.add", &json!({"email": "ben@example.org", "imap": {"host": "imap.example.org"}, "smtp": {"host": "smtp.example.org"}}))
+        .unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let stale = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: stale,
+        name: "Old".into(),
+        visible: true,
+        origin: Origin { account, id: "gone-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "own-main".into(),
+                    name: String::new(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    main: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(true), "another server's duplicate row is tidied away, not refused: {answer}");
+    assert!(s.mailbox.calendar(stale).is_none(), "the complete list sweeps the calendar it doesn't name: {:?}", s.mailbox.calendars);
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270

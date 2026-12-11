@@ -3838,12 +3838,14 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             && remote.group == mailcraft_model::PUBLIC_GROUP
             && (remote.main || public_claim.contains(&remote.id) || own_ids.contains(remote.id.as_str())))
     });
-    if download.calendars.len() < kept || discarded_claim {
+    if download.calendars.len() < kept || (exchange && discarded_claim) {
         // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
         // the sweep below would remove the own calendar standing there with its events — the very
         // loss the refusal is there to prevent (#1270 review). A public claim on a row `tidy()`
         // dropped as a duplicate is refused the same way, though no row is left to drop (#1365
-        // review).)
+        // review) — on an Exchange account only: another server's group named like the label is
+        // nobody's mirror, and its duplicate row is just the tidying doing its usual work
+        // (#1365 review).)
         download.complete = false;
         // (The refused claim may have been the first of two claims, whose tidied-away companion
         // the list also named main: with no claim standing, the list would be read as one that

@@ -1576,6 +1576,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 // whatever it shows it as (#1365 review).)
                 if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) && sighted.insert(item.id.clone()) {
                     sightings.push(item.id.clone());
+                    // (A view sighting comes after any by-name "no such item" of the same read -
+                    // the two readings conflict and the later stands, as it does on the whole
+                    // answer: the confirmation steps aside and the deletion waits (#1365
+                    // review).)
+                    if let Some(at) = confirmed.iter().position(|gone| *gone == item.id) {
+                        confirmed.swap_remove(at);
+                    }
                 }
                 if listed.len().saturating_add(reused.len()) >= left {
                     // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
@@ -2211,12 +2218,17 @@ fn took(
                 // isn't whole. One asked about by name — a series the engine still holds — is
                 // accounted for by the `gone` entry itself: saying it goes is a whole answer
                 // (#1270 review).)
-                if !known.iter().any(|k| k == id) {
+                let by_name = known.iter().any(|k| k == id);
+                if !by_name {
                     whole = false;
                 }
                 // (Recorded as the read's, and with the sightings: a request that fails after
-                // this answer must not discard the confirmation it already got (#1365 review).)
-                confirmed.push(id.clone());
+                // this answer must not discard the confirmation it already got. Only one asked
+                // about by name confirms: a probe-listed miss is a listing that shifted, which
+                // the whole answer keeps out of `gone` too (#1365 review).)
+                if by_name {
+                    confirmed.push(id.clone());
+                }
                 gone.push(id.clone());
             }
             directory::Got::Failed => whole = false,

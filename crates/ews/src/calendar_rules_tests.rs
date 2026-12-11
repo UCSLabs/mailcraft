@@ -1676,6 +1676,91 @@ fn a_confirmation_before_the_fall_holds_the_deletion() {
     assert_eq!(out.events[0].gone, ["m"], "the retry heard 'no such item' for m before it fell: the newest word on m holds the deletion");
 }
 
+/// The retry's by-name read answered "no such item" for a carried deletion; the view then
+/// listed the id anyway, and the request after that page fell. The view sighting is later than
+/// the confirmation - two readings of one read that conflict, and the later stands, exactly as
+/// on the whole answer: the deletion waits (#1365 review).
+#[test]
+fn a_view_that_names_the_id_after_the_confirmation_withdraws_it() {
+    let single = r#"<t:CalendarItem><t:ItemId Id="m" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (A view page that isn't the last one: the walk splits and asks again.)
+    let page = response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="false"><t:Items>{single}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    );
+    // (The listing names nothing; the by-name read says there is no such item; the view lists
+    // m on a page that isn't last; the next window's request falls.)
+    let server = Script::new(&[view(""), whole(&[None]), page]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["m".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert!(out.events[0].gone.is_empty(), "the view listed m after the by-name miss: the later word withdraws the deletion");
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the failed walk brings nothing: the cut read's bodies stand"
+    );
+}
+
+/// The retry's plain listing named a carried deletion and its whole read then answered "no such
+/// item" for it - a listing that shifted, not a by-name lookup: the whole answer keeps such a
+/// miss out of `gone`, and so must the failed read. The listing's sighting withdraws the
+/// deletion; the miss confirms nothing that outlives the fall (#1365 review).
+#[test]
+fn a_probe_listed_miss_confirms_nothing_when_the_read_falls() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (The listing names m; the whole read answers it gone; the view request falls.)
+    let server = Script::new(&[view(&named("m")), whole(&[None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert!(
+        out.events[0].gone.is_empty(),
+        "a probe-listed miss is a shifted listing, not a by-name confirmation: the listing's sighting withdraws the deletion"
+    );
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the failed read brings nothing: the cut read's bodies stand"
+    );
+}
+
 /// The retry's listing names a carried deletion, then the server turns busy and stays busy: the
 /// read stops and hands its results on as they are. Stopping is no reason to forget what the
 /// read saw — the sighting withdraws the carried deletion before the stop goes up, and the held
