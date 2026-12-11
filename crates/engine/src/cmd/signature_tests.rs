@@ -695,3 +695,35 @@ fn a_reply_gets_its_signature_back_above_the_quoted_original() {
         run(&mut s, "compose.discard", json!({}));
     }
 }
+
+/// Taking the signature out for an account without one leaves the caret where it was in the text
+/// above it, with the blank line above the signature gone (review of #2712).
+#[test]
+fn taking_the_signature_out_leaves_the_caret_where_it_was() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    run(&mut s, "mail.new", json!({"account": a, "body": "Hello world"}));
+    run(&mut s, "compose.select", json!({"from": 1}));
+    run(&mut s, "compose.set", json!({"account": none, "from": ""}));
+    let c = s.compose.as_ref().unwrap();
+    assert_eq!((c.body.plain().as_str(), c.body.selection().head), ("Hello world", 1));
+    run(&mut s, "compose.type", json!({"text": "X"}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain(), "HXello world");
+}
+
+/// In a new message, a pasted opening line of an original is the owner's text: the signature of
+/// the account it is moved to goes after all of it, as it does in a message started there
+/// (review of #2712).
+#[test]
+fn in_a_new_message_the_signature_goes_after_a_pasted_original_line() {
+    let mut s = session();
+    let a = account(&s);
+    let none = run(&mut s, "account.add", json!({"email": "bo@example.org", "name": "Bo"}))["id"].as_u64().unwrap();
+    run(&mut s, "signature.defaults", json!({"account": none, "new": ""}));
+    let text = "Hi\n\n-----Original Message-----\nThis is my text\nBye";
+    run(&mut s, "mail.new", json!({"account": none, "body": text}));
+    run(&mut s, "compose.set", json!({"account": a, "from": ""}));
+    assert_eq!(s.compose.as_ref().unwrap().body.plain(), format!("{text}\n\nAvery Quinn\nLumen Studio"));
+}

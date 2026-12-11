@@ -286,7 +286,12 @@ fn take_signature_out(c: &mut Compose) -> Result<(), CmdError> {
     });
     put_signature(c, None, 0)?;
     if let Some(at) = blank {
+        // The caret and the selection stay in the text where they were (a deletion leaves the
+        // caret where it was made).
+        let was = c.body.selection();
         c.body.delete(at, at + 1).map_err(|e| fail(e.to_string()))?;
+        let moved = |p: usize| if p > at { p - 1 } else { p };
+        c.body.select(moved(was.anchor), moved(was.head)).map_err(|e| fail(e.to_string()))?;
     }
     Ok(())
 }
@@ -298,9 +303,13 @@ fn is_original_line(line: &str) -> bool {
 }
 
 /// Put `sig` in a message that has none because its account had none, where a message started
-/// with it has it: after the owner's text with a blank line above it, and above an original
-/// quoted in the text.
+/// with it has it: after the owner's text with a blank line above it, and in a reply or forward
+/// MailCraft wrote with its original quoted in the text, above that original.
 fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> {
+    // Only such a reply or forward has its original in the text: in a new message, a pasted
+    // opening line is the owner's text like any other (as for the spelling check). An HTML
+    // original is not in the text.
+    let quoted_in_text = is_response(c.mode) && c.quote.is_none();
     let paragraphs = c.body.text().paragraphs();
     let start_of = |i: usize| paragraphs.iter().take(i).map(|p| p.chars() + 1).sum::<usize>();
     // The blank line above the original quoted in the text: it stays above the signature, and
@@ -309,6 +318,7 @@ fn put_signature_back(c: &mut Compose, sig: &Signature) -> Result<(), CmdError> 
         .iter()
         .enumerate()
         .skip(1)
+        .filter(|_| quoted_in_text)
         .find(|(i, p)| is_original_line(&p.text()) && i.checked_sub(1).and_then(|b| paragraphs.get(b)).is_some_and(|b| b.chars() == 0))
         .map(|(i, _)| start_of(i.saturating_sub(1)));
     let end = c.body.text().len();
