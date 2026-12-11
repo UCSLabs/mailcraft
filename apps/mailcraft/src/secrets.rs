@@ -89,16 +89,22 @@ mod os {
     /// KDE's Secret Service (ksecretd) can answer a search with one item twice, under the same
     /// path; the store then calls it ambiguous, and a sign-in that is kept would read as none: the
     /// account left out of every Send/Receive without a word. Entries that agree are one secret;
-    /// ones that don't are none, as before, and the log says so (never what they hold).
-    pub(super) fn agreed(found: &[Entry]) -> Option<String> {
-        let mut held = found.iter().map(Entry::get_password);
-        let first = held.next()?.ok()?;
+    /// ones that don't are none, as before, and the log says so (never what they hold). One the
+    /// store couldn't read for its own sake (locked, or not reached) is that store's trouble, and
+    /// is handed back, to be told as any other (#2622 review).
+    pub(super) fn agreed(found: &[Entry]) -> Result<Option<String>, StoreTrouble> {
+        let held: Vec<_> = found.iter().map(Entry::get_password).collect();
+        if let Some(t) = held.iter().find_map(|got| got.as_ref().err().and_then(trouble)) {
+            return Err(t);
+        }
+        let mut held = held.into_iter();
+        let Some(Ok(first)) = held.next() else { return Ok(None) };
         if held.all(|other| other.is_ok_and(|other| other == first)) {
             log::debug!("credential store: one entry found {} times; they agree", found.len());
-            Some(first)
+            Ok(Some(first))
         } else {
             log::warn!("credential store: one entry found {} times, and they don't agree: not used", found.len());
-            None
+            Ok(None)
         }
     }
 
@@ -125,7 +131,13 @@ mod os {
 
         /// Remember why the store couldn't be used, when that is what `e` says.
         pub(super) fn note(&self, e: &Error) {
-            let Some(t) = trouble(e) else { return };
+            if let Some(t) = trouble(e) {
+                self.note_trouble(t);
+            }
+        }
+
+        /// Remember that the store couldn't be used, and why.
+        fn note_trouble(&self, t: StoreTrouble) {
             if let Ok(mut kept) = self.trouble.lock() {
                 *kept = Some(t);
             }
@@ -158,8 +170,24 @@ mod os {
         fn read(&self, key: &str, part: &str) -> Option<String> {
             let entry = self.entry(key, part)?;
             match entry.get_password() {
-                Err(Error::Ambiguous(found)) => agreed(&found),
+                Err(Error::Ambiguous(found)) => agreed(&found).map_err(|t| self.note_trouble(t)).ok().flatten(),
                 got => got.map_err(|e| self.note(&e)).ok(),
+            }
+        }
+
+        /// Whether anything is kept under `<key>#<part>` at all, readable or not: entries found
+        /// more than once that don't agree, or one that can't be decoded, are still there to be
+        /// swept away (#2622 review). One the store can't be asked about is noted, and isn't.
+        fn present(&self, key: &str, part: &str) -> bool {
+            let Some(entry) = self.entry(key, part) else { return false };
+            match entry.get_password() {
+                Ok(_) | Err(Error::Ambiguous(_)) => true,
+                Err(Error::NoEntry) => false,
+                Err(e) if trouble(&e).is_some() => {
+                    self.note(&e);
+                    false
+                }
+                Err(_) => true,
             }
         }
 
@@ -219,9 +247,9 @@ mod os {
             // first uncounted piece, then sweep the bounded number of parts only if needed.
             // An ordinary missing entry costs one extra lookup, not sixteen round-trips.
             let pieces = match self.count(key) {
-                Some(n) if n < MAX_PIECES && self.read(key, &n.to_string()).is_some() => MAX_PIECES,
+                Some(n) if n < MAX_PIECES && self.present(key, &n.to_string()) => MAX_PIECES,
                 Some(n) => n,
-                None if self.read(key, "0").is_some() => MAX_PIECES,
+                None if self.present(key, "0") || self.present(key, "n") => MAX_PIECES,
                 None => 0,
             };
             for part in (0..pieces).map(|i| i.to_string()).chain(["n".to_string()]) {
@@ -231,12 +259,15 @@ mod os {
                     match e.delete_credential() {
                         Err(Error::Ambiguous(found)) => {
                             // (One item listed twice is gone after the first: the second's
-                            // complaint says nothing about the store.)
+                            // complaint says nothing about the store. So a complaint counts only
+                            // while something is still kept under the name: then a sign-in the
+                            // owner let go of is still readable, and they are told, #2622 review.)
                             let done: Vec<_> = found.iter().map(Entry::delete_credential).collect();
-                            if !done.iter().any(Result::is_ok)
-                                && let Some(Err(err)) = done.first()
-                            {
-                                self.note(err);
+                            if done.iter().any(Result::is_err) && self.present(key, &part) {
+                                match done.iter().find_map(|d| d.as_ref().err().and_then(trouble)) {
+                                    Some(t) => self.note_trouble(t),
+                                    None => log::warn!("credential store: an entry found {} times couldn't all be deleted", found.len()),
+                                }
                             }
                         }
                         Err(err) => self.note(&err),
