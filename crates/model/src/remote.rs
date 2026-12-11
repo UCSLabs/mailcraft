@@ -1795,7 +1795,7 @@ fn mark(text: &str) -> String {
 }
 
 /// An id or a change key from outside: as it came, or nothing when it couldn't be one.
-pub(crate) fn key(text: &str) -> String {
+pub fn key(text: &str) -> String {
     let text = text.trim();
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }

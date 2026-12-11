@@ -335,6 +335,7 @@ fn a_calendar_is_listed_then_read_whole_and_an_item_that_fails_fails_alone() {
         &[],
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -567,6 +568,7 @@ fn a_series_deleted_on_the_server_goes_here() {
         &known,
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -650,6 +652,7 @@ fn a_listed_item_that_cant_be_read_leaves_the_read_not_whole() {
         &[],
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -699,6 +702,7 @@ fn a_batch_that_cant_be_read_is_read_an_item_at_a_time() {
         &[],
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -723,6 +727,7 @@ fn an_item_read_whole_for_the_series_is_not_read_again_for_the_stretch() {
         true,
         &[],
         &[],
+        &mut Vec::new(),
         &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
@@ -752,6 +757,7 @@ fn a_server_that_reads_no_item_alone_is_not_asked_item_by_item_again() {
         false,
         &[],
         &[],
+        &mut Vec::new(),
         &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
@@ -783,6 +789,7 @@ fn a_batch_read_whole_an_item_at_a_time_is_whole() {
         &[],
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -812,9 +819,18 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) =
-        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &[], &mut Vec::new(), &mut room))
-    else {
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &[],
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut room,
+    )) else {
         panic!("not read")
     };
     let held: usize = read.events.iter().map(crate::directory_run::event_bytes).sum();
@@ -923,6 +939,7 @@ fn a_series_whose_rule_cant_be_kept_comes_down_with_no_rule() {
         &[],
         &[],
         &mut Vec::new(),
+        &mut Vec::new(),
         &mut crate::directory_run::EventsRoom::new(),
     )) else {
         panic!("not read")
@@ -948,9 +965,18 @@ fn events_of_the_stretch_read_before_the_room_ran_out_are_kept() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) =
-        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &[], &mut Vec::new(), &mut room))
-    else {
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        true,
+        &[],
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut room,
+    )) else {
         panic!("not read")
     };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
@@ -1500,6 +1526,16 @@ fn a_whole_answer_that_doesnt_fit_still_sights_a_carried_deletion() {
     let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
     let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
     let mut room = crate::directory_run::EventsRoom::for_tests(2, 1000);
+    // (The cost of the answer alone outgrows the room's budget even with the held event's room
+    // given back to the retry: the assertion below really is about an answer that can't fit.)
+    let cost = crate::directory_run::event_bytes(&mailcraft_model::remote::RemoteEvent {
+        id: "m".to_owned(),
+        uid: "uid-m".to_owned(),
+        description: "s".repeat(4096),
+        ..Default::default()
+    });
+    let held_cost = crate::directory_run::event_bytes(&mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() });
+    assert!(cost > 1000 + held_cost, "the answer costs {cost} bytes; the retry holds at most {}", 1000 + held_cost);
     let cut = [crate::directory_run::CutCalendar {
         folder: calendar_folder(),
         calendar: String::new(),
@@ -1598,6 +1634,133 @@ fn a_failed_retry_withdraws_a_deletion_its_listing_named_before_it_fell() {
         "the failed read brings nothing: the cut read's bodies stand"
     );
     assert!(out.events[0].gone.is_empty(), "the listing named m before the read fell: the deletion waits");
+}
+
+/// The retry's listing named a carried deletion, its by-name read then answered "no such item"
+/// for it, and the next request fell. The failed read saw m twice and the later sight is the
+/// newest word: a by-name "no such item" the retry heard holds the deletion even though the
+/// read fell afterwards and its sightings would otherwise withdraw it (#1365 review).
+#[test]
+fn a_confirmation_before_the_fall_holds_the_deletion() {
+    let late = r#"<t:CalendarItem><t:ItemId Id="m" ChangeKey="k"/><t:Start>2035-01-02T09:00:00Z</t:Start><t:End>2035-01-02T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names m; the by-name read says there is no such item; the view request falls.)
+    let server = Script::new(&[view(late), whole(&[None]), refused("FindItem", "ErrorServerBusy")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["m".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the failed read brings nothing: the cut read's bodies stand"
+    );
+    assert_eq!(out.events[0].gone, ["m"], "the retry heard 'no such item' for m before it fell: the newest word on m holds the deletion");
+}
+
+/// The retry's listing names a carried deletion, then the server turns busy and stays busy: the
+/// read stops and hands its results on as they are. Stopping is no reason to forget what the
+/// read saw — the sighting withdraws the carried deletion before the stop goes up, and the held
+/// bodies stand (#1365 review).
+#[test]
+fn a_stopped_retry_withdraws_a_deletion_its_listing_named_before_it_stopped() {
+    let late = r#"<t:CalendarItem><t:ItemId Id="m" ChangeKey="k"/><t:Start>2035-01-02T09:00:00Z</t:Start><t:End>2035-01-02T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names m; the view request is refused busy until the read stops.)
+    let busy = || refused("FindItem", "ErrorServerBusy");
+    let server = Script::new(&[view(late), busy(), busy(), busy(), busy()]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Err(crate::run::Asked::Stop(_))) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else {
+        panic!("not stopped")
+    };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the stopped read brings nothing: the cut read's bodies stand"
+    );
+    assert!(out.events[0].gone.is_empty(), "the listing named m before the read stopped: the sighting stands through the stop");
+}
+
+/// The retry asks twenty-six series by name; the first batch of whole reads answers, the request
+/// for the last one is refused busy until the read stops. Sightings fill as each batch answers,
+/// so what the first batch sighted stands whatever came after: the id it answered for withdraws
+/// its carried deletion even though the stop throws the batch's bodies away (#1365 review).
+#[test]
+fn a_stopped_later_batch_sights_the_items_an_earlier_batch_answered() {
+    let small = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:UID>uid-{id}</t:UID><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T09:30:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let known: Vec<String> = std::iter::once("m".to_owned()).chain((1..=25).map(|n| format!("s-{n}"))).collect();
+    // (Two whole-read batches: the first answers, the second is refused busy until the read
+    // stops.)
+    let answers: Vec<Option<String>> = known.iter().take(25).map(|id| Some(small(id))).collect();
+    let busy = || refused("GetItem", "ErrorServerBusy");
+    let server = Script::new(&[view(""), whole(&answers), busy(), busy(), busy(), busy()]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: known }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], gone: vec!["m".to_owned()], complete: false, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(30, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: true,
+    }];
+    let Some(Err(crate::run::Asked::Stop(_))) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else {
+        panic!("not stopped")
+    };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the stopped read brings nothing: the cut read's bodies stand"
+    );
+    assert!(out.events[0].gone.is_empty(), "the first batch answered for m: the deletion waits through the stop that followed");
 }
 
 /// A listing that names one item twice - a page that shifted between reads - must not spend
@@ -1718,9 +1881,18 @@ fn an_event_without_a_version_is_read_again_and_counted_once() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) =
-        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &[], &mut Vec::new(), &mut room))
-    else {
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        true,
+        &[],
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut room,
+    )) else {
         panic!("not read")
     };
     assert_eq!(read.events.len(), 1);
@@ -1747,9 +1919,18 @@ fn an_event_the_stretch_no_longer_lists_takes_no_place() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) =
-        crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &[], &mut Vec::new(), &mut room))
-    else {
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        true,
+        &[],
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut room,
+    )) else {
         panic!("not read")
     };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);

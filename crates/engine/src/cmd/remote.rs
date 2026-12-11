@@ -3773,20 +3773,33 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // away (Graph never calls one complete): one empty answer is no reason to lose every calendar.
     let none_listed = kind == mailcraft_model::AccountKind::Jmap && download.complete && download.calendars.is_empty();
     let mut download = download.clone();
-    // (What the list itself named its main calendar, before `tidy()` left only the first claim:
-    // when that first claim turns out to be a public one refused below, an ordinary claim it
-    // cleared along the way is the list's newest word on the main calendar again (#1365
-    // review).)
-    let main_before: Vec<String> = download.calendars.iter().filter(|calendar| calendar.main).map(|calendar| calendar.id.clone()).collect();
-    // (The public descriptors among those claims: `tidy()` clears every flag but the first, and
-    // no public folder is ever the main calendar — the second claim is refused as much as the
-    // first (#1365 review).)
-    let public_mains: HashSet<String> = download
-        .calendars
-        .iter()
-        .filter(|calendar| calendar.main && calendar.group == mailcraft_model::PUBLIC_GROUP)
-        .map(|calendar| calendar.id.clone())
-        .collect();
+    // (The claims the list made for its main calendar, kept with the row that made them:
+    // `tidy()` keys every id, drops a row whose id it has seen before and clears every main
+    // flag but the first. A claim therefore belongs to the first row of its id — a discarded
+    // duplicate's claim is neither a reason to refuse the row standing under that id nor a
+    // claim that row may take on; a public claim is refused wherever it was made, and one the
+    // refusal below never sees is still evidence the list isn't whole over (#1365 review).)
+    let mut seen_ids: Vec<String> = Vec::new();
+    let mut first_claim: HashSet<String> = HashSet::new();
+    let mut public_claim: HashSet<String> = HashSet::new();
+    let mut discarded_claim = false;
+    for remote in &download.calendars {
+        let id = mailcraft_model::remote::key(&remote.id);
+        let keeps = !id.is_empty() && !seen_ids.contains(&id) && seen_ids.len() < mailcraft_model::remote::MAX_REMOTE_CALENDARS;
+        if keeps {
+            seen_ids.push(id.clone());
+        }
+        if remote.main {
+            if keeps {
+                first_claim.insert(id.clone());
+                if mailcraft_model::clean_name(&remote.group).unwrap_or_default() == mailcraft_model::PUBLIC_GROUP {
+                    public_claim.insert(id);
+                }
+            } else if mailcraft_model::clean_name(&remote.group).unwrap_or_default() == mailcraft_model::PUBLIC_GROUP {
+                discarded_claim = true;
+            }
+        }
+    }
     download.tidy();
     // Calendars opened by address (#70) come from the host, never from a server's list, and
     // only for an address the owner opened under this account.
@@ -3823,20 +3836,24 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     download.calendars.retain(|remote| {
         !(exchange
             && remote.group == mailcraft_model::PUBLIC_GROUP
-            && (remote.main || public_mains.contains(&remote.id) || own_ids.contains(remote.id.as_str())))
+            && (remote.main || public_claim.contains(&remote.id) || own_ids.contains(remote.id.as_str())))
     });
-    if download.calendars.len() < kept {
+    if download.calendars.len() < kept || discarded_claim {
         // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
         // the sweep below would remove the own calendar standing there with its events — the very
-        // loss the refusal is there to prevent (#1270 review).)
+        // loss the refusal is there to prevent (#1270 review). A public claim on a row `tidy()`
+        // dropped as a duplicate is refused the same way, though no row is left to drop (#1365
+        // review).)
         download.complete = false;
         // (The refused claim may have been the first of two claims, whose tidied-away companion
         // the list also named main: with no claim standing, the list would be read as one that
-        // never said and its ordinary descriptors left unsettled. The list did say; the other
-        // claim stands (#1365 review). A list whose only main claim was the refused one still
-        // says nothing.)
+        // never said and its ordinary descriptors left unsettled. The list did say, and the
+        // claim stands on its own row — the first row of its id, of an ordinary group, the only
+        // one that made it (#1365 review). A list whose only main claim was a refused public
+        // one still says nothing.)
         if !download.calendars.iter().any(|calendar| calendar.main)
-            && let Some(main) = download.calendars.iter_mut().find(|calendar| main_before.contains(&calendar.id))
+            && let Some(main) =
+                download.calendars.iter_mut().find(|calendar| calendar.group != mailcraft_model::PUBLIC_GROUP && first_claim.contains(&calendar.id))
         {
             main.main = true;
         }

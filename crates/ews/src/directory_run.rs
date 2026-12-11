@@ -715,7 +715,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // read asked for and then lost — a series read, a view refused — must not leave the
             // later calendars of this run short (#1365 review).)
             let mut trial = *room;
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &[], &mut Vec::new(), &mut trial).await {
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &[], &mut Vec::new(), &mut Vec::new(), &mut trial).await {
                 Ok(mut download) => {
                     *room = trial;
                     download.account = request.account;
@@ -865,20 +865,39 @@ impl<E: HttpExchange> Run<'_, E> {
             let settle: Vec<String> = at.and_then(|at| out.events.get(at)).map(|d| d.gone.clone()).unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
             let mut sightings = Vec::new();
-            let read =
-                self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &settle, &mut sightings, &mut again).await;
+            let mut confirmed = Vec::new();
+            let read = self
+                .read_events(
+                    &short.folder,
+                    &short.calendar,
+                    short.from,
+                    short.to,
+                    short.plain,
+                    known,
+                    &settle,
+                    &mut sightings,
+                    &mut confirmed,
+                    &mut again,
+                )
+                .await;
             self.route = None;
             let mut download = match read {
                 Ok(download) => download,
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // (The cut read stands — but what the failed retry saw before its next request
-                // fell the server has: a carried deletion for a sighted id is no longer the
-                // newest word, and the engine applies a download's deletions whatever else the
-                // read brought (#1365 review). Deletions the retry saw nothing about stand.)
-                Err(_) => {
+                // (The retry fell — over busy, or otherwise — but what it saw the server has: a
+                // carried deletion for a sighted id is no longer the newest word, and the engine
+                // applies a download's deletions whatever else the read brought. A by-name "no
+                // such item" the retry heard is the later word on that id and keeps the deletion.
+                // Deletions the retry saw nothing about stand — and what it saw stands for the
+                // results gathered so far, stop or no stop: the caller hands those on just the
+                // same (#1365 review).)
+                Err(asked) => {
                     let saw: std::collections::HashSet<&str> = sightings.iter().map(String::as_str).collect();
+                    let heard_gone: std::collections::HashSet<&str> = confirmed.iter().map(String::as_str).collect();
                     if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
-                        old.gone.retain(|gone| !saw.contains(gone.as_str()));
+                        old.gone.retain(|gone| heard_gone.contains(gone.as_str()) || !saw.contains(gone.as_str()));
+                    }
+                    if let Asked::Stop(stop) = asked {
+                        return Err(Asked::Stop(stop));
                     }
                     continue;
                 }
@@ -1381,10 +1400,12 @@ impl<E: HttpExchange> Run<'_, E> {
     /// changed or left out of them), then a `CalendarView` of the stretch. `known`: the series
     /// the mailbox expects in it, which are asked about by name when the read doesn't bring them.
     /// `settle`: ids of earlier deletions this read should settle — beside `known`, the only ids
-    /// whose sighting it records. `sightings`: every candidate the read came to see on the
-    /// server before any request of its own failed — the download's `sighted` on a whole answer,
-    /// and all a failed one left behind (#1365 review). `room`: what the run may still hold; a
-    /// read it cuts short is not whole.
+    /// whose sighting it records. `sightings`: every id the read came to see on the
+    /// server — answered by a whole read or named by a listing or view — before any request of
+    /// its own failed; the download's `sighted` is the candidates among them on a whole answer,
+    /// and all a failed one left behind. `confirmed`: the ids a whole read heard "no such item"
+    /// for, likewise surviving a later failure (#1365 review). `room`: what the run may still
+    /// hold; a read it cuts short is not whole.
     pub(crate) async fn read_events(
         &mut self,
         folder: &FolderInfo,
@@ -1395,6 +1416,7 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         settle: &[String],
         sightings: &mut Vec<String>,
+        confirmed: &mut Vec<String>,
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
@@ -1465,12 +1487,14 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Only the ones asked about by name: what those answers say — gone, or a kind the
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
-        let (read, all_read, gone, flipped, saw) = self.read_whole(&series_ids, room, by_name, known, &wanted).await?;
+        // (`sightings` and `confirmed` fill as each batch answers: what the read saw stands even
+        // when a later request fails.)
+        let (read, all_read, gone, flipped) = self.read_whole(&series_ids, room, by_name, known, &wanted, sightings, confirmed).await?;
         // (An id the whole read got an answer for is a sighting of the strongest kind: the
         // server has it now, in whatever shape, kept or not (#1365 review).)
-        for id in &saw {
-            if sighted.len() < candidates.len() && candidates.contains(id.as_str()) && sighted.insert(id.clone()) {
-                sightings.push(id.clone());
+        for id in sightings.iter() {
+            if sighted.len() < candidates.len() && candidates.contains(id.as_str()) {
+                sighted.insert(id.clone());
             }
         }
         // (What else was read whole to know what it is: not read again below, at that version.)
@@ -1604,7 +1628,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         download.events = rest;
         // (No sightings to record here: every listed id was sighted as the view walked past it.)
-        let (mut events, all_read, _, _, _) = self.read_whole(&listed, room, &[], &[], &|_| true).await?;
+        let (mut events, all_read, _, _) = self.read_whole(&listed, room, &[], &[], &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -1728,8 +1752,10 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The items `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
     /// [`MAX_GET_BATCHES`] requests; whether every one was; those the server says it has no
     /// such item for; the expected series that came back as something else (a series that
-    /// turned into a single outside the stretch — a kind change the merge cannot see); and every
-    /// id the server answered with an item, kept or not. An item
+    /// turned into a single outside the stretch — a kind change the merge cannot see). What the
+    /// answer shows the server has is recorded in `saw`, and what it denies in `confirmed`, as
+    /// each batch returns — kept or not, and kept by the caller even when a later request of
+    /// this read fails (#1365 review). An item
     /// the server answers with an error for, or a request it refuses, leaves those items out
     /// and the read not whole: never the end of the read (only what ends the run does). Each
     /// item kept spends `room`; once it is spent the rest is not read, and the read is not
@@ -1742,11 +1768,12 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         expected: &[String],
         wanted: &dyn Fn(&RemoteEvent) -> bool,
-    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>, Vec<String>, Vec<String>), Asked> {
+        saw: &mut Vec<String>,
+        confirmed: &mut Vec<String>,
+    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut flipped = Vec::new();
-        let mut saw = Vec::new();
         let mut whole = true;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
@@ -1760,7 +1787,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, &mut flipped, &mut saw, room, known, expected, wanted),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, &mut flipped, saw, confirmed, room, known, expected, wanted),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -1784,7 +1811,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, &mut flipped, &mut saw, room, known, expected, wanted);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, &mut flipped, saw, confirmed, room, known, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1802,7 +1829,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, gone, flipped, saw))
+        Ok((out, whole, gone, flipped))
     }
 
     /// Carry out `op`: what became of it, and what stopped the run, if something did.
@@ -2040,7 +2067,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _, _, _) = self.read_whole(&ids, &mut room, &[], &[], &|_| true).await?;
+        let (items, read_whole, _, _) = self.read_whole(&ids, &mut room, &[], &[], &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -2137,6 +2164,7 @@ fn took(
     gone: &mut Vec<String>,
     flipped: &mut Vec<String>,
     saw: &mut Vec<String>,
+    confirmed: &mut Vec<String>,
     room: &mut EventsRoom,
     known: &[String],
     expected: &[String],
@@ -2186,6 +2214,9 @@ fn took(
                 if !known.iter().any(|k| k == id) {
                     whole = false;
                 }
+                // (Recorded as the read's, and with the sightings: a request that fails after
+                // this answer must not discard the confirmation it already got (#1365 review).)
+                confirmed.push(id.clone());
                 gone.push(id.clone());
             }
             directory::Got::Failed => whole = false,

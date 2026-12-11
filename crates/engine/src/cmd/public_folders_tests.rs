@@ -1172,6 +1172,156 @@ fn a_second_refused_public_main_finds_the_main_at_the_ordinary_claim() {
     );
 }
 
+/// A server that pads the group name: the tidying trims it and clears the second claim's flag,
+/// so the claim must be recognised before the trimming — a public folder is refused as the main
+/// calendar whatever spaces its list wrapped the group in (#1365 review).
+#[test]
+fn a_padded_public_group_claim_is_refused_like_the_plain_one() {
+    let (mut s, account) = session();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar {
+                    id: "pf-a".into(),
+                    name: "Team A".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar {
+                    id: "pf-b".into(),
+                    name: "Team B".into(),
+                    group: format!("  {space} ", space = mailcraft_model::PUBLIC_GROUP),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "both public claims are refused: {answer}");
+    let main = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id.is_empty())
+        .expect("the padded claim yields the main like the plain one");
+    assert_ne!(main.group, mailcraft_model::PUBLIC_GROUP, "the restored main is the ordinary descriptor: {main:?}");
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-a" && c.origin.id != "pf-b"),
+        "neither public claim stands as a calendar: {:?}",
+        s.mailbox.calendars
+    );
+}
+
+/// A picked public secondary followed by a duplicate of the same id claiming the main calendar:
+/// the tidying drops the duplicate row and the refusal is about that row alone. The secondary
+/// the owner picked stands — the duplicate's claim is no claim of the row that survived — and
+/// the list isn't taken whole over the refused claim (#1365 review).
+#[test]
+fn a_discarded_duplicate_claim_refuses_only_itself() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team X".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-x".into(),
+                    name: "Team X".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    ..Default::default()
+                },
+                RemoteCalendar {
+                    id: "pf-x".into(),
+                    name: "Team X".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "the discarded claim still refuses itself: {answer}");
+    let mirror = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id == "pf-x")
+        .expect("the secondary the owner picked stands: the duplicate's claim is nobody's");
+    assert_eq!((mirror.group.as_str(), mirror.rights), (mailcraft_model::PUBLIC_GROUP, Rights::Read), "as the picked public mirror: {mirror:?}");
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.is_empty()), "and the ordinary main stands");
+}
+
+/// Claims stay with the row that made them: a discarded public duplicate of an ordinary
+/// secondary's id gives that secondary nothing — not the main calendar, which belongs to the
+/// ordinary claim further down the list (#1365 review).
+#[test]
+fn a_discarded_claim_stays_with_the_row_that_made_it() {
+    let (mut s, account) = session();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-x".into(), name: "Work".into(), ..Default::default() },
+                RemoteCalendar {
+                    id: "own-x".into(),
+                    name: "Work".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar {
+                    id: "pf-y".into(),
+                    name: "Team Y".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar { id: "own-z".into(), name: String::new(), main: true, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "the public claims are refused: {answer}");
+    let main =
+        s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id.is_empty()).expect("the last ordinary claim carries the main");
+    assert_ne!(main.group, mailcraft_model::PUBLIC_GROUP, "{main:?}");
+    assert!(
+        s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "own-x"),
+        "the secondary the duplicate named stays a secondary: {:?}",
+        s.mailbox.calendars
+    );
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.origin.id != "own-z" && c.origin.id != "pf-y"),
+        "the main's claim is spent on the main calendar and no public row stands: {:?}",
+        s.mailbox.calendars
+    );
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270
