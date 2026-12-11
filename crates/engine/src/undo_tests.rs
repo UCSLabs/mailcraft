@@ -156,7 +156,14 @@ fn an_undo_while_many_messages_wait_to_go_onto_an_imap_server_is_quick() {
     let inbox = s.mailbox.folder_of_kind(imap, FolderKind::Inbox).unwrap();
     for i in 0..40_000u64 {
         let id = s.mailbox.add_message(Message { folder: inbox, account: imap, subject: format!("m{i}"), ..Default::default() }).unwrap();
-        s.mailbox.queued.push(Queued::PlaceMessage { account: imap, message: id, marker: format!("mk{i}"), copy: false, from: None });
+        s.mailbox.queued.push(Queued::PlaceMessage {
+            account: imap,
+            message: id,
+            marker: format!("mk{i}"),
+            copy: false,
+            from: None,
+            sent_copy: false,
+        });
     }
     s.mailbox_changed();
     s.run("mail.flag", &json!({"ids": [m]})).unwrap();

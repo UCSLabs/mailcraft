@@ -645,22 +645,39 @@ fn file_sent(imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)], sent:
         let options = WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
         if let Err(e) = imap.append(&mailbox.raw, &["\\Seen"], &mailcraft_mime_model::write(message, &options)) {
             let e = NetError::from(e);
-            result.problem(said!(
-                "Couldn't keep a copy of \"{subject}\" on the server: {error}",
-                subject = subject_said(message),
-                error = Arg::said(e.said())
-            ));
+            sent_copy_problem(result, message, &e);
             if e.is_fatal() {
                 // The connection went while the copy was on its way: it may have arrived all
                 // the same. Should it show, it is this message's, not another one. The ones
                 // after it never set out.
-                result.unfiled.extend(sent.iter().skip(at + 1).map(|m| m.id));
+                unfiled_before_append(result, &sent[at + 1..], &e);
                 return false;
             }
             result.unfiled.push(message.id);
         }
     }
     true
+}
+
+fn sent_copy_problem(result: &mut SyncResult, message: &Message, error: &NetError) {
+    result.problem(said!(
+        "Couldn't keep a copy of \"{subject}\" on the server: {error}",
+        subject = subject_said(message),
+        error = Arg::said(error.said())
+    ));
+}
+
+/// The connection failed before these copies reached APPEND, so they are safe to upload later.
+fn unfiled_before_append(result: &mut SyncResult, owed: &[Message], error: &NetError) {
+    result.unfiled.extend(owed.iter().map(|m| m.id));
+    if error.is_unreachable() {
+        result.retry_sent_copies.extend(owed.iter().map(|m| m.id));
+        if !matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == transport::STOPPED) {
+            for message in owed {
+                sent_copy_problem(result, message, error);
+            }
+        }
+    }
 }
 
 /// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
@@ -1042,7 +1059,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     let request = run.request;
     request.account.incoming.as_ref()?;
     // A copy MailCraft owes is filed even if the run was called off after sending.
-    let owed: Vec<Id> = if host.files_sent || request.account.skip_sent_append { Vec::new() } else { sent.iter().map(|m| m.id).collect() };
+    let owed = if host.files_sent || request.account.skip_sent_append { &[] } else { sent };
     if run.cancelled() && owed.is_empty() {
         return None;
     }
@@ -1053,7 +1070,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Err(e) => {
             run.failed(said!("Couldn't check for new mail"), &e);
             // The copies that were to be kept there are not.
-            run.out.unfiled.extend(owed);
+            unfiled_before_append(&mut run.out, owed, &e);
             return None;
         }
     };
@@ -1062,7 +1079,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     let states = States::of(request);
     // A local folder takes the news of one server mailbox only.
     let mut claimed: HashSet<Id> = HashSet::new();
-    let inbox_read = match inbox_first(run, &mut imap, &states, &owed, host) {
+    let inbox_read = match inbox_first(run, &mut imap, &states, owed, host) {
         Ok(read) => {
             if let Some(read) = read {
                 claimed.insert(read);
@@ -1075,8 +1092,9 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         // A mailbox listed twice is one already ([`Imap::list_counted`]).
         Ok(listed) => listed,
         Err(e) => {
-            let alive = run.failed(said!("Couldn't read the list of folders"), &e.into());
-            run.out.unfiled.extend(owed);
+            let e = NetError::from(e);
+            let alive = run.failed(said!("Couldn't read the list of folders"), &e);
+            unfiled_before_append(&mut run.out, owed, &e);
             return alive.then_some(imap);
         }
     };
@@ -1089,8 +1107,9 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             (Others::default(), None)
         }
         Err(e) => {
-            let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
-            run.out.unfiled.extend(owed);
+            let e = NetError::from(e);
+            let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e);
+            unfiled_before_append(&mut run.out, owed, &e);
             return alive.then_some(imap);
         }
     };
@@ -1112,7 +1131,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(made) => made,
         Err((name, e)) => {
             let alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&name)), &e);
-            run.out.unfiled.extend(owed);
+            unfiled_before_append(&mut run.out, owed, &e);
             return alive.then_some(imap);
         }
     };
@@ -1130,7 +1149,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     imap.get_mut().watch(None);
     if !owed.is_empty() {
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Filing, "", 0, 0));
-        if !file_sent(&mut imap, &plan, sent, &mut run.out) {
+        if !file_sent(&mut imap, &plan, owed, &mut run.out) {
             return None;
         }
     }
@@ -1214,7 +1233,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
 /// nothing is to be sent or pushed first: what the Inbox says is read after what was changed here
 /// has gone up, so that it shows it; a run that has such changes goes in its own order, and so
 /// does one called off or one that only tells the server what changed.
-fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &States<'_>, owed: &[Id], host: Host) -> Result<Option<Id>, ()> {
+fn inbox_first<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, states: &States<'_>, owed: &[Message], host: Host) -> Result<Option<Id>, ()> {
     let request = run.request;
     if !owed.is_empty() || !request.ops.is_empty() || !request.places.is_empty() || !request.gmail_moves.is_empty() || request.push_only {
         return Ok(None);

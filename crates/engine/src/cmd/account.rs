@@ -1894,9 +1894,10 @@ fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) 
 /// waits until it is elsewhere.
 fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) {
     let mb = &s.mailbox;
+    let upload_sent = mb.account(account).is_some_and(|a| !a.skip_sent_append);
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { continue };
+        let Queued::PlaceMessage { account: a, message, marker, sent_copy, .. } = queued else { continue };
         if *a != account {
             continue;
         }
@@ -1904,6 +1905,10 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
         let whole = |m: &Message| !m.only_a_part_here() && !m.kept.as_deref().is_some_and(|k| k.failed);
         let Some(m) = mb.message(*message).filter(|m| m.account == account && m.uid == 0 && whole(m)) else { continue };
         let Some(folder) = mb.folder(m.folder).filter(|f| f.account == account && f.kind != FolderKind::Outbox) else { continue };
+        // A Sent retry never creates a new mailbox or puts a copy with Bcc into another folder.
+        if *sent_copy && (!upload_sent || folder.kind != FolderKind::Sent || folder.remote.is_empty()) {
+            continue;
+        }
         count += 1;
         if out.len() >= limit || (!out.is_empty() && spent.saturating_add(m.size()) > PLACE_BYTES) {
             continue;
@@ -1913,10 +1918,20 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
         // goes counts toward what a run carries.)
         match s.placeable(m) {
             Ok(None) => log::warn!("message {} waits to go to the server: the bytes it came as can't be read here, and are asked for", m.id),
+            Ok(Some(whole)) if *sent_copy && m.original.is_some() && whole.original.is_none() => {
+                log::warn!("message {} waits to go to Sent: the bytes it was sent as can't be read here", m.id);
+            }
             Ok(Some(whole)) => {
                 spent = spent.saturating_add(m.size());
                 let (to, create) = destination(mb, folder);
-                out.push(ImapPlace { message: whole.as_ref().clone(), to, to_folder: folder.id, create, marker: marker.clone() });
+                out.push(ImapPlace {
+                    message: whole.as_ref().clone(),
+                    to,
+                    to_folder: folder.id,
+                    create,
+                    marker: marker.clone(),
+                    sent_copy: *sent_copy,
+                });
             }
             Err(e) => log::warn!("message {} waits to go to the server: {e}", m.id),
         }
@@ -2376,7 +2391,8 @@ impl OnServer {
 /// comes down. That it was filed may be said later than that it was sent (a piece of the answer
 /// each): a message of the account's that is in Sent Items and not on the server yet is marked
 /// all the same. One whose copy didn't get to the server after all (`unfiled`) is no longer
-/// expected there. Returns how many were sent.
+/// expected there. A connection failure before APPEND queues a separate IMAP upload. Returns
+/// how many were sent.
 pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now: i64, lang: mailcraft_i18n::Lang) -> usize {
     let (Some(outbox), Some(sent_items)) = (mb.folder_of_kind(account, FolderKind::Outbox), mb.folder_of_kind(account, FolderKind::Sent)) else {
         return 0;
@@ -2453,6 +2469,12 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             {
                 (m.synced, m.vanished) = (is, false);
             }
+        }
+    }
+    for id in &result.retry_sent_copies {
+        // If the bytes of an Encrypted send are missing, the local notice can't stand in for them.
+        if mb.message(*id).is_some_and(|m| m.account == account && m.folder == sent_items && m.uid == 0 && !m.sealed_draft) {
+            mb.retry_imap_sent_copy(*id);
         }
     }
     moved

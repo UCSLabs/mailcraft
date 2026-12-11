@@ -1276,6 +1276,9 @@ pub enum Queued {
         copy: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Id>,
+        /// A copy of already-sent mail waiting for its first IMAP upload to Sent.
+        #[serde(default, skip_serializing_if = "is_false")]
+        sent_copy: bool,
     },
 }
 
@@ -3379,6 +3382,15 @@ impl Mailbox {
     /// was deleted while the message was moved back there (#451). Nothing for one that isn't
     /// whole here, a draft, one held in an Outbox, or one that waits to go there already.
     pub fn place_again(&mut self, id: Id) {
+        self.queue_placement_again(id, false);
+    }
+
+    /// Retry an IMAP Sent copy that did not reach APPEND. The SMTP send is already done.
+    pub fn retry_imap_sent_copy(&mut self, id: Id) {
+        self.queue_placement_again(id, true);
+    }
+
+    fn queue_placement_again(&mut self, id: Id, sent_copy: bool) {
         let Some(m) = self.message(id) else { return };
         let account = m.account;
         let waits = self.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == id));
@@ -3386,7 +3398,7 @@ impl Mailbox {
             return;
         }
         let marker = self.place_marker(id, "");
-        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None });
+        self.queued.push(Queued::PlaceMessage { account, message: id, marker, copy: false, from: None, sent_copy });
     }
 
     /// A marker for a copy made in another mailbox: a value used once in this mailbox's life, and
@@ -3560,7 +3572,7 @@ impl Mailbox {
             m.server = None;
             crate::auth_results::forget_stamps(m);
             m.lies_in(folder, to_account, uid, synced);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: id, marker, copy: false, from });
+            self.queued.push(Queued::PlaceMessage { account: to_account, message: id, marker, copy: false, from, sent_copy: false });
             return Ok(true);
         }
         if !self.is_graph(from_account) {
@@ -3674,7 +3686,7 @@ impl Mailbox {
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
-            self.queued.push(Queued::PlaceMessage { account: to_account, message: new, marker, copy: true, from: None });
+            self.queued.push(Queued::PlaceMessage { account: to_account, message: new, marker, copy: true, from: None, sent_copy: false });
             return Ok(new);
         }
         if from_account != to_account && self.puts_on_server(to_account) {

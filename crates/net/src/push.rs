@@ -765,7 +765,7 @@ impl<'a> Push<'a> {
     fn places(&mut self, imap: &mut Imap<Stream<'_>>, result: &mut SyncResult) -> bool {
         let request = self.request;
         for place in request.places.iter().take(MAX_PLACES) {
-            let ImapPlace { message, to, to_folder, create, marker } = place;
+            let ImapPlace { message, to, to_folder, create, marker, sent_copy } = place;
             let destination = match self.destination_of(imap, to, *to_folder, create, result) {
                 Ok(Some(destination)) => destination,
                 // Said already: it waits.
@@ -826,9 +826,8 @@ impl<'a> Push<'a> {
             }
             let received = if message.received > 0 { message.received } else { message.date };
             let date = crate::sync::imap_date_time(received);
-            // Without who got a blind copy: the copy is for anyone else who can open the mailbox
-            // to see too.
-            let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
+            // Only an upload to the sender's Sent mailbox carries who got a blind copy.
+            let options = WriteOptions { include_bcc: *sent_copy, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
             // A protected message with a part sent as `binary` (#30) goes written from its parts:
             // its bytes aren't the lines an APPEND carries (RFC 3501; the BINARY extension's
             // literals, RFC 3516, aren't sent), and a server may refuse or change them. Its

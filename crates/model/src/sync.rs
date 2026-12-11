@@ -212,6 +212,9 @@ pub struct ImapPlace {
     /// taken for this one only when it carries it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub marker: String,
+    /// An upload to Sent for mail already accepted by SMTP. This copy keeps the sender's Bcc.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_copy: bool,
 }
 
 impl SyncRequest {
@@ -904,6 +907,10 @@ pub struct SyncResult {
     /// (it wouldn't take it, or has no mailbox for sent mail): the copy here is the one there is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unfiled: Vec<Id>,
+    /// Unfiled Sent copies that never reached APPEND because the IMAP connection failed.
+    /// They can be queued for IMAP upload without sending the messages again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub retry_sent_copies: Vec<Id>,
     /// Outbox messages whose send was cut off after they were handed to the outgoing server
     /// (the connection broke, no answer came): whether they went is not known, so they are held
     /// for the owner, never sent again by itself (AU3-26).
@@ -1039,6 +1046,7 @@ impl SyncResult {
             && self.sent.is_empty()
             && self.filed.is_empty()
             && self.unfiled.is_empty()
+            && self.retry_sent_copies.is_empty()
             && self.unsure.is_empty()
             && self.blind_sent.is_empty()
             && self.unsigned.is_empty()
@@ -1062,6 +1070,7 @@ impl SyncResult {
             sent: _,
             filed: _,
             unfiled: _,
+            retry_sent_copies: _,
             unsure: _,
             blind_sent: _,
             unsigned: _,
@@ -1107,6 +1116,7 @@ impl SyncResult {
         self.filed.retain(|id| !later.unfiled.contains(id));
         self.filed.extend(later.filed);
         self.unfiled.extend(later.unfiled);
+        self.retry_sent_copies.extend(later.retry_sent_copies);
         self.unsure.extend(later.unsure);
         self.blind_sent.extend(later.blind_sent);
         self.unsigned.extend(later.unsigned);

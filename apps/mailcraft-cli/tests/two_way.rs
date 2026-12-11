@@ -791,6 +791,68 @@ fn mail_that_came_all_at_once_called_off_halfway_comes_down_with_the_next_runs()
     assert!(moved > 1, "{lines:?}");
 }
 
+#[test]
+fn a_resends_sent_copy_waits_for_the_next_run_if_imap_disconnects_before_append() {
+    let mut r = Rig::new(true, true);
+    r.sync();
+    let sent_folder = r.folder(FolderKind::Sent);
+    let incoming = r.titled("One");
+    r.run("mail.reply", json!({"id": incoming}));
+    let reply = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    assert_eq!(r.sync()["sent"], 1);
+    assert_ne!(r.s.mailbox.message(reply).unwrap().uid, 0);
+
+    r.run("mail.resend", json!({"id": reply}));
+    r.run(
+        "compose.set",
+        json!({"to": "cy@example.org", "bcc": "private@example.org", "subject": "Resent plans", "body": "Here are the updated plans."}),
+    );
+    r.run("compose.attach", json!({"name": "plans.txt", "data": "UGxhbnM="}));
+    let resent = r.run("compose.send", json!({}))["id"].as_u64().unwrap();
+    let mut request = sync_request(&r.s, r.account).unwrap();
+    assert!(!request.account.skip_sent_append);
+    request.password = PASSWORD.into();
+    r.imap.world().hang_up_on = Some(" LIST ".into());
+    let mut totals = SyncTotals::default();
+    mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        let accepted = piece.sent.contains(&resent);
+        apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        if accepted {
+            assert!(r.s.mailbox.message(resent).unwrap().synced.is_some(), "the Sent copy is expected after SMTP accepts the message");
+        }
+    });
+    assert_eq!(totals.sent, 1);
+    assert_eq!(r.smtp.world().delivered.len(), 2);
+    assert_eq!(r.server("Sent Items").len(), 1, "only the original reply was filed");
+    let m = r.s.mailbox.message(resent).unwrap();
+    assert_eq!((m.folder, m.uid), (sent_folder, 0));
+    assert!(totals.errors.iter().any(|error| error.contains("Couldn't keep a copy of \"Resent plans\" on the server")), "{:?}", totals.errors);
+
+    // The queued upload survives reopening the mailbox.
+    let stored = serde_json::to_vec(&r.s.mailbox).unwrap();
+    r.s = Session::at(serde_json::from_slice(&stored).unwrap(), 1_800_000_000, 0);
+    let mut again = sync_request(&r.s, r.account).unwrap();
+    assert!(again.outbox.is_empty(), "SMTP already accepted the resend");
+    assert_eq!(again.places.iter().map(|place| place.message.id).collect::<Vec<_>>(), [resent], "the unsent IMAP copy still needs filing");
+
+    // A second disconnect, this time after APPEND took the message, cannot duplicate the copy.
+    r.imap.world().hang_up_on = None;
+    r.imap.world().hang_up_after = Some("APPEND".into());
+    again.password = PASSWORD.into();
+    let result = mailcraft_net::sync(&again);
+    assert!(!result.errors.is_empty());
+    apply_sync(&mut r.s, result).unwrap();
+    assert_eq!(r.server("Sent Items").len(), 2);
+
+    assert_eq!(r.sync()["sent"], 0);
+    assert_eq!(r.smtp.world().delivered.len(), 2);
+    assert_eq!(r.server("Sent Items").len(), 2);
+    assert_ne!(r.s.mailbox.message(resent).unwrap().uid, 0);
+    assert_eq!(r.waiting(), 0);
+    let body = r.imap.world().mailbox("Sent Items").messages.last().unwrap().body.clone();
+    assert!(String::from_utf8_lossy(&body).contains("Bcc: private@example.org"));
+}
+
 /// A message from this computer moved, and one copied, into the Outbox and sent with Send Again
 /// (#704): each goes to its people once and is in Sent Items once, there and here. The send
 /// files it there; it isn't also put on the server as a message moved in.
