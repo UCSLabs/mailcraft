@@ -340,14 +340,30 @@ fn a_secret_key_passes_only_if_its_public_half_would() {
     assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(42)).unwrap_err(), KeyRefusal::BadSignature);
 }
 
+/// A small, well-formed embedded signature (a v4 RSA key binding signature with a one-octet
+/// MPI) spliced into the unhashed area of the subkey binding, the last packet: the key still
+/// reads back byte for byte, so only `no_embedded` can refuse it.
 #[test]
 fn an_embedded_signature_is_refused() {
-    // An SLH-DSA signature as the embedded one is too big for a subpacket, so rPGP can't read
-    // the key back and the check refuses it as unreadable; `no_embedded` is the second line, for
-    // an embedded signature that does fit.
-    let other = shaped(60, |_| {});
-    let embedded = other.details.direct_signatures[0].clone();
-    let key = shaped(61, |s| s.binding_extra = vec![SubpacketData::EmbeddedSignature(Box::new(embedded))]);
-    assert!(check_public_key(&public_bytes(&key), None, &mut rng(62)).is_err());
-    assert!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(62)).is_err());
+    let public = key(0).public().to_bytes().unwrap();
+    let (_, body, range) = split(&public).pop().unwrap();
+    // Version 6: version, type, algorithm, hash, then the hashed area (a four-octet length).
+    let hashed_at = 4;
+    let hashed_len = u32::from_be_bytes(body[hashed_at..hashed_at + 4].try_into().unwrap()) as usize;
+    let unhashed_at = hashed_at + 4 + hashed_len;
+    let unhashed_len = u32::from_be_bytes(body[unhashed_at..unhashed_at + 4].try_into().unwrap()) as usize;
+    let inner = [4, 0x19, 1, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0xFF];
+    let mut subpacket = vec![u8::try_from(inner.len() + 1).unwrap(), 32];
+    subpacket.extend_from_slice(&inner);
+    let mut new = body[..unhashed_at].to_vec();
+    new.extend_from_slice(&u32::try_from(unhashed_len + subpacket.len()).unwrap().to_be_bytes());
+    new.extend_from_slice(&body[unhashed_at + 4..unhashed_at + 4 + unhashed_len]);
+    new.extend_from_slice(&subpacket);
+    new.extend_from_slice(&body[unhashed_at + 4 + unhashed_len..]);
+    let mut spliced = public[..range.start].to_vec();
+    spliced.push(0xC0 | tag::SIGNATURE);
+    spliced.push(0xFF);
+    spliced.extend_from_slice(&u32::try_from(new.len()).unwrap().to_be_bytes());
+    spliced.extend_from_slice(&new);
+    assert_eq!(check_public_key(&spliced, None, &mut rng(62)).unwrap_err(), KeyRefusal::UnexpectedPacket);
 }

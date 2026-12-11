@@ -22,7 +22,8 @@
 //!
 //! lean: what this crate can't wipe or silence is inside its dependencies. rPGP 0.21.1 writes a
 //! secret key packet's remaining secret fields, hex, to its `log` debug records while it parses
-//! them, so a host must not enable `pgp`'s debug logging (this crate's `log` dependency drops `debug!` and `trace!` records from release builds); and `slh-dsa` 0.0.3's `SigningKey` (the
+//! them, so a host must not enable debug-level logging for `pgp` in production (a library can't
+//! cap that for the host: Cargo unifies `log`'s level features across the whole build); and `slh-dsa` 0.0.3's `SigningKey` (the
 //! temporary in `slh_public_from_secret`, and rPGP's own) is not wiped when dropped. Upgrade path:
 //! rPGP dropping that record and both crates wiping their secret keys, then bump the pins.
 
