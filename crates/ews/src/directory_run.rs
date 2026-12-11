@@ -1576,14 +1576,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 // whatever it shows it as (#1365 review).)
                 if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) && sighted.insert(item.id.clone()) {
                     sightings.push(item.id.clone());
-                    // (A view sighting comes after any by-name "no such item" of the same read -
-                    // the two readings conflict and the later stands, as it does on the whole
-                    // answer: the confirmation steps aside and the deletion waits (#1365
-                    // review).)
-                    if let Some(at) = confirmed.iter().position(|gone| *gone == item.id) {
-                        confirmed.swap_remove(at);
-                    }
                 }
+                // (A view naming the id comes after any by-name "no such item" of the same
+                // read - the two readings conflict and the later stands, as it does on the
+                // whole answer: every confirmation of the id steps aside and the deletion
+                // waits. Independent of the sighting dedup and clearing every copy: the probe
+                // may have sighted the id before the confirmation, and a doubled ask confirms
+                // it twice (#1365 review).)
+                confirmed.retain(|gone| *gone != item.id);
                 if listed.len().saturating_add(reused.len()) >= left {
                     // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
                     download.complete = false;
