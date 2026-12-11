@@ -184,13 +184,13 @@ impl<'a> Stream<'a> {
     pub(crate) fn read_watched(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
         let waited = |e: &std::io::Error| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted);
         match &mut self.io {
+            // Looked at before every read: a server that sends a byte at a time never makes a read wait.
             Io::Plain(tcp) => loop {
+                if !go_on() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
                 match tcp.read(buf) {
-                    Err(e) if waited(&e) => {
-                        if !go_on() {
-                            return Err(ErrorKind::TimedOut.into());
-                        }
-                    }
+                    Err(e) if waited(&e) => {}
                     other => return other,
                 }
             },
