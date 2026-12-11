@@ -266,6 +266,7 @@ fn a_blocked_first_account_does_not_hold_an_eligible_waiter() {
         sync: false,
         browser: false,
         opening: app.session.openings(),
+        client: String::new(),
         rx,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });

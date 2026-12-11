@@ -58,7 +58,8 @@ pub(crate) struct Held {
 
 /// A hash of what a mailbox's accounts connect to: each account's address, kind and servers (a JMAP
 /// account's session address too, and how its secret goes; an Exchange server or Zimbra account's
-/// server; where its calendars and contacts are), sorted, so the order in the file does not
+/// server; where its calendars and contacts are; where an own identity provider's sign-in and
+/// tokens go), sorted, so the order in the file does not
 /// matter. Every host an account sends a secret to is here
 /// (`tests::every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted`). SHA-256, so that
 /// a file cannot be made to match one the owner confirmed with other servers; and no field can
@@ -112,6 +113,29 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (An own identity provider's sign-in, for an account that has one: the addresses its sign-in,
+    // code, verifier, client secret and refresh token go to, the client and the scopes; any change
+    // asks again, #1844 review. A Microsoft or Google sign-in's tokens go to their fixed hosts.)
+    let own = |a: &Account| {
+        a.oauth
+            .as_ref()
+            .filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom)
+            .map(|o| {
+                let used = o.effective();
+                format!(
+                    "\u{1}oauth={}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
+                    f(&used.issuer),
+                    f(&used.authorize),
+                    f(&used.token),
+                    f(&used.revoke),
+                    f(&used.client_id),
+                    f(&used.scopes),
+                    used.issuer_in_response,
+                    o.has_secret
+                )
+            })
+            .unwrap_or_default()
+    };
     let mut lines: Vec<String> = mailbox
         .accounts
         .iter()
@@ -126,6 +150,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &ews(a)
                     + &zimbra(a)
                     + &dav(a)
+                    + &own(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
         })
@@ -155,7 +180,7 @@ pub(crate) fn kept_path(path: &str) -> String {
 
 /// What an account connects to, in a line.
 fn line(a: &Account) -> String {
-    format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::servers_text(a))
+    format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::connects_text(a))
 }
 
 impl MailApp {
