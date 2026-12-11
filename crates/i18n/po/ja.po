@@ -1103,7 +1103,7 @@ msgstr ""
 "設定"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "アカウント設定"
@@ -2707,6 +2707,11 @@ msgstr "8月"
 #, fuzzy
 msgid "August"
 msgstr "8月"
+
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Auto"
+msgstr ""
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
@@ -4316,8 +4321,8 @@ msgstr "スレッドを折りたたむ"
 msgid "Collapse This Group"
 msgstr "このグループを折りたたむ"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "リボンを折りたたむ"
@@ -4346,8 +4351,8 @@ msgstr "コミット"
 msgid "Communicate"
 msgstr "コミュニケーション"
 
-#. name
-#: crates/engine/src/cmd/view/display.rs
+#. interface, name
+#: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Compact"
 msgstr "コンパクト"
@@ -4577,7 +4582,7 @@ msgstr ""
 "コピー"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "診断情報のコピー"
@@ -8413,6 +8418,11 @@ msgid "Icons"
 msgstr "アイコン"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Icons only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Identity provider"
@@ -10961,8 +10971,8 @@ msgstr "メカニズム"
 msgid "Meeting"
 msgstr "会議"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Menu"
 msgstr "メニュー"
@@ -14245,7 +14255,7 @@ msgid "Optional"
 msgstr "任意"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Options"
 msgstr "オプション"
@@ -15509,8 +15519,8 @@ msgstr "赤の分類"
 msgid "Redirect port"
 msgstr "リダイレクト ポート"
 
-#. command label, name
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Redo"
 msgstr "やり直し"
@@ -15621,8 +15631,8 @@ msgstr ""
 "アラーム\n"
 "ウィンドウ"
 
-#. command label
-#: crates/engine/src/cmd/view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Reminders Window"
 msgstr "アラーム ウィンドウ"
@@ -16132,7 +16142,7 @@ msgstr ""
 "報告"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "問題を報告"
@@ -16366,7 +16376,7 @@ msgstr ""
 "レイアウト"
 
 #. command label, interface, ribbon
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Ribbon Layout"
 msgstr "リボンのレイアウト"
@@ -17029,7 +17039,7 @@ msgid "Search by subject or sender"
 msgstr "件名または差出人で検索"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "コマンドを検索"
@@ -17506,7 +17516,7 @@ msgstr ""
 "送受信"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Send/Receive All Folders"
 msgstr "全フォルダーの送受信"
@@ -19383,6 +19393,11 @@ msgstr "日"
 #, fuzzy
 msgid "Sunday"
 msgstr "日曜日"
+
+#. interface
+#: crates/ui-egui/src/ribbon/adaptive.rs
+msgid "Support"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -24033,6 +24048,11 @@ msgstr "メール アドレスを入力すると、残りは MailCraft が見つ
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "行頭で * または - とスペースを入力すると箇条書き、1. または 1) を入力すると段落番号が始まります。元に戻すと、入力した内容に戻ります。"
 
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Ultra Compact"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -24046,7 +24066,7 @@ msgid "Underline"
 msgstr "下線"
 
 #. android, command label, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/send_later.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Undo"
 msgstr "元に戻す"

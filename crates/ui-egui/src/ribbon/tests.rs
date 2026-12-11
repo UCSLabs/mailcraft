@@ -48,8 +48,16 @@ fn the_ribbon_opens_on_home_and_file_on_info() {
 }
 
 fn window(app: MailApp, width: f32) -> Window {
-    let mut harness =
-        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(width, 700.0)).build_ui_state(
+    scaled_window(app, width, 1.0)
+}
+
+fn scaled_window(app: MailApp, width: f32, scale: f32) -> Window {
+    let mut harness = egui_kittest::Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size(vec2(width, 700.0))
+        .with_pixels_per_point(scale)
+        .build_ui_state(
             |ui, app: &mut MailApp| {
                 let ctx = ui.ctx().clone();
                 app.logic(&ctx);
@@ -363,12 +371,74 @@ fn check_row(harness: &Window, name: &str) -> Vec<&'static str> {
         }
     }
     let mode = app.hit.rect("ribbonMode", 0).unwrap_or_else(|| panic!("{name}: no layout button"));
-    assert!(inside(mode) && mode.min.x >= end - 0.5, "{name}: the layout button at {mode:?}");
+    let limit = if app.ui.ribbon_mode.adaptive() {
+        assert!(!mode.intersects(band));
+        band.right()
+    } else {
+        assert!(inside(mode) && mode.min.x >= end - 0.5, "{name}: the layout button at {mode:?}");
+        mode.min.x
+    };
     match app.hit.rect("ribbonMore", 0) {
-        Some(r) => assert!(!more.is_empty() && inside(r) && r.min.x >= end - 0.5 && r.max.x <= mode.min.x + 0.5, "{name}: … at {r:?}"),
+        Some(r) => assert!(!more.is_empty() && inside(r) && r.min.x >= end - 0.5 && r.max.x <= limit + 0.5, "{name}: … at {r:?}"),
         None => assert!(more.is_empty(), "{name}: {more:?} are behind a … that isn't there"),
     }
     more
+}
+
+#[test]
+fn adaptive_settings_round_trip_and_preserve_legacy_values() {
+    for mode in Mode::ALL {
+        let mut a = app();
+        a.run("ui.ribbonMode", json!({"value":mode.code(),"icons":true})).unwrap();
+        let saved = serde_json::to_value(&a.ui).unwrap();
+        let restored: crate::UiState = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.ribbon_mode, mode);
+        assert!(restored.ribbon_icons);
+    }
+    let old: crate::UiState = serde_json::from_value(json!({"ribbonMode":"classic"})).unwrap();
+    assert_eq!(old.ribbon_mode, Mode::Classic);
+    assert!(!old.ribbon_icons);
+}
+
+#[test]
+fn adaptive_tabs_keep_each_action_in_the_row_or_its_menu() {
+    for mode in [Mode::Compact, Mode::UltraCompact] {
+        let mut h = window(app(), 1024.0);
+        h.state_mut().run("ui.ribbonMode", json!({"value":mode.code()})).unwrap();
+        for (name, commands) in every_tab() {
+            for (command, params) in commands {
+                h.state_mut().run(command, params).unwrap();
+            }
+            h.run_steps(3);
+            check_row(&h, &name);
+        }
+    }
+}
+
+#[test]
+fn adaptive_actions_and_search_fit_at_scaled_widths() {
+    for pixels in [800, 1024, 1280, 1366, 1440, 1920, 2560, 3840] {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let width = pixels as f32 / scale;
+            let mut h = scaled_window(app(), width, scale);
+            for mode in [Mode::Compact, Mode::UltraCompact, Mode::Auto] {
+                h.state_mut().run("ui.ribbonMode", json!({"value":mode.code(),"icons":mode==Mode::UltraCompact})).unwrap();
+                h.run_steps(3);
+                check_row(&h, &format!("{mode:?} at {width}"));
+                let hit = &h.state().hit;
+                let band = hit.rect("ribbonBand", 0).unwrap();
+                let search = hit.rect("searchBox", 0).unwrap();
+                let commands = hit.rect("ribbonSearch", 0).unwrap();
+                let header_height = hit.rect("ribbonHeader", 0).unwrap().height();
+                assert!(band.right() <= width + 0.5 && header_height <= 76.0);
+                assert!(!band.intersects(search) && !band.intersects(commands));
+                assert!(search.right() <= commands.left() + 0.5);
+                if mode == Mode::UltraCompact {
+                    assert!(header_height <= 42.0);
+                }
+            }
+        }
+    }
 }
 
 /// Every tab of every module in one row at 1200, 1000 and 800 wide: nothing is cut off and

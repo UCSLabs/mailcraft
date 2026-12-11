@@ -1105,7 +1105,7 @@ msgstr ""
 "účtu"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Nastavení účtu"
@@ -2719,6 +2719,11 @@ msgid "August"
 msgstr "srpna"
 
 #. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Auto"
+msgstr ""
+
+#. interface, name
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "AutoArchive"
@@ -4325,8 +4330,8 @@ msgstr "Sbalit konverzaci"
 msgid "Collapse This Group"
 msgstr "Sbalit tuto skupinu"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Sbalit pás karet"
@@ -4355,8 +4360,8 @@ msgstr "Commity"
 msgid "Communicate"
 msgstr "Komunikace"
 
-#. name
-#: crates/engine/src/cmd/view/display.rs
+#. interface, name
+#: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Compact"
 msgstr "Kompaktní"
@@ -4586,7 +4591,7 @@ msgstr ""
 "diagnostiku"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "Kopírovat diagnostiku"
@@ -8450,6 +8455,11 @@ msgid "Icons"
 msgstr "Ikony"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Icons only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Identity provider"
@@ -11004,8 +11014,8 @@ msgstr "Mechanismus"
 msgid "Meeting"
 msgstr "Schůzka"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Menu"
 msgstr "Nabídka"
@@ -14294,7 +14304,7 @@ msgid "Optional"
 msgstr "Nepovinné"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Options"
 msgstr "Možnosti"
@@ -15560,8 +15570,8 @@ msgstr "Červená kategorie"
 msgid "Redirect port"
 msgstr "Port přesměrování"
 
-#. command label, name
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Redo"
 msgstr "Znovu"
@@ -15672,8 +15682,8 @@ msgstr ""
 "Okno\n"
 "připomenutí"
 
-#. command label
-#: crates/engine/src/cmd/view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Reminders Window"
 msgstr "Okno připomenutí"
@@ -16182,7 +16192,7 @@ msgstr ""
 "problém"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "Nahlásit problém"
@@ -16416,7 +16426,7 @@ msgstr ""
 "pásu karet"
 
 #. command label, interface, ribbon
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Ribbon Layout"
 msgstr "Rozložení pásu karet"
@@ -17085,7 +17095,7 @@ msgid "Search by subject or sender"
 msgstr "Hledat podle předmětu nebo odesílatele"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Hledat příkazy"
@@ -17564,7 +17574,7 @@ msgstr ""
 "všechny složky"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Send/Receive All Folders"
 msgstr "Odeslat/přijmout všechny složky"
@@ -19443,6 +19453,11 @@ msgstr "ne"
 #, fuzzy
 msgid "Sunday"
 msgstr "neděle"
+
+#. interface
+#: crates/ui-egui/src/ribbon/adaptive.rs
+msgid "Support"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -24135,6 +24150,11 @@ msgstr "Zadejte svou e-mailovou adresu a MailCraft najde zbytek: Microsoft 365, 
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "Napsáním * nebo - a mezery na začátku řádku začnete seznam s odrážkami, 1. nebo 1) číslovaný seznam. Zpět vrátí, co jste napsali."
 
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Ultra Compact"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -24148,7 +24168,7 @@ msgid "Underline"
 msgstr "Podtržené"
 
 #. android, command label, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/send_later.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Undo"
 msgstr "Zpět"

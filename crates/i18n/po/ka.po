@@ -1103,7 +1103,7 @@ msgstr ""
 "პარამეტრები"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "ანგარიშის პარამეტრები"
@@ -2715,6 +2715,11 @@ msgid "August"
 msgstr "აგვისტო"
 
 #. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Auto"
+msgstr ""
+
+#. interface, name
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "AutoArchive"
@@ -4321,8 +4326,8 @@ msgstr "მიმოწერის აკეცვა"
 msgid "Collapse This Group"
 msgstr "ამ ჯგუფის აკეცვა"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "ლენტის აკეცვა"
@@ -4351,8 +4356,8 @@ msgstr "კომიტები"
 msgid "Communicate"
 msgstr "კომუნიკაცია"
 
-#. name
-#: crates/engine/src/cmd/view/display.rs
+#. interface, name
+#: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Compact"
 msgstr "კომპაქტური"
@@ -4582,7 +4587,7 @@ msgstr ""
 "კოპირება"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Copy Diagnostics"
 msgstr "დიაგნოსტიკის კოპირება"
@@ -8432,6 +8437,11 @@ msgid "Icons"
 msgstr "ხატულები"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Icons only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Identity provider"
@@ -10983,8 +10993,8 @@ msgstr "მექანიზმი"
 msgid "Meeting"
 msgstr "შეხვედრა"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Menu"
 msgstr "მენიუ"
@@ -14270,7 +14280,7 @@ msgid "Optional"
 msgstr "არასავალდებულო"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Options"
 msgstr "პარამეტრები"
@@ -15535,8 +15545,8 @@ msgstr "წითელი კატეგორია"
 msgid "Redirect port"
 msgstr "გადამისამართების პორტი"
 
-#. command label, name
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Redo"
 msgstr "ხელახლა შესრულება"
@@ -15647,8 +15657,8 @@ msgstr ""
 "შეხსენებების\n"
 "ფანჯარა"
 
-#. command label
-#: crates/engine/src/cmd/view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Reminders Window"
 msgstr "შეხსენებების ფანჯარა"
@@ -16157,7 +16167,7 @@ msgstr ""
 "მოხსენება"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Report a Problem"
 msgstr "პრობლემის მოხსენება"
@@ -16391,7 +16401,7 @@ msgstr ""
 "განლაგება"
 
 #. command label, interface, ribbon
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Ribbon Layout"
 msgstr "ლენტის განლაგება"
@@ -17057,7 +17067,7 @@ msgid "Search by subject or sender"
 msgstr "ძიება თემით ან გამგზავნით"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "ბრძანებების ძიება"
@@ -17535,7 +17545,7 @@ msgstr ""
 "ყველა საქაღალდე"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Send/Receive All Folders"
 msgstr "გაგზავნა/მიღება: ყველა საქაღალდე"
@@ -19413,6 +19423,11 @@ msgstr "კვი"
 #, fuzzy
 msgid "Sunday"
 msgstr "კვირა"
+
+#. interface
+#: crates/ui-egui/src/ribbon/adaptive.rs
+msgid "Support"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -24083,6 +24098,11 @@ msgstr "აკრიფეთ თქვენი ელფოსტის მი
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "სტრიქონის დასაწყისში * ან - და შორისის აკრეფა იწყებს ბურთულებიან სიას, 1. ან 1) კი — დანომრილს. „დაბრუნება“ აკრეფილს უკან აბრუნებს."
 
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Ultra Compact"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -24096,7 +24116,7 @@ msgid "Underline"
 msgstr "ხაზგასმული"
 
 #. android, command label, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/send_later.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Undo"
 msgstr "დაბრუნება"

@@ -20,6 +20,8 @@ use crate::theme::{Tokens, medium, paint_clipped, regular, semibold};
 use crate::widgets::{self, CONTENT_H, LABEL_H, bg, big_frame, command_tooltip, control_shortcut_text, group, mi, mi_check, small_frame, stack};
 use crate::{MailApp, icons};
 
+mod adaptive;
+pub(crate) use adaptive::header;
 mod fit;
 use fit::{Cell, Stage};
 mod view_menus;
@@ -72,6 +74,10 @@ struct Sizes {
 }
 
 impl Sizes {
+    fn row(t: &Tokens, compact: bool) -> Self {
+        if compact { Self { pad: 6.0, label_gap: 4.0, label: 12.5, ..Self::of(t) } } else { Self::of(t) }
+    }
+
     fn of(t: &Tokens) -> Sizes {
         if t.dense {
             Sizes { band: 40.0, button: 28.0, pad: 6.0, label_gap: 6.0, label: 12.0, top_gap: 3.0, sheet_gap: 4.0 }
@@ -83,24 +89,32 @@ impl Sizes {
 
 /// How the ribbon lays its commands out (the menu at its right end, View › Layout,
 /// `ui.ribbonMode`): `Simplified`, one row of commands with what doesn't fit behind `…`, which
-/// is what a new installation starts with; or `Classic`, three rows in groups with their names.
+/// is what a new installation starts with. Classic groups commands in three rows.
+/// Compact and Ultra Compact share the main window's title row with navigation.
+/// Auto chooses between those two without rewriting the saved preference.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Mode {
     #[default]
     Simplified,
     Classic,
+    Compact,
+    UltraCompact,
+    Auto,
 }
 
 impl Mode {
     /// In menu order.
-    pub const ALL: [Mode; 2] = [Mode::Classic, Mode::Simplified];
+    pub const ALL: [Mode; 5] = [Mode::Classic, Mode::Simplified, Mode::Compact, Mode::UltraCompact, Mode::Auto];
 
     /// The value used in `ui.json` and by the `ui.ribbonMode` command.
     pub fn code(self) -> &'static str {
         match self {
             Mode::Simplified => "simplified",
             Mode::Classic => "classic",
+            Mode::Compact => "compact",
+            Mode::UltraCompact => "ultraCompact",
+            Mode::Auto => "auto",
         }
     }
 
@@ -113,6 +127,9 @@ impl Mode {
         match self {
             Mode::Simplified => "Simplified Ribbon",
             Mode::Classic => "Classic Ribbon",
+            Mode::Compact => tl_later!("Compact"),
+            Mode::UltraCompact => tl_later!("Ultra Compact"),
+            Mode::Auto => tl_later!("Auto"),
         }
     }
 }
@@ -2190,6 +2207,16 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             for m in Mode::ALL {
                 mi_check(ui, app, m.label(), m == mode, "ui.ribbonMode", json!({"value": m.code()}));
             }
+            if mode.adaptive() {
+                mi_check(
+                    ui,
+                    app,
+                    tl_later!("Icons only"),
+                    app.ui.ribbon_icons,
+                    "ui.ribbonMode",
+                    json!({"value":mode.code(),"icons":!app.ui.ribbon_icons}),
+                );
+            }
         }
         Menu::TimeScale => crate::calendar_view::time_scale_menu(ui, app),
         Menu::ChangeView | Menu::Zoom | Menu::RecentSearches => view_menus::show(ui, app, menu),
@@ -2579,9 +2606,10 @@ pub(crate) fn drop_mark(ui: &Ui, c: egui::Pos2, color: egui::Color32) {
 }
 
 /// One button of the simplified row, in `rect`.
-fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, labelled: bool, rect: Rect) {
+fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, labelled: bool, rect: Rect, compact: bool) {
     let item = b.item;
-    let sizes = Sizes::of(t);
+    let sizes = Sizes::row(t, compact);
+    let side = if compact { 18.0 } else { ICON };
     let id = ui.scope_id().with(("ribbon", item.key));
     let on = usable(app, ui.ctx(), item);
     let drop_rect = Rect::from_min_max(pos2(rect.max.x - DROP_W, rect.min.y), rect.max);
@@ -2590,7 +2618,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     let main = ui.interact(main_rect, id, if item.pending { Sense::hover() } else { Sense::click() });
     app.hit.add("ribbon", hit_id(item.key), main_rect);
     if item.pending {
-        let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
+        let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(side, side));
         icons::paint(ui.painter(), icon, item.icon, t.text_disabled, t.text_disabled);
         if labelled {
             ui.painter().text(
@@ -2604,14 +2632,28 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
         pending_tip(main, item);
         return;
     }
-    if on {
+    let primary = compact && on && item.key == "mail.new";
+    if primary {
+        ui.painter().rect_filled(main_rect, 5.0, t.accent);
+        if main.hovered() || main.has_focus() {
+            ui.painter().rect_stroke(main_rect.shrink(1.0), 4.0, Stroke::new(1.0, t.on_accent), egui::StrokeKind::Inside);
+        }
+    } else if on {
         bg(ui, main_rect, &main, item.checked, t);
     }
     if item.toggle {
         main.widget_info(|| item.widget_info(on));
+    } else if compact {
+        main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, item.name()));
     }
-    let (ink, accent, text) = if on { (t.icon, t.accent, t.text) } else { (t.text_disabled, t.text_disabled, t.text_disabled) };
-    let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(ICON, ICON));
+    let (ink, accent, text) = if primary {
+        (t.on_accent, t.on_accent, t.on_accent)
+    } else if on {
+        (t.icon, t.accent, t.text)
+    } else {
+        (t.text_disabled, t.text_disabled, t.text_disabled)
+    };
+    let icon = Rect::from_center_size(pos2(rect.min.x + sizes.pad + ICON / 2.0, rect.center().y), vec2(side, side));
     icons::paint(ui.painter(), icon, item.icon, ink, accent);
     if labelled {
         ui.painter().text(pos2(icon.max.x + sizes.label_gap, rect.center().y), Align2::LEFT_CENTER, item.name(), regular(sizes.label), text);
@@ -2640,6 +2682,9 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     bg(ui, drop_rect, &drop, false, t);
     drop_mark(ui, drop_rect.center(), t.icon);
     let tip = b.drops.first().map_or_else(|| item.tip_text(), |under| under.tip_text());
+    if compact {
+        drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
+    }
     let drop = drop.on_hover_text(tip);
     if item.menu != Some(Menu::RecentAttachments) || menu_usable(app, Menu::RecentAttachments) {
         ribbon_popup(app, menu_popup(&drop, button_menus(b)), |ui, app| drop_menu(ui, app, b));
@@ -2653,16 +2698,22 @@ pub(crate) fn behind_more(ctx: &egui::Context) -> Vec<&'static str> {
 }
 
 /// The simplified layout: one row of `tab` in `area`, with `…` at its end for what doesn't fit.
-fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect) {
+fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect, compact: bool) {
     let buttons = row(tab);
-    let sizes = Sizes::of(t);
+    let sizes = Sizes::row(t, compact);
     let names: Vec<f32> =
         buttons.iter().map(|b| ui.ctx().fonts_mut(|f| f.layout_no_wrap(b.item.name(), regular(sizes.label), t.text).size().x)).collect();
     let width = |i: usize, labelled: bool| match (buttons.get(i), names.get(i)) {
         (Some(b), Some(text)) => button_width(b, labelled, *text, sizes),
         _ => 0.0,
     };
-    let plan = plan(&buttons, &width, area.width());
+    let icons_only = compact && app.ui.ribbon_icons;
+    let mut plan = plan(&buttons, &|i, label| width(i, label && !icons_only), area.width());
+    if icons_only {
+        for (_, label) in &mut plan.shown {
+            *label = false;
+        }
+    }
     let mut x = area.min.x;
     let mut before: Option<u8> = None;
     for (i, labelled) in &plan.shown {
@@ -2678,7 +2729,7 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
             }
         }
         let w = width(*i, *labelled);
-        simple_button(app, ui, t, b, *labelled, Rect::from_min_size(pos2(x, area.min.y), vec2(w, area.height())));
+        simple_button(app, ui, t, b, *labelled, Rect::from_min_size(pos2(x, area.min.y), vec2(w, area.height())), compact);
         x += w;
         before = Some(b.item.section);
     }
@@ -2688,19 +2739,30 @@ fn simplified(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, area: Rect)
         // What didn't fit, behind `…` at the end of the row.
         let rect = Rect::from_min_size(pos2(area.max.x - MORE_W, area.min.y), vec2(MORE_W, area.height()));
         let resp = ui.interact(rect, ui.scope_id().with("ribbon_more"), Sense::click());
+        if compact {
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("More commands")));
+        }
         app.hit.add("ribbonMore", 0, rect);
         bg(ui, rect, &resp, false, t);
         icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
         let resp = resp.on_hover_text(tl!("More commands"));
         ribbon_popup(app, egui::Popup::menu(&resp), |ui, app| {
             ui.set_min_width(200.0);
-            let mut before: Option<u8> = None;
-            for b in &more {
-                if before.is_some_and(|section| section != b.item.section) {
-                    ui.separator();
+            let mut entries = |ui: &mut Ui| {
+                let mut before: Option<u8> = None;
+                for b in &more {
+                    if before.is_some_and(|section| section != b.item.section) {
+                        ui.separator();
+                    }
+                    more_entries(ui, app, b);
+                    before = Some(b.item.section);
                 }
-                more_entries(ui, app, b);
-                before = Some(b.item.section);
+            };
+            if compact {
+                let room = ui.ctx().content_rect().bottom() - rect.bottom() - 20.0;
+                egui::ScrollArea::vertical().max_height(room.max(60.0)).show(ui, entries);
+            } else {
+                entries(ui);
             }
         });
     } else if !tab.note.is_empty() && area.max.x - x - 16.0 >= NOTE_MIN {
@@ -3112,7 +3174,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
     // commands have the sheet less its edges and the layout button at its right end.
     let (height, edge) = match mode {
         Mode::Classic => (CONTENT_H + LABEL_H + 10.0, 4.0),
-        Mode::Simplified => (sizes.band, (sizes.band - sizes.button) / 2.0),
+        _ => (sizes.band, (sizes.band - sizes.button) / 2.0),
     };
     let margin = egui::Margin {
         left: 8 + left_inset,
@@ -3140,8 +3202,8 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
                         });
                     });
                 }
-                Mode::Simplified => {
-                    simplified(app, ui, &t, tab, area);
+                _ => {
+                    simplified(app, ui, &t, tab, area, false);
 
                     ui.allocate_rect(area, Sense::hover());
                 }
@@ -3150,7 +3212,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
             let side = MODE_W - 4.0;
             let centre = match mode {
                 Mode::Classic => pos2(sheet.max.x - 4.0 - side / 2.0, sheet.max.y - 4.0 - side / 2.0),
-                Mode::Simplified => pos2(sheet.max.x - 4.0 - side / 2.0, sheet.center().y),
+                _ => pos2(sheet.max.x - 4.0 - side / 2.0, sheet.center().y),
             };
             let rect = Rect::from_center_size(centre, vec2(side, side));
             let resp = ui.interact(rect, ui.scope_id().with("ribbon_mode"), Sense::click());
