@@ -1399,12 +1399,15 @@ fn tidy_changes(mailbox: &mut Mailbox) -> Vec<Dropped> {
 
 /// Whether a noted change has nothing to tell the server any more: the event is, in everything
 /// a server is told, as the server has it (it was changed back some other way than by a
-/// command, which would have taken the note away).
+/// command, which would have taken the note away). A calendar server's series is told its
+/// skipped days and its days changed on their own as well ([`EventChange::days`]), which the
+/// fields of [`changed_fields`] don't say: a change of those always has something to say.
 fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
-    if change.kind != EventChangeKind::Update {
+    if change.kind != EventChangeKind::Update || change.days {
         return false;
     }
     match (change.base.as_deref(), mailbox.event(change.event)) {
+        (Some(base), Some(event)) if dav_addable(mailbox, event.calendar) && base.exceptions != event.exceptions => false,
         (Some(base), Some(event)) => changed_fields(base, event, &|_| 0).is_empty(),
         _ => false,
     }
