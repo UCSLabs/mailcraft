@@ -397,3 +397,38 @@ fn hostile_locks_never_panic() {
         assert!(open(&changed, expected(&t, 3), &t.recipient, roster(&t.signer), &mut rng(326)).is_err(), "byte {at}");
     }
 }
+
+/// A generator that has no entropy: `fill_bytes` would panic, as `OsRng`'s does, and only the
+/// fallible draw says so.
+struct NoEntropy;
+impl rand_core::RngCore for NoEntropy {
+    fn next_u32(&mut self) -> u32 {
+        panic!("no entropy")
+    }
+    fn next_u64(&mut self) -> u64 {
+        panic!("no entropy")
+    }
+    fn fill_bytes(&mut self, _: &mut [u8]) {
+        panic!("no entropy")
+    }
+    fn try_fill_bytes(&mut self, _: &mut [u8]) -> Result<(), rand_core::Error> {
+        Err(rand_core::Error::new("no entropy"))
+    }
+}
+impl rand_core::CryptoRng for NoEntropy {}
+
+#[test]
+fn a_generator_without_entropy_is_an_error_not_a_panic() {
+    let t = three(400);
+    assert!(matches!(crate::make_key(&mut NoEntropy, CREATED), Err(Error::Write(_))));
+    assert!(matches!(crate::encrypt(&mut NoEntropy, &[t.recipient.public()], &b"x"[..]), Err(Error::Write(_))));
+    let sealed = seal(&mut NoEntropy, PublicKind::Device, MAILBOX, 3, &t.locked, t.recipient.public(), &t.signer, CREATED);
+    assert!(matches!(sealed, Err(Error::Write(_))));
+}
+
+#[test]
+fn a_message_over_the_largest_lock_is_refused_by_decrypt() {
+    let t = three(401);
+    let big = vec![0u8; Limits::largest().lock_bytes + 1];
+    assert!(matches!(crate::decrypt(&t.recipient, &big, 10), Err(Error::TooLarge)));
+}

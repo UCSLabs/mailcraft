@@ -22,6 +22,10 @@ sha3 = { workspace = true }
 hkdf = "0.12"
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+# AES's expanded round keys are wiped when dropped (the cipher under `aes-gcm`).
+aes = { version = "0.8", default-features = false, features = ["zeroize"] }
+# The local generator `local_rng` seeds from one fallible draw (rPGP's builders draw infallibly).
+rand_chacha = { version = "0.3", default-features = false }
 # FIPS 205 SLH-DSA, the version rPGP uses (one copy in the tree): the recovery verifier, and the
 # primary key's public key derived again from its secret seeds.
 slh-dsa = "0.0.3"

@@ -117,7 +117,7 @@ impl SecretKey {
 /// AES-256-OCB only. Each SLH-DSA-SHAKE-256s signature takes a while (about a second natively,
 /// longer in the browser).
 pub fn make_key<R: RngCore + CryptoRng>(rng: &mut R, created: u32) -> Result<SecretKey, Error> {
-    let key = build(rng, created, &Shape::p1())?;
+    let key = build(&mut local_rng(rng)?, created, &Shape::p1())?;
     let public = PublicKey::from_signed(key.to_public_key())?;
     Ok(SecretKey { key, public })
 }
@@ -150,6 +150,16 @@ impl Shape {
             subkey_signs: false,
         }
     }
+}
+
+/// A generator of our own, seeded by one fallible draw from `rng`. rPGP's builders draw from the
+/// generator they are given with no way to fail, so one that can fail (`OsRng` with no entropy)
+/// would panic inside them; the draw is made here, where a failure is an error.
+pub(crate) fn local_rng<R: RngCore + CryptoRng>(rng: &mut R) -> Result<rand_chacha::ChaCha20Rng, Error> {
+    use rand_core::SeedableRng;
+    let mut seed = Zeroizing::new([0u8; 32]);
+    rng.try_fill_bytes(seed.as_mut_slice()).map_err(|e| Error::Write(format!("random numbers: {e}")))?;
+    Ok(rand_chacha::ChaCha20Rng::from_seed(*seed))
 }
 
 /// Makes a v6 key of `shape`: rPGP makes the key material, and the packets and signatures are

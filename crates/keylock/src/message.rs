@@ -40,6 +40,8 @@ pub fn encrypt<R: RngCore + CryptoRng>(rng: &mut R, recipients: &[&PublicKey], p
     if recipients.len() > MAX_RECIPIENTS {
         return Err(Error::Write("more than 64 recipients".into()));
     }
+    let mut rng = crate::key::local_rng(rng)?;
+    let rng = &mut rng;
     // lean: what remains unwiped is inside rPGP: the chunks of plaintext it reads into its own
     // buffers to encrypt them. Upgrade path: rPGP wiping those, or a builder that takes a
     // `Zeroizing` buffer, if it adds one.
@@ -65,6 +67,10 @@ pub fn check_message_headers(bytes: &[u8], subkeys: &[Fingerprint]) -> Result<()
 /// dropped. The message must pass the same header check first, except that its other PKESKs may
 /// name any v6 subkey (it may be to other mailboxes too); one of them must be to this key.
 pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
+    // No message here is larger than the largest Key Lock.
+    if bytes.len() > Limits::largest().lock_bytes {
+        return Err(Error::TooLarge);
+    }
     let ours = scan(bytes, None)?;
     if !ours.contains(&key.public().encryption_fingerprint()) {
         return Err(MessageRefusal::UnknownRecipient.into());

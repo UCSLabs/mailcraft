@@ -99,9 +99,11 @@ impl Argon2Params {
 
     /// In range: at least 19 MiB and 2 passes, so a lock is never cheap to guess at; at most
     /// 256 MiB (four times the recommended), 16 passes and 16 lanes, so a hostile lock can neither
-    /// run a phone out of memory nor make opening it take forever. The ceiling is an accepted
-    /// bound: a lock at it costs about 4 GiB-passes of Argon2id to open, seconds on a phone, and a
-    /// device opens only locks the mailbox's server holds for it.
+    /// run a phone out of memory nor make opening it take forever. The ceiling limits the work of one
+    /// call, nothing more: a lock at it (256 MiB, 16 passes) makes `open` use 256 MiB and about
+    /// 4 GiB of memory traffic before it can authenticate the lock. It does not promise that a
+    /// device has the memory or that the call is quick; callers account for their device's capacity
+    /// and for opens that run at the same time, and open only locks they hold for their own mailbox.
     pub fn check(self) -> Result<(), Error> {
         let ok = (19 * 1024..=256 * 1024).contains(&self.memory_kib) && (2..=16).contains(&self.passes) && (1..=16).contains(&self.lanes);
         if ok { Ok(()) } else { Err(Error::Argon2Params) }
@@ -116,7 +118,9 @@ pub struct Header {
     pub params: Argon2Params,
 }
 
-/// Locks `locked` (one generation's secret key) under `secret`, for `address`.
+/// Locks `locked` (one generation's secret key) under `secret`, for `address`. The address is bound
+/// byte for byte: the caller normalises it (case and the rest) the same way here and in [`open`],
+/// or a lock made for one spelling will not open for another.
 pub fn seal<R: RngCore + CryptoRng>(
     rng: &mut R,
     kind: SymmetricKind,
@@ -171,7 +175,8 @@ pub(crate) fn seal_with(
 
 /// Opens a lock of the `kind` expected, for `address`, with `secret`, and checks that what it holds
 /// is a `p1` secret key of the lock's profile with the fingerprint `expected` (the generation's
-/// key, as the caller knows it). `rng` is for the key check's trials.
+/// key, as the caller knows it). `rng` is for the key check's trials. `address` is compared byte
+/// for byte with the one sealed: the caller must normalise addresses the same way for both.
 pub fn open<R: RngCore + CryptoRng>(
     lock: &[u8],
     kind: SymmetricKind,
@@ -199,12 +204,13 @@ pub(crate) fn open_bytes(lock: &[u8], kind: SymmetricKind, address: &str, secret
         return Err(Error::LockMismatch);
     }
     let aad = associated_data(lock, address)?;
-    let key = derive(secret, parsed.salt, parsed.header.params)?;
-    let cipher = Aes256Gcm::new_from_slice(key.as_slice()).map_err(|_| Error::LockOpen)?;
+    // Before the Argon2id work, which costs seconds at the ceiling.
     let body = lock.get(parsed.len..).ok_or(Error::LockFormat("short"))?;
     if body.len() <= TAG {
         return Err(Error::LockFormat("no ciphertext after its header"));
     }
+    let key = derive(secret, parsed.salt, parsed.header.params)?;
+    let cipher = Aes256Gcm::new_from_slice(key.as_slice()).map_err(|_| Error::LockOpen)?;
     cipher.decrypt(Nonce::from_slice(parsed.nonce), Payload { msg: body, aad: &aad }).map(Zeroizing::new).map_err(|_| Error::LockOpen)
 }
 

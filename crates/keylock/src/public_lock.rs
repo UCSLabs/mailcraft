@@ -116,7 +116,8 @@ pub struct Opened {
 }
 
 /// Locks `locked` (one generation's secret key) to `recipient`, signed by `signer` at `created`
-/// (seconds since 1970).
+/// (seconds since 1970). `mailbox` is bound byte for byte: the caller normalises it (case and the
+/// rest) the same way here and in [`open`], or a lock made for one spelling will not open for another.
 pub fn seal<R: RngCore + CryptoRng>(
     rng: &mut R,
     kind: PublicKind,
@@ -130,9 +131,8 @@ pub fn seal<R: RngCore + CryptoRng>(
     check_address(mailbox)?;
     let fields = Fields { profile: Profile::CURRENT, kind, mailbox: mailbox.to_owned(), generation, recipient: recipient.fingerprint() };
     let plain = bytes::Bytes::from_owner(locked.to_bytes()?);
-    // lean: rPGP's message and signature builders draw from `rng` infallibly, so a generator that
-    // can fail (`OsRng` with no entropy) panics inside them rather than `seal` returning an error.
-    // Upgrade path: rPGP taking a fallible generator, or a CSPRNG here seeded by one fallible draw.
+    let mut local = crate::key::local_rng(rng)?;
+    let rng = &mut local;
     let message = crate::message::encrypt(rng, &[recipient], plain)?;
     let head = fields_bytes(&fields);
     let bound = bound_bytes(&head, &message);
@@ -170,7 +170,8 @@ pub fn inspect(lock: &[u8]) -> Result<Fields, Error> {
     split(lock).map(|parts| parts.fields)
 }
 
-/// Opens a lock: checks it is what `expected` says and is to `recipient`, verifies its signature
+/// Opens a lock (`expected.mailbox` is compared byte for byte with the lock's: the caller must
+/// normalise addresses the same way as when sealing): checks it is what `expected` says and is to `recipient`, verifies its signature
 /// against the key `signer` gives for the issuer's fingerprint (`None` if that signer is not
 /// accepted, e.g. not on the roster), and only then reads the message (exactly one PKESK, to the
 /// recipient's subkey), decrypts the locked key and checks it is the `p1` secret key
