@@ -163,7 +163,11 @@ impl Flow {
                     self.framing = Framing::Done;
                     return Ok(None);
                 }
-                Framing::Chunk(0) => self.framing = Framing::ChunkEnd,
+                // A chunk read whole: its line end may be in hand already, with what follows it.
+                Framing::Chunk(0) => {
+                    self.framing = Framing::ChunkEnd;
+                    continue;
+                }
                 Framing::Chunk(left) | Framing::Length(left) if !self.pending().is_empty() => {
                     let n = usize::try_from(left).unwrap_or(usize::MAX).min(self.pending().len()).min(MAX_STREAM_CHUNK);
                     let out = self.pending().get(..n).unwrap_or(&[]).to_vec();

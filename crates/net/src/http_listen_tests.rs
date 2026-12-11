@@ -104,7 +104,7 @@ fn a_chunked_stream_comes_a_chunk_at_a_time_with_the_credential_in_its_header() 
     let (more, error) = drain(&mut body, Duration::from_secs(5));
     rest.extend_from_slice(&more);
     assert_eq!(rest, b"ping\n");
-    assert!(error.is_none());
+    assert!(error.is_none(), "{error:?}");
     let request = seen.lock().unwrap().clone();
     assert!(request.starts_with("GET /events?ping=60 HTTP/1.1\r\n"), "{request}");
     assert!(request.contains("Authorization: Bearer token-of-example.org\r\n"));
@@ -120,7 +120,7 @@ fn a_stream_without_chunks_runs_to_its_length_or_to_the_end_of_the_connection() 
     let (_, mut body) = https::listen(&get(&url, &[]), Duration::from_secs(5), &|| false).unwrap();
     let (all, error) = drain(&mut body, Duration::from_secs(5));
     assert_eq!(all, b"data: 1\n\ndata: 2\n\n");
-    assert!(error.is_none());
+    assert!(error.is_none(), "{error:?}");
 }
 
 #[test]
