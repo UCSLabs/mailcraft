@@ -9,10 +9,22 @@
 use std::io::{ErrorKind, Read, Write};
 use std::time::{Duration, Instant};
 
-use super::{
-    LINE_PATIENCE, MAX_INTERRUPTS, MAX_STREAM_CHUNK, Reader, Ticking, Url, closed, head_of, io_problem, nonsense, problem, read_head, write_all,
-};
+use super::{LINE_PATIENCE, MAX_INTERRUPTS, MAX_STREAM_CHUNK, Reader, Url, closed, head_of, io_problem, nonsense, problem, read_head, write_all};
 use crate::NetError;
+use crate::transport::Stream;
+
+/// A connection read with [`Stream::read_watched`]: every read ends once `go_on` says no, also in the
+/// middle of a TLS record that comes a byte at a time.
+struct Watched<'a, 'b> {
+    stream: &'a mut Stream<'static>,
+    go_on: &'b mut dyn FnMut() -> bool,
+}
+
+impl Read for Watched<'_, '_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read_watched(buf, self.go_on)
+    }
+}
 
 /// How long one read waits before the caller's stop and the clock are looked at again.
 pub(crate) const LOOK: Duration = Duration::from_millis(250);
@@ -58,8 +70,8 @@ enum Framing {
 }
 
 /// The body of an open answer, read as it comes. Dropped, the connection is closed.
-pub(crate) struct Flow<S> {
-    stream: S,
+pub(crate) struct Flow {
+    stream: Stream<'static>,
     buf: Vec<u8>,
     start: usize,
     framing: Framing,
@@ -70,22 +82,21 @@ pub(crate) struct Flow<S> {
 /// Send a `GET` of `url` with `headers` on `stream` (whose reads give up after [`LOOK`] or so) and read
 /// the head of its answer, which has `within` from the request to come whole; while it waits, `stop`
 /// is looked at a few times a second. The body is not read: it is given back to be read as it comes.
-pub(crate) fn open<S: Read + Write>(
-    mut stream: S,
+pub(crate) fn open(
+    mut stream: Stream<'static>,
     url: &Url,
     headers: &[(&str, &str)],
     within: Duration,
     stop: &dyn Fn() -> bool,
-) -> Result<(Head, Flow<S>), NetError> {
+) -> Result<(Head, Flow), NetError> {
     let started = Instant::now();
     // (A `GET` has no body; the connection is not kept for another request.)
     write_all(&mut stream, head_of("GET", url, headers, None, false).as_bytes())?;
     stream.flush().map_err(|e| io_problem(&e))?;
-    let limit = std::cell::Cell::new(within);
-    let mut tick = || !stop();
+    let mut go_on = || !stop() && started.elapsed() < within;
     let (head, rest) = {
-        let mut ticking = Ticking { inner: &mut stream, tick: &mut tick, started, limit: &limit, stopped: false, told: false };
-        let mut reader = Reader { stream: &mut ticking, buf: Vec::new(), start: 0, ended: false, started, patience: within };
+        let mut watched = Watched { stream: &mut stream, go_on: &mut go_on };
+        let mut reader = Reader { stream: &mut watched, buf: Vec::new(), start: 0, ended: false, started, patience: within };
         let head = (|| {
             let mut head = read_head(&mut reader)?;
             for _ in 0..4 {
@@ -130,7 +141,7 @@ pub(crate) fn open<S: Read + Write>(
     Ok((reply, Flow { stream, buf: rest.0, start: 0, framing, ended: rest.1 }))
 }
 
-impl<S: Read> Flow<S> {
+impl Flow {
     fn pending(&self) -> &[u8] {
         self.buf.get(self.start..).unwrap_or(&[])
     }
@@ -231,7 +242,7 @@ impl<S: Read> Flow<S> {
         let mut chunk = [0u8; 4096];
         let mut interrupts = 0;
         loop {
-            match self.stream.read(&mut chunk) {
+            match self.stream.read_watched(&mut chunk, &mut || !stop() && started.elapsed() < within) {
                 Ok(0) => break,
                 Ok(n) => {
                     self.buf.extend_from_slice(chunk.get(..n.min(chunk.len())).unwrap_or(&[]));

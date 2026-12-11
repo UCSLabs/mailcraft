@@ -265,7 +265,7 @@ impl Connection {
 /// The body of an answer that has no end to wait for ([`listen`]): read a chunk at a time as it
 /// comes. Dropped, the connection is closed.
 pub struct Listening {
-    flow: http::listen::Flow<crate::transport::Stream<'static>>,
+    flow: http::listen::Flow,
 }
 
 impl std::fmt::Debug for Listening {
@@ -317,6 +317,10 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
     // Reads give up after a moment of silence, so that `stop` and the clock are looked at; the
     // connection itself is good for as long as the stream goes on.
     stream.wait_for_news(http::listen::LOOK, Duration::MAX).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+    // A stop heard while connecting (the TLS handshake is not watched): the request doesn't go.
+    if stop() {
+        return Err(http::listen::stopped());
+    }
     let (head, flow) = http::listen::open(stream, &url, request.fields, within, stop)?;
     Ok((response(head), Listening { flow }))
 }

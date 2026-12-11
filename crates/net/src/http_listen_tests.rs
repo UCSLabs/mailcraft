@@ -59,6 +59,19 @@ fn get<'a>(url: &'a str, fields: &'a [(&'a str, &'a str)]) -> Request<'a> {
 
 const HEAD_CHUNKED: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
 
+/// The pieces of the body until they make `expected` (a read may bring a part of a chunk); it must
+/// come before the body ends.
+fn until(body: &mut https::Listening, within: Duration, expected: &[u8]) {
+    let mut all = Vec::new();
+    while all.len() < expected.len() {
+        match body.next(within, &|| false).unwrap() {
+            Some(piece) => all.extend_from_slice(&piece),
+            None => panic!("the body ended after {all:?}"),
+        }
+    }
+    assert_eq!(all, expected);
+}
+
 /// Every piece of the body up to its end, or the error that ended it.
 fn drain(body: &mut https::Listening, within: Duration) -> (Vec<u8>, Option<crate::NetError>) {
     let mut all = Vec::new();
@@ -85,7 +98,7 @@ fn a_chunked_stream_comes_a_chunk_at_a_time_with_the_credential_in_its_header() 
     assert_eq!(head.status, 200);
     assert_eq!(head.content_type.as_deref(), Some("text/event-stream"));
     assert!(head.body.is_empty());
-    assert_eq!(body.next(Duration::from_secs(5), &|| false).unwrap().unwrap(), b"event: ");
+    until(&mut body, Duration::from_secs(5), b"event: ");
     let (rest, error) = drain(&mut body, Duration::from_secs(5));
     assert_eq!(rest, b"ping\n");
     assert!(error.is_none());
@@ -133,7 +146,7 @@ fn a_silent_stream_is_called_off_after_its_time_and_not_before() {
     let (url, _) = server(vec![Step::Send(HEAD_CHUNKED), Step::Wait(1_500), Step::Send(b"3\r\nyes\r\n"), Step::Wait(5_000)]);
     let (_, mut body) = https::listen(&get(&url, &[]), Duration::from_secs(5), &|| false).unwrap();
     // A wait longer than any one read's still brings what comes within the time given.
-    assert_eq!(body.next(Duration::from_secs(4), &|| false).unwrap().unwrap(), b"yes");
+    until(&mut body, Duration::from_secs(4), b"yes");
     let began = Instant::now();
     let error = body.next(Duration::from_millis(600), &|| false).unwrap_err();
     assert!(https::is_silent(&error), "{error}");
