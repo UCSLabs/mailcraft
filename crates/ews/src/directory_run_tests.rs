@@ -1852,7 +1852,7 @@ impl crate::http::HttpExchange for StoodOver {
 #[test]
 fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole() {
     let client = calendar_client();
-    let out = |first_listed: Vec<(String, String)>| {
+    let out = |first_listed: Option<Vec<(String, String)>>| {
         let mut run = directory_run(&client, &StoodOver);
         let request =
             mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
@@ -1878,10 +1878,15 @@ fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole(
         };
         out.contacts.into_iter().next().expect("the own book is told")
     };
-    let held = |ids: &[&str]| ids.iter().map(|id| (id.to_string(), "k".to_owned())).collect();
+    let held = |ids: &[&str]| Some(ids.iter().map(|id| (id.to_string(), "k".to_owned())).collect());
     let shifted = out(held(&["c-1", "c-2", "c-9"]));
     assert!(shifted.contacts.iter().any(|c| c.id == "c-3"), "the contact the first pass didn't reach is read now: {:?}", shifted.contacts);
     assert!(!shifted.complete, "a contact the first listing named that the second stepped over is no deletion the download may authorize");
     let steady = out(held(&["c-1", "c-2", "c-3"]));
     assert!(steady.complete, "a second listing that names what the first one did stands whole: {steady:?}");
+    // (The run spent its metadata budget on other books and couldn't retain this listing; the
+    // contacts are still read, but nothing may be taken for gone on a check the run can't make.)
+    let unretained = out(None);
+    assert!(unretained.contacts.iter().any(|c| c.id == "c-3"), "an unretained listing still reads the book on: {:?}", unretained.contacts);
+    assert!(!unretained.complete, "a book the continuation can't check against its first listing isn't whole: {unretained:?}");
 }

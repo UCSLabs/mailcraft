@@ -86,7 +86,7 @@ fn has_opened(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| !a.opened_public.is_empty()) { None } else { Some("no public folder is shown") }
 }
 
-fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
+pub(crate) fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     // (A value that is present but no id is refused rather than taken for the default account:
     // two accounts can carry the same folder id, and guessing would act on the wrong one
     // (#1365 review).)

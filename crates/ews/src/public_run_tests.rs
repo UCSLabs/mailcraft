@@ -1267,6 +1267,38 @@ fn a_public_calendar_that_came_back_incomplete_is_said() {
     assert!(!list.complete, "a calendar that only partly came down leaves the list not whole");
 }
 
+/// The account's own list came whole but a picked public calendar refused its read: the list
+/// keeps the pick's descriptor and says it isn't whole — a run must not report the calendar
+/// inventory complete while one of its calendars couldn't be read — and sends no download, so
+/// the cached events stand (#1365 review).
+#[test]
+fn a_public_calendar_whose_read_failed_leaves_the_calendar_list_incomplete() {
+    struct ViewFails(PublicServer);
+    impl HttpExchange for ViewFails {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                let err = r#"<m:FindItemResponseMessage ResponseClass="Error"><m:MessageText>cannot view</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#;
+                return Ok(HttpResponse::new(200, response("FindItem", err).into_bytes()));
+            }
+            self.0.exchange(request).await
+        }
+    }
+    let server = ViewFails(PublicServer::new());
+    let request = EwsDirectoryRequest { public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)], ..request() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let list = result.calendars.expect("the account's list came in");
+    assert!(
+        list.calendars.iter().any(|c| c.id == "pf-holidays" && c.group == mailcraft_model::PUBLIC_GROUP),
+        "the pick keeps its descriptor: {:?}",
+        list.calendars
+    );
+    assert!(!list.complete, "a picked calendar that couldn't be read leaves the list not whole");
+    assert!(!result.events.iter().any(|d| d.calendar == "pf-holidays"), "no download for the failed read: the cached events stand");
+}
+
 #[test]
 fn a_public_contact_entry_with_no_id_keeps_the_book_from_saying_everything_is_there() {
     let server = PublicServer::new();
@@ -1792,6 +1824,68 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
     assert!(!contacts.is_empty(), "the pages walked bring their contacts");
     assert!(!complete, "the listing never said it ended: the book isn't whole");
     assert!(!retry, "the walk ran out of pages, not room: a second walk would read the same pages");
+    assert!(listing.is_none(), "what the book holds at its end was never seen");
+}
+
+/// The same page-capped walk, but this room can't hold everything it listed: the fetch runs out
+/// of the book's share partway, and a later run with room to spare can bring the rest — worth
+/// relisting even though the listing itself ran to the page cap (#1270 review).
+#[test]
+fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
+    struct PageCapFetch;
+    impl HttpExchange for PageCapFetch {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: usize = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                Some(items_raw(
+                    &format!(
+                        "<t:Contact><t:ItemId Id=\"c-{off}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {off}</t:DisplayName></t:Contact>\
+                         <t:Contact><t:ItemId Id=\"c-{}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {}</t:DisplayName></t:Contact>",
+                        off + 1,
+                        off + 1
+                    ),
+                    1000,
+                    false,
+                ))
+            } else if body.contains("<m:GetItem") {
+                let ids: Vec<String> = body.split("Id=\"c-").skip(1).map(|r| r.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+                let xml: Vec<String> = ids
+                    .iter()
+                    .map(|n| format!("<t:Contact><t:ItemId Id=\"c-{n}\" ChangeKey=\"K1\"/><t:DisplayName>Entry {n}</t:DisplayName></t:Contact>"))
+                    .collect();
+                Some(contacts_whole(&xml))
+            } else {
+                None
+            };
+            let answer = answer.expect("only a folder listing or an item read is asked for here");
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("pf-cap2").unwrap(),
+        change_key: None,
+        display_name: "Endless book".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let mut run = public_run(&client, &PageCapFetch);
+    // (Room for a handful of contacts and pages enough for the whole walk: the listing isn't
+    // cut short, the fetch is.)
+    let base = crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default());
+    let mut room = crate::directory_run::ContactsRoom::sized(10_000, 4 * base + 100);
+    let Some(Ok((contacts, complete, retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new()))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert!(!contacts.is_empty() && contacts.len() < 100, "the room kept its first handful of the ids the walk listed: {:?}", contacts.len());
+    assert!(!complete, "the fetch stopped short of the ids it listed: the book isn't whole");
+    assert!(retry, "the fetch ran out of room, not just the listing of pages: a later run can read the rest");
     assert!(listing.is_none(), "what the book holds at its end was never seen");
 }
 

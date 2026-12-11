@@ -56,6 +56,9 @@ const MAX_CONTACT_BATCHES: usize = mailcraft_model::remote::MAX_CONTACTS.div_cei
 /// budget is spent, what is left is not read and no folder's list is taken as whole.
 const MAX_CONTACTS_RUN: usize = 10_000;
 const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
+/// (Id/key pairs of first-pass listings the run may hold for its continuation pass; a listing
+/// past what's left keeps its book incomplete rather than costing the run its memory.)
+const MAX_LISTING_RETAIN: usize = 10_000;
 
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
@@ -74,6 +77,12 @@ impl ContactsRoom {
     pub(crate) fn new(public_books: usize) -> ContactsRoom {
         let (reserve_contacts, reserve_bytes) = if public_books == 0 { (0, 0) } else { (MAX_CONTACTS_RUN / 2, MAX_CONTACT_BYTES_RUN / 2) };
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN, reserve_contacts, reserve_bytes }
+    }
+
+    /// A room of exact parts, for tests that need the run to run out at a known contact.
+    #[cfg(test)]
+    pub(crate) fn sized(contacts: usize, bytes: usize) -> ContactsRoom {
+        ContactsRoom { contacts, bytes, reserve_contacts: 0, reserve_bytes: 0 }
     }
 
     /// Take one contact's room: false when the run has read enough, and then the room is spent
@@ -485,7 +494,7 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         let mut room = ContactsRoom::new(public_books);
         let mut main_remote: Option<String> = None;
-        let mut first_listed: std::collections::HashMap<String, Vec<(String, String)>> = std::collections::HashMap::new();
+        let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         if request.contacts {
             match self.read_contacts(request, mailbox, out, &mut room).await {
                 Ok((main, listed)) => {
@@ -757,7 +766,7 @@ impl<E: HttpExchange> Run<'_, E> {
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
-    ) -> Result<(Option<String>, std::collections::HashMap<String, Vec<(String, String)>>), Asked> {
+    ) -> Result<(Option<String>, std::collections::HashMap<String, Option<Vec<(String, String)>>>), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (Which folder physically stood under the Contacts name in this lookup: the one the
         // main book, named by nothing of its own, stands for.)
@@ -766,7 +775,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // may remove contacts here.)
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         let mut listed_books: Vec<String> = Vec::new();
-        let mut first_listed: std::collections::HashMap<String, Vec<(String, String)>> = std::collections::HashMap::new();
+        // (What the continuation pass may check books against: `Some` is a walked listing, `None`
+        // a book whose listing the run couldn't retain. A hostile server names tens of thousands
+        // of ids per book and fails every item read, and the run would otherwise hold every
+        // listing it walked while keeping no contact at all (#1270 review).)
+        let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
+        let mut retain = MAX_LISTING_RETAIN;
         for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -798,7 +812,14 @@ impl<E: HttpExchange> Run<'_, E> {
             match self.read_book(folder, mailbox, &mut *room).await {
                 Ok((contacts, complete, listed)) => {
                     if !complete && !listed.is_empty() {
-                        first_listed.insert(book.id.clone(), listed);
+                        if listed.len() <= retain {
+                            retain = retain.saturating_sub(listed.len());
+                            first_listed.insert(book.id.clone(), Some(listed));
+                        } else {
+                            // (Out of the run's metadata budget: the continuation can't check
+                            // this book against its first listing, and won't claim it whole.)
+                            first_listed.insert(book.id.clone(), None);
+                        }
                     }
                     out.contacts.push(ContactsDownload {
                         account: request.account,
@@ -1020,7 +1041,7 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut ContactsRoom,
         short: &[String],
         first_main: Option<&str>,
-        first_listed: &std::collections::HashMap<String, Vec<(String, String)>>,
+        first_listed: &std::collections::HashMap<String, Option<Vec<(String, String)>>>,
     ) -> Result<(), Asked> {
         let listed_folders = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await;
         let (default, folders, listed) = match listed_folders {
@@ -1098,7 +1119,10 @@ impl<E: HttpExchange> Run<'_, E> {
             // whole would have the engine remove a cached copy the shifted second listing
             // stepped over (#1270 review).)
             let first_still_listed = match first_listed.get(&book_id) {
-                Some(before) => before.iter().all(|(id, _)| listed_ids.contains(id)),
+                Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id)),
+                // (The first pass walked this book's listing but the run couldn't retain it:
+                // a download the continuation can't check against that listing isn't whole.)
+                Some(None) => false,
                 None => have.keys().all(|id| listed_ids.contains(id)),
             };
             let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {

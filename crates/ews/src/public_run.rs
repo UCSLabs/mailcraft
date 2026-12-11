@@ -389,8 +389,11 @@ impl<E: HttpExchange> Run<'_, E> {
                             });
                         }
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                        // (Its events stay as they were: there is no download to say otherwise.)
+                        // (Its events stay as they were: there is no download to say otherwise.
+                        // And the list isn't whole: one of the calendars it describes couldn't be
+                        // read this time (#1365 review).)
                         Err(_) => {
+                            list.complete = false;
                             out.errors
                                 .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
                             cal_said = true;
@@ -749,15 +752,16 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        let (contacts, whole, _out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
+        let (contacts, whole, out_of_room, hole) = self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?;
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting
         // this book short — at its share, at the run's whole room, or between two batches: the
-        // book is worth reading again when a later pick leaves its share unused. A listing or a
-        // read with a hole isn't — a second pass wouldn't close that hole; nor a walk that ran
-        // out of pages on a stable listing — relisting now would walk the same pages again and
-        // find only ids it holds (#1270 review).)
-        let retry = !complete && !junk && !hole && stopped_early;
+        // book is worth reading again when a later pick leaves its share unused, and the fetch
+        // running out of room says so even when the listing ran to the page cap on a stable
+        // walk (#1270 review). A listing or a read with a hole isn't — a second pass wouldn't
+        // close that hole; nor a walk that ran out of pages and fetched every id it listed —
+        // relisting now would walk the same pages again and find only ids it holds.)
+        let retry = !complete && !junk && !hole && (stopped_early || out_of_room);
         // (The listing only says what the book holds when the walk saw it to the end and the
         // server left no unreadable entry in it — the same ground `complete` stands on.)
         let listing = (listed && !junk).then_some(all_ids);

@@ -4880,8 +4880,11 @@ impl Mailbox {
     }
 
     pub fn default_calendar(&self) -> Option<Id> {
-        // (A copy of a calendar on the web is read-only: never where an event goes unasked.)
-        self.calendars.iter().find(|c| !c.is_subscribed()).map(|c| c.id)
+        // (A copy of a calendar on the web is read-only: never where an event goes unasked. A
+        // picked public folder's mirror is such a copy too, and worse: closing the pick takes
+        // the calendar and everything standing on it, so an appointment repaired into one is
+        // lost with it (#1365 review).)
+        self.calendars.iter().find(|c| !c.is_subscribed() && c.group != crate::PUBLIC_GROUP).map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6314,7 +6317,30 @@ impl Mailbox {
                 change.contact = *new;
             }
         }
+        // (An appointment given a new key keeps the change waiting for it, as a contact's does:
+        // an edit left under the old key is no edit the next download finds, and deletions of
+        // events that aren't here keep the id they had (#1365 review).)
+        let ev_first = *next + self.contacts.range(MAX_ID + 1..).count() as Id;
+        let ev_moved: HashMap<Id, Id> =
+            self.events.range(MAX_ID + 1..).map(|(k, _)| *k).enumerate().map(|(n, k)| (k, ev_first.saturating_add(n as Id))).collect();
         let rehomed = big.len() + rehome(&mut self.contacts, next) + rehome(&mut self.events, next) + rehome(&mut self.tasks, next);
+        if !ev_moved.is_empty() {
+            for c in &mut self.event_changes {
+                if let Some(new) = ev_moved.get(&c.event).copied() {
+                    c.event = new;
+                }
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = ev_moved.get(&base.id).copied()
+                {
+                    base.id = new;
+                }
+            }
+            for check in &mut self.event_checks {
+                if let Some(new) = ev_moved.get(&check.event).copied() {
+                    check.event = new;
+                }
+            }
+        }
         // A change for a contact that is gone (a deletion) under a key out of range: a key of its
         // own, as the contact would have had.
         // (Only one whose contact is gone and may wait so: a deletion, or a new contact that was

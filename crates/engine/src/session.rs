@@ -1542,6 +1542,10 @@ pub struct Session {
     /// What each Exchange server account's last listing of its public folders found, and whether
     /// one is asked for (#1263): the organisation's, read again when asked. Never saved.
     pub public_folders: std::collections::HashMap<Id, crate::cmd::public_folders::Listing>,
+    /// The listings as they stood before a [`Session::swap`] that took any away: a command that
+    /// fails after the swap gets them back with the mailbox, so a refused step really leaves
+    /// nothing changed (#1270 review).
+    public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -1889,6 +1893,7 @@ impl Session {
             server_search: Default::default(),
             auto_replies: Default::default(),
             public_folders: Default::default(),
+            public_aside: None,
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
@@ -4710,16 +4715,22 @@ impl Session {
         // (A public folder's id belongs to the Exchange server that listed it: a step taken back
         // or redone over an account whose server or sign-in changed leaves no listing or data of
         // the other server behind (#1365 review).)
-        for account in crate::cmd::public_folders::server_changed(&now, &self.mailbox) {
-            crate::cmd::public_folders::after_server_swap(self, account);
-        }
+        let server_changes = crate::cmd::public_folders::server_changed(&now, &self.mailbox);
         // (An account the step took away takes its listing with it: the step back brings the same
         // number and the same server, and the old browse request standing in the session would
         // run the next full send and receive without the owner having asked again (#1270
         // review).)
         let departed: Vec<Id> = self.public_folders.keys().filter(|account| self.mailbox.account(**account).is_none()).copied().collect();
-        for account in departed {
-            self.public_folders.remove(&account);
+        if !server_changes.is_empty() || !departed.is_empty() {
+            // (Put aside, not thrown away: a step the run refuses after this point is restored
+            // from here, and a refused step says nothing was changed (#1270 review).)
+            self.public_aside = Some(self.public_folders.clone());
+            for account in server_changes {
+                crate::cmd::public_folders::after_server_swap(self, account);
+            }
+            for account in departed {
+                self.public_folders.remove(&account);
+            }
         }
         // (An undone open left the run's contacts and calendar of the folder standing outside the
         // undo step: they go with it, as closing the folder takes them (#1270 review).)
@@ -5323,6 +5334,8 @@ impl Session {
         // copy of its own, `claimed`, so that the tests run the path the program runs). An
         // agent's command is copied whatever it is: what it did is checked against the copy.
         let light = (spec.reads || staged) && self.agent.is_none();
+        // (Only what this run's own swap puts aside can come back with its failure.)
+        self.public_aside = None;
         let before = if light { self.snapshot_light(spec.label) } else { self.snapshot(spec.label) };
         #[cfg(test)]
         let claimed = spec.reads.then(|| self.mailbox.clone());
@@ -5539,6 +5552,12 @@ impl Session {
                     self.list_cache = None;
                 }
                 self.sel = before.sel;
+                // (Listings a swap of this run took go back with the mailbox: the step that
+                // failed says nothing was changed, and it must leave the owner's browse
+                // standing (#1270 review).)
+                if let Some(public) = self.public_aside.take() {
+                    self.public_folders = public;
+                }
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                 }

@@ -3812,7 +3812,9 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // pick would remove it with its events. Whatever the run checked, the own calendar stands
     // here too; non-conflicting picks are untouched (#1270 review). Only an Exchange account
     // has public folders to clash with: another server may name a calendar group like the label,
-    // and such a list is nobody's mirror (#1270 review).)
+    // and such a list is nobody's mirror (#1270 review). And no public folder is ever the
+    // account's main calendar: a descriptor claiming both is read under the main calendar's
+    // empty id and would turn that calendar into a read-only mirror (#1365 review).)
     let exchange = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
     let own_ids: HashSet<&str> = mailbox
         .calendars
@@ -3821,7 +3823,9 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         .map(|calendar| calendar.origin.id.as_str())
         .collect();
     let kept = download.calendars.len();
-    download.calendars.retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && own_ids.contains(remote.id.as_str())));
+    download
+        .calendars
+        .retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && (remote.main || own_ids.contains(remote.id.as_str()))));
     if download.calendars.len() < kept {
         // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
         // the sweep below would remove the own calendar standing there with its events — the very

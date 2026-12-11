@@ -972,6 +972,59 @@ fn a_refused_public_descriptor_keeps_the_own_calendar_from_the_removal_sweep() {
     assert_ne!(calendar.rights, Rights::Read, "the refused descriptor never restyled the own calendar");
 }
 
+/// A public descriptor that claims to be the main calendar as well: read under the main
+/// calendar's empty id, it would turn the owner's own calendar into a read-only public mirror.
+/// It is refused and the list isn't taken whole (#1365 review).
+#[test]
+fn a_public_descriptor_claiming_the_main_calendar_is_refused() {
+    let (mut s, account) = session();
+    // (The account's own main calendar comes in first, as a full run brings it.)
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let main = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id.is_empty())
+        .map(|c| c.id)
+        .expect("the account's main calendar");
+    let was = (s.mailbox.calendar(main).unwrap().group.clone(), s.mailbox.calendar(main).unwrap().rights);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar {
+                id: "pf-holidays".into(),
+                name: "Team / Holidays".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                rights: Rights::Read,
+                main: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "a list that held a refused descriptor isn't taken whole: {answer}");
+    let calendar = s.mailbox.calendar(main).unwrap();
+    assert_eq!((calendar.group.as_str(), calendar.rights), (was.0.as_str(), was.1), "the main calendar stays the owner's own: {calendar:?}");
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270
@@ -1164,6 +1217,82 @@ fn two_long_names_shown_alike_are_still_two_questions() {
     assert_ne!(after, what, "a name differing only past the head cut shows its tail: two questions, not one");
     let refused = shown.check(&s, "publicFolders.open", &params).err().unwrap();
     assert!(refused.contains("has changed"), "{refused}");
+}
+
+/// The yes to a listing question stands on the account its browse resolves to and the server
+/// that account signs in at: an EWS address moved while the question waits is another question
+/// (#1270 review).
+#[test]
+fn a_listing_question_beyond_a_server_change_is_another_question() {
+    let (mut s, account) = session();
+    let params = json!({"account": account});
+    let what = crate::agent::describe(&s, "publicFolders.list", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.list", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.list", &params).is_ok(), "unchanged");
+    // (The ids a browse brings belong to the server it walked: the yes was asked of that one.)
+    s.mailbox.account_mut(account).unwrap().ews =
+        Some(mailcraft_model::EwsServer { url: "https://other.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    let refused = shown.check(&s, "publicFolders.list", &params).err().unwrap();
+    assert!(refused.contains("has changed"), "{refused}");
+}
+
+/// A listing question that came to its account by the fallback is bound to that account: when
+/// it steps out of the Exchange list while the question waits, the answer would browse another
+/// account's folders — another question (#1270 review).
+#[test]
+fn a_fallback_listing_question_follows_no_account_that_came_ineligible() {
+    let (mut s, account) = session();
+    let added = s
+        .run("account.add", &json!({"email": "ben@example.org", "kind": "exchange", "ews": {"url": "https://second.example.org/EWS/Exchange.asmx"}}))
+        .unwrap();
+    let other = added["id"].as_u64().unwrap();
+    let params = json!({});
+    let what = crate::agent::describe(&s, "publicFolders.list", &params);
+    let shown = crate::agent::bind::Shown::new(&s, "publicFolders.list", &params, &what).unwrap();
+    assert!(shown.check(&s, "publicFolders.list", &params).is_ok(), "unchanged");
+    assert_eq!(crate::cmd::public_folders::account_of(&s, &params).ok(), Some(account), "the fallback names the first eligible");
+    s.mailbox.account_mut(account).unwrap().ews = None;
+    assert_eq!(crate::cmd::public_folders::account_of(&s, &params).ok(), Some(other), "the browse would move to the second account");
+    let refused = shown.check(&s, "publicFolders.list", &params).err().unwrap();
+    assert!(refused.contains("has changed"), "{refused}");
+}
+
+/// No question is put up for a listing no eligible account can serve: the command itself
+/// errors, so a yes could never be held to a browse (#1270 review).
+#[test]
+fn no_listing_question_without_an_eligible_account() {
+    let (s, _account) = session();
+    let params = json!({"account": 999});
+    let what = crate::agent::describe(&s, "publicFolders.list", &params);
+    assert!(crate::agent::bind::Shown::new(&s, "publicFolders.list", &params, &what).is_none());
+}
+
+/// A refused agent undo restores the mailbox and the stacks, so the browse the owner asked for
+/// must stand with them: the pending listing is the owner's, not the refused step's (#1270
+/// review).
+#[test]
+fn a_refused_undo_keeps_the_asked_for_listing() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    // (The contact the owner is changing, and the step that added it on top of the browse:
+    // undoing that step takes the contact away, and the agent's undo fails at that after the
+    // undo already ran.)
+    let contact = s.run("people.new", &json!({"first": "Ada", "email": "ada.local@example.org"})).unwrap()["id"].as_u64().unwrap();
+    s.owner_changing = vec![contact];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    let refused = s.run("edit.undo", &json!({}));
+    s.agent = None;
+    s.owner_changing = Vec::new();
+    assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
+    assert!(s.mailbox.account(account).is_some(), "the restored mailbox keeps the account");
+    assert!(s.public_folders.contains_key(&account), "the refused undo leaves the asked-for browse as it was");
+    assert!(s.mailbox.contacts.contains_key(&contact), "and the contact the owner is changing");
+    // (The owner's own undo is another matter: the contact goes back, and the browse of the
+    // account that stands is none of its business.)
+    assert!(s.undo());
+    assert!(!s.mailbox.contacts.contains_key(&contact), "the owner's undo takes the contact back");
+    assert!(s.public_folders.contains_key(&account), "and leaves the browse of the standing account alone");
 }
 
 #[test]

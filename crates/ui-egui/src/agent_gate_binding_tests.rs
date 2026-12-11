@@ -130,8 +130,9 @@ enum Setup {
     /// The account is a Microsoft account whose list of categories is kept in step with
     /// Outlook's, and MailCraft may change it there; the first contact is the account's (#661).
     Synced,
-    /// A listing of the public folders came in, holding pf-1, which the owner also shows — the
-    /// two questions the agent may ask about a public folder need the folder to be named.
+    /// The account became an Exchange server account with a listing of the public folders that
+    /// came in, holding pf-1, which the owner also shows: the questions about a public folder
+    /// need the folder named, and the listing question needs the account to be eligible (#1270).
     Public,
 }
 
@@ -211,7 +212,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.subscribe", r#"{"address": "https://cal.example.org/private/token/x.ics"}"#, Setup::None),
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
-    ("publicFolders.list", r#"{"account": $account}"#, Setup::None),
+    ("publicFolders.list", r#"{"account": $account}"#, Setup::Public),
     ("publicFolders.open", r#"{"id": "pf-1"}"#, Setup::Public),
     ("publicFolders.close", r#"{"id": "pf-1"}"#, Setup::Public),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
