@@ -626,3 +626,61 @@ fn a_signature_an_earlier_version_named_is_found_by_that_name() {
     assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
     assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
 }
+
+#[test]
+fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recovery_fails() {
+    use super::compose::QUOTE_MARK;
+
+    for case in ["valid", "cross-boundary styles", "input limit"] {
+        let mut s = session();
+        let account = account(&s);
+        run(&mut s, "signature.set", json!({"name": "Styled", "text": ""}));
+        run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Hidden template text</blockquote>"}));
+        run(&mut s, "signature.defaults", json!({"account": account, "reply": "Styled"}));
+        let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+        let original = s
+            .mailbox
+            .add_message(mailcraft_model::Message {
+                account,
+                folder: inbox,
+                from: mailcraft_model::Address::new("Kit", "kit@example.org"),
+                subject: "Original".into(),
+                body: mailcraft_model::Body { text: "Original words".into(), html: Some("<p>Original words</p>".into()) },
+                ..Default::default()
+            })
+            .unwrap();
+        run(&mut s, "mail.reply", json!({"id": original}));
+        run(&mut s, "compose.type", json!({"text": "My reply"}));
+        let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        run(&mut s, "compose.close", json!({}));
+        let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+        assert!(html.contains(QUOTE_MARK) && html.contains("mailcraft-draft-signature"), "{html}");
+        if case == "cross-boundary styles" {
+            *html = html.replacen(QUOTE_MARK, &format!("{QUOTE_MARK}<style>blockquote {{display:none}}</style>"), 1);
+            *html = html.replacen("</head>", "<style>.not-carried {display:none}</style></head>", 1);
+            *html = html.replacen("Original words", "<span class='not-carried'>Hidden quote text</span>Original words", 1);
+        } else if case == "input limit" {
+            let padding = " ".repeat(mailcraft_html::MAX_INPUT + 1);
+            *html = html.replacen("</body>", &format!("{padding}</body>"), 1);
+            assert!(html.len() > mailcraft_html::MAX_INPUT);
+        }
+
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        let c = s.compose.as_ref().unwrap();
+        let shown = c.body.plain();
+        assert!(shown.contains("My reply") && shown.contains("Visible sign-off"), "{case}: {shown}");
+        assert!(!shown.contains("Original words"), "{case}: {shown}");
+        assert_eq!(c.signature_html_shown().is_some(), case == "valid", "{case}");
+        let quote = c.quote.as_ref().expect("the original is still a separate quote");
+        assert!(quote.text.contains("Original words"), "{case}: {:?}", quote.text);
+        if case == "cross-boundary styles" {
+            assert!(!shown.contains("Hidden template text"));
+            assert!(!quote.text.contains("Hidden quote text"));
+            let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+            let sent = &s.mailbox.message(id).unwrap().body;
+            for hidden in ["Hidden template text", "Hidden quote text"] {
+                assert!(!sent.text.contains(hidden) && !sent.html.as_ref().unwrap().contains(hidden));
+            }
+        }
+    }
+}

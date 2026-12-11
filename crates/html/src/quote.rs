@@ -211,13 +211,23 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()])
+    quote(html, None, &[Env::default()], None).1
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs)
+    quote(html, None, envs, None).1
+}
+
+/// Clean a whole document using its original style context, and separate the output at
+/// the given byte offset of an opening tag in the input. Used for the quote in a saved draft.
+pub fn quotable_split(html: &str, split_at: usize) -> (String, String) {
+    let (before, after) = quote(html, None, &[], Some(split_at));
+    match before {
+        Some(before) => (before, after),
+        None => (after, String::new()),
+    }
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -237,10 +247,10 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs)
+    quote(html, Some(written), envs, None).1
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> String {
+fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], split_at: Option<usize>) -> (Option<String>, String) {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -251,7 +261,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
         // lean: a message whose looks can't all be told is not quoted at all.
         _ => match blocks::seen_everywhere(html, envs, decode) {
             Some(seen) => seen,
-            None => return String::new(),
+            None => return (None, String::new()),
         },
     };
     let env = envs.first().copied().unwrap_or_default();
@@ -264,7 +274,12 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
     // carried.
     let mut sheet = Sheet::read_in(html, env);
     let mut opened = 0usize;
-    for (at, mut token) in Tokenizer::new(html).enumerate() {
+    let mut before = None;
+    let mut tokens = Tokenizer::new(html);
+    for (at, (end, mut token)) in std::iter::from_fn(|| tokens.next().map(|token| (tokens.pos(), token))).enumerate() {
+        if before.is_none() && split_at.is_some_and(|split_at| end > split_at) {
+            before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
+        }
         if let Token::Open(tag) = &mut token {
             if let Some(sheet) = &mut sheet {
                 sheet.apply(opened, tag);
@@ -288,7 +303,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
             q.token(Token::Text(text));
         }
     }
-    q.finish()
+    (before, q.finish())
 }
 
 #[derive(Default)]

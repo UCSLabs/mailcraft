@@ -1357,18 +1357,21 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     let quote_at = html.and_then(|html| html.find(QUOTE_MARK));
     let marked = html.filter(|html| m.draft && !m.draft_plain && html.contains(DRAFT_SIGNATURE_START));
     let saved_signature = marked.and_then(|html| draft_signature(html, quote_at));
-    // If signature boundaries are unsafe to use, keep the entire draft in the rich-text reader.
-    // Splitting off the quote first could also discard a stylesheet needed by the body.
-    let quote_start = quote_at.filter(|_| marked.is_none() || saved_signature.is_some());
+    // A failed signature check only changes how the signature is restored. Preserve the
+    // quote boundary, but account for styles across it before reading either fragment.
+    let safe_split = marked.zip(quote_at).filter(|_| saved_signature.is_none()).map(|(html, at)| mailcraft_html::quotable_split(html, at));
     // A draft written here with an original quoted below opens as it was: the owner's text in
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
     // made fit to quote again: for what this program wrote, that changes nothing.
     let mut quoted_files = None;
-    let (own_html, quote) = match html.zip(quote_start) {
+    let (own_html, quote) = match html.zip(quote_at) {
         Some((html, at)) => {
-            let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
-            let quoted = mailcraft_html::quotable(html.get(at..end).unwrap_or("")).trim_end().to_string();
+            let (own, quoted) = safe_split.unwrap_or_else(|| {
+                let end = html.rfind("</body>").filter(|end| *end >= at).unwrap_or(html.len());
+                (html.get(..at).unwrap_or("").to_string(), mailcraft_html::quotable(html.get(at..end).unwrap_or("")))
+            });
+            let quoted = quoted.trim_end().to_string();
             // (Its text part is what the HTML reads as: the text part the draft file carries is
             // only asked which language the opening line is in.)
             let marker = mailcraft_i18n::Lang::ALL
@@ -1380,7 +1383,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             let (pictures, files) = quoted_parts(m, &quoted);
             quoted_files = Some(files);
             (
-                Some(html.get(..at).unwrap_or("").to_string()),
+                Some(own),
                 // (A draft of a forward says so, `answers_of`; one that says nothing, its original
                 // gone before it was saved, is taken for one: its pictures go rather than are lost.)
                 Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
