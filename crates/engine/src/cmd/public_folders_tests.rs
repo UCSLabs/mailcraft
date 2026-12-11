@@ -1120,6 +1120,58 @@ fn a_refused_public_main_yields_the_main_to_the_ordinary_claim_beside_it() {
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "and no mirror stands under the pick");
 }
 
+/// One list claims the main calendar three times over: two public folders, which may not claim
+/// it at all, and the account's own. The tidying keeps the first public claim and clears the
+/// others; the refusal takes both public claims away — the second with the first, though only
+/// one of them still says it — and the ordinary claim stands. Left standing, the second claim
+/// would become the account's main calendar: a read-only public mirror of it (#1365 review).
+#[test]
+fn a_second_refused_public_main_finds_the_main_at_the_ordinary_claim() {
+    let (mut s, account) = session();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar {
+                    id: "pf-a".into(),
+                    name: "Team A".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar {
+                    id: "pf-b".into(),
+                    name: "Team B".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    main: true,
+                    ..Default::default()
+                },
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(false), "refused descriptors keep the list from being taken whole: {answer}");
+    let main = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id.is_empty())
+        .expect("both public claims yield the main to the list's ordinary one");
+    assert_ne!(main.group, mailcraft_model::PUBLIC_GROUP, "the restored main is the ordinary descriptor: {main:?}");
+    assert!(main.visible, "the ordinary descriptor was applied as the main calendar: {main:?}");
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-a" && c.origin.id != "pf-b"),
+        "neither public claim stands as a calendar: {:?}",
+        s.mailbox.calendars
+    );
+}
+
 /// Undoing the addition of an account takes its pending browse with it: the redo brings the
 /// same account and server back, and an old request standing in the session would have the next
 /// full send and receive walk the folder tree without the owner having asked again (#1270

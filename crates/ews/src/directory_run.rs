@@ -715,7 +715,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // read asked for and then lost — a series read, a view refused — must not leave the
             // later calendars of this run short (#1365 review).)
             let mut trial = *room;
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &[], &mut trial).await {
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &[], &mut Vec::new(), &mut trial).await {
                 Ok(mut download) => {
                     *room = trial;
                     download.account = request.account;
@@ -864,13 +864,24 @@ impl<E: HttpExchange> Run<'_, E> {
             // it — is the evidence that vetoes carrying the deletion further (#1365 review).)
             let settle: Vec<String> = at.and_then(|at| out.events.get(at)).map(|d| d.gone.clone()).unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
-            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &settle, &mut again).await;
+            let mut sightings = Vec::new();
+            let read =
+                self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &settle, &mut sightings, &mut again).await;
             self.route = None;
             let mut download = match read {
                 Ok(download) => download,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // (The cut read stands.)
-                Err(_) => continue,
+                // (The cut read stands — but what the failed retry saw before its next request
+                // fell the server has: a carried deletion for a sighted id is no longer the
+                // newest word, and the engine applies a download's deletions whatever else the
+                // read brought (#1365 review). Deletions the retry saw nothing about stand.)
+                Err(_) => {
+                    let saw: std::collections::HashSet<&str> = sightings.iter().map(String::as_str).collect();
+                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
+                        old.gone.retain(|gone| !saw.contains(gone.as_str()));
+                    }
+                    continue;
+                }
             };
             download.account = request.account;
             download.email = request.email.clone();
@@ -1370,8 +1381,10 @@ impl<E: HttpExchange> Run<'_, E> {
     /// changed or left out of them), then a `CalendarView` of the stretch. `known`: the series
     /// the mailbox expects in it, which are asked about by name when the read doesn't bring them.
     /// `settle`: ids of earlier deletions this read should settle — beside `known`, the only ids
-    /// whose sighting it records. `room`: what the run may still hold; a read it cuts short is
-    /// not whole.
+    /// whose sighting it records. `sightings`: every candidate the read came to see on the
+    /// server before any request of its own failed — the download's `sighted` on a whole answer,
+    /// and all a failed one left behind (#1365 review). `room`: what the run may still hold; a
+    /// read it cuts short is not whole.
     pub(crate) async fn read_events(
         &mut self,
         folder: &FolderInfo,
@@ -1381,6 +1394,7 @@ impl<E: HttpExchange> Run<'_, E> {
         plain: bool,
         known: &[String],
         settle: &[String],
+        sightings: &mut Vec<String>,
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
@@ -1412,8 +1426,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 // settle, so an earlier "gone" for it is no longer the newest word — a listing
                 // that shows an expected series as an out-of-window single is a sighting, and
                 // the kind filter below must not hide it (#1365 review).)
-                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) {
-                    sighted.insert(item.id.clone());
+                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) && sighted.insert(item.id.clone()) {
+                    sightings.push(item.id.clone());
                 }
                 // (A list that said nothing of the kind: read whole to know.)
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
@@ -1455,8 +1469,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An id the whole read got an answer for is a sighting of the strongest kind: the
         // server has it now, in whatever shape, kept or not (#1365 review).)
         for id in &saw {
-            if sighted.len() < candidates.len() && candidates.contains(id.as_str()) {
-                sighted.insert(id.clone());
+            if sighted.len() < candidates.len() && candidates.contains(id.as_str()) && sighted.insert(id.clone()) {
+                sightings.push(id.clone());
             }
         }
         // (What else was read whole to know what it is: not read again below, at that version.)
@@ -1536,8 +1550,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 // (A view that names an id this read is here to settle is a sighting too, of
                 // whatever it shows it as (#1365 review).)
-                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) {
-                    sighted.insert(item.id.clone());
+                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) && sighted.insert(item.id.clone()) {
+                    sightings.push(item.id.clone());
                 }
                 if listed.len().saturating_add(reused.len()) >= left {
                     // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
@@ -2129,7 +2143,8 @@ fn took(
     wanted: &dyn Fn(&RemoteEvent) -> bool,
 ) -> bool {
     let mut whole = true;
-    for (id, item) in ids.iter().zip(items) {
+    let mut answers = ids.iter().zip(items);
+    while let Some((id, item)) = answers.next() {
         match item {
             directory::Got::Item(event) => {
                 // (The server has the item, in whatever shape and whether or not this read's
@@ -2151,7 +2166,14 @@ fn took(
                     continue;
                 }
                 if !room.spend(&event) {
-                    // (The run has read enough: this and the rest are not kept.)
+                    // (The run has read enough: this and the rest are not kept. What the answer
+                    // still names beyond this point the server has all the same: every item of
+                    // the batch is sighted, no place taken for any of them (#1365 review).)
+                    for (later, later_item) in answers {
+                        if matches!(later_item, directory::Got::Item(_)) {
+                            saw.push(later.clone());
+                        }
+                    }
                     return false;
                 }
                 out.push(*event);

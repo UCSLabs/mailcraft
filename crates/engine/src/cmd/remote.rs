@@ -3778,6 +3778,15 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // cleared along the way is the list's newest word on the main calendar again (#1365
     // review).)
     let main_before: Vec<String> = download.calendars.iter().filter(|calendar| calendar.main).map(|calendar| calendar.id.clone()).collect();
+    // (The public descriptors among those claims: `tidy()` clears every flag but the first, and
+    // no public folder is ever the main calendar — the second claim is refused as much as the
+    // first (#1365 review).)
+    let public_mains: HashSet<String> = download
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.main && calendar.group == mailcraft_model::PUBLIC_GROUP)
+        .map(|calendar| calendar.id.clone())
+        .collect();
     download.tidy();
     // Calendars opened by address (#70) come from the host, never from a server's list, and
     // only for an address the owner opened under this account.
@@ -3796,10 +3805,12 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // has public folders to clash with: another server may name a calendar group like the label,
     // and such a list is nobody's mirror (#1270 review). And no public folder is ever the
     // account's main calendar: a descriptor claiming both is read under the main calendar's
-    // empty id and would turn that calendar into a read-only mirror (#1365 review). This comes
-    // before the list is asked which calendar is its main one: a refused claim is no main, and
-    // the list then stands as one that never said — its ordinary descriptors are no reason to
-    // settle calendars the no-main policy would leave alone (#1270 review).)
+    // empty id and would turn that calendar into a read-only mirror — every claim the list made
+    // for a public folder is refused, including one whose flag the tidying above cleared
+    // (#1365 review). This comes before the list is asked which calendar is its main one: a
+    // refused claim is no main, and the list then stands as one that never said — its ordinary
+    // descriptors are no reason to settle calendars the no-main policy would leave alone
+    // (#1270 review).)
     let exchange = s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
     let own_ids: HashSet<&str> = s
         .mailbox
@@ -3809,9 +3820,11 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         .map(|calendar| calendar.origin.id.as_str())
         .collect();
     let kept = download.calendars.len();
-    download
-        .calendars
-        .retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && (remote.main || own_ids.contains(remote.id.as_str()))));
+    download.calendars.retain(|remote| {
+        !(exchange
+            && remote.group == mailcraft_model::PUBLIC_GROUP
+            && (remote.main || public_mains.contains(&remote.id) || own_ids.contains(remote.id.as_str())))
+    });
     if download.calendars.len() < kept {
         // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
         // the sweep below would remove the own calendar standing there with its events — the very

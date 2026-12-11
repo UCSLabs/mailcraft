@@ -1420,7 +1420,9 @@ fn a_cut_occurrence_gives_its_room_back() {
     let mut run = directory_run(&client, &SeriesOccurrences);
     // (Room for the series and both occurrences — and for the series id of exactly one of them.)
     let mut room = EventsRoom { events: 10, bytes: m + 2 * a + 3, ..EventsRoom::new() };
-    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &[], &mut room)) else {
+    let Some(Ok(download)) =
+        crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &[], &mut Vec::new(), &mut room))
+    else {
         panic!("the events weren't read")
     };
     assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
@@ -1496,7 +1498,9 @@ fn a_reused_event_dropped_by_a_cut_gives_its_room_back() {
     // exactly one of them.)
     let mut room = EventsRoom { events: 10, bytes: m + s + 2 * a + 3, ..EventsRoom::new() };
     // (A plain read: only one that lists every item has appointment `s-2` read before the view.)
-    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, true, &[], &[], &mut room)) else {
+    let Some(Ok(download)) =
+        crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, true, &[], &[], &mut Vec::new(), &mut room))
+    else {
         panic!("the events weren't read")
     };
     assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
@@ -1583,7 +1587,9 @@ fn a_view_read_cut_by_the_room_stays_a_budget_cut() {
     // (Room for the series and the master — but one byte short of the master and the
     // appointment together: the view's read stops at the appointment.)
     let mut room = EventsRoom { events: 10, bytes: m + a + b - 1, ..EventsRoom::new() };
-    let Some(Ok(download)) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &[], &mut room)) else {
+    let Some(Ok(download)) =
+        crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &[], &mut Vec::new(), &mut room))
+    else {
         panic!("the events weren't read")
     };
     assert!(!download.complete, "the appointment didn't fit: the read isn't whole");

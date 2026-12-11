@@ -375,7 +375,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         cut_calendars.push(short());
                         continue;
                     }
-                    match self.read_events(&folder, &picked.id, from, to, true, known, &[], &mut share).await {
+                    match self.read_events(&folder, &picked.id, from, to, true, known, &[], &mut Vec::new(), &mut share).await {
                         Ok(download) => {
                             events.take(&download.events);
                             if !download.complete && share.spent() {
