@@ -631,7 +631,7 @@ fn a_signature_an_earlier_version_named_is_found_by_that_name() {
 fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recovery_fails() {
     use super::compose::QUOTE_MARK;
 
-    for case in ["valid", "cross-boundary styles", "input limit"] {
+    for case in ["valid", "cross-boundary styles", "limit after quote", "limit before quote", "too many media environments"] {
         let mut s = session();
         let account = account(&s);
         run(&mut s, "signature.set", json!({"name": "Styled", "text": ""}));
@@ -659,10 +659,30 @@ fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recove
             *html = html.replacen(QUOTE_MARK, &format!("{QUOTE_MARK}<style>blockquote {{display:none}}</style>"), 1);
             *html = html.replacen("</head>", "<style>.not-carried {display:none}</style></head>", 1);
             *html = html.replacen("Original words", "<span class='not-carried'>Hidden quote text</span>Original words", 1);
-        } else if case == "input limit" {
+        } else if case == "limit after quote" {
             let padding = " ".repeat(mailcraft_html::MAX_INPUT + 1);
             *html = html.replacen("</body>", &format!("{padding}</body>"), 1);
             assert!(html.len() > mailcraft_html::MAX_INPUT);
+        } else if case == "limit before quote" {
+            // Escaped characters can exceed the parser's byte limit before the quote.
+            let body = "&amp;".repeat(mailcraft_html::MAX_INPUT / "&amp;".len() + 32);
+            *html = html.replacen("My reply", &body, 1);
+            assert!(html.find(QUOTE_MARK).unwrap() > mailcraft_html::MAX_INPUT);
+        } else if case == "too many media environments" {
+            let widths: String = (1..=8).map(|step| format!("@media (min-width:{}px) {{ .example {{ color: red }} }}", step * 100)).collect();
+            let style = format!("<style>{widths}@media (prefers-color-scheme:dark) {{ .example {{ color: white }} }}</style>");
+            *html = html.replacen("</head>", &format!("{style}</head>"), 1);
+            assert!(!mailcraft_html::media_envs(&mailcraft_html::media_lists(html)).1);
+        }
+
+        if matches!(case, "limit before quote" | "too many media environments") {
+            let saved = s.mailbox.message(draft).unwrap().body.clone();
+            let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+            assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{case}: {error}");
+            assert!(s.compose.is_none(), "{case}");
+            assert!(s.run("compose.saveDraft", &json!({})).is_err(), "{case}");
+            assert_eq!(s.mailbox.message(draft).unwrap().body, saved, "{case}");
+            continue;
         }
 
         run(&mut s, "mail.editDraft", json!({"id": draft}));

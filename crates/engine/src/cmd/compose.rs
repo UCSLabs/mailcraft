@@ -1213,7 +1213,7 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched {
         return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m) })?;
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -1242,7 +1242,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched || m.incomplete || not_downloaded(&m) {
         return Err(fail("this message isn't downloaded: open it once you're online, then send it again"));
     }
-    let c = reopened(s, &m);
+    let c = reopened(s, &m)?;
     let account = composing_account(s, c.account);
     let compose = s.open_compose(Compose { mode: ComposeMode::New, dirty: true, account, ..c })?;
     s.view.module = crate::Module::Mail;
@@ -1352,14 +1352,18 @@ fn draft_signature(html: &str, quote_at: Option<usize>) -> Option<(&str, String,
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
-fn reopened(s: &Session, m: &Message) -> Compose {
+fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
     let html = m.body.html.as_deref();
     let quote_at = html.and_then(|html| html.find(QUOTE_MARK));
     let marked = html.filter(|html| m.draft && !m.draft_plain && html.contains(DRAFT_SIGNATURE_START));
     let saved_signature = marked.and_then(|html| draft_signature(html, quote_at));
     // A failed signature check only changes how the signature is restored. Preserve the
     // quote boundary, but account for styles across it before reading either fragment.
-    let safe_split = marked.zip(quote_at).filter(|_| saved_signature.is_none()).map(|(html, at)| mailcraft_html::quotable_split(html, at));
+    let safe_split = marked
+        .zip(quote_at)
+        .filter(|_| saved_signature.is_none())
+        .map(|(html, at)| mailcraft_html::quotable_split(html, at).ok_or_else(|| failed!("this draft's HTML can't be read safely enough to edit it")))
+        .transpose()?;
     // A draft written here with an original quoted below opens as it was: the owner's text in
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
     // an older MailCraft, which carried the original as it came), so what is below the mark is
@@ -1458,7 +1462,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
     let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
     let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
-    Compose {
+    Ok(Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
         from: s.mailbox.account(m.account).and_then(|a| a.sender_address(&m.from.email)).map(|x| x.email.clone()).unwrap_or_default(),
@@ -1490,7 +1494,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
         ..Default::default()
-    }
+    })
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {

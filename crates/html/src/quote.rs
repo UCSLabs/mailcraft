@@ -221,13 +221,11 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 }
 
 /// Clean a whole document using its original style context, and separate the output at
-/// the given byte offset of an opening tag in the input. Used for the quote in a saved draft.
-pub fn quotable_split(html: &str, split_at: usize) -> (String, String) {
+/// the given byte offset of an opening tag. Returns `None` if the visibility pass could
+/// not reach that boundary.
+pub fn quotable_split(html: &str, split_at: usize) -> Option<(String, String)> {
     let (before, after) = quote(html, None, &[], Some(split_at));
-    match before {
-        Some(before) => (before, after),
-        None => (after, String::new()),
-    }
+    before.map(|before| (before, after))
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -277,21 +275,23 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], spl
     let mut before = None;
     let mut tokens = Tokenizer::new(html);
     for (at, (end, mut token)) in std::iter::from_fn(|| tokens.next().map(|token| (tokens.pos(), token))).enumerate() {
-        if before.is_none() && split_at.is_some_and(|split_at| end > split_at) {
-            before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
-        }
         if let Token::Open(tag) = &mut token {
             if let Some(sheet) = &mut sheet {
                 sheet.apply(opened, tag);
             }
             opened = opened.saturating_add(1);
         }
-        match seen.shown.get(at) {
-            None => break,
-            Some(false) => continue,
-            Some(true) => {}
+        let Some(&shown) = seen.shown.get(at) else { break };
+        let cut = seen.cut.filter(|_| Some(at) == last);
+        // A hidden opening tag is still a boundary, but a token cut short before the
+        // boundary is not evidence that the reader reached it.
+        if before.is_none() && cut.is_none() && split_at.is_some_and(|split_at| end > split_at) {
+            before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
         }
-        if let (Some(cut), Token::Text(text)) = (seen.cut.filter(|_| Some(at) == last), &token) {
+        if !shown {
+            continue;
+        }
+        if let (Some(cut), Token::Text(text)) = (cut, &token) {
             q.token(Token::Text(truncate(text, cut)));
             break;
         }

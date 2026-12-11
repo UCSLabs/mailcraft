@@ -27449,6 +27449,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "dieser Entwurf ist noch nicht heruntergeladen: Öffnen Sie ihn, sobald Sie online sind, und bearbeiten Sie ihn dann"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "der HTML-Inhalt dieses Entwurfs lässt sich nicht sicher genug zum Bearbeiten lesen"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
 msgstr "diese Datei enthält einen privaten Schlüssel, der nicht als öffentlicher Schlüssel importiert wird: importieren Sie Ihre eigenen Schlüssel unter Datei › Optionen › Sicherheit"

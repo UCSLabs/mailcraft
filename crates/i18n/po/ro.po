@@ -28963,6 +28963,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "această ciornă nu este încă descărcată: deschideți-o când sunteți online, apoi editați-o"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "codul HTML al acestei ciorne nu poate fi citit suficient de sigur pentru editare"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
