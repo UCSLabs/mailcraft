@@ -180,8 +180,12 @@ if [[ $made != 1 ]]; then
   echo "error: could not build $DMG" >&2
   exit 1
 fi
-sign "$DMG"
-codesign --verify --strict --verbose=2 "$DMG"
+if [[ $IDENTITY != "-" ]]; then
+  sign "$DMG"
+  codesign --verify --strict --verbose=2 "$DMG"
+else
+  warn "macOS: skipping DMG signing for ad-hoc build so Gatekeeper lets it mount"
+fi
 if [[ $NOTARIZE == 1 ]]; then
   notarize "$DMG"
   xcrun stapler staple "$DMG"

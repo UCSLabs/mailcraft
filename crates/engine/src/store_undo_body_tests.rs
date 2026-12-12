@@ -293,10 +293,10 @@ fn a_file_removed_beside_a_picture_the_html_on_disk_does_not_show_leaves_the_pap
     assert_eq!(s.mailbox.message(old).unwrap().listed_attachments().count(), 1, "opened, the picture is listed");
 }
 
-/// #575 review: a calendar part too large to be read isn't read to judge what is left: like any
-/// that can't be read, it is taken for a file, whatever its first lines say.
+/// #2290: the saved classification is enough to update the paperclip without reading
+/// a calendar part that is too large to bring into memory.
 #[test]
-fn a_file_removed_beside_a_calendar_part_too_large_to_read_leaves_the_paperclip() {
+fn removing_a_file_beside_an_oversized_invitation_clears_the_paperclip_without_reading_it() {
     let tmp = Temp::new("remove-beside-huge-ics");
     let path = tmp.file();
     let (s, _, old) = opened(&path, AccountKind::Microsoft);
@@ -314,5 +314,5 @@ fn a_file_removed_beside_a_calendar_part_too_large_to_read_leaves_the_paperclip(
     s.run("mail.removeAttachment", &json!({"id": old, "index": 0})).unwrap();
     let m = s.mailbox.message(old).unwrap();
     assert!(m.body_is_kept() && !m.attachments[0].is_loaded(), "nothing brought in");
-    assert_eq!((crate::columns::has_files(m), m.attachments_changed_here), (true, Some(true)));
+    assert_eq!((crate::columns::has_files(m), m.attachments_changed_here), (false, Some(false)));
 }

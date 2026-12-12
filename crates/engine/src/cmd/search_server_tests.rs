@@ -103,6 +103,29 @@ fn all_mailboxes_asks_each_microsoft_mailbox_once_and_current_folder_that_folder
 }
 
 #[test]
+fn changing_the_owners_account_kind_discards_a_shared_mailbox_search() {
+    let (mut s, _, owner, shared) = session();
+    s.view.folder = s.mailbox.folder_by_server(shared, "ar").unwrap();
+    search(&mut s, "budget", "folder");
+    let first = asked(&mut s).pop().unwrap();
+    assert_eq!(first.account, shared);
+    answer(&mut s, &first, vec![found("first", "ar", "Budget first", NOW)], "https://graph.example.org/next");
+    assert_eq!(subjects(&s), ["Budget first"]);
+    let next = asked(&mut s).pop().unwrap();
+    assert!(s.server_search.waiting());
+    assert!(!next.next.is_empty());
+
+    s.run("account.edit", &json!({"id": owner, "kind": "local"})).unwrap();
+    assert!(s.mailbox.owner_of(shared).is_none());
+    assert_ne!(s.server_search.ticket, next.ticket);
+    assert!(!s.server_search.waiting());
+    assert!(s.server_search.mailboxes.is_empty() && s.server_search.results.is_empty());
+    let late = answer(&mut s, &next, vec![found("late", "ar", "Budget late", NOW)], "");
+    assert_eq!(late["stale"], true);
+    assert!(s.server_search.results.is_empty());
+}
+
+#[test]
 fn results_come_fifty_a_page_newest_first_and_mail_here_shows_once_locally() {
     let (mut s, _, owner, _) = session();
     s.run("account.removeSharedMailbox", &json!({"address": SHARED})).unwrap();
