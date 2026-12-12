@@ -263,6 +263,7 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
             name: sig.name.clone(),
             layout: sig.layout,
             pictures: sig.pictures().to_vec(),
+            parts: Vec::new(),
             text,
             html: sig.html().map(str::to_string),
             as_text: false,
@@ -477,6 +478,11 @@ fn quote_text(marker: &str, quoted_html: &str) -> String {
 /// owner's (a draft reopens on it).
 pub(crate) const QUOTE_MARK: &str = "<div id=\"mailcraft-quote\">";
 
+/// Boundaries of an unchanged HTML signature in a draft. The content is still untrusted and
+/// cleaned on restoration, just as a quoted original is; the comments grant no permissions.
+const SIGNATURE_START: &str = "<!--mailcraft-signature-->";
+const SIGNATURE_END: &str = "<!--/mailcraft-signature-->";
+
 // The header values are escaped before they are written, so only MailCraft's
 // generated block can contain the closing delimiter before the original begins.
 const QUOTE_HEADER: &str = "<hr style=\"border:none;border-top:solid #E1E1E1 1.0pt\"><div>";
@@ -593,7 +599,7 @@ impl Written {
             content_id: cid.clone(),
             inline: true,
             data: picture.0.clone(),
-            kept: None,
+            ..Default::default()
         });
         Some(cid)
     }
@@ -1313,6 +1319,45 @@ fn asked_receipt(m: &Message) -> bool {
     m.read_receipt || m.has_header("Disposition-Notification-To")
 }
 
+/// Recover a bounded, cleaned HTML signature and only the raster parts it actually draws.
+fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, InsertedSignature, &'h str)> {
+    let (before, tail) = html.split_once(SIGNATURE_START)?;
+    let (source, after) = tail.split_once(SIGNATURE_END)?;
+    if source.len() > mailcraft_html::MAX_INPUT
+        || before.contains(SIGNATURE_END)
+        || source.contains(SIGNATURE_START)
+        || after.contains(SIGNATURE_START)
+        || after.contains(SIGNATURE_END)
+    {
+        return None;
+    }
+    let cleaned = mailcraft_html::signature_html(source, None);
+    // A forged marker in hidden content, a comment or an unclosed element must not make
+    // that content visible by removing its surrounding context. Only split when cleaning
+    // the whole message and cleaning the three sections produce the same presentation.
+    let split = format!("{}{}{}", mailcraft_html::quotable(before), mailcraft_html::quotable(source), mailcraft_html::quotable(after));
+    if mailcraft_html::quotable(html) != split {
+        return None;
+    }
+    let drawn = mailcraft_mime_model::drawn_parts(&cleaned, &m.attachments);
+    let mut parts = Vec::new();
+    let mut bytes = 0usize;
+    for (_, part) in m.attachments.iter().enumerate().filter(|(index, _)| drawn.contains(index)) {
+        bytes = bytes.saturating_add(part.data.len());
+        if parts.len() >= mailcraft_html::MAX_DATA_PICTURES
+            || part.data.len() > mailcraft_html::MAX_DATA_PICTURE_BYTES
+            || bytes > mailcraft_html::MAX_DATA_PICTURES_BYTES
+        {
+            return None;
+        }
+        parts.push(Attachment { inline: true, ..part.clone() });
+    }
+    let text = mailcraft_mime_model::rich::from_html(&cleaned);
+    // Match signature.html's stand-in for a logo alone, including its alt text.
+    let text = if text.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(&cleaned).trim()) } else { text };
+    Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
+}
+
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
 fn reopened(s: &Session, m: &Message) -> Compose {
@@ -1356,45 +1401,70 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     for a in m.attachments.iter().filter(|a| a.inline) {
         inline.entry(a.content_id.as_str()).or_insert(a);
     }
-    let rich = own_html.as_deref().map(|html| {
-        mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
-            if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
-                return pictures.get(at).map(|p| p.id);
-            }
-            if refused.contains(&img.cid) {
-                return None;
-            }
-            let picture = (|| {
-                let a = inline.get(img.cid.as_str())?;
-                // Signature pictures become ordinary body pictures on reopen. Allocate above every
-                // existing pic- id so a signature id cannot collide with one later in the document.
-                let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
-                    id.split('.').next()?.parse().ok()?
-                } else {
-                    img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
-                    let highest = m
-                        .attachments
-                        .iter()
-                        .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
-                        .chain(pictures.iter().map(|p| p.id))
-                        .max();
-                    highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
-                };
-                mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
-            })();
-            let Some(picture) = picture else {
-                refused.insert(img.cid.clone());
-                return None;
+    let restored = own_html.as_deref().and_then(|html| restored_signature(m, html));
+    let mut claim = |img: &mailcraft_mime_model::rich::ImgRef| {
+        if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
+            return pictures.get(at).map(|p| p.id);
+        }
+        if refused.contains(&img.cid) {
+            return None;
+        }
+        let picture = (|| {
+            let a = inline.get(img.cid.as_str())?;
+            // Signature pictures become ordinary body pictures on reopen. Allocate above every
+            // existing pic- id so a signature id cannot collide with one later in the document.
+            let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
+                id.split('.').next()?.parse().ok()?
+            } else {
+                img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
+                let highest = m
+                    .attachments
+                    .iter()
+                    .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
+                    .chain(pictures.iter().map(|p| p.id))
+                    .max();
+                highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
             };
-            let id = picture.id;
-            pictures.push(picture);
-            taken.push(img.cid.clone());
-            Some(id)
-        })
+            mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
+        })();
+        let Some(picture) = picture else {
+            refused.insert(img.cid.clone());
+            return None;
+        };
+        let id = picture.id;
+        pictures.push(picture);
+        taken.push(img.cid.clone());
+        Some(id)
+    };
+    let rich = own_html.as_deref().map(|html| match &restored {
+        Some((before, signature, after)) => {
+            let before = mailcraft_mime_model::rich::from_html_with_pictures(before, &mut claim);
+            let after = mailcraft_mime_model::rich::from_html_with_pictures(after, &mut claim);
+            let mut paragraphs = before.paragraphs().to_vec();
+            paragraphs.extend(signature.text.paragraphs().iter().map(|p| mailcraft_model::rich::Paragraph { signature: true, ..p.clone() }));
+            if !after.is_empty() {
+                paragraphs.extend_from_slice(after.paragraphs());
+            }
+            RichText::from_paragraphs(paragraphs)
+        }
+        None => mailcraft_mime_model::rich::from_html_with_pictures(html, &mut claim),
     });
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
     let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
-    let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
+    let mut attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
+    // Cleaning the combined body can truncate even a signature that fitted on its own.
+    // Keep its parts as ordinary files unless the complete signature survived the caps.
+    let signature = restored.filter(|(_, signature, _)| rich.as_ref().and_then(RichText::signature).as_ref() == Some(&signature.text)).map(
+        |(_, mut signature, _)| {
+            signature.name = s.mailbox.account(m.account).map(|a| a.signature.clone()).unwrap_or_default();
+            for part in &signature.parts {
+                if let Some(index) = attachments.iter().position(|a| a.content_id == part.content_id && Arc::ptr_eq(&a.data, &part.data)) {
+                    attachments.remove(index);
+                }
+            }
+            signature
+        },
+    );
     Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
@@ -1411,6 +1481,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         },
         pictures,
         picture_seq,
+        signature,
         format: if m.body.html.is_some() && !(m.draft && m.draft_plain) { BodyFormat::Html } else { BodyFormat::Plain },
         quote,
         attachments,
@@ -2040,6 +2111,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
             s.rev().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.body.text().len() as u64 ^ (c.subject.len() as u64) << 32,
         ),
     };
+    let (body, attachments) = body_and_attachments(c, &message_id);
     Ok(Message {
         account: account.id,
         in_reply_to: c.in_reply_to.clone(),
@@ -2052,8 +2124,8 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
         subject: c.subject.trim().to_string(),
         date: now,
         received: now,
-        body: body_of(c, &message_id),
-        attachments: attachments_of(c, &message_id),
+        body,
+        attachments,
         read: true,
         importance: c.importance,
         read_receipt: c.read_receipt,
@@ -2076,9 +2148,102 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
     })
 }
 
+/// Prepare the body and its parts together so embedded HTML-signature pictures are decoded once
+/// and use the same Content-IDs in both the body and its attachments.
+fn body_and_attachments(c: &Compose, message_id: &str) -> (Body, Vec<Attachment>) {
+    let mut attachments = attachments_of(c, message_id);
+    let signature = c.signature_html().filter(|_| c.format == BodyFormat::Html && sent_signature(c).is_some()).map(|html| {
+        let local = message_id.split('@').next().unwrap_or("");
+        let carried = c.signature.as_ref().map(|s| s.parts.as_slice()).unwrap_or_default();
+        let reserved: HashSet<String> = attachments.iter().chain(carried).map(|p| p.content_id.to_ascii_lowercase()).collect();
+        let unique = |n| {
+            (0..=reserved.len())
+                .map(|again| match again {
+                    0 => format!("sig-{n}.html.{local}@mailcraft.invalid"),
+                    _ => format!("sig-{n}.html-{again}.{local}@mailcraft.invalid"),
+                })
+                .find(|id| !reserved.contains(&id.to_ascii_lowercase()))
+                .unwrap_or_default()
+        };
+        let (mut html, mut pictures) = mailcraft_mime_model::rich::html_signature_parts(html, &unique);
+        // Resolve against all original signature parts before renaming any of them. Exact
+        // matches take precedence over case-insensitive matches, including encoded CIDs.
+        let originals = mailcraft_model::shown::PartIndex::new(carried);
+        let blocks = mailcraft_html::parse_text(&html);
+        let mut sources: HashMap<usize, HashSet<String>> = HashMap::new();
+        for image in mailcraft_html::images(&blocks) {
+            if let mailcraft_html::BlockKind::Image { src, .. } = &image.kind
+                && let Some((index, _)) = originals.find(src)
+            {
+                sources.entry(index).or_default().insert(src.clone());
+            }
+        }
+        let mut used: HashSet<String> = attachments.iter().chain(&pictures).map(|p| p.content_id.to_ascii_lowercase()).collect();
+        let mut replacements = HashMap::new();
+        let first = pictures.len().saturating_add(1);
+        for (index, part) in carried.iter().enumerate() {
+            let mut part = part.clone();
+            if !used.insert(part.content_id.to_ascii_lowercase()) {
+                let id = unique(first.saturating_add(index));
+                // Collect every spelling, but never scan the whole HTML per spelling.
+                for src in sources.remove(&index).unwrap_or_default() {
+                    replacements.insert(mailcraft_html::escape(&src), format!("cid:{}", mailcraft_html::escape(&id)));
+                }
+                part.content_id = id;
+                used.insert(part.content_id.to_ascii_lowercase());
+            }
+            pictures.push(part);
+        }
+        if !replacements.is_empty() {
+            html = remap_signature_sources(&html, &replacements);
+        }
+        if !pictures.is_empty() {
+            html = format!("{SIGNATURE_START}{html}{SIGNATURE_END}");
+        }
+        (html, pictures)
+    });
+    let body = body_of(c, message_id, signature.as_ref().map(|(html, _)| html.as_str()));
+    if let Some((_, pictures)) = signature {
+        attachments.extend(pictures);
+    }
+    (body, attachments)
+}
+
+/// Rewrite image sources in a single pass over HTML produced by html_signature_parts.
+/// Its tags and attribute names are lowercase, values double-quoted and escaped, and
+/// comments and raw-text elements removed. Never use this on uncleaned HTML.
+pub(super) fn remap_signature_sources(html: &str, replacements: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(html.len());
+    for segment in html.split_inclusive('>') {
+        let replacement = segment.rsplit_once("<img ").and_then(|(before, attrs)| {
+            let (attrs, value) = attrs.split_once("src=\"")?;
+            // A src-like suffix of another attribute is not the image's src.
+            if !attrs.is_empty() && !attrs.ends_with(' ') {
+                return None;
+            }
+            let (src, after) = value.split_once('"')?;
+            let target = replacements.get(src)?;
+            Some((before, attrs, target, after))
+        });
+        match replacement {
+            Some((before, attrs, target, after)) => {
+                out.push_str(before);
+                out.push_str("<img ");
+                out.push_str(attrs);
+                out.push_str("src=\"");
+                out.push_str(target);
+                out.push('"');
+                out.push_str(after);
+            }
+            None => out.push_str(segment),
+        }
+    }
+    out
+}
+
 /// What is sent of the owner's text: HTML with a plain-text part, or plain text only.
 /// The original quoted below follows it, in both forms.
-fn body_of(c: &Compose, message_id: &str) -> Body {
+fn body_of(c: &Compose, message_id: &str, signature_html: Option<&str>) -> Body {
     let text = c.body.text();
     let quote_text = c.quote.as_ref().map_or("", |q| q.text.as_str());
     let quote_html = c.quote.as_ref().map(|q| q.html.as_str());
@@ -2104,10 +2269,9 @@ fn body_of(c: &Compose, message_id: &str) -> Body {
         BodyFormat::Html => {
             let cid = |p: &Picture| signature_cid(p, message_id);
             // An HTML signature goes out as the owner wrote it, cleaned, unless they edited it here.
-            let own = c.signature_html();
             let html = [
                 before.as_ref().map(|t| to_html_with(t, &img)),
-                Some(own.map_or_else(|| mailcraft_mime_model::rich::signature_html(&sig, &cid), mailcraft_html::quotable)),
+                Some(signature_html.map_or_else(|| mailcraft_mime_model::rich::signature_html(&sig, &cid), str::to_string)),
                 after.as_ref().map(|t| to_html_with(t, &img)),
             ];
             Body { text: plain, html: Some(mailcraft_mime_model::rich::document(&html.into_iter().flatten().collect::<String>(), quote_html)) }
@@ -2153,7 +2317,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: picture_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     if c.format == BodyFormat::Html
@@ -2165,7 +2329,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: signature_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     // A forward carries the whole original: in Plain Text, where nothing shows them in place, the
@@ -2391,8 +2555,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // with the original Compose, so draft-only pictures never leak into a plain-text send.
     if c.format == BodyFormat::Plain && c.has_pictures() {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
-        m.body = body_of(&html, &m.message_id);
-        m.attachments = attachments_of(&html, &m.message_id);
+        (m.body, m.attachments) = body_and_attachments(&html, &m.message_id);
         m.draft_plain = true;
     }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.

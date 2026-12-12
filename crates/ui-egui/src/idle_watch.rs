@@ -289,7 +289,7 @@ impl MailApp {
             return Some(request);
         }
         if a.oauth.is_some() {
-            let token = self.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 600))?;
+            let token = self.tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 600))?;
             request.access_token = token.access.clone();
         } else {
             request.password = self.passwords.get(&account).filter(|p| !p.is_empty())?.clone();

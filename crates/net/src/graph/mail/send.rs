@@ -20,7 +20,8 @@
 //! from the owner's own address instead, and nothing of it ever goes to `/me`.
 //!
 //! The server files the copy in Sent Items, which comes down by delta: nothing is uploaded. There
-//! is no SMTP and no other way. Neither request is ever asked twice by itself: when its answer
+//! is no SMTP and no other way, but for a personal account's, which goes over SMTP alone
+//! ([`super::smtp_send`], #2603) and never here. Neither request is ever asked twice by itself: when its answer
 //! is lost (or is one that doesn't say whether it went: 500, 502, 504) the message is **held**,
 //! "may have been sent"; when the server refuses it, held with why. A server that says it is busy
 //! (429, 503) hasn't taken it: it waits for the next run. No subject, address or id goes into a
@@ -568,7 +569,7 @@ fn held_refused(status: u16, code: &str, shared: bool) -> SendOutcome {
 /// Take away the server's draft of a message that went another way: whether it is gone (or never
 /// was there), or nothing more can be done about it. Graph's delete keeps it recoverable for the
 /// retention period.
-fn discard(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
+pub(super) fn discard(graph: &Graph<'_>, id: &str) -> Result<bool, NetError> {
     let Some(id) = id_of(id).map(|id| http::encode(&id)) else {
         // No request can name it, now or at a later run: said, and not tried again (a delete
         // queued for it could never go either).

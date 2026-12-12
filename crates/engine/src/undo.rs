@@ -97,8 +97,7 @@ struct CategoryStep {
 }
 
 impl Touched {
-    /// The message `id` as the change left it, when it noted one: for letting go of its content.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The message `id` as the change left it, when it noted one, for updating its stored content.
     pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
         self.messages.get_mut(&id).and_then(Option::as_mut)
     }
@@ -1281,8 +1280,9 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 let mut f = t;
                 (f.remote, f.uid_validity, f.uid_seen, f.uid_from) = (c.remote.clone(), c.uid_validity, c.uid_seen, c.uid_from);
                 f.uid_gaps.clone_from(&c.uid_gaps);
-                (f.whole, f.server, f.awaiting_listing, f.unlisted) = (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted);
-                f.imap_status = c.imap_status;
+                (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
+                    (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
+                (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
                 kept.push(f);
             }
             (true, None) => kept.push(t),
@@ -1646,6 +1646,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 marker: format!("mailcraft-place-{:x}-u-{source:016x}", c.id),
                 copy: false,
                 from: None,
+                tries: 0,
+                stored: false,
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });
