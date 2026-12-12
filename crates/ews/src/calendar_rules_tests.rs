@@ -1050,7 +1050,11 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
     let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
     let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
     let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
-    let mut room = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
+    // (The run's room holds no free place: the cut read's charges stand in it. What the retry
+    // rejects is thrown away with its trial room — so the gone copy's place must come back to
+    // this room itself, or its slot would go to waste (#1270 review).)
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    assert!(room.spent(), "the shared room carries the cut read's charges");
     let cut = [crate::directory_run::CutCalendar {
         folder: calendar_folder(),
         calendar: String::new(),
@@ -1067,6 +1071,7 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
         "the series the server disowned leaves; the rest of the cut read stands"
     );
     assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmed gone reaches the download: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
 }
 
 /// A server that names no versions: an event read to know what it is is read again for the

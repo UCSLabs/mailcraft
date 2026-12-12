@@ -898,10 +898,14 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (The retry's list may not stand for the stretch, but a series its
                         // by-name probe confirmed gone stands on its own: that is the server
                         // saying the series is gone, whatever else the retry couldn't read
-                        // (#1270 review).)
+                        // (#1270 review). The leaving copy's place comes back to the run's
+                        // room itself — the trial room's refund of the held events is thrown
+                        // away with the rejected retry, and the shared room still carries the
+                        // cut read's charges (#1270 review).)
                         for said in &download.gone {
-                            if old.events.iter().any(|held| held.id == *said) {
+                            if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
                                 old.events.retain(|held| held.id != *said);
+                                room.give_back(std::slice::from_ref(&held));
                                 if !old.gone.iter().any(|kept| kept == said) {
                                     old.gone.push(said.clone());
                                 }
