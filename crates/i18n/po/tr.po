@@ -4420,6 +4420,11 @@ msgstr "{date} tarihinde tamamlandı"
 msgid "Completed."
 msgstr "Tamamlandı."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6987,7 +6992,7 @@ msgid "Find a Time"
 msgstr "Zaman Bul"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
 msgstr "Yazı tipi bul"
@@ -7291,6 +7296,11 @@ msgstr "Yazı Tipi Rengi"
 #, fuzzy
 msgid "Font Size"
 msgstr "Yazı Tipi Boyutu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10161,7 +10171,7 @@ msgid "Looking at the server's certificate…"
 msgstr "Sunucunun sertifikası inceleniyor…"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "Yazı tipleri aranıyor…"
@@ -18962,6 +18972,11 @@ msgstr "Tek Satır"
 msgid "Size"
 msgstr "Boyut"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21253,6 +21268,11 @@ msgstr "Yazmakta olduğunuz iletide kaydedilmemiş değişiklikler var."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Yazmakta olduğunuz ileti Taslaklar'a kaydedildi; bir bağlantı yeni bir ileti açtı"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs

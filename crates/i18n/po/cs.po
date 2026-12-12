@@ -4421,6 +4421,11 @@ msgstr "Dokončeno {date}"
 msgid "Completed."
 msgstr "Dokončeno."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6998,7 +7003,7 @@ msgid "Find a Time"
 msgstr "Najít čas"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
 msgstr "Find a font"
@@ -7302,6 +7307,11 @@ msgstr "Barva písma"
 #, fuzzy
 msgid "Font Size"
 msgstr "Velikost písma"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10178,7 +10188,7 @@ msgid "Looking at the server's certificate…"
 msgstr "Prohlížím certifikát serveru…"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "Looking for fonts…"
@@ -18988,6 +18998,11 @@ msgstr "Jeden řádek"
 msgid "Size"
 msgstr "Velikost"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21282,6 +21297,11 @@ msgstr "Zpráva, kterou píšete, obsahuje neuložené změny."
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "Zpráva, kterou jste psali, byla uložena do Konceptů; odkaz otevřel novou"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs

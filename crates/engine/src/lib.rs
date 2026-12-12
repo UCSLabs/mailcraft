@@ -30,6 +30,8 @@ pub mod attext;
 pub mod catalog;
 pub mod cmd;
 pub mod columns;
+#[cfg(test)]
+mod compose_font_tests;
 pub mod composing;
 mod conversations;
 pub mod counts;

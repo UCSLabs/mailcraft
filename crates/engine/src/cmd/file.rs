@@ -42,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("file.exportContacts", "Export Contacts", "File › Open & Export", export_contacts).pure().params(r#"{"ids"?: [number], "path"?: string} — .vcf"#),
         CommandSpec::new("file.info", "Info", "File › Info", info).pure(),
         CommandSpec::new("file.options", "Options", "File", options).pure().params(
-            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
+            r#"{"clock"?: "auto" (the interface language's) | "12" | "24" (independent of the language), "twelveHour"?: bool, "weekStart"?: "sun"|"mon"|…, "workDays"?: ["mon",…], "workStart"?: 0-23, "workEnd"?: 1-24, "markReadOnOpen"?: bool, "composeFont"?: a font family's name | null (the font new messages, replies and forwards are written in; null for the message's own), "composeSize"?: 8-36 | null (their size in points), "afterRemoval"?: "below" | "above" (which message is selected after the selected one is archived, deleted or moved), "readDelay"?: 0-999 (seconds a message stays in the reading pane before it is marked read; 0: at once), "defaultReminder"?: minutes | null, "quoteOnReply"?: bool, "autoLists"?: bool, "autoCapitalize"?: bool, "previewLines"?: 0-3, "syncLimit"?: number, "syncMinutes"?: 0-1440 (0: only when asked)}"#,
         ),
     ]
 }
@@ -636,6 +636,24 @@ fn options(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(h) = p::u64(v, "workEnd") {
         prefs.work_end = h.clamp(1, 24) as u8;
+    }
+    // The font and size new messages are written in (#2528); null for the message's own.
+    match v.get("composeFont") {
+        None => {}
+        Some(Value::Null) => prefs.compose_font = None,
+        Some(Value::String(name)) => {
+            prefs.compose_font = Some(mailcraft_model::rich::Font::parse(name).ok_or_else(|| bad("`composeFont` is a font family's name, or null"))?);
+        }
+        Some(_) => return Err(bad("`composeFont` is a font family's name, or null")),
+    }
+    match v.get("composeSize") {
+        None => {}
+        Some(Value::Null) => prefs.compose_size = None,
+        Some(_) => {
+            let size = p::u64(v, "composeSize").ok_or_else(|| bad("`composeSize` is a size in points, or null"))?;
+            let (least, most) = (u64::from(mailcraft_model::rich::MIN_SIZE), u64::from(mailcraft_model::rich::MAX_SIZE));
+            prefs.compose_size = u8::try_from(size.clamp(least, most)).ok();
+        }
     }
     if prefs.work_end <= prefs.work_start {
         return Err(bad("the working day ends after it starts"));

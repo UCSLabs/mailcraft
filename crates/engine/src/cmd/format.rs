@@ -655,8 +655,10 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
     if fragment.is_empty() {
         return Ok(state(s));
     }
+    // Whether it is plain text is known before links are found in it (#2528).
+    let was_plain = fragment == RichText::from_plain(&fragment.text());
     let fragment = if plain { fragment } else { autolink_rich(fragment) };
-    edit(s, &json!({}), |b| b.paste(&fragment))?;
+    edit(s, &json!({}), |b| b.paste_as(&fragment, was_plain))?;
     let mut out = state(s);
     // A signature's pictures come from files only (nothing is fetched); say so when the paste
     // had some.

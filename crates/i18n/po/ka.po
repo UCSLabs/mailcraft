@@ -4417,6 +4417,11 @@ msgstr "დასრულდა {date}"
 msgid "Completed."
 msgstr "დასრულებულია."
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Compose"
+msgstr ""
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -6984,7 +6989,7 @@ msgid "Find a Time"
 msgstr "დროის ძებნა"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Find a font"
 msgstr "შრიფტის ძებნა"
@@ -7288,6 +7293,11 @@ msgstr "შრიფტის ფერი"
 #, fuzzy
 msgid "Font Size"
 msgstr "შრიფტის ზომა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Font for new mail"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10158,7 +10168,7 @@ msgid "Looking at the server's certificate…"
 msgstr "სერვერის სერტიფიკატის შემოწმება…"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Looking for fonts…"
 msgstr "შრიფტების ძებნა…"
@@ -18958,6 +18968,11 @@ msgstr "ერთი სტრიქონი"
 msgid "Size"
 msgstr "ზომა"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Size for new mail"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -21249,6 +21264,11 @@ msgstr "თქვენ მიერ დაწერილ წერილს �
 #, fuzzy
 msgid "The message you were writing was saved to Drafts; a link opened a new one"
 msgstr "წერილი, რომელსაც წერდით, მონახაზებში შეინახა; ბმულმა ახალი გახსნა"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message's own"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs
