@@ -515,6 +515,9 @@ fn run_keys(app: &mut MailApp, ctx: &egui::Context) {
             continue;
         }
         let combo = crate::keys::combo(modifiers, name);
+        if crate::keys::is_macos_option_s(ctx, &combo) {
+            continue;
+        }
         let bound = |c: &&mailcraft_engine::CommandSpec| {
             c.writing && !c.shortcut.is_empty() && c.shortcut.split(" / ").any(|k| k.eq_ignore_ascii_case(&combo) && k != "Escape")
         };
