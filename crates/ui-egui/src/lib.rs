@@ -406,6 +406,8 @@ mod view_source;
 mod view_source_tests;
 mod web_gif;
 pub mod widgets;
+#[cfg(test)]
+mod window_alt_tests;
 pub mod window_geometry;
 pub mod window_places;
 pub mod windows;

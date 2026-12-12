@@ -12,6 +12,8 @@ use crate::{MailApp, icons};
 #[cfg(test)]
 mod align_tests;
 #[cfg(test)]
+mod alt_letter_tests;
+#[cfg(test)]
 mod attachment_tests;
 pub(crate) mod editor;
 #[cfg(test)]

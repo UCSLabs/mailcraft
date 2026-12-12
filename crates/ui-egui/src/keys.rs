@@ -642,6 +642,30 @@ pub fn combo(m: Modifiers, key: &str) -> String {
     s
 }
 
+/// Whether the key press `events[at]` made a letter, not a command (#2697): on a Mac, Option+S
+/// on a Polish keyboard types "ś", and the system hands that over as the text event right after
+/// the key. An Option chord with text is typing, and is nobody's shortcut. (On Windows and Linux
+/// Alt makes no other character, only the layout's own letter, so Alt+S stays Send there; with
+/// Ctrl or Cmd it is a command everywhere.) `mac`: `ctx.os() == Mac`, the browser build on a Mac
+/// included.
+pub(crate) fn typed_by_chord(mac: bool, events: &[Event], at: usize) -> bool {
+    let Some(Event::Key { pressed: true, modifiers, .. }) = events.get(at) else { return false };
+    mac && modifiers.alt
+        && !modifiers.command
+        && !modifiers.ctrl
+        && matches!(events.get(at.saturating_add(1)), Some(Event::Text(text)) if !text.is_empty())
+}
+
+/// Whether `events` has a press of `key` that [`typed_by_chord`] says typed a letter.
+pub(crate) fn key_typed(mac: bool, events: &[Event], key: Key) -> bool {
+    events.iter().enumerate().any(|(at, e)| matches!(e, Event::Key { key: k, .. } if *k == key) && typed_by_chord(mac, events, at))
+}
+
+/// Whether the window is on a Mac: the system's, or the browser's.
+pub(crate) fn on_mac(ctx: &egui::Context) -> bool {
+    ctx.os() == egui::os::OperatingSystem::Mac
+}
+
 /// The commands that move the focus in the message list (#426): the list scrolls to the row they
 /// move to, and with Shift they extend the selection.
 pub const MOVES_IN_LIST: &[&str] = &["mail.next", "mail.previous", "mail.first", "mail.last", "mail.pageDown", "mail.pageUp"];
@@ -778,7 +802,8 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
     // An open list (a menu, a date field's calendar) keeps the keys that move in it, with Shift or
     // Ctrl too: the message list doesn't move under it (#329).
     let list = egui::Popup::is_any_open(ctx);
-    for e in events {
+    let mac = on_mac(ctx);
+    for (at, e) in events.iter().enumerate() {
         // A key that opened a dialog (Delete's question) leaves the frame's other keys to it (#503).
         if !takes_commands(app) {
             break;
@@ -796,7 +821,7 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
             let _ = app.run(id, json!({}));
             continue;
         }
-        let egui::Event::Key { key, pressed: true, modifiers, .. } = e else { continue };
+        let egui::Event::Key { key, pressed: true, modifiers, .. } = *e else { continue };
         // Escape alone is handed out above (an open menu keeps it, to close).
         if key == Key::Escape && modifiers.is_none() {
             continue;
@@ -852,6 +877,9 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
                     | Key::End
             );
             let chord = modifiers.command || modifiers.alt;
+            if typed_by_chord(mac, &events, at) {
+                continue;
+            }
             if in_body && modifiers.command && crate::compose::editor::owns_chord(app, ctx, key, modifiers) {
                 continue;
             }
