@@ -5211,3 +5211,100 @@ fn a_stand_in_writes_even_a_narrow_word() {
         }
     });
 }
+
+// ---- #2163: a two-column signature ----
+
+#[test]
+fn a_two_column_signature_keeps_its_icons_beside_their_text_and_its_gap() {
+    let html = with_attached_pictures(SIGNATURE_2163);
+    let m = html_message(60, ("Jane Example", "jane@example.org"), "Signature", &html);
+    in_frame(false, |ctx| {
+        let laid = lay_out(ctx, &m, 700.0);
+        assert_eq!(laid.stats.stacked, 0, "{:?}", laid.stats);
+        let name = find(&laid, "Jane Example");
+        let pictures = shown_pictures(&laid);
+        let of_width = |w: f32| pictures.iter().filter(|p| (p.rect.width() - w).abs() < 0.5).copied().collect::<Vec<_>>();
+        // Each contact's icon has its text beside it, on the same row.
+        let icons = of_width(18.0);
+        assert_eq!(icons.len(), 2, "{icons:?}");
+        for (icon, text) in icons.iter().zip(["+1 000 000 00 00", "Example Street 12"]) {
+            let text = find(&laid, text);
+            assert!(text.rect.min.x >= icon.rect.max.x, "{:?} beside {:?}", icon.rect, text.rect);
+            assert!(text.rect.min.y < icon.rect.max.y && icon.rect.min.y < text.rect.max.y, "{:?} beside {:?}", icon.rect, text.rect);
+        }
+        // The first column's padding is the gap before the logo: its 185 pixels, then 45.
+        let logo = of_width(99.0);
+        assert_eq!(logo.len(), 1);
+        assert!((logo[0].rect.min.x - name.rect.min.x - 230.0).abs() < 0.5, "{:?}", logo[0].rect);
+        // The spacer row's 27 pixels lie between the logo and the social icons, and 11 between those.
+        let social = of_width(44.0);
+        assert_eq!(social.len(), 2, "{social:?}");
+        assert!(social.iter().all(|p| p.rect.min.y >= logo[0].rect.max.y + 27.0 - 0.5), "{social:?}");
+        assert!((social[1].rect.min.x - social[0].rect.max.x - 11.0).abs() < 0.5, "{social:?}");
+    });
+}
+
+#[test]
+fn a_fixed_icon_column_keeps_its_width_and_the_text_beside_it_gives_up_room() {
+    let words = "Wednesday afternoon session notes and the agenda for the whole week. ".repeat(12);
+    let html = format!(
+        "<table cellspacing='0' cellpadding='0'><tr><td width='30'><img src='cid:tick-16@quillon.example' width='18' height='18'></td><td>{words}</td></tr></table>"
+    );
+    let m = html_message(61, ("Jane Example", "jane@example.org"), "Notes", &html);
+    in_frame(false, |ctx| {
+        let laid = lay_out(ctx, &m, 300.0);
+        assert_eq!(laid.stats.stacked, 0, "{:?}", laid.stats);
+        let text = laid.items.iter().find(|i| text_of(i).starts_with("Wednesday")).expect("the text");
+        let icon = shown_pictures(&laid)[0];
+        assert!((text.rect.min.x - icon.rect.min.x - 30.0).abs() < 0.5, "{:?} beside {:?}", icon.rect, text.rect);
+        assert!(text.rect.max.x <= 300.5, "{:?}", text.rect);
+        let laid = lay_out(ctx, &m, 130.0);
+        assert_eq!(laid.stats.stacked, 1, "{:?}", laid.stats);
+    });
+}
+
+/// The signature with its pictures attached, as the message would have them once shown.
+fn with_attached_pictures(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(at) = rest.find("https://example.org/") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at..];
+        let end = after.find('"').unwrap_or(after.len());
+        out.push_str("cid:tick-16@quillon.example");
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+const SIGNATURE_2163: &str = r##"<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><tr>
+  <td width="185" style="width:185px;vertical-align:top;padding:0 45px 0 0;">
+    <div style="font-size:18px;font-weight:600;line-height:24px;">Jane Example</div>
+    <div style="font-size:13px;line-height:22px;">Project Manager</div>
+    <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;"><tr><td style="padding:16px 0 14px 0;">
+      <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;"><tr><td style="border-top:1px solid #d40000;font-size:1px;line-height:1px;padding:0;">&nbsp;</td></tr></table>
+    </td></tr></table>
+    <table cellpadding="0" cellspacing="0" border="0" width="183" style="border-collapse:collapse;width:183px;">
+      <tr>
+        <td width="30" style="width:30px;padding:4px 0;vertical-align:middle;"><img src="https://example.org/icon-phone.png" alt="Phone" width="18" height="18" style="display:block;width:18px;height:18px;border:0;"></td>
+        <td style="padding:4px 0;vertical-align:middle;font-size:12px;line-height:16px;"><a href="tel:+10000000000">+1 000 000 00 00</a></td>
+      </tr>
+      <tr>
+        <td width="30" style="width:30px;padding:4px 0;vertical-align:middle;"><img src="https://example.org/icon-pin.png" alt="Address" width="18" height="18" style="display:block;width:18px;height:18px;border:0;"></td>
+        <td style="padding:4px 0;vertical-align:middle;font-size:12px;line-height:16px;">Example Street 12, 00000 Example City</td>
+      </tr>
+    </table>
+  </td>
+  <td width="99" style="width:99px;vertical-align:top;padding:0;">
+    <img src="https://example.org/logo.png" alt="Logo" width="99" height="99" style="display:block;width:99px;height:99px;border:0;">
+    <table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+      <tr><td colspan="3" style="padding:27px 0 0 0;font-size:1px;line-height:1px;">&nbsp;</td></tr>
+      <tr>
+        <td style="padding:0;"><img src="https://example.org/facebook.png" alt="Facebook" width="44" height="44" style="display:block;width:44px;height:44px;border:0;"></td>
+        <td width="11" style="width:11px;padding:0;font-size:1px;line-height:1px;">&nbsp;</td>
+        <td style="padding:0;"><img src="https://example.org/instagram.png" alt="Instagram" width="44" height="44" style="display:block;width:44px;height:44px;border:0;"></td>
+      </tr>
+    </table>
+  </td>
+</tr></table>"##;

@@ -1756,7 +1756,10 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
         }
         match placed.cell.width {
             Some(Length::Px(w)) => {
-                max = f32::from(w).max(min);
+                // A width is the room for what is in the cell: the padding the message gives it
+                // lies outside it, as in a browser.
+                let given = if placed.cell.padding.is_some() { pad } else { 0.0 };
+                max = (f32::from(w) + given).max(min);
                 if let Some(fixed) = out.fixed.get_mut(placed.col) {
                     *fixed = true;
                 }
@@ -1869,6 +1872,12 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
                 *holds = true;
             }
         }
+        // (A column the message gives a width in pixels is not squeezed either: it is the others
+        // that share what it leaves, as the text beside a fixed icon column does.)
+        let unfixed: Vec<bool> = holds.iter().zip(&columns.fixed).map(|(holds, fixed)| *holds && !*fixed).collect();
+        if unfixed.iter().any(|u| *u) {
+            holds = unfixed;
+        }
         let room_kept: f32 = columns.max.iter().zip(&holds).filter(|(_, holds)| !**holds).map(|(max, _)| *max).sum();
         let filled = holds.iter().filter(|h| **h).count();
         let each = if filled == 0 { room / n as f32 } else { (room - room_kept).max(0.0) / filled as f32 };
@@ -1908,13 +1917,26 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
             })
             .collect()
     } else if sum_min <= inner {
-        let stretch = (sum_max - sum_min).max(1e-3);
-        columns.min.iter().zip(&columns.max).map(|(min, max)| min + (inner - sum_min) * (max - min) / stretch).collect()
+        squeeze(&columns, inner, sum_min, sum_max)
     } else {
         columns.min.iter().map(|min| min * inner / sum_min.max(1e-3)).collect()
     };
     let total = widths.iter().sum::<f32>() + between;
     Some((widths, total))
+}
+
+/// The widths of columns whose least widths fit in `inner` and whose wanted ones don't. The
+/// columns the message gave a width keep it while the others can give the room up.
+fn squeeze(columns: &Columns, inner: f32, sum_min: f32, sum_max: f32) -> Vec<f32> {
+    let each = || columns.min.iter().zip(&columns.max).zip(&columns.fixed).map(|((min, max), fixed)| (*min, *max, *fixed));
+    let giving: f32 = each().filter(|(_, _, fixed)| !*fixed).map(|(min, max, _)| max - min).sum();
+    let short = sum_max - inner;
+    if giving > 0.0 && giving >= short {
+        let kept = 1.0 - short / giving;
+        return each().map(|(min, max, fixed)| if fixed { max } else { min + (max - min) * kept }).collect();
+    }
+    let stretch = (sum_max - sum_min).max(1e-3);
+    each().map(|(min, max, _)| min + (inner - sum_min) * (max - min) / stretch).collect()
 }
 
 /// How a line round a box is drawn here: its thickness, its colour on the paper it lies on, its style.

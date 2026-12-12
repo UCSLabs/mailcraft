@@ -959,6 +959,8 @@ struct CellBuild {
     faint: bool,
     /// [`Builder::unshown`] when it was opened.
     unshown_at: usize,
+    /// Its own style gives it padding on a side (not the table's `cellpadding`).
+    padded: bool,
 }
 
 /// What an open element is.
@@ -1727,6 +1729,10 @@ impl Builder {
         let quote = self.quote_depth();
         let pad = padding.unwrap_or_default();
         let inset = self.inset_now();
+        if blocks.is_empty() {
+            self.want_gap(pad.top.max(pad.bottom));
+            return;
+        }
         let frame = self.frame();
         for (i, mut block) in blocks.into_iter().enumerate() {
             if i == 0 {
@@ -2317,6 +2323,7 @@ impl Builder {
             Some(height) if blank(&blocks) => (Vec::new(), bar(cell.padding, height)),
             _ => (blocks, cell.padding),
         };
+        let spacer = cell.padded && blocks.is_empty();
         let cell = Cell {
             blocks,
             header: cell.header,
@@ -2331,6 +2338,7 @@ impl Builder {
             valign: cell.valign,
             bg_picture: cell.bg_picture,
             held: cell.held,
+            spacer,
         };
         // Its row is the nearest one, this side of the table.
         for node in self.nodes.iter_mut().rev() {
@@ -2418,8 +2426,10 @@ impl Builder {
             cell.bg_picture = self.bg_decoded(cell.bg_picture.take());
         }
         // (A cell hidden in its place holds its column.)
-        let empty =
-            |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held;
+        // (A cell its own style gives padding, holding nothing, keeps its room: a spacer row or column.)
+        let empty = |cell: &Cell| {
+            cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held && !cell.spacer
+        };
         // Rows and columns that only make room make none here. (A row of cells hidden in their
         // places keeps its place, under a row span too; a table of nothing else shows nothing.)
         // (A grid kept for the composer too: one that shows nothing is no grid to write in.)
@@ -2803,6 +2813,7 @@ impl Builder {
             held: self.hidden > 0 || css.hidden,
             faint: false,
             unshown_at: self.unshown,
+            padded: css.padding.iter().flatten().any(|px| *px > 0),
         };
         // A cell hidden in its place (`visibility: hidden` and the like, its own or round it) keeps
         // its room and shows nothing: no colour, picture, lines or bar.

@@ -538,6 +538,10 @@ pub struct Cell {
     /// shows nothing, not even its row's colour.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// Nothing in it, but room of its own by the padding its style gives: a spacer, kept as a row
+    /// or column of its table.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spacer: bool,
 }
 
 impl Default for Cell {
@@ -556,6 +560,7 @@ impl Default for Cell {
             valign: None,
             bg_picture: None,
             held: false,
+            spacer: false,
         }
     }
 }
@@ -698,6 +703,8 @@ mod shown_tests;
 mod spacing_tests;
 #[cfg(test)]
 mod text_link_tests;
+#[cfg(test)]
+mod two_column_tests;
 
 #[cfg(test)]
 mod url_tests;
