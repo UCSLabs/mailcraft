@@ -32,7 +32,7 @@ use mailcraft_model::remote::{
 
 use crate::client::Client;
 use crate::directory::{self, Answer};
-use crate::error::ResponseCode;
+use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo, GetFolder};
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, Stop};
@@ -1313,7 +1313,8 @@ fn nearest_occurrence(items: &[RemoteEvent], uid: &str, at: mailcraft_time::Time
         .map(|(_, item)| (item.id.clone(), item.change_key.clone()))
 }
 
-/// The outcome of a change the server didn't take, by why.
+/// The outcome of a change the server didn't take, by why: a code with no words of this
+/// program's own is named as the code it is (#2682).
 fn refusal(mut outcome: EventOutcome, asked: Asked) -> EventOutcome {
     let (result, error) = match asked {
         Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound) => (EventResult::Gone, ""),
@@ -1333,7 +1334,15 @@ fn refusal(mut outcome: EventOutcome, asked: Asked) -> EventOutcome {
             outcome.error = why;
             return outcome;
         }
-        Asked::Code(_) => (EventResult::Refused, "the server won't do it"),
+        // (Any other code is named, as the short identifier it is, and said in the log with the
+        // kind of change: the next refusal of a new kind names itself, #2682. Nothing else the
+        // server wrote is kept, and nothing of the event is logged.)
+        Asked::Code(code) => {
+            log::warn!("ews calendar: the server refused an event change ({:?}) with {code}", outcome.op.kind);
+            outcome.result = EventResult::Refused;
+            outcome.error = Error::Server(code).to_string();
+            return outcome;
+        }
         Asked::Stop(Stop::Busy(seconds)) => {
             outcome.retry_after = Some(seconds.max(1));
             (EventResult::Failed, "")
@@ -1349,7 +1358,7 @@ fn refusal(mut outcome: EventOutcome, asked: Asked) -> EventOutcome {
     outcome
 }
 
-/// The outcome of a contact change the server didn't take, by why.
+/// The outcome of a contact change the server didn't take, by why, as [`refusal`] says it.
 fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome {
     let (result, error) = match asked {
         Asked::Code(ResponseCode::ItemNotFound | ResponseCode::FolderNotFound) => (ContactResult::Gone, ""),
@@ -1369,7 +1378,13 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
             outcome.error = why;
             return outcome;
         }
-        Asked::Code(_) => (ContactResult::Refused, "the server won't do it"),
+        // (Any other code is named and logged as an event's is, #2682.)
+        Asked::Code(code) => {
+            log::warn!("ews contacts: the server refused a contact change ({:?}) with {code}", outcome.op.kind);
+            outcome.result = ContactResult::Refused;
+            outcome.error = Error::Server(code).to_string();
+            return outcome;
+        }
         Asked::Stop(Stop::Busy(seconds)) => {
             outcome.retry_after = Some(seconds.max(1));
             (ContactResult::Failed, "")

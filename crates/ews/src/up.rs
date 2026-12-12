@@ -40,7 +40,7 @@ use mailcraft_model::{FolderKind, Id, Importance};
 use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem};
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
-use crate::error::ResponseCode;
+use crate::error::{Error, ResponseCode};
 use crate::http::HttpExchange;
 use crate::run::{Asked, Run, base};
 
@@ -86,18 +86,31 @@ fn refused_status(code: &ResponseCode) -> u16 {
     if *code == ResponseCode::AccessDenied { 403 } else { 400 }
 }
 
-/// Why a folder change was refused, in words that name nothing.
-fn why(code: &ResponseCode) -> String {
+/// Why a folder change was refused, in words that name nothing of the folder. A code these words
+/// don't cover is named as the short identifier it is, and said in the log with the kind of change
+/// (#2682).
+fn why(code: &ResponseCode, change: &FolderChange) -> String {
     let text = match code.to_string().as_str() {
         "ErrorAccessDenied" => "the server doesn't allow it",
         "ErrorFolderExists" => "a folder of that name is there already",
         "ErrorCannotDeleteObject" | "ErrorDeleteDistinguishedFolder" => "the server doesn't let that folder be deleted",
         "ErrorMoveDistinguishedFolder" => "the server doesn't let that folder be moved",
-        _ => "the server won't do it",
+        _ => {
+            let kind = match change {
+                FolderChange::Create { .. } => "Create",
+                FolderChange::Rename { .. } => "Rename",
+                FolderChange::Move { .. } => "Move",
+                FolderChange::Delete { .. } => "Delete",
+            };
+            log::warn!("ews up: the server refused a folder change ({kind}) with {code}");
+            return Error::Server(code.clone()).to_string();
+        }
     };
     text.to_owned()
 }
 
+/// Why a send was turned away before anything was done with it ([`NOT_SENT`]), in plain words; a
+/// code these words don't cover is named, and said in the log, as [`why`] does (#2682).
 fn plain(code: &ResponseCode) -> String {
     match code.to_string().as_str() {
         "ErrorSendAsDenied" => mailcraft_model::sync::SEND_AS_DENIED.to_owned(),
@@ -106,7 +119,10 @@ fn plain(code: &ResponseCode) -> String {
         "ErrorInvalidRecipients" | "ErrorMessageDispositionRequired" | "ErrorRecipientNotFound" => {
             "a recipient's address isn't one the server accepts".to_owned()
         }
-        _ => "the server won't take it".to_owned(),
+        _ => {
+            log::warn!("ews sending: the server turned a send away with {code}");
+            Error::Server(code.clone()).to_string()
+        }
     }
 }
 
@@ -334,9 +350,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // apart (RSS Feeds, say; #1069): put back, and never offered for it again.
                 let name = code.to_string();
                 if mailcraft_model::sync::OWN_FOLDER_CODES.iter().any(|own| own.eq_ignore_ascii_case(&name)) {
-                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code) }));
+                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code, change) }));
                 }
-                Ok(Some(ChangeOutcome::Refused { why: why(&code) }))
+                Ok(Some(ChangeOutcome::Refused { why: why(&code, change) }))
             }
             Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
@@ -623,6 +639,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
                 Err(Asked::Code(code)) => {
+                    // (The owner has the status; the log has the code, #2682.)
+                    log::warn!("ews up: the server refused a draft's change with {code}");
                     done.refused = Some(refused_status(&code));
                     return Ok(());
                 }
@@ -672,6 +690,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
             Err(Asked::Code(code)) => {
+                log::warn!("ews up: the server refused a new draft with {code}");
                 done.refused = Some(refused_status(&code));
                 return Ok(());
             }
@@ -865,7 +884,8 @@ impl<E: HttpExchange> Run<'_, E> {
             Asked::Stop(stop) => Err(Asked::Stop(stop)),
             other => {
                 done.outcome = words(&other);
-                if done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
+                // (A code is no lost answer: [`plain_or_lost`] says it.)
+                if !matches!(other, Asked::Code(_)) && done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
                     log::info!("ews sending: the answer to a send was lost; the message is held, not sent again by itself");
                 }
                 Ok(())
@@ -892,6 +912,12 @@ const NOT_SENT: [&str; 10] = [
 fn plain_or_lost(error: &Asked) -> SendOutcome {
     match error {
         Asked::Code(code) if NOT_SENT.contains(&code.to_string().as_str()) => SendOutcome::Held { lost: false, why: plain(code) },
+        // (Any other code may follow the server having sent it: held as "may have been sent" all
+        // the same, and the code said in the log, #2682.)
+        Asked::Code(code) => {
+            log::warn!("ews sending: a send was answered with {code}, which may follow its being sent; it is held, not sent again by itself");
+            SendOutcome::Held { lost: true, why: String::new() }
+        }
         // (An answer that is none the service gives, a fault that may follow processing, or none
         // at all: it may have gone, and it is held as "may have been sent", never as "wasn't".)
         _ => SendOutcome::Held { lost: true, why: String::new() },
