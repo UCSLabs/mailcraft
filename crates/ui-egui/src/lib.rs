@@ -1416,9 +1416,10 @@ fn fresh_options() -> mailcraft_engine::Prefs {
     mailcraft_engine::Prefs { delete_answered_requests: true, ..Default::default() }
 }
 
-/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 /// Most screenshots waiting for their picture at once; one more is refused.
 const MAX_SHOTS: usize = 16;
+
+/// How long a save runs before the status bar says how far it has got ([`MailApp::saving_text`]).
 const SAVING_SHOWN_AFTER_MS: u64 = 700;
 
 /// How long one frame goes on taking in the pieces of a Send/Receive that are waiting

@@ -301,13 +301,13 @@ pub fn access(app: &MailApp, m: &Message) -> Access {
     if trusted || app.remote_pictures.asked.contains(&mark(m)) { Access::Allowed } else { Access::Blocked }
 }
 
-/// Take in the pictures the host has brought, and hand it the next ones that messages on
-/// screen wait for. Once a frame, wherever it is called from.
 /// Tell the host whether the owner keeps downloaded pictures on this computer (#1346).
 pub(crate) fn tell_host_keeping(services: &crate::Services, ui: &UiState) {
     services.pictures_memory_only.store(!ui.keep_pictures, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Take in the pictures the host has brought, and hand it the next ones that messages on
+/// screen wait for. Once a frame, wherever it is called from.
 pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
     let frame = images::frame(ctx);
     let state = &mut app.remote_pictures;

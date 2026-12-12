@@ -46,12 +46,12 @@ pub(crate) struct DavSecretRead {
 }
 
 impl DavSecretRead {
-    /// Whether a read of the store is under way.
     /// These names may be asked again (the servers were given a password of their own again).
     pub(crate) fn ask_again(&mut self, keys: &[String]) {
         self.asked.retain(|key| !keys.contains(key));
     }
 
+    /// Whether a read of the store is under way.
     pub(crate) fn is_reading(&self) -> bool {
         self.reading.is_some()
     }
