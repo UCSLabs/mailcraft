@@ -765,7 +765,10 @@ fn waiting_as_now(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 
 /// Subscribed calendars and their events are the web's and the refresh's, never the change's to
 /// undo: undoing a subscribe must not drop the calendar and orphan its address in the credential
-/// store, and undoing an unsubscribe must not bring one back without its address.
+/// store, and undoing an unsubscribe must not bring one back without its address. When the times
+/// have been moved to another clock since the change ([`Mailbox::rebase`]), the events are put
+/// back by `out`'s clock, as everything else `out` has (#1709): the settle after the undo
+/// (`Session::settle_zone`) moves them all to `now`'s, and these would otherwise be moved twice.
 fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
     let theirs: BTreeSet<Id> = out.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
     out.events.retain(|_, e| !theirs.contains(&e.calendar));
@@ -780,10 +783,17 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
         }
         out.calendars.push(c);
     }
-    for (id, e) in &now.events {
-        if now.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
-            out.events.insert(*id, e.clone());
+    let events: BTreeMap<Id, Arc<Event>> =
+        now.events.iter().filter(|(_, e)| now.calendar(e.calendar).is_some_and(|c| c.is_subscribed())).map(|(id, e)| (*id, Arc::clone(e))).collect();
+    match out.written_in() {
+        // From `now`'s clock to `out`'s, as the settle moves a mailbox.
+        Some(then) if out.zone != now.zone => {
+            let mut moved = Mailbox::default();
+            (moved.zone, moved.events) = (now.zone.clone(), events);
+            moved.rebase(then);
+            out.events.append(&mut moved.events);
         }
+        _ => out.events.extend(events),
     }
 }
 
@@ -861,11 +871,11 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// [`events_stay`] and [`subscribed_stay`] do with it. An event of a calendar subscribed in `now`
 /// is never taken away nor put back as another, whatever else (its calendar subscribed since the
 /// change, the clock moved since): [`subscribed_stay`] runs after [`events_stay`] and puts every
-/// one back from `now`. This says nothing of its times: after a move of the clock, the settle that
-/// follows the undo moves them again (#1709). Of the others, an event a download brought, changed
-/// or took away since the change is as now; one the change touched, or one in a calendar that
-/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it. For
-/// the question asked of an agent's undo (#494): what it would take away.
+/// one back from `now`, at the same instants (after a move of the clock, by `then`'s clock, which
+/// the settle that follows the undo moves them from, #1709). Of the others, an event a download
+/// brought, changed or took away since the change is as now; one the change touched, or one in a
+/// calendar that `then` has not (or had subscribed), or any when the clock moved since, as `then`
+/// has it. For the question asked of an agent's undo (#494): what it would take away.
 pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id: Id) -> bool {
     let Some(e) = now.event(id) else { return true };
     let subscribed = |m: &Mailbox| m.calendar(e.calendar).map(Calendar::is_subscribed);
@@ -1857,3 +1867,7 @@ mod tests;
 #[cfg(test)]
 #[path = "undo_later_mail_tests.rs"]
 mod later_mail_tests;
+
+#[cfg(test)]
+#[path = "undo_subscribed_zone_tests.rs"]
+mod subscribed_zone_tests;
