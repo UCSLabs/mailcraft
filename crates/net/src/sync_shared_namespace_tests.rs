@@ -268,7 +268,8 @@ fn without_namespaces_nothing_is_made_above() {
 fn odd_namespaces_and_deep_paths_are_bounded() {
     use mailcraft_proto::imap::{Namespace, Namespaces};
     let one = |prefix: &str| Namespace { prefix: prefix.into(), delimiter: Some('/') };
-    let others = Others::of(&Namespaces { personal: vec![one("")], other_users: vec![one(""), one("INBOX/")], shared: vec![one("x/")] });
+    let others =
+        Others::of(&Namespaces { personal: vec![one("")], other_users: vec![one(""), one("INBOX/")], shared: vec![one("x/")], incomplete: false });
     let deep = format!("x/{}leaf", "a/".repeat(100));
     let names = ["INBOX", "INBOX/Sub", "Sent", deep.as_str(), "x/", "x//", "x"];
     let mailboxes: Vec<Mailbox> =
@@ -295,7 +296,7 @@ fn odd_namespaces_and_deep_paths_are_bounded() {
 fn holders_never_take_a_listing_past_its_cap() {
     use mailcraft_proto::imap::{Namespace, Namespaces};
     let one = |prefix: &str| Namespace { prefix: prefix.into(), delimiter: Some('/') };
-    let others = Others::of(&Namespaces { personal: vec![one("")], other_users: vec![one("shared/")], shared: vec![] });
+    let others = Others::of(&Namespaces { personal: vec![one("")], other_users: vec![one("shared/")], shared: vec![], incomplete: false });
     let own = |name: String| Mailbox { raw: name.clone(), name, delimiter: Some('/'), flags: Vec::new() };
     let check = |made: &[ListedFolder], mailboxes: &[Mailbox]| {
         assert!(made.len() <= MAX_FOLDERS, "{}", made.len());
@@ -404,6 +405,7 @@ fn a_prefix_without_its_delimiter_takes_in_only_what_is_under_it() {
         personal: vec![Namespace { prefix: String::new(), delimiter: Some('/') }],
         other_users: vec![Namespace { prefix: "shared".into(), delimiter: Some('/') }],
         shared: vec![Namespace { prefix: "#flat.".into(), delimiter: None }],
+        incomplete: false,
     });
     let one = |name: &str, flag: &str| Mailbox { name: name.into(), raw: name.into(), delimiter: Some('/'), flags: vec![flag.into()] };
     let mailboxes = [
@@ -472,9 +474,11 @@ fn a_server_naming_a_prefix_without_its_delimiter() {
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
-    // The namespaces go with the listing (#2208): whose a folder it leaves out is.
+    // The namespaces go with the listing (#2208): whose a folder it leaves out is. A name that
+    // begins with others' prefix is never taken for the account's own by them (`shared-notes`):
+    // they only judge a folder no listing has said whose it is.
     let ns = result.namespaces.clone().unwrap();
-    assert!(ns.own("Work") && ns.own("shared-notes") && !ns.own("shared") && !ns.own("shared/bob/x") && !ns.own("Public/x"));
+    assert!(ns.own("Work") && !ns.own("shared-notes") && !ns.own("shared") && !ns.own("shared/bob/x") && !ns.own("Public/x"));
     assert_whole(&result.listed, '/');
     let tree = tree(&result.listed);
     use FolderKind::*;
@@ -496,6 +500,7 @@ fn a_part_with_spaces_around_it_is_held_once() {
         personal: vec![Namespace { prefix: String::new(), delimiter: Some('/') }],
         other_users: vec![Namespace { prefix: "shared/".into(), delimiter: Some('/') }],
         shared: Vec::new(),
+        incomplete: false,
     });
     let one = |name: &str| Mailbox { name: name.into(), raw: name.into(), delimiter: Some('/'), flags: Vec::new() };
     let mailboxes = [one("INBOX"), one("shared/u/Team /x"), one("shared/u/Team /x/sub"), one("shared/u/Team /y/z"), one("shared/v/  /w")];
@@ -525,6 +530,7 @@ fn a_listed_folder_is_not_taken_for_one_spelt_with_spaces() {
         personal: vec![Namespace { prefix: String::new(), delimiter: Some('/') }],
         other_users: vec![Namespace { prefix: "shared/".into(), delimiter: Some('/') }],
         shared: Vec::new(),
+        incomplete: false,
     });
     let one = |name: &str| Mailbox { name: name.into(), raw: name.into(), delimiter: Some('/'), flags: Vec::new() };
     let mailboxes = [one("INBOX"), one("shared/u/Team"), one("shared/u/Team /missing/x"), one("shared/u/Team /y"), one("shared/u/Team/z")];
@@ -542,4 +548,14 @@ fn a_listed_folder_is_not_taken_for_one_spelt_with_spaces() {
     assert_eq!(listed.iter().filter(|f| f.remote == "shared/u/Team").count(), 1);
     assert_eq!(listed.iter().filter(|f| f.remote == "shared/u/Team ").count(), 1);
     assert_eq!(listed.iter().filter(|f| f.name == "Team").count(), 2, "{:?}", tree(&listed));
+}
+
+/// #2208: a NAMESPACE answer read in part says nothing of whose a folder is.
+#[test]
+fn namespaces_read_in_part_are_not_said() {
+    use mailcraft_proto::imap::{Namespace, Namespaces};
+    let one = |prefix: &str| Namespace { prefix: prefix.into(), delimiter: Some('/') };
+    let whole = Namespaces { personal: vec![one("")], other_users: vec![one("shared/")], ..Default::default() };
+    assert!(namespaces_said(&whole).is_some());
+    assert!(namespaces_said(&Namespaces { incomplete: true, ..whole }).is_none());
 }

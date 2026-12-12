@@ -257,12 +257,15 @@ fn a_folder_marked_unlisted_by_an_older_version_goes_when_the_servers_namespaces
     let dovecot = ServerNamespaces { personal: vec![ns("")], others: vec![ns("shared/")] };
     let courier = ServerNamespaces { personal: vec![NamespacePrefix { prefix: "INBOX.".into(), delimiter: Some('.') }], others: vec![] };
     let everyones = ServerNamespaces { personal: vec![ns("")], others: vec![ns("")] };
+    // A prefix that ends with another delimiter than its own.
+    let odd = ServerNamespaces { personal: vec![ns("")], others: vec![NamespacePrefix { prefix: "shared/".into(), delimiter: Some('.') }] };
     for (case, remote, namespaces, goes) in [
         ("no others at all (Gmail)", "Old", Some(gmail), true),
         ("in the personal namespace and no other", "Old", Some(dovecot.clone()), true),
         ("in a shared namespace", "shared/alice/Old", Some(dovecot), false),
         ("outside the personal namespace", "Old", Some(courier), false),
         ("an other namespace that takes in everything", "Old", Some(everyones), false),
+        ("under a prefix whose delimiter is another", "shared/alice/Old", Some(odd), false),
         ("no namespaces said", "Old", None, false),
     ] {
         let mut r = rig();

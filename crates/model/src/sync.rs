@@ -1249,7 +1249,8 @@ pub struct NamespacePrefix {
     pub delimiter: Option<char>,
 }
 
-/// Most namespaces [`ServerNamespaces::own`] looks at; past that it knows nothing.
+/// Most namespaces [`ServerNamespaces::own`] looks at; past that it knows nothing (an answer
+/// given to `sync.apply` from outside may have any number).
 const MAX_NAMESPACES: usize = 64;
 
 impl ServerNamespaces {
@@ -1260,8 +1261,9 @@ impl ServerNamespaces {
             return false;
         }
         let personal = self.personal.iter().any(|ns| ns.prefix.is_empty() || in_namespace(name, &ns.prefix, ns.delimiter));
-        // An empty prefix of others' takes in every name.
-        personal && !self.others.iter().any(|ns| ns.prefix.is_empty() || in_namespace(name, &ns.prefix, ns.delimiter))
+        // An empty prefix of others' takes in every name; one that begins the name takes it in,
+        // whatever delimiter it is said to have (`shared/` with `.`).
+        personal && !self.others.iter().any(|ns| name.starts_with(&ns.prefix) || in_namespace(name, &ns.prefix, ns.delimiter))
     }
 }
 

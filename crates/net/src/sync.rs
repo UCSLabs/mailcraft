@@ -882,19 +882,13 @@ fn planned<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], microsoft:
     plan
 }
 
-/// The folders of mail a run will read, each with its leaf name and the path of its parent
-/// when the server gives a hierarchy delimiter. The parent may be missing from the list.
-///
-/// Each folder's parent is found by its name in an index made in one pass over the folders read
-/// (#991), the first of a name being the one: searching them all for each folder would be a
-/// hundred million comparisons at 10,000 folders.
-///
 /// The server's namespaces for the engine to tell whose a folder that went was (#2208): none
-/// when it named no personal one (no NAMESPACE), or one with a prefix that isn't plain ASCII
-/// (modified UTF-7 would spell it otherwise than the folder names it is matched against).
+/// when it named no personal one (no NAMESPACE), when some of its answer was left out, or when
+/// one has a prefix that isn't plain ASCII (modified UTF-7 would spell it otherwise than the
+/// folder names it is matched against).
 fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mailcraft_model::sync::ServerNamespaces> {
     let all = || namespaces.personal.iter().chain(&namespaces.other_users).chain(&namespaces.shared);
-    if namespaces.personal.is_empty() || !all().all(|ns| ns.prefix.is_ascii() && !ns.prefix.contains('&')) {
+    if namespaces.incomplete || namespaces.personal.is_empty() || !all().all(|ns| ns.prefix.is_ascii() && !ns.prefix.contains('&')) {
         return None;
     }
     let said = |ns: &mailcraft_proto::imap::Namespace| mailcraft_model::sync::NamespacePrefix { prefix: ns.prefix.clone(), delimiter: ns.delimiter };
@@ -904,6 +898,13 @@ fn namespaces_said(namespaces: &mailcraft_proto::imap::Namespaces) -> Option<mai
     })
 }
 
+/// The folders of mail a run will read, each with its leaf name and the path of its parent
+/// when the server gives a hierarchy delimiter. The parent may be missing from the list.
+///
+/// Each folder's parent is found by its name in an index made in one pass over the folders read
+/// (#991), the first of a name being the one: searching them all for each folder would be a
+/// hundred million comparisons at 10,000 folders.
+///
 /// A folder of `others` (another user's, or one everyone shares) keeps the server's tree even
 /// where the folders above it can't be opened, or aren't listed at all (Dovecot's `shared` and
 /// `shared/alice` above `shared/alice/INBOX`): those come too, before it, as folders that only
