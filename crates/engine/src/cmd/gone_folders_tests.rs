@@ -38,7 +38,7 @@ fn rig() -> Rig {
     let follows = |s: &mut Session, parent: Option<Id>, name: &str, remote: &str| {
         let id = s.mailbox.add_folder(account, parent, name).unwrap();
         let f = s.mailbox.folder_mut(id).unwrap();
-        (f.remote, f.whole) = (remote.into(), Some(true));
+        (f.remote, f.whole, f.theirs) = (remote.into(), Some(true), Some(false));
         id
     };
     let old = follows(&mut s, None, "Old", "Old");
@@ -227,7 +227,8 @@ fn a_folder_under_it_that_stays_keeps_it() {
 fn a_gone_folder_goes_with_what_is_under_it() {
     let mut r = rig();
     let sub = r.s.mailbox.add_folder(r.account, Some(r.old), "Sub").unwrap();
-    r.s.mailbox.folder_mut(sub).unwrap().remote = "Old/Sub".into();
+    let f = r.s.mailbox.folder_mut(sub).unwrap();
+    (f.remote, f.theirs) = ("Old/Sub".into(), Some(false));
     let only = r.server_mail(sub, 1, "only");
     r.gone_twice();
     // Kept on this computer whole, the tree as it was.
@@ -256,6 +257,14 @@ fn a_folder_marked_unlisted_by_an_older_version_waits_for_two_listings_of_its_ow
     assert!(r.untouched());
     r.listing(&[], true);
     assert!(r.s.mailbox.folder(r.old).is_none());
+    // One no listing of this version named: whose it is was never said, and it stays.
+    let mut r = rig();
+    let f = r.s.mailbox.folder_mut(r.old).unwrap();
+    (f.unlisted, f.theirs) = (true, None);
+    for _ in 0..3 {
+        r.listing(&[], true);
+    }
+    assert!(r.untouched());
 }
 
 #[test]
@@ -550,4 +559,138 @@ fn the_listing_and_the_last_piece_of_a_run_may_come_apart() {
     apply_sync_part(&mut r.s, &mut totals, piece(true)).unwrap();
     apply_sync_part(&mut r.s, &mut totals, piece(false)).unwrap();
     assert!(r.s.mailbox.folder(r.old).is_none() && r.s.mailbox.message(m).is_none());
+}
+
+/// A folder of the account following `remote`, as another user's or a shared one when `theirs`.
+fn shared_folder(r: &mut Rig, name: &str, theirs: bool) -> Id {
+    let id = r.s.mailbox.add_folder(r.account, None, name.rsplit('/').next().unwrap()).unwrap();
+    let f = r.s.mailbox.folder_mut(id).unwrap();
+    (f.remote, f.whole, f.theirs) = (name.into(), Some(true), Some(theirs));
+    id
+}
+
+fn listing_shared(r: &mut Rig, names: &[&str]) -> Value {
+    let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    r.listing_with(&[], true, |result| {
+        result.listed.extend(names.iter().map(|n| ListedFolder { remote: n.clone(), name: n.clone(), theirs: true, ..Default::default() }));
+    })
+}
+
+#[test]
+fn a_copy_in_another_users_or_a_shared_folder_is_no_copy() {
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    let shared = shared_folder(&mut r, "shared/alice/Lists", true);
+    let theirs = r.server_mail(shared, 7, "a");
+    listing_shared(&mut r, &["shared/alice/Lists"]);
+    listing_shared(&mut r, &["shared/alice/Lists"]);
+    assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
+    assert!(r.s.mailbox.message(theirs).is_some_and(|c| c.folder == shared));
+}
+
+#[test]
+fn another_users_or_a_shared_folder_that_goes_stays_as_it_is() {
+    let mut r = rig();
+    let shared = shared_folder(&mut r, "shared/team", true);
+    // Gone from the listing, empty, and with its mail's copy in the account's own folder.
+    let m = r.server_mail(shared, 1, "a");
+    r.server_mail(r.new, 5, "a");
+    for _ in 0..3 {
+        r.listing(&["Old"], true);
+    }
+    let f = r.s.mailbox.folder(shared).unwrap();
+    assert!(f.account == r.account && f.remote == "shared/team" && f.unlisted);
+    assert!(r.s.mailbox.message(m).is_some());
+    // What a listing says of a folder is kept: named as theirs, it is theirs.
+    let own = shared_folder(&mut r, "Projects", false);
+    listing_shared(&mut r, &["Projects"]);
+    assert_eq!(r.s.mailbox.folder(own).unwrap().theirs, Some(true));
+}
+
+#[test]
+fn a_folder_read_whole_before_and_not_to_its_end_in_this_run_settles_nothing() {
+    for how in ["incomplete", "failing"] {
+        let mut r = rig();
+        r.server_mail(r.old, 1, "a");
+        r.server_mail(r.new, 5, "a");
+        let new = r.new;
+        if how == "failing" {
+            r.s.mailbox.folder_mut(new).unwrap().failing.insert(9, 1);
+        }
+        for _ in 0..3 {
+            r.listing_with(&[], true, |result| {
+                if how == "incomplete" {
+                    result.folders.push(mailcraft_model::sync::FolderDelta {
+                        id: Some(new),
+                        remote: "New".into(),
+                        complete: false,
+                        ..Default::default()
+                    });
+                }
+            });
+        }
+        assert!(r.untouched(), "{how}");
+        assert_eq!(r.s.mailbox.folder(new).unwrap().whole, Some(true), "{how}: read whole once, it says so still");
+    }
+}
+
+#[test]
+fn mail_in_a_gone_folder_is_its_whatever_account_it_says() {
+    let mut r = rig();
+    let local =
+        r.s.run("account.add", &json!({"email": "bob@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    let m = r.s.mailbox.add_message(Message { folder: r.old, subject: "Mine".into(), ..Default::default() }).unwrap();
+    // (A message whose account and folder have come apart.)
+    r.s.mailbox.message_mut(m).unwrap().account = local;
+    r.gone_twice();
+    assert!(r.s.mailbox.message(m).is_some(), "the folder was not empty");
+}
+
+#[test]
+fn a_tree_too_deep_to_go_under_kept_from_stays_as_it_is() {
+    let mut r = rig();
+    let mut at = r.old;
+    for n in 1..mailcraft_model::MAX_FOLDER_DEPTH {
+        let id = r.s.mailbox.add_folder(r.account, Some(at), &format!("L{n}")).unwrap();
+        let f = r.s.mailbox.folder_mut(id).unwrap();
+        (f.remote, f.whole, f.theirs) = (format!("Old/L{n}"), Some(true), Some(false));
+        at = id;
+    }
+    r.server_mail(at, 1, "only");
+    r.gone_twice();
+    assert!(r.untouched());
+    assert!(r.s.mailbox.folder(at).is_some_and(|f| f.account == r.account));
+    // One level less fits.
+    let mut r = rig();
+    let mut at = r.old;
+    for n in 2..mailcraft_model::MAX_FOLDER_DEPTH {
+        let id = r.s.mailbox.add_folder(r.account, Some(at), &format!("L{n}")).unwrap();
+        let f = r.s.mailbox.folder_mut(id).unwrap();
+        (f.remote, f.whole, f.theirs) = (format!("Old/L{n}"), Some(true), Some(false));
+        at = id;
+    }
+    r.server_mail(at, 1, "only");
+    r.gone_twice();
+    assert!(r.kept_here());
+}
+
+#[test]
+fn a_reply_not_sent_yet_answers_the_copy() {
+    let mut r = rig();
+    let old_mail = r.server_mail(r.old, 1, "a");
+    let also = r.server_mail(r.old, 2, "b");
+    let copy = r.server_mail(r.new, 5, "a");
+    let also_copy = r.server_mail(r.new, 6, "b");
+    let drafts = r.s.mailbox.folder_of_kind(r.account, FolderKind::Drafts).unwrap();
+    let answers = mailcraft_model::Answers {
+        message: old_mail,
+        message_id: "<a@example.org>".into(),
+        forward: true,
+        also: vec![mailcraft_model::Answers { message: also, message_id: "<b@example.org>".into(), forward: true, also: vec![] }],
+    };
+    let draft = r.s.mailbox.add_message(Message { account: r.account, folder: drafts, answers: Some(answers), ..Default::default() }).unwrap();
+    r.gone_twice();
+    assert!(r.s.mailbox.folder(r.old).is_none());
+    let a = r.s.mailbox.message(draft).unwrap().answers.clone().unwrap();
+    assert_eq!((a.message, a.also.first().map(|a| a.message)), (copy, Some(also_copy)));
 }

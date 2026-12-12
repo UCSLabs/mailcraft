@@ -2040,6 +2040,9 @@ pub struct SyncTotals {
     /// A piece said a problem (#2208): not the lines a run adds of its own afterwards (a snooze
     /// given up), which say what was done, not that something wasn't.
     pub problems: bool,
+    /// The server mailboxes whose last reading in this run didn't get to its end, or left out
+    /// newer mail (#2208): the budget of a run ran out, or it failed.
+    pub unfinished: HashSet<String>,
     /// A piece said the outgoing server refused its own sign-in (#1089): the window forgets that
     /// password, not the account's.
     pub smtp_auth_refused: Option<bool>,
@@ -2129,12 +2132,22 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     let (partial, stopped) = (result.partial, result.stopped);
     let pushed = result.pushed_count();
     run.listed_all |= result.listed_all && !result.listed.is_empty();
+    // (Newer mail the limit left out may be a copy.)
+    for delta in &result.folders {
+        if delta.complete && !delta.left_out {
+            run.unfinished.remove(&delta.remote);
+        } else if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
+            run.unfinished.insert(delta.remote.clone());
+        } else {
+            run.problems = true;
+        }
+    }
     let (counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
     // Folders the server no longer has are settled only at the end of a run that went through
     // without a problem, listed every folder and found each read whole (#2208): before the mail
     // of a folder renamed there has come down under its new name, its copies aren't here.
     run.problems |= !result.errors.is_empty();
-    if !partial && !stopped && run.listed_all && !run.problems {
+    if !partial && !stopped && run.listed_all && !run.problems && run.unfinished.is_empty() {
         let lang = s.interface_language;
         let (said, changed) = super::gone_folders::settle(&mut s.mailbox, account, lang);
         if changed {
@@ -3467,11 +3480,12 @@ fn jobs_given_up(mb: &mut Mailbox, account: Id, listed: &[mailcraft_model::sync:
 /// program, and its mail is no longer taken for the server's. A listing cut short only says
 /// which are there. A mailbox made in the run is there, though it was made after the listing.
 fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
-    let named: HashSet<&str> = result.listed.iter().map(|f| f.remote.as_str()).chain(result.created.iter().map(|c| c.remote.as_str())).collect();
+    // (A mailbox made in the run is the account's own.)
+    let named: HashMap<&str, bool> =
+        result.listed.iter().map(|f| (f.remote.as_str(), f.theirs)).chain(result.created.iter().map(|c| (c.remote.as_str(), false))).collect();
     for f in mb.folders.iter_mut().filter(|f| f.account == account && !f.remote.is_empty()) {
-        let there = named.contains(f.remote.as_str());
-        if there {
-            (f.unlisted, f.unlisted_runs) = (false, 0);
+        if let Some(theirs) = named.get(f.remote.as_str()).copied() {
+            (f.unlisted, f.unlisted_runs, f.theirs) = (false, 0, Some(theirs));
         } else if result.listed_all {
             (f.unlisted, f.unlisted_runs) = (true, f.unlisted_runs.saturating_add(1));
         }

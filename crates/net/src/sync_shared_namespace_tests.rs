@@ -450,6 +450,12 @@ fn a_prefix_without_its_delimiter_takes_in_only_what_is_under_it() {
         (holds("shared"), holds("shared/bob"), holds("shared/bob/Sent"), holds("shared2/x")),
         (Some(false), Some(true), Some(false), Some(false))
     );
+    // Whose each is (#2208): a folder that goes from the listing is settled only when the account's own.
+    let theirs = |remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| f.theirs);
+    assert_eq!(
+        (theirs("shared"), theirs("shared/bob"), theirs("shared/bob/Sent"), theirs("shared2/x"), theirs("shared-notes")),
+        (Some(true), Some(true), Some(true), Some(false), Some(false))
+    );
     assert_eq!(at("shared2/x"), Some(("shared2", "x")));
     assert_eq!(at("shared2"), None);
     assert_eq!(at("shared-notes"), Some(("", "shared-notes")));

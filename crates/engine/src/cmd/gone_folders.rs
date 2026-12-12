@@ -25,7 +25,12 @@ const MAX_ALIKE: usize = 8;
 /// Called by the host's last piece of a run that went through without a problem and listed every
 /// folder. Fail-closed; when in doubt a folder stays. The invariants:
 /// - Nothing is settled until every folder the server lists has been read whole here (no gap the
-///   limit left): before that, a renamed folder's mail may not have come down under its new name.
+///   limit left, no message that keeps failing), and this run read each to its end: before that,
+///   a renamed folder's mail may not have come down under its new name.
+/// - Another user's or a shared folder (RFC 2342), or one no listing has said whose it is, is
+///   never settled, and never holds a copy: what is there is theirs to delete.
+/// - A kept tree that would be too deep under `Kept from` stays as it is. A reply or forward not
+///   sent yet that answers a message that goes answers its copy.
 /// - Nothing the owner has is lost. A message goes only when the account has its copy, a message
 ///   of the server's in a folder the server still lists (not in Deleted Items or Junk, nor
 ///   anywhere under them, with nothing waiting to move or delete it), found by Gmail's id or by
@@ -74,15 +79,20 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             if f.parent.is_none_or(|p| !gone.contains(&p)) {
                 tops.push(f.id);
             }
-            if f.kind == FolderKind::Custom && !f.remote.is_empty() {
+            // Another user's or a shared folder that went is theirs to have gone, or the owner's
+            // rights to it: it stays as it is, as does one no listing has said of.
+            if f.kind == FolderKind::Custom && !f.remote.is_empty() && f.theirs == Some(false) {
                 can_go.insert(f.id);
             }
             if owed.contains(f.remote.as_str()) {
                 stuck.insert(f.id);
             }
         } else if !f.remote.is_empty() && !f.unlisted && !f.holds_only {
-            caught_up &= f.whole == Some(true) && f.uid_gaps.is_empty();
-            holds_copies.insert(f.id, f.remote.as_str());
+            caught_up &= f.whole == Some(true) && f.uid_gaps.is_empty() && f.failing.is_empty();
+            // A copy in another's or a shared folder is theirs: they may delete it.
+            if f.theirs == Some(false) {
+                holds_copies.insert(f.id, f.remote.as_str());
+            }
         }
     }
     if !caught_up {
@@ -114,7 +124,8 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     let mut by_gmail: HashMap<u64, Id> = HashMap::new();
     let mut by_message_id: HashMap<&str, Vec<Id>> = HashMap::new();
     let mut held: HashMap<Id, Vec<Id>> = HashMap::new();
-    for m in mb.messages.values().filter(|m| m.account == account) {
+    // (Every message in a gone folder, whatever account it says it is of.)
+    for m in mb.messages.values() {
         if let Some(remote) = holds_copies.get(&m.folder)
             && m.uid != 0
             && !waiting.contains(&m.id)
@@ -215,6 +226,13 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     for (top, tree, carried, only_here) in units {
         let name = names.get(&top).cloned().unwrap_or_default();
         if !only_here.is_empty() {
+            // Under `Kept from` it is one folder further down: one that would be too deep there
+            // stays as it is.
+            let top_depth = mb.depth(top);
+            let height = tree.iter().map(|f| mb.depth(*f).saturating_sub(top_depth)).max().unwrap_or(0).saturating_add(1);
+            if kept_in.as_ref().map_or(1, |k| mb.depth(k.folder)).saturating_add(height) > mailcraft_model::MAX_FOLDER_DEPTH {
+                continue;
+            }
             let Some(free) = (1..=MAX_NUMBERED).map(|n| numbered(&name, n)).find(|n| !taken.contains(&n.to_lowercase())) else { continue };
             if kept_in.is_none() {
                 kept_in = of.as_ref().and_then(|of| super::graph_switch::kept_folder_again(mb, of).ok());
@@ -257,6 +275,27 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             Arc::make_mut(task).message = Some(*copy);
         } else if going_mail.contains(&of) {
             Arc::make_mut(task).message = None;
+        }
+    }
+    // A reply or forward not sent yet answers the copy.
+    let answering: Vec<Id> = mb
+        .messages
+        .values()
+        .filter(|m| m.answers.as_ref().is_some_and(|a| moved_to.contains_key(&a.message) || a.also.iter().any(|a| moved_to.contains_key(&a.message))))
+        .map(|m| m.id)
+        .collect();
+    for id in answering {
+        if let Ok(m) = mb.message_mut(id)
+            && let Some(a) = m.answers.as_mut()
+        {
+            if let Some(copy) = moved_to.get(&a.message) {
+                a.message = *copy;
+            }
+            for a in &mut a.also {
+                if let Some(copy) = moved_to.get(&a.message) {
+                    a.message = *copy;
+                }
+            }
         }
     }
     let gone_mail = |id: &Id| moved_to.contains_key(id) || going_mail.contains(id);

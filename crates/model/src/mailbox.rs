@@ -170,6 +170,12 @@ pub struct Folder {
     /// has 0, so the first listing after the upgrade counts as its first.
     #[serde(skip_serializing_if = "is_zero_u8", deserialize_with = "crate::sync::lenient_or_default")]
     pub unlisted_runs: u8,
+    /// Whether the IMAP server's last listing that named it had it as another user's or a shared
+    /// folder ([`crate::sync::ListedFolder::theirs`], #2208); `None` until a listing has said,
+    /// as in a file from before. Only a folder known to be the account's own is ever settled
+    /// when it goes, or holds the copy of a message of one that went.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub theirs: Option<bool>,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
     /// one beside it, and in a file from before there was an order; such a folder comes after

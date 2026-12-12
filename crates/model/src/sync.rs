@@ -787,6 +787,10 @@ pub struct ListedFolder {
     /// `shared/alice`). Its folder here takes no mail and no new folder ([`crate::Folder::holds_only`]).
     #[serde(skip_serializing_if = "is_false")]
     pub holds_only: bool,
+    /// It is another user's, or one shared with everyone (RFC 2342: a mailbox in the server's
+    /// other users' or shared namespaces), or a level that only holds such folders (#2208).
+    #[serde(skip_serializing_if = "is_false")]
+    pub theirs: bool,
 }
 
 /// A flag change the server took on ([`RemoteOp::Flags`]): the flags that were set or cleared.
