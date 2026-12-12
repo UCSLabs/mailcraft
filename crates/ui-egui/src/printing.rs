@@ -231,6 +231,9 @@ enum Layout {
     Done(Laid),
 }
 
+/// How many papers there are to choose from ([`Paper::ALL`]).
+const PAPERS: usize = Paper::ALL.len();
+
 /// The Print dialog. What it prints is taken when it opens (the messages, laid out by the engine
 /// as documents), so that a change of the selection meanwhile, by a sync or an agent, prints
 /// nothing else than what the dialog counted. The pages are laid out on a thread of their own,
@@ -255,11 +258,15 @@ pub struct PrintDialog {
     copies: u32,
     all_pages: bool,
     range: String,
-    letter: bool,
+    /// The paper chosen, as an index into [`Paper::ALL`].
+    paper: usize,
+    /// On its side (landscape) rather than upright.
+    landscape: bool,
     two_sided: bool,
     color: bool,
-    /// The print on A4 and on Letter, in each calendar style, as far as it has been laid out.
-    laid: [Option<Layout>; 4],
+    /// The print on each paper of [`Paper::ALL`], in each calendar style, as far as it has been
+    /// laid out.
+    laid: [Option<Layout>; 4 * PAPERS],
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
     error: String,
@@ -331,7 +338,8 @@ impl PrintDialog {
             background("printers", move || printers())
         });
         // The paper asked for, else the region's.
-        let letter = request.paper.unwrap_or_else(|| app.session.print_paper()) == Paper::LETTER;
+        let asked = request.paper.unwrap_or_else(|| app.session.print_paper());
+        let (paper, landscape) = (Paper::ALL.iter().position(|(known, _)| *known == asked.upright()).unwrap_or(0), asked.is_turned());
         Some(PrintDialog {
             request,
             month,
@@ -345,10 +353,11 @@ impl PrintDialog {
             copies: 1,
             all_pages: true,
             range: String::new(),
-            letter,
+            paper,
+            landscape,
             two_sided: false,
             color: true,
-            laid: [None, None, None, None],
+            laid: std::array::from_fn(|_| None),
             sent: false,
             error: String::new(),
         })
@@ -383,9 +392,15 @@ impl PrintDialog {
             || matches!(self.laid.get(self.slot()), Some(Some(Layout::Busy(_))))
     }
 
+    /// The paper chosen, on its side when landscape is.
+    fn chosen_paper(&self) -> Paper {
+        let paper = Paper::ALL.get(self.paper).map_or(Paper::A4, |(paper, _)| *paper);
+        if self.landscape { paper.turned() } else { paper }
+    }
+
     /// The slot of the paper and calendar style chosen.
     fn slot(&self) -> usize {
-        usize::from(self.letter) + 2 * usize::from(self.month.unwrap_or(false))
+        self.paper.min(PAPERS - 1) + PAPERS * usize::from(self.month.unwrap_or(false)) + 2 * PAPERS * usize::from(self.landscape)
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -411,7 +426,7 @@ impl PrintDialog {
             Some(Read::Done(Err(e))) => Err(e.clone()),
             _ => return None,
         };
-        let slot = self.slot();
+        let (slot, paper) = (self.slot(), self.chosen_paper());
         let slot = self.laid.get_mut(slot)?;
         if slot.is_none() {
             let (docs, fonts) = match ready {
@@ -424,7 +439,7 @@ impl PrintDialog {
                     };
                 }
             };
-            let options = Options { paper: if self.letter { Paper::LETTER } else { Paper::A4 }, ..self.options.clone() };
+            let options = Options { paper, ..self.options.clone() };
             let rx = background("print-layout", move || {
                 mailcraft_engine::print::render(&docs, &fonts, &options).map(|(bytes, pages, cut)| (Arc::new(bytes), pages, cut))
             });
@@ -531,10 +546,21 @@ impl PrintDialog {
             }
             ui.label(tl!("Paper"));
             ui.horizontal(|ui| {
-                let a4 = ui.radio_value(&mut self.letter, false, "A4");
-                app.hit.add("printA4", 0, a4.rect);
-                let letter = ui.radio_value(&mut self.letter, true, tl!("Letter"));
-                app.hit.add("printLetter", 0, letter.rect);
+                // (A4 and A5 are names; Letter and Legal are words, said in the reader's language.)
+                let labels = ["A4", tl!("Letter"), tl!("Legal"), "A5"];
+                let hits = ["printA4", "printLetter", "printLegal", "printA5"];
+                for (i, (label, hit)) in labels.into_iter().zip(hits).enumerate() {
+                    let r = ui.radio_value(&mut self.paper, i, label);
+                    app.hit.add(hit, 0, r.rect);
+                }
+            });
+            ui.end_row();
+            ui.label(tl!("Orientation"));
+            ui.horizontal(|ui| {
+                let portrait = ui.radio_value(&mut self.landscape, false, tl!("Portrait"));
+                app.hit.add("printPortrait", 0, portrait.rect);
+                let landscape = ui.radio_value(&mut self.landscape, true, tl!("Landscape"));
+                app.hit.add("printLandscape", 0, landscape.rect);
             });
             ui.end_row();
             if can_print {
@@ -627,7 +653,7 @@ impl PrintDialog {
                     pages: (!self.all_pages).then(|| self.range.split_whitespace().collect::<String>()),
                     two_sided: self.two_sided,
                     color: self.color,
-                    paper: if self.letter { "Letter" } else { "A4" },
+                    paper: self.chosen_paper().name(),
                 };
                 // What the range picks is what prints, not the whole print (#2431).
                 let chosen = if self.all_pages { pages } else { pages_in_range(&self.range, pages) };

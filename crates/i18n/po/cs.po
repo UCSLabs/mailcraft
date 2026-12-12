@@ -9799,6 +9799,11 @@ msgstr "Klíčenka"
 msgid "Label"
 msgstr "Popisek"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9948,6 +9953,11 @@ msgstr "Zpráva ve složce „{name}“, kterou se nepodařilo stáhnout při {t
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} zpráv ve složce „{name}“, které se nepodařilo stáhnout při {tries} spuštěních, se vynechává; Zkusit znovu vynechané zprávy je zkusí znovu"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14437,6 +14447,11 @@ msgstr "Organizátor: váš vlastní kalendář"
 msgid "Organizer: {name}"
 msgstr "Organizátor: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15044,6 +15059,11 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Otevřít samostatně"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

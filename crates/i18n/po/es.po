@@ -9765,6 +9765,11 @@ msgstr "Llavero"
 msgid "Label"
 msgstr "Etiqueta"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9914,6 +9919,11 @@ msgstr "Se omite 1 mensaje de «{name}» que no se pudo descargar en {tries} eje
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Se omiten {count} mensajes de «{name}» que no se pudieron descargar en {tries} ejecuciones; Reintentar mensajes omitidos los vuelve a intentar"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14398,6 +14408,11 @@ msgstr "Organizador: su propio calendario"
 msgid "Organizer: {name}"
 msgstr "Organizador: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15005,6 +15020,11 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Abrir en ventana"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

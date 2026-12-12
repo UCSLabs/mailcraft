@@ -9779,6 +9779,11 @@ msgstr "צרור מפתחות"
 msgid "Label"
 msgstr "תווית"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9928,6 +9933,11 @@ msgstr "מדלג על הודעה אחת מתוך ״{name}״ שהורדתה נכ�
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "מדלג על {count} הודעות מתוך ״{name}״ שהורדתן נכשלה ב־{tries} ניסיונות; ״ניסיון חוזר להודעות שדולגו״ ינסה להוריד אותן שוב"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14413,6 +14423,11 @@ msgstr "מארגן: לוח השנה המקומי"
 msgid "Organizer: {name}"
 msgstr "מארגן: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15020,6 +15035,11 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "פתיחה בחלון נפרד"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

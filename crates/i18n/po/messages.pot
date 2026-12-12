@@ -8109,6 +8109,11 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 msgid "Language"
@@ -8232,6 +8237,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
 msgstr ""
 
 #. interface
@@ -11952,6 +11962,11 @@ msgstr ""
 msgid "Organizer: {name}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 msgid "Original message"
@@ -12454,6 +12469,11 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
 msgid "Pop Out"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
 msgstr ""
 
 #. interface

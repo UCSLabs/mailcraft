@@ -143,6 +143,13 @@ fn letter_paper_is_letter_sized() {
     let (bytes, _, _) = pdf(&[doc("<p>x</p>")], &fonts(), &Options { paper: Paper::LETTER, ..Options::default() }).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("/MediaBox [0 0 612 792]"));
     assert_eq!(Paper::for_region("us"), Paper::LETTER);
+    // Legal and A5 beside them (#32), each known by its name in any case.
+    assert_eq!((Paper::named("legal"), Paper::named(" A5 "), Paper::named("a3")), (Some(Paper::LEGAL), Some(Paper::A5), None));
+    assert_eq!((Paper::LEGAL.name(), Paper::A5.name(), Paper::LETTER.name()), ("Legal", "A5", "Letter"));
+    // On its side: the same paper, its sides swapped, and known by the same name.
+    assert_eq!(Paper::LETTER.turned(), Paper { width: 792.0, height: 612.0 });
+    assert!(Paper::LETTER.turned().is_turned() && !Paper::LETTER.is_turned());
+    assert_eq!((Paper::LEGAL.turned().upright(), Paper::LEGAL.turned().name()), (Paper::LEGAL, "Legal"));
     assert_eq!(Paper::for_region("CH"), Paper::A4);
 }
 

@@ -51,6 +51,40 @@ impl Paper {
     pub const A4: Paper = Paper { width: 595.28, height: 841.89 };
     /// US Letter, 8.5 × 11 in.
     pub const LETTER: Paper = Paper { width: 612.0, height: 792.0 };
+    /// US Legal, 8.5 × 14 in (#32).
+    pub const LEGAL: Paper = Paper { width: 612.0, height: 1008.0 };
+    /// ISO A5, 148 × 210 mm (#32).
+    pub const A5: Paper = Paper { width: 419.53, height: 595.28 };
+
+    /// Every paper a print can be made on, each with its name: the one a print service knows
+    /// it by (CUPS's `media`) and, in lower case, the one `file.print` and `file.saveAsPdf` take.
+    pub const ALL: [(Paper, &'static str); 4] = [(Paper::A4, "A4"), (Paper::LETTER, "Letter"), (Paper::LEGAL, "Legal"), (Paper::A5, "A5")];
+
+    /// The paper named `name` (any case: `a4`, `letter`, `legal`, `a5`).
+    pub fn named(name: &str) -> Option<Paper> {
+        Paper::ALL.iter().find(|(_, known)| known.eq_ignore_ascii_case(name.trim())).map(|(paper, _)| *paper)
+    }
+
+    /// This paper's name, as [`Paper::ALL`] has it, upright or turned; `A4` for a size of no name.
+    pub fn name(self) -> &'static str {
+        let upright = self.upright();
+        Paper::ALL.iter().find(|(paper, _)| *paper == upright).map_or("A4", |(_, name)| name)
+    }
+
+    /// The same sheet turned on its side (landscape): width and height swapped.
+    pub fn turned(self) -> Paper {
+        Paper { width: self.height, height: self.width }
+    }
+
+    /// The same sheet upright (portrait): the shorter side across.
+    pub fn upright(self) -> Paper {
+        if self.width > self.height { self.turned() } else { self }
+    }
+
+    /// Whether the sheet is on its side (landscape).
+    pub fn is_turned(self) -> bool {
+        self.width > self.height
+    }
 
     /// The paper of a region (an ISO 3166 code, any case): Letter in the United States, Canada,
     /// Mexico and the other countries that use it, A4 everywhere else.
