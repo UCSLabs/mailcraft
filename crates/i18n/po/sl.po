@@ -7166,6 +7166,16 @@ msgstr "Označi sporočilo z zastavico in me opomni:"
 msgid "Flagged"
 msgstr "Z zastavico"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on long edge"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on short edge"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -9824,6 +9834,11 @@ msgstr "Obesek ključev"
 msgid "Label"
 msgstr "Oznaka"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9973,6 +9988,11 @@ msgstr "Izpuščeno je 1 sporočilo od „{name}“, ki se v {tries} poskusih ni
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Izpuščenih je {count} sporočil od „{name}“, ki se v {tries} poskusih niso prenesla; Znova prenesi izpuščena sporočila jih poskusi znova"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10962,6 +10982,11 @@ msgstr "mar"
 msgid "March"
 msgstr "marec"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11535,6 +11560,11 @@ msgid "Minimize"
 msgstr "Pomanjšaj"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -12027,6 +12057,11 @@ msgstr "Imena in barve za razvrščanje pošte, dogodkov, oseb in opravil"
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Imena ali naslovi, ločeni s ;"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -14466,6 +14501,11 @@ msgstr "Organizator: vaš lastni koledar"
 msgid "Organizer: {name}"
 msgstr "Organizator: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15073,6 +15113,11 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Odpri v oknu"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32992,6 +33037,21 @@ msgstr "{why}. {n} sprememb, narejenih tukaj v njem, čaka na tem računalniku."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: to sporočilo pošljite z drugega računa ali ga shranite kot osnutek"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

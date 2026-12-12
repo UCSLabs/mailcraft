@@ -1,0 +1,1 @@
+- File › Print chooses its margins: Normal (¾ in, as before), Narrow (½ in) or Minimum (¼ in); `file.print` and `file.saveAsPdf` take `"margins"` ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

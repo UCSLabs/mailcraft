@@ -51,12 +51,75 @@ impl Paper {
     pub const A4: Paper = Paper { width: 595.28, height: 841.89 };
     /// US Letter, 8.5 × 11 in.
     pub const LETTER: Paper = Paper { width: 612.0, height: 792.0 };
+    /// US Legal, 8.5 × 14 in (#32).
+    pub const LEGAL: Paper = Paper { width: 612.0, height: 1008.0 };
+    /// ISO A5, 148 × 210 mm (#32).
+    pub const A5: Paper = Paper { width: 419.53, height: 595.28 };
+
+    /// Every paper a print can be made on, each with its name: the one a print service knows
+    /// it by (CUPS's `media`) and, in lower case, the one `file.print` and `file.saveAsPdf` take.
+    pub const ALL: [(Paper, &'static str); 4] = [(Paper::A4, "A4"), (Paper::LETTER, "Letter"), (Paper::LEGAL, "Legal"), (Paper::A5, "A5")];
+
+    /// The paper named `name` (any case: `a4`, `letter`, `legal`, `a5`).
+    pub fn named(name: &str) -> Option<Paper> {
+        Paper::ALL.iter().find(|(_, known)| known.eq_ignore_ascii_case(name.trim())).map(|(paper, _)| *paper)
+    }
+
+    /// This paper's name, as [`Paper::ALL`] has it, upright or turned; `A4` for a size of no name.
+    pub fn name(self) -> &'static str {
+        let upright = self.upright();
+        Paper::ALL.iter().find(|(paper, _)| *paper == upright).map_or("A4", |(_, name)| name)
+    }
+
+    /// The same sheet turned on its side (landscape): width and height swapped.
+    pub fn turned(self) -> Paper {
+        Paper { width: self.height, height: self.width }
+    }
+
+    /// The same sheet upright (portrait): the shorter side across.
+    pub fn upright(self) -> Paper {
+        if self.width > self.height { self.turned() } else { self }
+    }
+
+    /// Whether the sheet is on its side (landscape).
+    pub fn is_turned(self) -> bool {
+        self.width > self.height
+    }
 
     /// The paper of a region (an ISO 3166 code, any case): Letter in the United States, Canada,
     /// Mexico and the other countries that use it, A4 everywhere else.
     pub fn for_region(region: &str) -> Paper {
         const LETTER_REGIONS: &[&str] = &["US", "CA", "MX", "PH", "CL", "CO", "VE", "GT", "PR", "CR", "PA", "DO", "SV", "NI", "BZ"];
         if LETTER_REGIONS.iter().any(|r| r.eq_ignore_ascii_case(region.trim())) { Paper::LETTER } else { Paper::A4 }
+    }
+}
+
+/// The room left round a page's content (#32): Normal (¾ in, as before), Narrow (½ in) or
+/// Minimum (¼ in, about as close to the edge as printers go).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Margins {
+    #[default]
+    Normal,
+    Narrow,
+    Minimum,
+}
+
+impl Margins {
+    /// Every choice, each with the name `file.print` and `file.saveAsPdf` take.
+    pub const ALL: [(Margins, &'static str); 3] = [(Margins::Normal, "normal"), (Margins::Narrow, "narrow"), (Margins::Minimum, "minimum")];
+
+    /// The room on each side, in points.
+    pub fn points(self) -> f32 {
+        match self {
+            Margins::Normal => 54.0,
+            Margins::Narrow => 36.0,
+            Margins::Minimum => 18.0,
+        }
+    }
+
+    /// The margins named `name` (any case).
+    pub fn named(name: &str) -> Option<Margins> {
+        Margins::ALL.iter().find(|(_, known)| known.eq_ignore_ascii_case(name.trim())).map(|(m, _)| *m)
     }
 }
 
@@ -79,6 +142,8 @@ pub struct Doc {
 #[derive(Clone, Debug)]
 pub struct Options {
     pub paper: Paper,
+    /// The room left round each page's content (#32).
+    pub margins: Margins,
     /// The document's title in its properties.
     pub title: String,
     /// The line at the foot of each page, with `{n}` for its number and `{m}` for the count;
@@ -88,7 +153,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Options {
-        Options { paper: Paper::A4, title: String::new(), page_label: "{n} / {m}".into() }
+        Options { paper: Paper::A4, margins: Margins::Normal, title: String::new(), page_label: "{n} / {m}".into() }
     }
 }
 
@@ -124,7 +189,7 @@ pub fn pdf(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<(Vec<u8>, u
     if docs.is_empty() {
         return Err(Error::Empty);
     }
-    if !layout::fits(options.paper) {
+    if !layout::fits(options.paper, options.margins) {
         return Err(Error::Paper);
     }
     let mut faces = font::FaceSet::new(fonts).ok_or(Error::Font)?;
@@ -140,7 +205,7 @@ pub fn page_text(docs: &[Doc], fonts: &Fonts, options: &Options) -> Result<Vec<S
     if docs.is_empty() {
         return Err(Error::Empty);
     }
-    if !layout::fits(options.paper) {
+    if !layout::fits(options.paper, options.margins) {
         return Err(Error::Paper);
     }
     let mut faces = font::FaceSet::new(fonts).ok_or(Error::Font)?;

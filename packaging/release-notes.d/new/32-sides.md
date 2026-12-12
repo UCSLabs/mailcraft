@@ -1,0 +1,1 @@
+- File › Print can turn two-sided pages over on the short edge as well as the long one ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).

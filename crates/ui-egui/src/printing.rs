@@ -13,7 +13,7 @@ use egui::{RichText, Ui, vec2};
 use mailcraft_engine::print::{Labels, Request, What};
 use mailcraft_engine::print_views::CalendarStyle;
 use mailcraft_model::Id;
-use mailcraft_print::{Doc, Fonts, Options, Paper};
+use mailcraft_print::{Doc, Fonts, Margins, Options, Paper};
 use serde_json::Value;
 
 use crate::MailApp;
@@ -38,6 +38,28 @@ pub struct Printer {
     pub default: bool,
 }
 
+/// How the last print was made, for the next one to start from (#32): kept with the window's
+/// state (`ui.json`). Empty names: not printed yet (the paper is then the region's).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Kept {
+    /// A name of [`Paper::ALL`].
+    pub paper: String,
+    /// A name of [`Margins::ALL`].
+    pub margins: String,
+    pub two_sided: bool,
+    pub short_edge: bool,
+    pub black_and_white: bool,
+}
+
+impl Kept {
+    /// The paper printed on last, upright: the orientation isn't kept, as it is chosen for the
+    /// pages at hand. `None` before the first print.
+    pub fn sheet(&self) -> Option<Paper> {
+        Paper::named(&self.paper)
+    }
+}
+
 /// One thing to print.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Job {
@@ -48,6 +70,9 @@ pub struct Job {
     /// The pages, as `1-3,5`; `None` for all.
     pub pages: Option<String>,
     pub two_sided: bool,
+    /// Two-sided, turned over on the short edge (for pages read in landscape, or a pad
+    /// flipped up) rather than the long one (#32).
+    pub short_edge: bool,
     pub color: bool,
     /// `A4` or `Letter`.
     pub paper: &'static str,
@@ -231,6 +256,11 @@ enum Layout {
     Done(Laid),
 }
 
+/// How many papers there are to choose from ([`Paper::ALL`]).
+const PAPERS: usize = Paper::ALL.len();
+/// How many margins there are to choose from ([`Margins::ALL`]).
+const MARGIN_CHOICES: usize = Margins::ALL.len();
+
 /// The Print dialog. What it prints is taken when it opens (the messages, laid out by the engine
 /// as documents), so that a change of the selection meanwhile, by a sync or an agent, prints
 /// nothing else than what the dialog counted. The pages are laid out on a thread of their own,
@@ -255,11 +285,18 @@ pub struct PrintDialog {
     copies: u32,
     all_pages: bool,
     range: String,
-    letter: bool,
+    /// The paper chosen, as an index into [`Paper::ALL`].
+    paper: usize,
+    /// On its side (landscape) rather than upright.
+    landscape: bool,
+    /// The margins chosen, as an index into [`Margins::ALL`].
+    margins: usize,
     two_sided: bool,
+    short_edge: bool,
     color: bool,
-    /// The print on A4 and on Letter, in each calendar style, as far as it has been laid out.
-    laid: [Option<Layout>; 4],
+    /// The print on each paper of [`Paper::ALL`], in each calendar style, as far as it has been
+    /// laid out.
+    laid: [Option<Layout>; 4 * PAPERS * MARGIN_CHOICES],
     /// It sent the job on its way to the printer (the window keeps it), and stays to hear how it went.
     sent: bool,
     error: String,
@@ -330,8 +367,19 @@ impl PrintDialog {
             let printers = h.printers.clone();
             background("printers", move || printers())
         });
-        // The paper asked for, else the region's.
-        let letter = request.paper.unwrap_or_else(|| app.session.print_paper()) == Paper::LETTER;
+        // The paper asked for, else the one printed on last (#32), else the region's; upright
+        // unless landscape is asked for.
+        let kept = &app.ui.print;
+        let last = kept.sheet().unwrap_or_else(|| app.session.print_paper());
+        let asked = match (request.paper, params.get("paper").is_some()) {
+            (Some(paper), true) => paper,
+            _ if params.get("orientation").and_then(Value::as_str) == Some("landscape") => last.turned(),
+            _ => last,
+        };
+        // The margins asked for, else the ones printed with last.
+        let request_margins =
+            if params.get("margins").is_some() { request.margins } else { Margins::named(&kept.margins).unwrap_or(request.margins) };
+        let (paper, landscape) = (Paper::ALL.iter().position(|(known, _)| *known == asked.upright()).unwrap_or(0), asked.is_turned());
         Some(PrintDialog {
             request,
             month,
@@ -345,10 +393,13 @@ impl PrintDialog {
             copies: 1,
             all_pages: true,
             range: String::new(),
-            letter,
-            two_sided: false,
-            color: true,
-            laid: [None, None, None, None],
+            paper,
+            landscape,
+            margins: Margins::ALL.iter().position(|(m, _)| *m == request_margins).unwrap_or(0),
+            two_sided: kept.two_sided,
+            short_edge: kept.short_edge,
+            color: !kept.black_and_white,
+            laid: std::array::from_fn(|_| None),
             sent: false,
             error: String::new(),
         })
@@ -383,9 +434,23 @@ impl PrintDialog {
             || matches!(self.laid.get(self.slot()), Some(Some(Layout::Busy(_))))
     }
 
+    /// The margins chosen.
+    fn chosen_margins(&self) -> Margins {
+        Margins::ALL.get(self.margins).map_or(Margins::Normal, |(m, _)| *m)
+    }
+
+    /// The paper chosen, on its side when landscape is.
+    fn chosen_paper(&self) -> Paper {
+        let paper = Paper::ALL.get(self.paper).map_or(Paper::A4, |(paper, _)| *paper);
+        if self.landscape { paper.turned() } else { paper }
+    }
+
     /// The slot of the paper and calendar style chosen.
     fn slot(&self) -> usize {
-        usize::from(self.letter) + 2 * usize::from(self.month.unwrap_or(false))
+        self.paper.min(PAPERS - 1)
+            + PAPERS * usize::from(self.month.unwrap_or(false))
+            + 2 * PAPERS * usize::from(self.landscape)
+            + 4 * PAPERS * self.margins.min(MARGIN_CHOICES - 1)
     }
 
     /// The print for the paper and style chosen: read, laid out, started, or picked up when it
@@ -411,7 +476,7 @@ impl PrintDialog {
             Some(Read::Done(Err(e))) => Err(e.clone()),
             _ => return None,
         };
-        let slot = self.slot();
+        let (slot, paper, margins) = (self.slot(), self.chosen_paper(), self.chosen_margins());
         let slot = self.laid.get_mut(slot)?;
         if slot.is_none() {
             let (docs, fonts) = match ready {
@@ -424,7 +489,7 @@ impl PrintDialog {
                     };
                 }
             };
-            let options = Options { paper: if self.letter { Paper::LETTER } else { Paper::A4 }, ..self.options.clone() };
+            let options = Options { paper, margins, ..self.options.clone() };
             let rx = background("print-layout", move || {
                 mailcraft_engine::print::render(&docs, &fonts, &options).map(|(bytes, pages, cut)| (Arc::new(bytes), pages, cut))
             });
@@ -531,10 +596,32 @@ impl PrintDialog {
             }
             ui.label(tl!("Paper"));
             ui.horizontal(|ui| {
-                let a4 = ui.radio_value(&mut self.letter, false, "A4");
-                app.hit.add("printA4", 0, a4.rect);
-                let letter = ui.radio_value(&mut self.letter, true, tl!("Letter"));
-                app.hit.add("printLetter", 0, letter.rect);
+                // (A4 and A5 are names; Letter and Legal are words, said in the reader's language.)
+                let labels = ["A4", tl!("Letter"), tl!("Legal"), "A5"];
+                let hits = ["printA4", "printLetter", "printLegal", "printA5"];
+                for (i, (label, hit)) in labels.into_iter().zip(hits).enumerate() {
+                    let r = ui.radio_value(&mut self.paper, i, label);
+                    app.hit.add(hit, 0, r.rect);
+                }
+            });
+            ui.end_row();
+            ui.label(tl!("Orientation"));
+            ui.horizontal(|ui| {
+                let portrait = ui.radio_value(&mut self.landscape, false, tl!("Portrait"));
+                app.hit.add("printPortrait", 0, portrait.rect);
+                let landscape = ui.radio_value(&mut self.landscape, true, tl!("Landscape"));
+                app.hit.add("printLandscape", 0, landscape.rect);
+            });
+            ui.end_row();
+            ui.label(tl!("Margins"));
+            ui.horizontal(|ui| {
+                let labels = [tl!("Normal"), tl!("Narrow"), tl!("Minimum")];
+                let tips = [tl!("¾ inch"), tl!("½ inch"), tl!("¼ inch")];
+                let hits = ["printMarginsNormal", "printMarginsNarrow", "printMarginsMinimum"];
+                for (i, ((label, tip), hit)) in labels.into_iter().zip(tips).zip(hits).enumerate() {
+                    let r = ui.radio_value(&mut self.margins, i, label).on_hover_text(tip);
+                    app.hit.add(hit, 0, r.rect);
+                }
             });
             ui.end_row();
             if can_print {
@@ -542,6 +629,16 @@ impl PrintDialog {
                 ui.vertical(|ui| {
                     let b = ui.checkbox(&mut self.two_sided, tl!("Print on both sides"));
                     app.hit.add("printTwoSided", 0, b.rect);
+                    // Which edge the sheet turns over on (#32), while both sides are printed.
+                    if self.two_sided {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            let long = ui.radio_value(&mut self.short_edge, false, tl!("Flip on long edge"));
+                            app.hit.add("printLongEdge", 0, long.rect);
+                            let short = ui.radio_value(&mut self.short_edge, true, tl!("Flip on short edge"));
+                            app.hit.add("printShortEdge", 0, short.rect);
+                        });
+                    }
                     let c = ui.checkbox(&mut self.color, tl!("Print in colour"));
                     app.hit.add("printColor", 0, c.rect);
                 });
@@ -615,6 +712,14 @@ impl PrintDialog {
     /// Send the print to the printer, on a thread of its own (`None`: what to say comes when it
     /// is there), or open it in the viewer (what to say).
     fn print(&mut self, app: &mut MailApp, pdf: &Arc<Vec<u8>>, pages: usize, cut: bool) -> Result<Option<String>, String> {
+        // How it was printed is how the next print starts (#32).
+        app.ui.print = Kept {
+            paper: self.chosen_paper().name().to_string(),
+            margins: Margins::ALL.get(self.margins).map_or("normal", |(_, name)| name).to_string(),
+            two_sided: self.two_sided,
+            short_edge: self.two_sided && self.short_edge,
+            black_and_white: !self.color,
+        };
         let name = self.name.clone();
         let printer = self.printers.get(self.printer).cloned();
         match (&app.services.print, printer) {
@@ -626,8 +731,9 @@ impl PrintDialog {
                     copies: self.copies.clamp(1, MAX_COPIES),
                     pages: (!self.all_pages).then(|| self.range.split_whitespace().collect::<String>()),
                     two_sided: self.two_sided,
+                    short_edge: self.two_sided && self.short_edge,
                     color: self.color,
-                    paper: if self.letter { "Letter" } else { "A4" },
+                    paper: self.chosen_paper().name(),
                 };
                 // What the range picks is what prints, not the whole print (#2431).
                 let chosen = if self.all_pages { pages } else { pages_in_range(&self.range, pages) };

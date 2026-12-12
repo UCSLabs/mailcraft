@@ -1305,6 +1305,8 @@ pub struct UiState {
     pub alert_reminders: bool,
     /// The filters Advanced Search's Add filters puts in its panel (#329).
     pub advanced_filters: advanced_search::Filters,
+    /// How the last print was made: paper, orientation, margins, sides, colour (#32).
+    pub print: printing::Kept,
     /// The public facts of the private keys imported in File › Options › Security (#30): never
     /// a key or a passphrase, which the system's credential store holds ([`own_keys`]).
     pub imported_keys: Vec<own_keys::ImportedKey>,
@@ -1372,6 +1374,7 @@ impl Default for UiState {
             confirmed_mailboxes: Vec::new(),
             dismissed_reminders: Vec::new(),
             advanced_filters: Default::default(),
+            print: Default::default(),
             download_pictures: false,
             download_pictures_from_contacts: false,
             picture_senders: Vec::new(),
