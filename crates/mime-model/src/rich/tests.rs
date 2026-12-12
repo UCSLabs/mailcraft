@@ -995,7 +995,8 @@ fn a_paste_of_a_picture_after_many_line_breaks_keeps_every_word_whatever_the_ans
 fn a_list_item_of_pictures_and_a_caption_is_one_item_whichever_pictures_are_taken() {
     let html = "<ul><li><img src=\"cid:a\"><br><img src=\"cid:b\"><div>caption</div></li></ul>";
     for (takes, want) in [
-        (&["a", "b"][..], vec![ListKind::Bullet, ListKind::None, ListKind::None]),
+        // (A draft's `<br>` between the two is a manual line break: one paragraph, #1278.)
+        (&["a", "b"][..], vec![ListKind::Bullet, ListKind::None]),
         (&["a"][..], vec![ListKind::Bullet, ListKind::None]),
         (&["b"][..], vec![ListKind::Bullet, ListKind::None]),
         (&[][..], vec![ListKind::Bullet]),

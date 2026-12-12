@@ -339,7 +339,8 @@ fn with_attached(
     attached: &mut dyn FnMut(&Attached<'_>) -> Option<u32>,
 ) -> (Vec<Block>, bool) {
     let (blocks, capped) = composer_read(html, own_link, tables);
-    (crate::attached::place(blocks, attached), capped)
+    // (The owner's own draft keeps a line break beside a picture: a manual one, #1278.)
+    (crate::attached::place(blocks, own_link.is_some(), attached), capped)
 }
 
 /// The read [`with_attached`] puts its pictures into: the pane's own, with what it leaves out
@@ -1247,6 +1248,9 @@ struct Builder {
     parting: bool,
     /// White space after a picture in its line that no text has taken in yet ([`Builder::parting`]).
     parted: String,
+    /// A line break ended a picture's line and nothing has come since ([`Aside::broke`]); only
+    /// while [`Builder::parting`].
+    broke: bool,
     /// The start tag, by number, of the list item whose marker is still to come (`item`); and,
     /// for the block being built, of the one whose marker it took ([`Aside::marker_of`]). Kept
     /// only, as `parting` is.
@@ -1316,6 +1320,7 @@ impl Builder {
             foreign: Vec::new(),
             parting: false,
             parted: String::new(),
+            broke: false,
             item_at: 0,
             took_item: None,
             dropped_item: None,
@@ -1677,7 +1682,11 @@ impl Builder {
         // A break with no text before it is an empty line; right after a picture, it only ends
         // the picture's line.
         if self.spans.is_empty() {
-            if !std::mem::take(&mut self.after_picture) {
+            if std::mem::take(&mut self.after_picture) {
+                // (Kept aside: what comes next went on in the picture's line after a break.)
+                self.broke = self.parting;
+            } else {
+                self.broke = false;
                 self.add_space();
             }
             return;
@@ -1764,6 +1773,7 @@ impl Builder {
         if self.spans.is_empty() {
             // Nothing in the line since the picture: whatever ends the block ends its line too.
             self.after_picture = false;
+            self.broke = false;
             return;
         }
         let pre = self.kind == BlockKind::Preformatted;
@@ -1773,6 +1783,7 @@ impl Builder {
         let marker_of = self.took_item.take();
         if spans.iter().all(|s| s.text.chars().all(is_blank)) {
             self.forget_looks();
+            self.broke = false;
             // A paragraph that holds only a no-break space is how mail programs write an empty
             // line; but the spaces between two pictures in a line only part them.
             if !self.after_picture {
@@ -1824,7 +1835,7 @@ impl Builder {
             beside,
             in_item: self.in_item,
             line_height: self.line_height,
-            aside: Aside { gap: parting, item: None, marker_of },
+            aside: Aside { gap: parting, item: None, marker_of, broke: std::mem::take(&mut self.broke) },
             ..Block::new(kind, spans)
         };
         self.emit(block, false);
@@ -2040,6 +2051,8 @@ impl Builder {
                     true => self.blank_tail(),
                     false => String::new(),
                 };
+                // (Text before it in the line takes a break before that, as its own.)
+                let broke = blank && std::mem::take(&mut self.broke);
                 self.flush();
                 self.settle();
                 let style = self.style().clone();
@@ -2080,6 +2093,7 @@ impl Builder {
                             false => None,
                         },
                         marker_of: None,
+                        broke,
                     },
                     ..Block::new(kind, spans)
                 };
@@ -3239,6 +3253,7 @@ impl Builder {
             self.forget_looks();
             self.flush();
             self.after_picture = false;
+            self.broke = false;
             let margins = css.margin_insets();
             let background = css.background.filter(|bg| !(near_white(*bg) && !self.tinted()) && Some(*bg) != self.backdrop());
             let outline = css.framed();

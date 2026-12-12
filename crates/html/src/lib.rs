@@ -435,6 +435,9 @@ pub struct Aside {
     /// For a block that took a list item's marker: that item's start tag, by number. The
     /// composer gives each item's marker to the first of its lines that it keeps.
     pub marker_of: Option<usize>,
+    /// A line break ended the line of the picture just before this block, and nothing came
+    /// between: in the owner's own draft, a manual line break in the same paragraph (#1278).
+    pub broke: bool,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {

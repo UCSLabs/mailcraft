@@ -13,9 +13,10 @@ use std::collections::HashSet;
 use crate::{Aside, Attached, Block, BlockKind, Marker, Picture, Span};
 
 /// `blocks` with each attached picture put to `ask`, table cells walked, in the order they are
-/// shown.
-pub(crate) fn place(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
-    place_in(blocks, ask, &mut HashSet::new())
+/// shown. `breaks`: a line break left out beside a picture is put back as one (the owner's own
+/// draft, whose `<br>` there is a manual line break, #1278); otherwise none is.
+pub(crate) fn place(blocks: Vec<Block>, breaks: bool, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>) -> Vec<Block> {
+    place_in(blocks, ask, &mut HashSet::new(), breaks)
 }
 
 /// A block of the walk's result, as it is being made.
@@ -31,7 +32,7 @@ struct Line {
 
 /// [`place`] of one list of blocks; `given` holds the list items (by their start tags) whose
 /// marker a line kept has already.
-fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>, given: &mut HashSet<usize>) -> Vec<Block> {
+fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32>, given: &mut HashSet<usize>, breaks: bool) -> Vec<Block> {
     let mut out: Vec<Line> = Vec::with_capacity(blocks.len());
     // Whether the last line of `out` is one that a block standing beside it goes on in.
     let mut open = false;
@@ -42,7 +43,7 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
     for mut block in blocks {
         if let BlockKind::Table(table) = &mut block.kind {
             for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells) {
-                cell.blocks = place_in(std::mem::take(&mut cell.blocks), ask, given);
+                cell.blocks = place_in(std::mem::take(&mut cell.blocks), ask, given, breaks);
             }
         }
         if let Some((cid, data)) = attached_of(&block) {
@@ -52,7 +53,9 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                 _ => None,
             };
             let picture = ask(&Attached { cid, data, alt: &alt, width }).map(|n| picture_span(&block, n));
-            match out.last_mut().filter(|_| block.beside && open) {
+            // (Or after a line break in that line, a manual one in the owner's own draft.)
+            let joins = block.beside || (breaks && block.aside.broke);
+            match out.last_mut().filter(|_| joins && open) {
                 // (A refused picture puts back nothing of what was around it; a taken one the
                 // white space before it, no line break: the pane shows none in a line.)
                 Some(line) => {
@@ -71,7 +74,8 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                             }
                         }
                         let style = line_style(&line.block);
-                        push_text(&mut line.block.spans, spaces(&block.aside.gap), style);
+                        let gap = if block.beside { spaces(&block.aside.gap, breaks) } else { broken(line.blank) };
+                        push_text(&mut line.block.spans, &gap, style);
                         join(&mut line.block.spans, Some(picture));
                         line.blank = false;
                     }
@@ -99,10 +103,12 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
         let text = !matches!(block.kind, BlockKind::Image { .. } | BlockKind::Table(_) | BlockKind::Rule);
         // What the text said a line a picture started is, when it went on in it.
         let mut said = None;
-        match out.last_mut().filter(|_| text && block.beside && open) {
+        let joins = block.beside || (breaks && block.aside.broke);
+        match out.last_mut().filter(|_| text && joins && open) {
             Some(line) => {
                 let mut spans = std::mem::take(&mut line.block.spans);
-                push_text(&mut spans, spaces(&block.aside.gap), block.spans.first().map(look_of).unwrap_or_default());
+                let gap = if block.beside { spaces(&block.aside.gap, breaks) } else { broken(line.blank) };
+                push_text(&mut spans, &gap, block.spans.first().map(look_of).unwrap_or_default());
                 join(&mut spans, std::mem::take(&mut block.spans));
                 if line.made {
                     // A line a picture started is what the text that goes on in it is (a list
@@ -222,9 +228,28 @@ fn picture_span(block: &Block, n: u32) -> Span {
 
 /// What is put back of `gap`, the white space the pane left out beside a picture: one space when
 /// it held any but line breaks (the pane shows no line break in a line, and white space in a line
-/// as one space), else nothing.
-fn spaces(gap: &str) -> &'static str {
-    if gap.chars().any(|c| !matches!(c, '\n' | '\r')) { " " } else { "" }
+/// as one space), else nothing. With `breaks`, each line break as well, in its place, and each
+/// run of other white space between them as one space.
+fn spaces(gap: &str, breaks: bool) -> String {
+    if !breaks {
+        let any = gap.chars().any(|c| !matches!(c, '\n' | '\r'));
+        return if any { " ".to_string() } else { String::new() };
+    }
+    let mut out = String::new();
+    for c in gap.chars().filter(|c| *c != '\r') {
+        if c == '\n' {
+            out.push('\n');
+        } else if !out.ends_with(' ') {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+/// What is put in the line for a manual line break that ended it after a picture: the break,
+/// unless the line is still `blank` (only refused pictures), when it is no line.
+fn broken(blank: bool) -> String {
+    if blank { String::new() } else { "\n".to_string() }
 }
 
 /// The look white space takes at the end of `line`: its last span's.

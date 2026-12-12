@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A manual line break stays inside its paragraph and goes out as a line break, never as a mark.
 
-use mailcraft_model::rich::{LINE_BREAK, ListKind, Paragraph, RichText, Run};
+use mailcraft_model::rich::{LINE_BREAK, ListKind, OBJECT, Paragraph, RichText, Run, Style};
 
-use super::{from_html, from_html_with_pictures, to_html};
+use super::{Img, from_html, from_html_with_pictures, to_html, to_html_with};
 
 fn marked(html: &str) -> bool {
     html.chars().any(|c| matches!(c, '\u{00B6}' | '\u{00B7}' | '\u{2192}' | '\u{21B5}' | LINE_BREAK))
@@ -161,4 +161,23 @@ fn a_style_change_on_the_last_kept_line_keeps_that_line() {
     assert!(text.contains('y') && text.contains("tail"), "{text}");
     let breaks = text.chars().filter(|c| *c == LINE_BREAK).count();
     assert_eq!(breaks, BREAKS);
+}
+
+#[test]
+fn a_manual_break_beside_a_picture_comes_back_with_a_draft() {
+    // Shift+Enter before a picture, and after one: each stays where it was through a save and a
+    // reopen, in the one paragraph.
+    for runs in [
+        vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain("after")],
+        vec![Run::plain("before"), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
+        vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
+        vec![Run::plain(format!("one{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain(LINE_BREAK.to_string()), Run::picture(7, Style::default())],
+    ] {
+        let t = RichText::from_paragraphs(vec![Paragraph::new(runs, ListKind::None)]);
+        let html = to_html_with(&t, &|id| (id == 7).then(|| Img { content_id: "p7".into(), width: None, alt: "P".into() }));
+        let back = from_html_with_pictures(&html, &mut |img| (img.cid == "p7").then_some(7));
+        assert_eq!(back.paragraphs().len(), 1, "{html}");
+        assert_eq!(back.text(), t.text(), "{html}");
+        assert!(back.text().contains(OBJECT));
+    }
 }

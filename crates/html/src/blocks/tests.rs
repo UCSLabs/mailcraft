@@ -1918,12 +1918,16 @@ fn shows_alike(got: &[Shown], want: &[Shown]) -> bool {
 /// What `blocks` show ([`Shown`]). In `parse`'s blocks (`pane`, the asides kept), each attached
 /// picture is asked of `take` in the order shown, and a list item's marker goes to the first of
 /// its lines that shows anything (a picture taken that was given it, or the text that took it);
-/// in a hooked read's, a picture taken is a span.
-fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &mut HashSet<usize>) -> Vec<Shown> {
+/// in a hooked read's, a picture taken is a span. `breaks` (the owner's own draft, #1278): a line
+/// break left out beside a picture taken or text shows, in its place, and a block after a break
+/// that ended a picture's line goes on in that line after the break.
+fn shown(blocks: &[Block], pane: bool, breaks: bool, take: &mut dyn FnMut() -> bool, given: &mut HashSet<usize>) -> Vec<Shown> {
     let mut out = Vec::new();
     // The line being gathered: its blocks' shows, its first block of text, and the list item a
     // picture first in it was given, when taken.
     let mut line: Option<(Vec<Shows>, Option<&Block>, Option<(BlockKind, usize)>, &Block)> = None;
+    // Whether the block before goes on in its line: text, or a picture asked about.
+    let mut open = false;
     let finish =
         |line: Option<(Vec<Shows>, Option<&Block>, Option<(BlockKind, usize)>, &Block)>, out: &mut Vec<Shown>, given: &mut HashSet<usize>| {
             let Some((shows, text, item, first)) = line else { return };
@@ -1952,41 +1956,75 @@ fn shown(blocks: &[Block], pane: bool, take: &mut dyn FnMut() -> bool, given: &m
         match &b.kind {
             BlockKind::Table(t) => {
                 finish(line.take(), &mut out, given);
-                out.push(Shown::Table(t.rows.iter().flat_map(|r| &r.cells).map(|c| shown(&c.blocks, pane, take, given)).collect()));
+                out.push(Shown::Table(t.rows.iter().flat_map(|r| &r.cells).map(|c| shown(&c.blocks, pane, breaks, take, given)).collect()));
+                open = false;
                 continue;
             }
             BlockKind::Rule => {
                 finish(line.take(), &mut out, given);
                 out.push(Shown::Rule);
+                open = false;
                 continue;
             }
             _ => {}
         }
-        if !b.beside || line.is_none() {
+        // (After a break that ended the line of a picture asked about, or of text, text or a
+        // picture asked about goes on in it.)
+        let goes_on = !matches!(b.kind, BlockKind::Image { .. }) || asked_about(b);
+        let broke = breaks && !b.beside && b.aside.broke && open && goes_on;
+        if !(b.beside || broke) || line.is_none() {
             finish(line.take(), &mut out, given);
             line = Some((Vec::new(), None, None, b));
         }
+        open = goes_on;
         let Some((shows, text, item, _)) = line.as_mut() else { continue };
-        if !shows.is_empty() {
+        // What stands between it and what is before it in the line, when it shows: the break that
+        // ended the line, unless nothing shows yet; else white space, with its line breaks kept
+        // for a draft.
+        let gap = |shows: &mut Vec<Shows>| {
+            if shows.is_empty() {
+                return;
+            }
+            if broke {
+                if shows.iter().any(|s| matches!(s, Shows::Taken | Shows::Char(..) | Shows::Other)) {
+                    shows.push(Shows::Break);
+                }
+                return;
+            }
             shows.push(Shows::Space);
-        }
+            if breaks {
+                shows.extend(b.aside.gap.chars().filter(|c| *c != '\r').map(|c| if c == '\n' { Shows::Break } else { Shows::Space }));
+            }
+        };
         match &b.kind {
             BlockKind::Image { .. } if asked_about(b) => {
                 if !pane {
+                    gap(shows);
                     shows.push(Shows::Refused);
                     shows.push(Shows::Char('?', look(&Span::default())));
                 } else if take() {
+                    gap(shows);
                     // (The first picture taken in the line that was given an item's marker.)
                     if item.is_none() {
                         *item = b.aside.item.clone();
                     }
                     shows.push(Shows::Taken);
                 } else {
+                    // (Nothing is put back beside a picture refused.)
+                    if !shows.is_empty() && !broke {
+                        shows.push(Shows::Space);
+                    }
                     shows.push(Shows::Refused);
                 }
             }
-            BlockKind::Image { .. } => shows.push(Shows::Other),
+            BlockKind::Image { .. } => {
+                if !shows.is_empty() {
+                    shows.push(Shows::Space);
+                }
+                shows.push(Shows::Other);
+            }
             _ => {
+                gap(shows);
                 if text.is_none() {
                     *text = Some(b);
                 }
@@ -2055,13 +2093,14 @@ fn hook_differs(html: &str) -> Option<String> {
             let want = shown(
                 &read,
                 true,
+                own.is_some(),
                 &mut || {
                     n += 1;
                     take(n - 1)
                 },
                 &mut HashSet::new(),
             );
-            let got = shown(&blocks, false, &mut || false, &mut HashSet::new());
+            let got = shown(&blocks, false, false, &mut || false, &mut HashSet::new());
             if !shows_alike(&got, &want) {
                 let at = got.iter().zip(&want).position(|(g, w)| g != w).unwrap_or(got.len().min(want.len()));
                 return Some(format!(
