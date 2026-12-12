@@ -1488,3 +1488,31 @@ fn a_queued_deletion_without_event_or_base_follows_its_account_renumbering() {
     let change = mb.event_changes.iter().find(|c| c.event == 93).expect("the deletion waits on");
     assert_eq!(change.account, bob_new, "a queued deletion naming no event and no base follows its account to the new number");
 }
+
+/// A baseless forward whose account got renumbered: only a deletion is believed from its own
+/// account. A forward names nothing to look a mirror up by, and one followed into the new
+/// number could reach a public calendar the owner may only read (#1270 review).
+#[test]
+fn a_baseless_forward_of_a_renamed_account_stays_unsent() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange { account: OUT_OF_RANGE, kind: EventChangeKind::Forward, event: 97, base: None, ..Default::default() });
+    mb.repair();
+    let ada_new = mb.accounts.iter().find(|a| a.email == "ada@example.org").expect("ada stands").id;
+    assert_ne!(ada_new, OUT_OF_RANGE, "the account got a number of its own: {ada_new}");
+    let change = mb.event_changes.iter().find(|c| c.event == 97).expect("the forward waits on");
+    assert_eq!(
+        change.account, OUT_OF_RANGE,
+        "a baseless forward is no deletion the wait left behind: it stays at the abandoned number and goes unsent"
+    );
+}

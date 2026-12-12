@@ -1493,14 +1493,23 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         download.events = rest;
         let mut answered: Vec<String> = Vec::new();
-        // (The window test again, not a plain "keep everything": the view named the id at its
-        // own moment, but an answer standing outside the stretch — a series that moved back out
+        // (The masters this read holds are expected here: one that answers as another kind is a
+        // kind change the way the series read records one — the server has said the series is no
+        // more, and the obsolete master may not stand again below while the download says it is
+        // whole. A single the view merely listed is no master's answer and goes unrecorded. The
+        // window test again, not a plain "keep everything": the view named the id at its own
+        // moment, but an answer standing outside the stretch — a series that moved back out
         // between the listing and this read — says nothing that should clear a removal, and
         // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
-        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &wanted, &mut answered).await?;
+        let held_masters: Vec<String> = read_masters.iter().cloned().collect();
+        let mut turned_kind: Vec<String> = Vec::new();
+        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
+        // (The id's own answer, as the series read's kind changes are: the tail below keeps it
+        // only where no copy or answer of this read stands for it.)
+        download.gone.extend(turned_kind.iter().cloned());
         // (Charged by the room is every event of this list: the items read now, and the reused
         // ones, which kept their charge — the give back above let go of the copies not taken
         // over, and a reused event was taken out of that set before it.)
@@ -1571,8 +1580,9 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (A master whose copy didn't come stands again where the room still pays for it;
         // where the read's other copies took the room it stepped aside for, it waits for the
-        // next read and the download says it isn't whole (#1365 review).)
-        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id)) {
+        // next read and the download says it isn't whole (#1365 review). One whose own answer
+        // said it is no longer a series stays down for good (#1270 review).)
+        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id) && !turned_kind.contains(&master.id)) {
             if room.restore(&master) {
                 download.events.push(master);
             } else {

@@ -1744,6 +1744,89 @@ fn a_single_the_view_returns_outside_the_window_keeps_the_removal() {
     nothing_written(&server.inner);
 }
 
+/// The listing brought a series master and the view's read finds the same id as a single
+/// standing outside the stretch: the answer is the kind change it is. The obsolete master
+/// retires for good - the download names the id gone rather than restoring the recurrence and
+/// calling itself whole over it (#1270 review).
+#[test]
+fn a_view_read_that_finds_a_listed_master_turned_single_retires_it() {
+    struct MasterTurnedSingle {
+        inner: PublicServer,
+    }
+    impl HttpExchange for MasterTurnedSingle {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The plain listing brings the appointment as a series master.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The stretch's view names both, the master at its in-window version - the
+                // move out comes between this listing and the read of what the view brought.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                         <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/><t:Start>2026-07-01T10:00:00Z</t:Start>\
+                         <t:End>2026-07-01T11:00:00Z</t:End></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") && body.contains("Id=\"ev-1\"") {
+                // (The preliminary read brings the master with a rule this mailbox can keep.)
+                let master = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/><t:Subject>Stand-up</t:Subject>\
+                     <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+                     <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
+                     <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                     <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
+                return Ok(HttpResponse::new(200, response("GetItem", &(event_whole() + master)).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") {
+                // (The view's read: the same id answers as a single far outside the stretch.)
+                return Ok(HttpResponse::new(
+                    200,
+                    response(
+                        "GetItem",
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Subject>One-off</t:Subject>\
+                         <t:Start>2055-01-01T08:00:00Z</t:Start><t:End>2055-01-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                         <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = MasterTurnedSingle { inner: PublicServer::new() };
+    let request = EwsDirectoryRequest { public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)], ..request() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(download.gone.iter().any(|id| id == "s-flip"), "the master's own answer retires it: {:?}", download.gone);
+    assert!(
+        download.events.iter().all(|e| e.id != "s-flip"),
+        "the obsolete master does not stand again: {:?}",
+        download.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    );
+    assert!(download.complete, "the kind change is a whole answer: {:?}", download);
+    nothing_written(&server.inner);
+}
+
 /// The room goes out mid-batch: the batch's first answer is an appointment bigger than the
 /// room left, and the answer behind it is the known series the preliminary read had told as
 /// gone. The refusal stops the copying, not the reading - the server has that appointment, and

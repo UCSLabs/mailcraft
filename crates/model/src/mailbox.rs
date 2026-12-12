@@ -6867,13 +6867,17 @@ impl Mailbox {
                         }
                     }
                     // (An occurrence the owner deleted, whose base the wait already consumed:
-                    // neither a live event nor a base stands to look a mirror up by, and no
-                    // pair of zeroes is a calendar's number and an account's owner — a mirror
-                    // is a calendar of an Exchange account, and every real id is above zero.
-                    // The change's own account is all that points anywhere, and a deletion
-                    // left at the abandoned number is never sent — the server would keep the
-                    // occurrence the owner deleted (#1270 review).)
-                    (None, None) => (0, 0),
+                    // only a deletion is believed from its own account — a deletion left at the
+                    // abandoned number is never sent, and the server would keep the occurrence
+                    // the owner deleted. A baseless change of any other kind names neither event
+                    // nor base, and nothing about it says whether it belongs to a mirror: one
+                    // followed into the renumbering could reach a public calendar the owner may
+                    // only read, so it stays at the abandoned number and goes unsent. No pair of
+                    // zeroes is a calendar's number and an account's owner either — a mirror is
+                    // a calendar of an Exchange account, and every real id is above zero
+                    // (#1270 review).)
+                    (None, None) if c.kind == crate::remote::EventChangeKind::Delete => (0, 0),
+                    (None, None) => continue,
                 };
                 if public_cals.contains(&mirror) {
                     continue;
