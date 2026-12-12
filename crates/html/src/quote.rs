@@ -226,14 +226,19 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// Split a draft at the quote's opening tag, using its whole-document visibility rules.
 /// Keep the prefix as written when reading it by itself would carry the same content.
 /// Otherwise keep the visible prefix with the editor's links and table markers. The quote
-/// always uses the received-mail rules. Returns `None` if the pass cannot reach the split.
+/// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
+/// or if the rewritten prefix would be cut short when read back into the editor.
 pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
     let (visible_prefix, quoted) = quote(html, None, &[], Some(split_at), Some(draft_link), false);
     let visible_prefix = visible_prefix?;
     let raw_prefix = html.get(..split_at)?;
     let (_, stand_alone) = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false);
-    let own = if stand_alone == visible_prefix { raw_prefix.to_string() } else { visible_prefix };
-    Some((own, quoted))
+    if stand_alone == visible_prefix {
+        return Some((raw_prefix.to_string(), quoted));
+    }
+    // Inlining stylesheet rules can make the full prefix exceed the next reader's input
+    // cap even when the stored HTML fitted. Keep the draft closed in that case.
+    (visible_prefix.len() <= crate::MAX_INPUT).then_some((visible_prefix, quoted))
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their

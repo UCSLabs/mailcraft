@@ -1070,3 +1070,49 @@ fn reopening_keeps_the_description_of_an_authored_picture_when_signature_recover
     let message = s.mailbox.message(sent).unwrap();
     assert!(message.body.text.contains("Status diagram"), "{:?}", message.body.text);
 }
+
+#[test]
+fn reopening_does_not_restore_signature_text_hidden_in_the_default_environment() {
+    let (mut s, draft) = marked_signature_draft(
+        "<p>My reply</p>",
+        "<style>@media (prefers-color-scheme: dark) { .internal { display:none } }</style>\
+         <p>Visible sign-off</p><p class=internal>Internal template text</p>",
+        Vec::new(),
+    );
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    *html = html
+        .replace("<html>", "<html><head><style>.internal { display:none }</style></head>")
+        .replace("</body>", &format!("{}<p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.signature_html_shown().is_none(), "the isolated signature is unsafe to restore");
+    assert!(c.body.plain().contains("Visible sign-off"));
+    assert!(!c.body.plain().contains("Internal template text"));
+    assert!(c.quote.as_ref().unwrap().text.contains("Original words"));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let body = &s.mailbox.message(sent).unwrap().body;
+    assert!(body.text.contains("Visible sign-off"));
+    assert!(!body.text.contains("Internal template text"));
+    assert!(!body.html.as_deref().unwrap().contains("Internal template text"));
+}
+
+#[test]
+fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intact() {
+    let own = format!("<p>{}Last words of the draft</p>", "<span class=authored>word </span>".repeat(12_000));
+    let (mut s, draft) = marked_signature_draft(&own, "<p>Visible sign-off</p><blockquote>Internal template text</blockquote>", Vec::new());
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    let style = format!("<style>.authored {{font-family: \"{}\"}}</style>", "x".repeat(200));
+    *html = html
+        .replace("<html>", &format!("<html><head>{style}</head>"))
+        .replace("</body>", &format!("{}<style>blockquote {{display:none}}</style><p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+    assert!(html.len() < mailcraft_html::MAX_INPUT, "the stored HTML fits the read limit");
+    let saved = s.mailbox.message(draft).unwrap().body.clone();
+
+    let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+    assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{error}");
+    assert!(s.compose.is_none());
+    assert!(s.run("compose.saveDraft", &json!({})).is_err());
+    assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
+}

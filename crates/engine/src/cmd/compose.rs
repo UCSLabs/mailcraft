@@ -1344,9 +1344,13 @@ fn restored_signature<'h>(m: &Message, html: &'h str, quote_at: Option<usize>) -
     // A forged marker in hidden content, a comment or an unclosed element must not make
     // that content visible by removing its surrounding context. Only split when cleaning
     // the whole message and cleaning the three sections produce the same presentation.
-    let visible = |part: &str| if html_draft { mailcraft_html::quotable_in(part, &[]) } else { mailcraft_html::quotable(part) };
-    let split = format!("{}{}{}", visible(before), visible(source), visible(after));
-    if visible(html) != split {
+    let matches_whole = |visible: fn(&str) -> String| {
+        let split = format!("{}{}{}", visible(before), visible(source), visible(after));
+        visible(html) == split
+    };
+    // Restoration reads the signature in the default environment. An intersection of media
+    // environments can agree even when this read would bring hidden text back.
+    if !matches_whole(mailcraft_html::quotable) || (html_draft && !matches_whole(|part| mailcraft_html::quotable_in(part, &[]))) {
         return None;
     }
     let drawn = mailcraft_mime_model::drawn_parts(&cleaned, &m.attachments);
