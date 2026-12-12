@@ -4761,6 +4761,16 @@ impl Session {
         if let Some(contact) = self.sel.contact {
             crate::cmd::people::reveal(self, contact);
         }
+        // What the step puts back is by its clock, and the settle moves it to this one (as
+        // `normalize` would). The subscribed calendars' events are now's (`subscribed_stay`), by
+        // the step's clock only to come through that move, which one at a time that clock can't
+        // show doesn't come through whole: after it they are as now has them (#1709).
+        if self.mailbox.zone != cur.mailbox.zone {
+            self.settle_zone();
+            if self.mailbox.zone == cur.mailbox.zone {
+                crate::undo::subscribed_as_now(&mut self.mailbox, &cur.mailbox);
+            }
+        }
         self.normalize();
         cur
     }

@@ -769,6 +769,7 @@ fn waiting_as_now(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// have been moved to another clock since the change ([`Mailbox::rebase`]), the events are put
 /// back by `out`'s clock, as everything else `out` has (#1709): the settle after the undo
 /// (`Session::settle_zone`) moves them all to `now`'s, and these would otherwise be moved twice.
+/// After that settle they are as `now` has them again ([`subscribed_as_now`]).
 fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
     let theirs: BTreeSet<Id> = out.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
     out.events.retain(|_, e| !theirs.contains(&e.calendar));
@@ -794,6 +795,19 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
             out.events.append(&mut moved.events);
         }
         _ => out.events.extend(events),
+    }
+}
+
+/// The subscribed calendars' events that [`subscribed_stay`] put back, as `now` has them, once
+/// the settle after the undo has moved `out` to `now`'s clock (#1709). By `out`'s clock they were
+/// only to come through that move, and one at a time that clock can't show (within its offset
+/// from `now`'s of the first or the last day a date can name) came through it at the first or
+/// the last second that clock shows, its length lost.
+pub(crate) fn subscribed_as_now(out: &mut Mailbox, now: &Mailbox) {
+    for (id, e) in now.events.iter().filter(|(_, e)| now.calendar(e.calendar).is_some_and(Calendar::is_subscribed)) {
+        if let Some(kept) = out.events.get_mut(id) {
+            *kept = Arc::clone(e);
+        }
     }
 }
 

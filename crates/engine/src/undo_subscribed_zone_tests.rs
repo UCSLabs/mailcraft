@@ -7,7 +7,8 @@
 //! must not be moved a second time. One that happens once, a series in UTC whose day in New York
 //! is the day before (with a day it skips), a series with no zone of its own, and events at a
 //! time the clocks show twice, all through the real commands, in a session carried from New York
-//! to London (and on to Tokyo).
+//! to London (and on to Tokyo); and one on the last day a date can name, at times the step's clock
+//! can't show, in a session set from an hour ahead of UTC to UTC.
 
 use mailcraft_model::{Event, Id};
 use mailcraft_time::{Date, DateTime, Timestamp, Zone, format_iso_utc};
@@ -315,4 +316,52 @@ fn an_undo_after_a_move_keeps_a_subscribed_event_at_a_time_the_clocks_show_twice
         assert!(has_lunch(&s), "{label}: the redo left out the appointment");
         check_shown_twice(&s, &label);
     }
+}
+
+/// "Last quarter", from 23:30 to 23:45 UTC on 31 December 9999: times a clock an hour ahead of
+/// UTC can't show, its next day being past the last day a date can name.
+const LAST_QUARTER: &str = "UID:u-9\r\nSUMMARY:Last quarter\r\nDTSTART:99991231T233000Z\r\nDTEND:99991231T234500Z\r\n";
+
+/// The sample mailbox on a computer an hour ahead of UTC, subscribed to a calendar with "Match
+/// one" in it; the step is "Lunch here", undone too when `undone`. Then the computer is set to UTC
+/// and the file comes down again with "Last quarter". Answers the session.
+fn an_hour_ahead_then_utc(undone: bool) -> Session {
+    let now = at(2026, 10, 14, 16, 0);
+    let mut s = Session::in_zone(crate::sample::mailbox(now, 60), now, Zone::named("UTC+01:00").unwrap());
+    s.settle_zone();
+    assert_eq!(s.mailbox.zone, "UTC+01:00");
+    let calendar = run(&mut s, "calendar.subscribe", json!({"address": ADDRESS}))["id"].as_u64().unwrap();
+    came(&mut s, calendar, &ics(&[MATCH_ONE]), "\"1\"");
+    s.forget_history();
+    lunch(&mut s);
+    if undone {
+        run(&mut s, "edit.undo", json!({}));
+        assert!(!has_lunch(&s));
+    }
+    s.clock.zone = Some(Zone::UTC);
+    s.settle_zone();
+    assert_eq!(s.mailbox.zone, "UTC");
+    came(&mut s, calendar, &ics(&[MATCH_ONE, LAST_QUARTER]), "\"2\"");
+    assert_eq!(instants(&s, "Last quarter"), (at(9999, 12, 31, 23, 30), at(9999, 12, 31, 23, 45)), "in UTC");
+    s
+}
+
+#[test]
+fn an_undo_or_redo_after_a_move_keeps_a_subscribed_event_the_steps_clock_cannot_show_at_its_times() {
+    // The step's mailbox is by the clock an hour ahead, which can't show the file's last event:
+    // it must come through the undo (and the redo) at the times its file gives, a quarter of an
+    // hour long, not at the last second that clock can show, moved back an hour by the settle.
+    let want = (at(9999, 12, 31, 23, 30), at(9999, 12, 31, 23, 45));
+    let mut s = an_hour_ahead_then_utc(false);
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!has_lunch(&s), "the undo left the appointment");
+    assert_eq!(s.mailbox.zone, "UTC");
+    assert_eq!(instants(&s, "Last quarter"), want, "undone");
+    assert_eq!(instants(&s, "Match one"), (at(2026, 10, 15, 10, 0), at(2026, 10, 15, 12, 0)), "undone");
+    let mut s = an_hour_ahead_then_utc(true);
+    run(&mut s, "edit.redo", json!({}));
+    assert!(has_lunch(&s), "the redo left out the appointment");
+    assert_eq!(s.mailbox.zone, "UTC");
+    assert_eq!(instants(&s, "Last quarter"), want, "redone");
+    assert_eq!(instants(&s, "Match one"), (at(2026, 10, 15, 10, 0), at(2026, 10, 15, 12, 0)), "redone");
 }
