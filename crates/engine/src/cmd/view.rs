@@ -111,7 +111,7 @@ pub fn specs() -> Vec<CommandSpec> {
 
 const TOGGLE: &str = r#"{"value"?: bool} (default: toggle)"#;
 /// For collapsing and expanding the message list's groups (#929).
-const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
+const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last Month", "Older", a sender; where two groups have the same heading, the first), "id"?: number (a message of the list: the group its row is under)} (default: the group the focus is in) — in the folder in view, kept for it; while something is searched for, every group shows whole"#;
 
 fn module(s: &mut Session, m: Module) -> CmdResult {
     s.view.module = m;
@@ -417,7 +417,7 @@ fn can_collapse_group(s: &Session) -> Option<&'static str> {
     match grouped_focus(s) {
         Some((rows, at)) => match rows.get(at) {
             Some(r) if r.folded.is_some() => Some("the group is collapsed"),
-            Some(r) if crate::list::heading_of(s, r.under.unwrap_or(r.id)).is_some() => None,
+            Some(r) if crate::list::group_of(s, r.under.unwrap_or(r.id)).is_some() => None,
             _ => Some("select a message in a list arranged in groups first"),
         },
         None if rows_not_built_yet(s) => None,
@@ -435,14 +435,25 @@ fn can_expand_group(s: &Session) -> Option<&'static str> {
     }
 }
 
-/// The group `v` names (`group`), else the one the focus is in.
+/// The group `v` names (`id`, else `group`), else the one the focus is in, as it is kept when it
+/// is collapsed ([`crate::Prefs::group_key`]).
 fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
+    // A message names its row's group whatever the heading says: the program's Pinned group and
+    // a sender called "Pinned" are two groups with one heading, and the window's heading names
+    // its own (#2289).
+    if v.get("id").is_some() {
+        let id = p::id(v, "id").ok_or_else(|| bad("`id` is a message of the list"))?;
+        let rows = s.rows();
+        let row = rows.iter().find(|r| r.id == id || r.members.contains(&id)).ok_or_else(|| bad("`id` is a message of the list"))?;
+        let of = row.under.unwrap_or(row.id);
+        return crate::list::group_of(s, of).ok_or_else(|| bad("the message is in no group"));
+    }
     if let Some(group) = v.get("group") {
         let group = group.as_str().map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad("`group` is a heading of the list"))?;
         if group.chars().count() > crate::Prefs::GROUP_CHARS {
             return Err(bad("`group` is a heading of the list, at most 254 characters"));
         }
-        return Ok(group.to_string());
+        return Ok(group_named(s, group));
     }
     // The group is the row's, not the selected message's: a conversation is listed under the
     // heading of the message on top of it, which needn't be the one selected (a newer reply came,
@@ -451,13 +462,38 @@ fn named_group(s: &mut Session, v: &Value) -> Result<String, crate::CmdError> {
     let rows = s.rows();
     let at = s.sel.focus_in(&rows).ok_or_else(|| bad("select a message in a group first, or name the `group`"))?;
     let row = rows.get(at).ok_or_else(|| bad("select a message in a group first, or name the `group`"))?;
-    crate::list::heading_of(s, row.under.unwrap_or(row.id)).ok_or_else(|| bad("the message selected is in no group"))
+    crate::list::group_of(s, row.under.unwrap_or(row.id)).ok_or_else(|| bad("the message selected is in no group"))
 }
 
-/// What `view.collapseGroup` and `view.expandGroup` answer: the folder and its collapsed groups.
+/// The group headed `heading` in the list in view, as it is kept (#2289): the first group of the
+/// list with that heading, else one kept collapsed under it in this arrangement, else the
+/// heading as a group of this arrangement would be kept (which the list doesn't have).
+fn group_named(s: &mut Session, heading: &str) -> String {
+    if let Some(key) = s.rows().iter().filter(|r| r.group.as_deref() == Some(heading)).find_map(|r| r.group_key.clone()) {
+        return key;
+    }
+    let here = s.view.sort.group_kind();
+    let kept = s.prefs.collapsed_in(s.view.folder).find(|k| {
+        let (kind, h) = crate::Prefs::split_group_key(k);
+        h == heading && kind.is_none_or(|kind| kind == here || kind == "pinned")
+    });
+    kept.map_or_else(|| crate::Prefs::group_key(here, heading), str::to_string)
+}
+
+/// What `view.collapseGroup` and `view.expandGroup` answer: the folder and the headings of the
+/// groups collapsed in it as the list is arranged now (#2289: a group of another arrangement
+/// folds nothing here).
 fn collapsed_now(s: &Session) -> CmdResult {
     let folder = s.view.folder;
-    Ok(json!({"folder": folder, "collapsed": s.prefs.collapsed_in(folder).collect::<Vec<_>>()}))
+    let here = s.view.sort.group_kind();
+    let collapsed: Vec<&str> = s
+        .prefs
+        .collapsed_in(folder)
+        .map(crate::Prefs::split_group_key)
+        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned"))
+        .map(|(_, heading)| heading)
+        .collect();
+    Ok(json!({"folder": folder, "collapsed": collapsed}))
 }
 
 /// Keeps `groups` collapsed in the folder in view, as many as may be kept (#929). `trim` says
@@ -479,7 +515,7 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     if !trim {
         let rows = s.rows();
         let folder = s.view.folder;
-        let listed = |g: &str| rows.iter().any(|r| r.group.as_deref() == Some(g)) || s.prefs.is_collapsed(folder, g);
+        let listed = |g: &str| rows.iter().any(|r| r.group_key.as_deref() == Some(g)) || s.prefs.is_collapsed(folder, g);
         if !groups.iter().all(|g| listed(g)) {
             return Err(bad("`group` is a heading of the list"));
         }
@@ -496,8 +532,9 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     // places all the same (#929). Named, it is refused, so that nobody is told a group collapsed
     // that didn't; from Collapse All it stays open and is counted with the rest that didn't fit,
     // because one sender's name of 255 characters would otherwise refuse the whole list (#1318).
-    let long = |g: &String| g.chars().count() > crate::Prefs::GROUP_CHARS;
+    let long = |g: &String| crate::Prefs::split_group_key(g).1.chars().count() > crate::Prefs::GROUP_CHARS;
     if !trim && let Some(name) = groups.iter().find(|g| long(g)) {
+        let name = crate::Prefs::split_group_key(name).1;
         return Err(failed!("the heading \"{group}\" is longer than 254 characters", group = name.chars().take(40).collect::<String>()));
     }
     // What is collapsed already takes no new place, and the order they came in is the list's: of
@@ -506,7 +543,7 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     let mut new: Vec<String> = Vec::new();
     let mut unstorable = 0;
     for group in &groups {
-        if seen.insert(group.as_str()) && kept.is_none_or(|k| !k.contains(group)) {
+        if seen.insert(group.as_str()) && !prefs.is_collapsed(folder, group) {
             if long(group) {
                 unstorable += 1;
             } else {
@@ -554,7 +591,7 @@ fn collapse_group(s: &mut Session, v: &Value) -> CmdResult {
 /// `view.collapseAllGroups`: every group of the list in view, as many as may be kept (#929). What
 /// doesn't fit stays open and is counted in `left`.
 fn collapse_all_groups(s: &mut Session, _: &Value) -> CmdResult {
-    let groups = s.rows().iter().filter_map(|r| r.group.clone()).collect();
+    let groups = s.rows().iter().filter_map(|r| r.group_key.clone()).collect();
     collapse(s, groups, true)
 }
 
@@ -562,14 +599,8 @@ fn collapse_all_groups(s: &mut Session, _: &Value) -> CmdResult {
 fn expand_group(s: &mut Session, v: &Value) -> CmdResult {
     let folder = s.view.folder;
     let group = named_group(s, v)?;
-    if let Some(kept) = s.prefs.collapsed_groups.get_mut(&folder) {
-        let was = kept.remove(&group);
-        if kept.is_empty() {
-            s.prefs.collapsed_groups.remove(&folder);
-        }
-        if was {
-            s.groups_changed();
-        }
+    if s.prefs.expand_group(folder, &group) {
+        s.groups_changed();
     }
     collapsed_now(s)
 }

@@ -118,6 +118,21 @@ impl SortBy {
         }
     }
 
+    /// The kind a group of a list arranged this way is kept under when it is collapsed (#2289):
+    /// a sender's group and a subject's of the same name are two groups.
+    pub(crate) fn group_kind(self) -> &'static str {
+        match self {
+            SortBy::Date => "date",
+            SortBy::From => "from",
+            SortBy::Subject => "subject",
+            SortBy::Size => "size",
+            SortBy::Importance => "importance",
+            SortBy::Categories => "categories",
+            SortBy::Attachments => "attachments",
+            SortBy::Flag => "flag",
+        }
+    }
+
     /// Whether a list arranged this way starts at the top of the scale until it is turned over:
     /// the newest, the largest, the most important. Senders, subjects and categories start at A.
     pub fn starts_high(self) -> bool {
@@ -1134,8 +1149,12 @@ pub struct Prefs {
     pub offline: bool,
     /// The groups of the message list the owner collapsed, by folder (#929; `view.collapseGroup`,
     /// `view.expandGroup`): each folder opens with them as they were left. A group goes by its
-    /// heading as the list names it in English (`Last Month`, `Older`, a sender). Read through
-    /// [`Prefs::collapsed_in`], which keeps to the limits whatever the settings file says.
+    /// kind and its heading as the list names it in English (`date:Last Month`, `pinned:Pinned`,
+    /// `from:` and a sender; [`Prefs::group_key`]), so that the program's own Pinned group, a
+    /// date group and a sender's group of the same name are three groups (#2289). A heading kept
+    /// alone, without its kind, was written before that, and still stands for every group of its
+    /// name. Read through [`Prefs::collapsed_in`], which keeps to the limits whatever the settings
+    /// file says.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
     /// Arranged by date, mail older than last month is grouped by the months of this year and
@@ -1232,25 +1251,80 @@ impl Prefs {
     pub const COLLAPSED_TOTAL: usize = 20_000;
     pub const GROUP_CHARS: usize = 254;
 
-    /// The groups collapsed in `folder` (#929), as many as are kept.
+    /// The kinds a collapsed group is kept under (#2289): the program's own Pinned group, a date
+    /// group, and each arrangement whose headings are words.
+    const GROUP_KINDS: [&'static str; 9] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag"];
+
+    /// How a collapsed group is kept (#2289): its kind ([`SortBy::group_kind`], or `pinned` or
+    /// `date`), then its heading.
+    pub fn group_key(kind: &str, heading: &str) -> String {
+        format!("{kind}:{heading}")
+    }
+
+    /// The kind and heading of a group as it is kept, or no kind for a heading kept alone by a
+    /// MailCraft from before kinds (#2289).
+    pub fn split_group_key(kept: &str) -> (Option<&str>, &str) {
+        match kept.split_once(':') {
+            Some((kind, heading)) if Self::GROUP_KINDS.contains(&kind) => (Some(kind), heading),
+            _ => (None, kept),
+        }
+    }
+
+    /// Whether what is kept can be: its heading is at most [`Prefs::GROUP_CHARS`] long.
+    fn fits(kept: &str) -> bool {
+        Self::split_group_key(kept).1.chars().count() <= Self::GROUP_CHARS
+    }
+
+    /// The groups collapsed in `folder` (#929), as many as are kept, each as [`Prefs::group_key`]
+    /// writes it (or a heading alone, kept from before kinds).
     pub fn collapsed_in(&self, folder: Id) -> impl Iterator<Item = &str> {
         self.collapsed_groups
             .get(&folder)
             .into_iter()
             .flat_map(|groups| groups.iter())
-            .filter(|g| g.chars().count() <= Self::GROUP_CHARS)
+            .filter(|g| Self::fits(g))
             .take(Self::COLLAPSED_GROUPS)
             .map(String::as_str)
     }
 
-    /// Whether the group headed `group` is collapsed in `folder` (#929). Asked of every heading of
-    /// the list, so it is the set's own lookup and not a walk: what is kept was cut to the caps
-    /// when it came in ([`Prefs::cap_collapsed`]), which is what makes the two the same answer.
-    pub fn is_collapsed(&self, folder: Id, group: &str) -> bool {
-        if group.chars().count() > Self::GROUP_CHARS {
+    /// Whether the group kept as `key` ([`Prefs::group_key`]) is collapsed in `folder` (#929):
+    /// kept as it is, or its heading kept alone from before kinds (#2289), which stands for every
+    /// group of that name as it did. Asked of every heading of the list, so it is the set's own
+    /// lookup and not a walk: what is kept was cut to the caps when it came in
+    /// ([`Prefs::cap_collapsed`]), which is what makes the two the same answer.
+    pub fn is_collapsed(&self, folder: Id, key: &str) -> bool {
+        if !Self::fits(key) {
             return false;
         }
-        self.collapsed_groups.get(&folder).is_some_and(|groups| groups.contains(group))
+        let Some(groups) = self.collapsed_groups.get(&folder) else {
+            return false;
+        };
+        groups.contains(key) || Self::kept_alone(key).is_some_and(|heading| groups.contains(heading))
+    }
+
+    /// The heading of `key` as a MailCraft from before kinds kept it (#2289): never one that reads
+    /// as a kind and a heading itself, which would be another group's.
+    fn kept_alone(key: &str) -> Option<&str> {
+        match Self::split_group_key(key) {
+            (Some(_), heading) if Self::split_group_key(heading).0.is_none() => Some(heading),
+            _ => None,
+        }
+    }
+
+    /// Lets the group kept as `key` go in `folder` (#929), and its heading kept alone from before
+    /// kinds (#2289), which would otherwise keep it folded. Whether anything was let go.
+    pub(crate) fn expand_group(&mut self, folder: Id, key: &str) -> bool {
+        let Some(kept) = self.collapsed_groups.get_mut(&folder) else {
+            return false;
+        };
+        let mut was = kept.remove(key);
+        if let Some(heading) = Self::kept_alone(key) {
+            was |= kept.remove(heading);
+        }
+        if kept.is_empty() {
+            self.collapsed_groups.remove(&folder);
+        }
+        was
     }
 
     /// How many headings all the folders keep collapsed (#929).
@@ -1269,7 +1343,7 @@ impl Prefs {
         // settings file full of empty lists, or of headings too long, would crowd out the folders
         // that keep something (#1318).
         for groups in self.collapsed_groups.values_mut() {
-            groups.retain(|g| g.chars().count() <= Self::GROUP_CHARS);
+            groups.retain(|g| Self::fits(g));
         }
         self.collapsed_groups.retain(|_, groups| !groups.is_empty());
         let keep: std::collections::HashSet<Id> = self.collapsed_groups.keys().copied().take(Self::COLLAPSED_FOLDERS).collect();
@@ -3991,16 +4065,13 @@ impl Session {
                     && r.folded.is_some()
                     && r.members.iter().chain(r.others.iter()).any(|m| (elsewhere || *m != r.id) && selected.contains(m))
             })
-            .filter_map(|r| r.group.clone())
+            .filter_map(|r| r.group_key.clone())
             .collect();
         if groups.is_empty() {
             return;
         }
-        if let Some(kept) = self.prefs.collapsed_groups.get_mut(&folder) {
-            kept.retain(|g| !groups.contains(g));
-            if kept.is_empty() {
-                self.prefs.collapsed_groups.remove(&folder);
-            }
+        for key in &groups {
+            self.prefs.expand_group(folder, key);
         }
         self.groups_changed();
     }

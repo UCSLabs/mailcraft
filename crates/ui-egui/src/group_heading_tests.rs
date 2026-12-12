@@ -38,9 +38,11 @@ fn heading(w: &Window, id: Id) -> Rect {
     w.state().hit.rect("groupHeading", id).unwrap_or_else(|| panic!("no heading for {id}"))
 }
 
+/// Whether the date group headed `group` is collapsed: the Inbox is arranged by date, and a
+/// group is kept with its kind (#2289).
 fn collapsed(w: &Window, group: &str) -> bool {
     let s = &w.state().session;
-    s.prefs.is_collapsed(s.view.folder, group)
+    s.prefs.is_collapsed(s.view.folder, &mailcraft_engine::Prefs::group_key("date", group))
 }
 
 /// A click on a heading's arrow collapses its group, which then says how many messages it has

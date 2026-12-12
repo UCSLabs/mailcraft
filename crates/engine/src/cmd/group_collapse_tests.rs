@@ -18,6 +18,11 @@ fn now() -> i64 {
     DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0)
 }
 
+/// How a date group headed `group` is kept when it is collapsed (#2289).
+fn date(group: &str) -> String {
+    Prefs::group_key("date", group)
+}
+
 fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.run(id, &params).unwrap_or_else(|e| panic!("{id} {params}: {e}"))
 }
@@ -85,9 +90,10 @@ fn collapsed_groups_are_kept_for_each_folder() {
     assert!(s.rows().iter().any(|r| r.folded.is_some()));
 
     let saved = serde_json::to_value(&s.prefs).unwrap();
-    assert_eq!(saved["collapsedGroups"][inbox_id.to_string()], json!([group]));
+    let key = date(&group);
+    assert_eq!(saved["collapsedGroups"][inbox_id.to_string()], json!([key]), "kept with its kind (#2289)");
     let back: Prefs = serde_json::from_value(saved).unwrap();
-    assert!(back.is_collapsed(inbox_id, &group));
+    assert!(back.is_collapsed(inbox_id, &key));
     // Settings from before there was any: nothing is collapsed.
     assert!(serde_json::from_value::<Prefs>(json!({})).unwrap().collapsed_groups.is_empty());
 }
@@ -381,7 +387,7 @@ fn the_commands_for_all_groups_and_the_limit() {
 fn collapse_all_keeps_what_fits_and_says_what_is_left() {
     let (mut s, _) = inbox();
     let folder = s.view.folder;
-    let all: Vec<String> = groups(&s.rows()).into_iter().map(|(g, _)| g).collect();
+    let all: Vec<String> = s.rows().iter().filter_map(|r| r.group_key.clone()).collect();
     assert!(all.len() >= 2, "the sample's Inbox has groups: {all:?}");
     // One place left of what a folder may keep.
     let fill: BTreeSet<String> = (0..Prefs::COLLAPSED_GROUPS - 1).map(|i| format!("G{i}")).collect();
@@ -437,10 +443,10 @@ fn a_selection_from_outside_the_list_expands_its_group() {
     let (mut s, _) = inbox();
     let (group, inside) = a_group_and_a_message_in_it(&mut s);
     run(&mut s, "view.collapseGroup", json!({"group": group.clone()}));
-    assert!(s.prefs.is_collapsed(s.view.folder, &group));
+    assert!(s.prefs.is_collapsed(s.view.folder, &date(&group)));
     s.sel.messages = vec![inside];
     s.show_selected(false);
-    assert!(!s.prefs.is_collapsed(s.view.folder, &group), "the group opened: {:?}", s.prefs.collapsed_groups);
+    assert!(!s.prefs.is_collapsed(s.view.folder, &date(&group)), "the group opened: {:?}", s.prefs.collapsed_groups);
     assert_eq!(s.sel.messages, vec![inside], "and the message stayed selected");
 
     // The row's own message heads the group, so picking it in the list expands nothing: that row
@@ -450,9 +456,9 @@ fn a_selection_from_outside_the_list_expands_its_group() {
     let head = s.rows().iter().find(|r| r.folded.is_some()).cloned().expect("the collapsed row");
     s.sel.messages = vec![head.id];
     s.show_selected(false);
-    assert!(s.prefs.is_collapsed(s.view.folder, &group), "its own row is the switch, not a message to bring into sight");
+    assert!(s.prefs.is_collapsed(s.view.folder, &date(&group)), "its own row is the switch, not a message to bring into sight");
     s.show_selected(true);
-    assert!(!s.prefs.is_collapsed(s.view.folder, &group), "asked for from elsewhere, the group opens: {:?}", s.prefs.collapsed_groups);
+    assert!(!s.prefs.is_collapsed(s.view.folder, &date(&group)), "asked for from elsewhere, the group opens: {:?}", s.prefs.collapsed_groups);
     assert_eq!(s.reading(), Some(head.id), "and it can be read");
 
     // And on the way out that a selection the list only partly shows takes: one of another folder
@@ -462,7 +468,7 @@ fn a_selection_from_outside_the_list_expands_its_group() {
     let other = s.mailbox.messages.values().find(|m| m.folder != here).map(|m| m.id).expect("a message of another folder");
     s.sel.messages = vec![other, inside];
     s.show_selected(false);
-    assert!(!s.prefs.is_collapsed(here, &group), "the group opened on that way out as well: {:?}", s.prefs.collapsed_groups);
+    assert!(!s.prefs.is_collapsed(here, &date(&group)), "the group opened on that way out as well: {:?}", s.prefs.collapsed_groups);
 }
 
 /// A session that has shown no list yet collapses the group the focus is in (#1318): the control
@@ -923,7 +929,7 @@ fn left_under_an_open_conversation_collapses_the_conversations_group() {
     run(&mut s, "view.conversations", json!({"value": true}));
     let rows = s.rows().to_vec();
     let at = rows.iter().position(|r| r.conversation()).expect("a conversation in the Inbox");
-    let (head, group) = (rows[at].id, rows[..=at].iter().rev().find_map(|r| r.group.clone()).unwrap());
+    let (head, group) = (rows[at].id, rows[..=at].iter().rev().find_map(|r| r.group_key.clone()).unwrap());
 
     // A message of it from another date group, so that its own heading would be a different one.
     let older = *rows[at].members.iter().find(|m| **m != head).expect("a conversation of more than one");
@@ -931,7 +937,7 @@ fn left_under_an_open_conversation_collapses_the_conversations_group() {
     let moved = s.mailbox.message(head).unwrap().received - 40 * day;
     std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
     s.mailbox_changed();
-    assert_ne!(crate::list::heading_of(&s, older), Some(group.clone()), "its own date is another group's");
+    assert_ne!(crate::list::group_of(&s, older), Some(group.clone()), "its own date is another group's");
 
     run(&mut s, "mail.select", json!({"id": head}));
     run(&mut s, "mail.expandConversation", json!({}));
@@ -1043,8 +1049,8 @@ fn the_group_is_the_rows_even_when_another_message_heads_it() {
     let moved = s.mailbox.message(head).unwrap().received - 40 * day;
     std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&older).unwrap()).received = moved;
     s.mailbox_changed();
-    let shown = crate::list::heading_of(&s, head).expect("the row's own heading");
-    assert_ne!(crate::list::heading_of(&s, older), Some(shown.clone()), "the two messages are in different groups now");
+    let shown = crate::list::group_of(&s, head).expect("the row's own group");
+    assert_ne!(crate::list::group_of(&s, older), Some(shown.clone()), "the two messages are in different groups now");
 
     // Picked by its own id while the conversation is closed: the row stays the conversation's.
     run(&mut s, "mail.select", json!({"id": older}));
@@ -1126,6 +1132,113 @@ fn a_sender_named_pinned_is_not_the_pinned_group() {
     run(&mut s, "view.sort", json!({"by": "from"}));
     let headings = s.rows().iter().filter(|r| r.group.as_deref() == Some("Pinned")).count();
     assert_eq!(headings, 2, "the pinned mail and the sender are two groups");
+}
+
+/// Every message of the folder in view that isn't pinned comes from a sender who calls themselves
+/// `name`.
+fn every_sender_called(s: &mut Session, name: &str) {
+    let folder = s.view.folder;
+    let unpinned: Vec<Id> = s.mailbox.messages.values().filter(|m| m.folder == folder && !m.pinned).map(|m| m.id).collect();
+    for id in &unpinned {
+        let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(id).unwrap());
+        m.from = mailcraft_model::Address::new(name.to_string(), m.from.email.clone());
+    }
+    s.mailbox_changed();
+}
+
+/// The collapsed groups' messages, and whether each is pinned.
+fn folded_pinned(s: &mut Session) -> Vec<bool> {
+    let rows = s.rows().to_vec();
+    rows.iter().filter(|r| r.folded.is_some()).flat_map(|r| r.members.iter()).map(|m| s.mailbox.message(*m).is_some_and(|m| m.pinned)).collect()
+}
+
+/// Arranged by sender, collapsing the program's Pinned group leaves a sender called "Pinned"
+/// open, and collapsing that sender leaves Pinned open (#2289): the two have one heading and
+/// are kept as two groups. The window's heading names its group by its own row.
+#[test]
+fn collapsing_pinned_leaves_a_sender_called_pinned_open() {
+    let (mut s, _) = inbox();
+    every_sender_called(&mut s, "Pinned");
+    run(&mut s, "view.sort", json!({"by": "from"}));
+    let rows = s.rows().to_vec();
+    let head = |pinned: bool| {
+        rows.iter()
+            .find(|r| r.group.as_deref() == Some("Pinned") && s.mailbox.message(r.id).is_some_and(|m| m.pinned == pinned))
+            .map(|r| r.id)
+            .unwrap()
+    };
+    let (pinned, sender) = (head(true), head(false));
+
+    run(&mut s, "view.collapseGroup", json!({"id": pinned}));
+    let folded = folded_pinned(&mut s);
+    assert!(!folded.is_empty() && folded.iter().all(|p| *p), "only the pinned mail is folded: {folded:?}");
+    run(&mut s, "view.expandGroup", json!({"id": pinned}));
+    assert!(s.prefs.collapsed_groups.is_empty(), "{:?}", s.prefs.collapsed_groups);
+
+    run(&mut s, "view.collapseGroup", json!({"id": sender}));
+    let folded = folded_pinned(&mut s);
+    assert!(!folded.is_empty() && folded.iter().all(|p| !*p), "only the sender's mail is folded: {folded:?}");
+    run(&mut s, "view.expandAllGroups", json!({}));
+
+    // Named by its heading, "Pinned" is the first group of the list with it: the program's own.
+    run(&mut s, "view.collapseGroup", json!({"group": "Pinned"}));
+    let folded = folded_pinned(&mut s);
+    assert!(!folded.is_empty() && folded.iter().all(|p| *p), "{folded:?}");
+}
+
+/// A date group collapsed in a list arranged by date folds no sender of the same name in the
+/// same folder arranged by sender, and is still collapsed when the list is arranged by date
+/// again (#2289).
+#[test]
+fn a_collapsed_date_group_folds_no_sender_of_its_name() {
+    let (mut s, group) = inbox();
+    every_sender_called(&mut s, &group);
+    let answer = run(&mut s, "view.collapseGroup", json!({"group": group}));
+    assert_eq!(answer["collapsed"], json!([group]));
+    assert!(s.rows().iter().any(|r| r.folded.is_some()));
+
+    run(&mut s, "view.sort", json!({"by": "from"}));
+    assert!(s.rows().iter().any(|r| r.group.as_deref() == Some(group.as_str())), "a sender called {group} has a group");
+    assert!(s.rows().iter().all(|r| r.folded.is_none()), "the sender's group is open");
+    let answer = run(&mut s, "view.expandGroup", json!({"group": group}));
+    assert_eq!(answer["collapsed"], json!([]), "nothing is collapsed arranged by sender");
+
+    run(&mut s, "view.sort", json!({"by": "date"}));
+    let folded: Vec<Row> = s.rows().iter().filter(|r| r.folded.is_some()).cloned().collect();
+    assert_eq!(folded.len(), 1, "the date group is collapsed still");
+    assert_eq!(folded[0].group.as_deref(), Some(group.as_str()));
+    assert_eq!(s.prefs.collapsed_in(s.view.folder).collect::<Vec<_>>(), vec![date(&group).as_str()]);
+}
+
+/// A heading kept alone, by a MailCraft from before groups were kept with their kind (#2289),
+/// still folds its group, and expanding the group lets it go: nothing the owner left collapsed
+/// opens on the update, and nothing stays folded that can't be opened.
+#[test]
+fn a_heading_kept_alone_from_before_kinds_still_folds_its_group() {
+    let (mut s, group) = inbox();
+    let folder = s.view.folder;
+    let settings = json!({"collapsedGroups": {folder.to_string(): [group]}});
+    s.prefs.collapsed_groups = serde_json::from_value::<Prefs>(settings).unwrap().collapsed_groups;
+    assert!(s.rows().iter().any(|r| r.folded.is_some() && r.group.as_deref() == Some(group.as_str())));
+    assert!(s.prefs.is_collapsed(folder, &date(&group)));
+
+    let answer = run(&mut s, "view.expandGroup", json!({"group": group}));
+    assert_eq!(answer["collapsed"], json!([]), "{answer}");
+    assert!(s.prefs.collapsed_groups.is_empty(), "the heading kept alone is let go: {:?}", s.prefs.collapsed_groups);
+    assert!(s.rows().iter().all(|r| r.folded.is_none()));
+}
+
+/// A heading that reads as a kind and a heading itself is never taken for a heading kept alone
+/// (#2289): a sender called "date:Today" is not the Today group kept with its kind.
+#[test]
+fn a_heading_that_reads_as_a_kind_is_its_own_group() {
+    let mut prefs = Prefs::default();
+    prefs.collapsed_groups.insert(1, BTreeSet::from([date("Today")]));
+    assert!(prefs.is_collapsed(1, &date("Today")));
+    assert!(!prefs.is_collapsed(1, &Prefs::group_key("from", "date:Today")));
+    assert!(!prefs.is_collapsed(1, &Prefs::group_key("from", "Today")));
+    assert_eq!(Prefs::split_group_key("from:date:Today"), (Some("from"), "date:Today"));
+    assert_eq!(Prefs::split_group_key("Re: lunch"), (None, "Re: lunch"), "a heading alone with a colon in it");
 }
 
 /// A settings file whose first folders keep only headings too long takes no place from a folder
