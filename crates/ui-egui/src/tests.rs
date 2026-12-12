@@ -591,11 +591,45 @@ fn click_at(harness: &mut egui_kittest::Harness<'static, MailApp>, pos: egui::Po
     harness.run_steps(2);
 }
 
-/// Ctrl+Q is Mark as Read: egui's own Mod+Q quit is off, so it doesn't also close the window.
+/// On macOS the native menu owns Command-Q. The command, its hint and the Message
+/// menu agree on Command-T for Mark as Read (#2720). Ctrl+Q still works elsewhere.
 #[test]
-fn ctrl_q_does_not_quit() {
-    let harness = window(app());
+fn mark_as_read_shortcut_leaves_the_macos_quit_chord_free() {
+    use egui::{Event, Key, Modifiers};
+
+    let mut app = app();
+    app.session.prefs.mark_read_on_open = false;
+    let id = app.session.rows().iter().find(|row| row.unread > 0).unwrap().id;
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    let mut harness = window(app);
+    let macos = cfg!(target_os = "macos");
+    let modifiers = Modifiers { command: true, mac_cmd: macos, ctrl: !macos, ..Modifiers::NONE };
+    let is_read = |h: &egui_kittest::Harness<'static, MailApp>| h.state().session.mailbox.message(id).unwrap().read;
+    let press = |h: &mut egui_kittest::Harness<'static, MailApp>, key| {
+        for pressed in [true, false] {
+            h.event(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+            h.step();
+        }
+    };
+
     assert!(harness.ctx.options(|o| o.quit_shortcuts.is_empty()));
+    assert!(!is_read(&harness));
+    press(&mut harness, if macos { Key::Q } else { Key::T });
+    assert!(!is_read(&harness), "the other platform's Mark as Read shortcut leaves the message alone");
+    press(&mut harness, if macos { Key::T } else { Key::Q });
+    assert!(is_read(&harness));
+    assert!(!harness.state().quit_requested);
+    assert_eq!(crate::widgets::shortcut_text(harness.state(), "mail.markRead"), if macos { "⌘T" } else { "Ctrl+Q" });
+
+    if macos {
+        use crate::menubar::{Action, Chord, Entry};
+        let menus = crate::menubar::menus(harness.state());
+        let item = menus.iter().flat_map(|m| &m.entries).find_map(|entry| match entry {
+            Entry::Item(item) if matches!(item.action, Action::Command { id: "mail.markRead", .. }) => Some(item),
+            _ => None,
+        });
+        assert_eq!(item.unwrap().chord, Some(Chord { shift: false, alt: false, key: "T".into() }));
+    }
 }
 
 /// The strip down the left edge of a row switches read and unread, and leaves the selection alone.

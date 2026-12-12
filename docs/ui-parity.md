@@ -74,6 +74,7 @@ go when a row has several (files, importance, categories) is ours, the reference
   size across launches at every interface scale, along with its position on systems that report one (#2340).
 - **Keyboard:** the registry's shortcuts follow the target's where it has them (Ctrl+N, Ctrl+R,
   Ctrl+Shift+R, Ctrl+F, Ctrl+Q/U, Ctrl+1–4, Ctrl+E, Ctrl+Shift+A/Q/C/K, F7, F9, Delete, arrows).
+  On macOS, Command+T marks the selected messages as read and Command+Q quits MailCraft (#2720).
   While the body of a message or a signature has the keyboard, Ctrl+B/I/U/K/L/E/R/Z/Y are its
   formatting keys, as in the target's message window: there Ctrl+R aligns right and Ctrl+E centres.
   Missing: keytips, Customize Keyboard, full keyboard access to every control, screen-reader

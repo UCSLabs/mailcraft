@@ -6582,8 +6582,8 @@ impl MailApp {
             theme::install_fonts_preferring(ctx, japanese);
             // Mod with -, = and 0 would also scale the whole window; interface size is in Options.
             ctx.options_mut(|o| o.zoom_with_keyboard = false);
-            // egui closes the window on Mod+Q by itself; here that is Mark as Read. A Mac quits
-            // from its app menu (craft-quit).
+            // On macOS Command+Q goes through the native Quit menu item. On other desktop
+            // platforms Ctrl+Q marks mail as read (#2720).
             ctx.options_mut(|o| o.quit_shortcuts.clear());
             // A wheel notch arrives as one line, which egui makes 40 points on the desktop: not
             // two lines of text, half a message row (#1513). Three lines, as other programs

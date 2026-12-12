@@ -190,6 +190,49 @@ fn cmd(id: &'static str) -> Action {
     Action::Command { id, params: "{}" }
 }
 
+/// The native menu receives ⌘T and ⌘U before the window sees them. While a separate
+/// message window has focus, the main window's selection is left alone (#2720).
+#[test]
+fn native_read_items_follow_the_focused_message_window() {
+    use serde_json::json;
+
+    let (mut app, selected) = sample();
+    app.session.prefs.mark_read_on_open = false;
+    let shown = app.session.rows().iter().find(|row| row.id != selected).unwrap().id;
+    app.execute("ui.openWindow", json!({"message": shown})).unwrap();
+    let viewport = crate::windows::viewports(&app)[0];
+    let ctx = egui::Context::default();
+    ctx.set_embed_viewports(false);
+    let mark = |app: &mut MailApp, id, child_focused: bool| {
+        let mut input = raw(!child_focused);
+        input.viewports.entry(viewport).or_default().focused = Some(child_focused);
+        let _ = ctx.run_logic(&input, |ctx| {
+            let action = for_focus(app, ctx, &cmd(id)).unwrap();
+            assert!(enabled(app, &action));
+            run(app, &action, String::new);
+        });
+    };
+    let is_read = |app: &MailApp, id| app.session.mailbox.message(id).unwrap().read;
+
+    for (id, read) in [("mail.markRead", true), ("mail.markUnread", false)] {
+        for message in [selected, shown] {
+            app.session.mailbox.message_mut(message).unwrap().read = !read;
+        }
+        mark(&mut app, id, true);
+        assert_eq!((is_read(&app, selected), is_read(&app, shown)), (!read, read));
+
+        app.session.mailbox.message_mut(shown).unwrap().read = !read;
+        app.windows.focused = app.windows.of_message(shown);
+        mark(&mut app, id, false);
+        assert_eq!((is_read(&app, selected), is_read(&app, shown)), (read, !read));
+    }
+
+    app.execute("mail.select", json!({"ids": []})).unwrap();
+    app.session.mailbox.message_mut(shown).unwrap().read = false;
+    mark(&mut app, "mail.markRead", true);
+    assert!(is_read(&app, shown));
+}
+
 /// #253 review: Edit › Search (⌘E, which the window no longer sees) focuses the search box, as
 /// the key did, instead of running `view.search` with no query.
 #[test]
