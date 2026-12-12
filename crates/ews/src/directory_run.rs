@@ -729,7 +729,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // later calendars of this run short (#1365 review).)
             let mut trial = *room;
             match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut trial).await {
-                Ok(mut download) => {
+                Ok((mut download, _)) => {
                     *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
@@ -875,8 +875,8 @@ impl<E: HttpExchange> Run<'_, E> {
             self.route = self.routes.get(&short.calendar).cloned();
             let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await;
             self.route = None;
-            let mut download = match read {
-                Ok(download) => download,
+            let (mut download, seen) = match read {
+                Ok(pair) => pair,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (The cut read stands.)
                 Err(_) => continue,
@@ -917,9 +917,16 @@ impl<E: HttpExchange> Run<'_, E> {
                     // out of room before that series, and its silence is no newer answer than
                     // the first read's gone. A series the retry read as an item — back as a
                     // series, or as a kind the merge hears of through its own removal — or
-                    // confirmed gone again supersedes it (#1270 review).)
+                    // confirmed gone again supersedes it (#1270 review). An item the retry read
+                    // but couldn't pay a place for is such an answer too: the server has the
+                    // series and a later read brings the copy, while carrying the older removal
+                    // over would delete it in the meantime (#2753).)
+                    let seen: std::collections::HashSet<&str> = seen.iter().map(String::as_str).collect();
                     for confirmed in &old.gone {
-                        if !fresh.contains(confirmed.as_str()) && !download.gone.iter().any(|said| said == confirmed) {
+                        if !fresh.contains(confirmed.as_str())
+                            && !seen.contains(confirmed.as_str())
+                            && !download.gone.iter().any(|said| said == confirmed)
+                        {
                             download.gone.push(confirmed.clone());
                         }
                     }
@@ -1344,7 +1351,10 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
     /// changed or left out of them), then a `CalendarView` of the stretch. `known`: the series
     /// the mailbox expects in it, which are asked about by name when the read doesn't bring them.
-    /// `room`: what the run may still hold; a read it cuts short is not whole.
+    /// `room`: what the run may still hold; a read it cuts short is not whole. Besides the
+    /// download: the ids the server answered with an item, whether or not a copy of them fits the
+    /// room — an answer is the server saying it has the appointment, whoever keeps a copy of it
+    /// (#2753).
     pub(crate) async fn read_events(
         &mut self,
         folder: &FolderInfo,
@@ -1354,7 +1364,7 @@ impl<E: HttpExchange> Run<'_, E> {
         plain: bool,
         known: &[String],
         room: &mut EventsRoom,
-    ) -> Result<EventsDownload, Asked> {
+    ) -> Result<(EventsDownload, Vec<String>), Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
         // and their occurrences are the `CalendarView` below. A list says only which they are;
         // each is then read whole ([`Run::read_whole`]).
@@ -1401,7 +1411,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let mut changed_kind = Vec::new();
-        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new()).await?;
+        // (The ids this batch gets an item answer for, before any room decides whether a copy
+        // fits. A caller replacing an older read clears that one's removals with them — the
+        // server has these appointments whatever this run could pay for (#2753). This download's
+        // own removals are not cleared here: a later batch can still say what became of an id
+        // this one read.)
+        let mut probed: Vec<String> = Vec::new();
+        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut probed).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1655,7 +1671,9 @@ impl<E: HttpExchange> Run<'_, E> {
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
-        Ok(download)
+        // (Both reads' answers: what the server has, wherever this read learned it.)
+        answered.extend(probed);
+        Ok((download, answered))
     }
 
     /// The items `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most

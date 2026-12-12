@@ -326,7 +326,7 @@ fn a_calendar_is_listed_then_read_whole_and_an_item_that_fails_fails_alone() {
     let server = Script::new(&[view(""), view(&listed), whole(&[Some(single("a-1")), None])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -550,7 +550,7 @@ fn a_series_deleted_on_the_server_goes_here() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let known = ["s-gone".to_owned(), "s-unsure".to_owned()];
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+    let Some(Ok((read, _))) = crate::standin::block_on(run.read_events(
         &calendar_folder(),
         "",
         0,
@@ -631,7 +631,7 @@ fn a_listed_item_that_cant_be_read_leaves_the_read_not_whole() {
     let server = Script::new(&[view(""), view(odd)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -672,7 +672,7 @@ fn a_batch_that_cant_be_read_is_read_an_item_at_a_time() {
     let server = Script::new(&[view(""), view(&listed), "<not xml".to_owned(), whole(&[Some(single_with("a-1", ""))]), "<not xml".to_owned()]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -689,7 +689,7 @@ fn an_item_read_whole_for_the_series_is_not_read_again_for_the_stretch() {
     let server = Script::new(&[view(bare), whole(&[Some(single_with("a-1", ""))]), view(bare)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -710,7 +710,7 @@ fn a_server_that_reads_no_item_alone_is_not_asked_item_by_item_again() {
     let server = Script::new(&answers);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -732,7 +732,7 @@ fn a_batch_read_whole_an_item_at_a_time_is_whole() {
     ]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -762,7 +762,7 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)) else {
+    let Some(Ok((read, _))) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)) else {
         panic!("not read")
     };
     let held: usize = read.events.iter().map(crate::directory_run::event_bytes).sum();
@@ -862,7 +862,7 @@ fn a_series_whose_rule_cant_be_kept_comes_down_with_no_rule() {
     let server = Script::new(&[view(listed), whole(&[Some(master.to_owned())]), view(&days.concat()), whole(&[Some(days[0].clone())])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let Some(Ok(read)) =
+    let Some(Ok((read, _))) =
         crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut crate::directory_run::EventsRoom::new()))
     else {
         panic!("not read")
@@ -888,7 +888,7 @@ fn events_of_the_stretch_read_before_the_room_ran_out_are_kept() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+    let Some(Ok((read, _))) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
         panic!("not read")
     };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
@@ -1074,6 +1074,60 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
     assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
 }
 
+/// The cut read confirmed a series gone; the retry finds it again — the server answers it, but
+/// the copy doesn't fit the room left. The retry replaces the cut read, yet its answer beats the
+/// older removal: the removal may not ride along into the accepted download, and the series
+/// waits for a later read instead of being deleted from the cache (#2753).
+#[test]
+fn a_retry_that_found_a_removed_series_but_couldnt_pay_for_it_beats_the_removal() {
+    let master = |id: &str, extra: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject>{extra}<t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let big = "z".repeat(10_000);
+    // (The listing brings a and b; s, held for gone, is asked by name. All three answer, but s
+    // is too large for the room left: it is read, and not kept.)
+    let server = Script::new(&[
+        view(&format!("{}{}", master("a", ""), master("b", ""))),
+        whole(&[Some(master("a", "")), Some(master("b", "")), Some(master("s", &format!(r#"<t:Body BodyType="Text">{big}</t:Body>"#)))]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let had = mailcraft_model::remote::EventsDownload {
+        events: vec![mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() }],
+        gone: vec!["s".to_owned()],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (Room for the small copies and no more: s's answer can be read but not paid for.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 4096);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"], "the retry stands in the cut read's place");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the retry saw the series on the server: the older removal does not ride along: {:?}",
+        out.events[0].gone
+    );
+    assert!(!out.events[0].complete, "the series the room couldn't pay for leaves the read not whole");
+}
+
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]
@@ -1088,7 +1142,7 @@ fn an_event_without_a_version_is_read_again_and_counted_once() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+    let Some(Ok((read, _))) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
         panic!("not read")
     };
     assert_eq!(read.events.len(), 1);
@@ -1115,7 +1169,7 @@ fn an_event_the_stretch_no_longer_lists_takes_no_place() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
-    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+    let Some(Ok((read, _))) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
         panic!("not read")
     };
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);

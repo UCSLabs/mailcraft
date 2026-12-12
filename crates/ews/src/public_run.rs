@@ -384,7 +384,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         continue;
                     }
                     match self.read_events(&folder, &picked.id, from, to, true, known, &mut share).await {
-                        Ok(download) => {
+                        Ok((download, _)) => {
                             events.take(&download.events);
                             if !download.complete && share.spent() {
                                 cut_calendars.push(short());
