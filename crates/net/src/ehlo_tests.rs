@@ -138,3 +138,41 @@ fn a_message_from_another_sender_address_greets_with_the_account_own_domain() {
         assert_eq!(world.delivered[0].from, "support@product.example");
     });
 }
+
+const BAD_HELO: &str = "550 Bad HELO - Host impersonating domain name";
+
+#[test]
+fn a_server_that_refuses_the_domain_as_a_greeting_is_greeted_with_the_literal() {
+    // #2632.
+    with_tls(|config| {
+        let smtp = Fake::smtp(SmtpWorld { tls: handshake(config.clone()), refuse_named_hello: BAD_HELO.into(), ..smtp_world() });
+        assert_eq!(send(&over(Security::Tls, &smtp), PASSWORD, &hello()), Ok(()));
+        {
+            let world = smtp.world();
+            assert_eq!(world.log[..3], ["EHLO example.org", "HELO example.org", "EHLO [127.0.0.1]"]);
+            assert_eq!(world.delivered.len(), 1);
+        }
+        // The greeting after STARTTLS too.
+        let upgrade = handshake(config);
+        let smtp = Fake::smtp(SmtpWorld { offer_starttls: true, starttls_upgrade: upgrade, refuse_named_hello: BAD_HELO.into(), ..smtp_world() });
+        assert_eq!(send(&over(Security::StartTls, &smtp), PASSWORD, &hello()), Ok(()));
+        let world = smtp.world();
+        assert_eq!(world.log[..5], ["EHLO [127.0.0.1]", "STARTTLS", "EHLO example.org", "HELO example.org", "EHLO [127.0.0.1]"]);
+        assert_eq!(world.delivered.len(), 1);
+    });
+    let smtp = Fake::smtp(SmtpWorld { refuse_named_hello: BAD_HELO.into(), ..smtp_world() });
+    assert_eq!(test_account(&over(Security::None, &smtp), PASSWORD), Ok(()));
+}
+
+#[test]
+fn a_server_that_says_later_to_the_domain_is_not_greeted_with_the_literal() {
+    // It may take the literal and throw the mail away (#1885): the mail waits instead.
+    with_tls(|config| {
+        let smtp = Fake::smtp(SmtpWorld { tls: handshake(config), refuse_named_hello: "451 4.3.2 try again later".into(), ..smtp_world() });
+        let said = send(&over(Security::Tls, &smtp), PASSWORD, &hello()).unwrap_err().to_string();
+        assert!(said.contains("451 4.3.2"), "{said}");
+        let world = smtp.world();
+        assert!(world.log.contains(&"EHLO example.org".to_string()) && !world.log.iter().any(|l| l.contains("[127.0.0.1]")), "{:?}", world.log);
+        assert!(world.delivered.is_empty());
+    });
+}

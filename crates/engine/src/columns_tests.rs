@@ -90,6 +90,29 @@ fn attachment_and_flag_sorts_reverse_and_keep_pins_on_top() {
     }
 }
 
+/// #2290: an index of v0.17.1 says nothing of a part on disk, one of the builds after it says
+/// `meetingWhenKept`, and a later one may name a kind this one doesn't have. Each opens, and the
+/// part is a file until it is read; the kinds this one writes come back.
+#[test]
+fn an_index_that_names_no_kind_of_meeting_leaves_the_paperclip() {
+    use mailcraft_model::{ContentRef, MeetingMail, Message};
+    let read = |more: Value| {
+        let mut part = json!({"name": "invite.ics", "mime": "text/calendar", "data": ""});
+        part.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let part: Attachment = serde_json::from_value(part).unwrap();
+        let m = Message { attachments: vec![Attachment { kept: Some(ContentRef { sha256: [7; 32], len: 2_000 }), ..part }], ..Default::default() };
+        (meeting_mail(&m.attachments[0]), has_files(&m))
+    };
+    for old in
+        [json!({}), json!({"meetingWhenKept": true}), json!({"keptMeeting": "moved"}), json!({"keptMeeting": true}), json!({"keptMeeting": null})]
+    {
+        assert_eq!(read(old.clone()), (None, true), "{old}");
+    }
+    for kind in [MeetingMail::Request, MeetingMail::Cancelled, MeetingMail::Accepted, MeetingMail::Declined, MeetingMail::Tentative] {
+        assert_eq!(read(json!({"keptMeeting": kind})), (Some(kind), false));
+    }
+}
+
 #[test]
 fn an_invitations_calendar_part_is_not_a_file() {
     use mailcraft_model::Message;

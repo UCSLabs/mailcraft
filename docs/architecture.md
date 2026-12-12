@@ -343,6 +343,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 | 2026-11-28 | patch | #1522: `jmap` listens to the session's event source for push (`push`, the event stream format read without I/O) |
 | 2026-11-23 | patch | `html` decides which of a message's bodies the reading pane shows (`shows_html`, `shown_text`), for the pane and every reader; `model` uses it (`Message::shown_text`), a fifth exception to the layers; one search or one step of the word index works out what bodies show within a budget |
 | 2026-11-23 | minor | #1797: the layer table lists `spell`, the built-in US English spelling checker (L0, no workspace crate) |
+| 2026-11-22 | patch | `proto` signs in with SASL OAUTHBEARER too; `net` signs in with an own identity provider and finds its addresses (`oauth::discovery`), and holds an identity token from it to the issuer and client id its settings name |
 | 2026-11-20 | patch | Zimbra credential keys use a versioned namespace; unversioned experimental and address-only legacy entries are not adopted or removed automatically |
 | 2026-11-20 | minor | M6 (#1014): the desktop app runs `jmap` over `mailcraft_net::https` |
 | 2026-11-17 | patch | MB3.18: `host` holds the calendar's and the to-dos' jobs in flight (`calendar_job`, `tasks_job`), driven by the desktop and the phone alike |

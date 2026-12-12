@@ -218,6 +218,50 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn the_first_frame_checks_shared_addresses_before_running_waiting_rules() {
+    use mailcraft_model::{Account, AccountKind, FlagStatus, FolderKind, Message, RuleWaiting, RulesWaiting, Security, Server};
+
+    let mut session = Session::empty();
+    let email = "owner@example.org";
+    let added = session.run("account.add", &json!({"email": email, "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let second = Account {
+        kind: AccountKind::Imap,
+        email: email.into(),
+        incoming: Some(Server { host: "imap.example.net".into(), port: 993, security: Security::Tls }),
+        ..Default::default()
+    };
+    session.mailbox.add_account(second);
+    let inbox = session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let added = session
+        .run(
+            "rules.add",
+            &json!({"name": "Flag reports", "conditions": [{"type": "subjectContains", "value": "Weekly report"}], "actions": [{"type": "flag"}]}),
+        )
+        .unwrap();
+    let rule = added["id"].as_u64().unwrap();
+    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+    let message = Message { account, folder: inbox, subject: "Weekly report".into(), rules_waiting: Some(Box::new(waiting)), ..Default::default() };
+    let id = session.mailbox.add_message(message).unwrap();
+    session.rule_period = std::time::Duration::ZERO;
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    let ctx = egui::Context::default();
+    app.logic(&ctx);
+    assert!(app.is_unconfirmed());
+    let held = app.session.mailbox.message(id).unwrap();
+    assert_ne!(held.flag, FlagStatus::Flagged);
+    assert!(held.rules_waiting.is_some());
+
+    assert_eq!(app.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    app.logic(&ctx);
+    let confirmed = app.session.mailbox.message(id).unwrap();
+    assert_eq!(confirmed.flag, FlagStatus::Flagged);
+    assert!(confirmed.rules_waiting.is_none());
+}
+
 /// A mailbox file with one account at `imap.example.org` whose calendars are at `home`, written
 /// under a folder of its own (`crafted` with calendar and contacts servers, #2280).
 fn crafted_dav(name: &str, home: &str) -> (PathBuf, PathBuf) {
