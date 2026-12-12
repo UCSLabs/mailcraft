@@ -74,7 +74,13 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
                             }
                         }
                         let style = line_style(&line.block);
-                        let gap = if block.beside { spaces(&block.aside.gap, breaks) } else { broken(line.blank) };
+                        // (After a break that ended the line, the white space before it too: a
+                        // space typed after the break.)
+                        let gap = match block.beside {
+                            true => spaces(&block.aside.gap, breaks),
+                            false if line.blank => String::new(),
+                            false => broken(false) + &spaces(&block.aside.gap, breaks),
+                        };
                         push_text(&mut line.block.spans, &gap, style);
                         join(&mut line.block.spans, Some(picture));
                         line.blank = false;
@@ -106,9 +112,13 @@ fn place_in(blocks: Vec<Block>, ask: &mut dyn FnMut(&Attached<'_>) -> Option<u32
         let joins = block.beside || (breaks && block.aside.broke);
         match out.last_mut().filter(|_| text && joins && open) {
             Some(line) => {
+                // (A break that ended the line is in the line's look, not the text's after it.)
+                let break_look = line_style(&line.block);
                 let mut spans = std::mem::take(&mut line.block.spans);
-                let gap = if block.beside { spaces(&block.aside.gap, breaks) } else { broken(line.blank) };
-                push_text(&mut spans, &gap, block.spans.first().map(look_of).unwrap_or_default());
+                match block.beside {
+                    true => push_text(&mut spans, &spaces(&block.aside.gap, breaks), block.spans.first().map(look_of).unwrap_or_default()),
+                    false => push_text(&mut spans, &broken(line.blank), break_look),
+                }
                 join(&mut spans, std::mem::take(&mut block.spans));
                 if line.made {
                     // A line a picture started is what the text that goes on in it is (a list
@@ -205,11 +215,12 @@ fn further(kind: &BlockKind) -> BlockKind {
 }
 
 /// What the hook is asked about the picture `block` is: its address without `cid:` when it is an
-/// attached one; the bytes the pane decoded (and no address) when it is written into the HTML as
-/// a PNG, JPEG, GIF or WebP file. `None` for any other picture, a placeholder or an SVG included.
+/// attached one; the bytes the pane decoded (and no address) when it is written into the HTML (a
+/// PNG, JPEG, GIF or WebP file, or an SVG the pane draws: [`Attached::data`]). `None` for any
+/// other picture, a placeholder included.
 fn attached_of(block: &Block) -> Option<(&str, Option<&Picture>)> {
     match &block.kind {
-        BlockKind::Image { data: Some(picture), .. } => crate::data::is_picture(picture).then_some(("", Some(picture))),
+        BlockKind::Image { data: Some(picture), .. } => Some(("", Some(picture))),
         BlockKind::Image { src, .. } => src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)).map(|cid| (cid, None)),
         _ => None,
     }

@@ -385,7 +385,8 @@ pub struct ImgRef {
     /// The `alt` it was written with.
     pub alt: String,
     /// A picture written into the HTML (`data:`): its bytes as the reading pane decoded them, a
-    /// PNG, JPEG, GIF or WebP within the pane's caps; `cid` is then empty.
+    /// PNG, JPEG, GIF or WebP, or an SVG the pane draws, within the pane's caps (whoever claims
+    /// one checks its kind); `cid` is then empty.
     pub data: Option<std::sync::Arc<Vec<u8>>>,
 }
 

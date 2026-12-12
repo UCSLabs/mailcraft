@@ -296,7 +296,9 @@ pub fn parse_text_with_tables(html: &str, own_link: Option<fn(&str) -> Option<St
 pub struct Attached<'a> {
     pub cid: &'a str,
     /// A picture written into the HTML: what the pane decoded (a PNG, JPEG, GIF or WebP by its
-    /// own bytes, within the caps). Never one the pane left a placeholder for.
+    /// own bytes, or an SVG the pane draws, within the caps), so that it is asked about where it
+    /// stands; whoever takes one checks its kind (a message or a signature takes no SVG, and its
+    /// line goes on as for any picture refused). Never one the pane left a placeholder for.
     pub data: Option<&'a data::Picture>,
     pub alt: &'a str,
     pub width: Option<u16>,

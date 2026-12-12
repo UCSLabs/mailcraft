@@ -368,3 +368,24 @@ fn a_signature_picture_deleted_and_another_pasted_have_two_ids() {
     run(&mut s, "edit.paste", json!({"html": copied(&png()), "text": "Avery Quinn"}));
     assert!(ids(&s).iter().all(|id| !held.contains(id)), "{held:?} {:?}", ids(&s));
 }
+
+/// A picture written into a paste as SVG, which the reading pane may draw, is never kept (a
+/// message takes no SVG), and the line it stood in goes on as for any picture refused: the text
+/// around it is one paragraph, in a message in HTML and in a plain-text one alike.
+#[test]
+fn an_svg_written_into_a_paste_is_left_out_and_its_line_goes_on() {
+    let html = r#"<p>A<img alt="Logo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%228%22%20height%3D%228%22%2F%3E">B</p>"#;
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
+    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "edit.paste", json!({"html": html}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.pictures.is_empty() && c.body.text().pictures().is_empty());
+    // (Its signature follows.)
+    assert_eq!(c.body.text().text().lines().next(), Some("AB"));
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
+    run(&mut s, "compose.set", json!({"format": "plain"}));
+    run(&mut s, "edit.paste", json!({"html": html}));
+    assert_eq!(s.compose.as_ref().unwrap().body.text().text().lines().next(), Some("AB"));
+}

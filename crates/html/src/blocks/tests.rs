@@ -1767,8 +1767,7 @@ fn pictures_among(blocks: &[Block], cids: &mut Vec<String>, others: &mut usize) 
     for b in blocks {
         match &b.kind {
             // (One written into the HTML is asked about by its bytes, with no address.)
-            BlockKind::Image { data: Some(picture), .. } if crate::data::is_picture(picture) => cids.push(String::new()),
-            BlockKind::Image { data: Some(_), .. } => *others += 1,
+            BlockKind::Image { data: Some(_), .. } => cids.push(String::new()),
             BlockKind::Image { src, .. } => match src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)) {
                 Some(cid) => cids.push(cid.to_string()),
                 None => *others += 1,
@@ -1783,7 +1782,7 @@ fn pictures_among(blocks: &[Block], cids: &mut Vec<String>, others: &mut usize) 
 /// HTML that the pane decoded.
 fn asked_about(b: &Block) -> bool {
     match &b.kind {
-        BlockKind::Image { data: Some(picture), .. } => crate::data::is_picture(picture),
+        BlockKind::Image { data: Some(_), .. } => true,
         BlockKind::Image { src, .. } => src.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("cid:")),
         _ => false,
     }
@@ -1990,6 +1989,8 @@ fn shown(blocks: &[Block], pane: bool, breaks: bool, take: &mut dyn FnMut() -> b
                 // (Of the composer's line: what came after any other picture, which stands apart.)
                 if shows.iter().rev().take_while(|s| !matches!(s, Shows::Other)).any(|s| matches!(s, Shows::Taken | Shows::Char(..))) {
                     shows.push(Shows::Break);
+                    // (And the white space after the break, before a picture.)
+                    shows.extend(b.aside.gap.chars().filter(|c| *c != '\r').map(|c| if c == '\n' { Shows::Break } else { Shows::Space }));
                 }
                 return;
             }
@@ -2752,20 +2753,4 @@ fn a_line_of_pictures_is_what_the_text_after_a_picture_not_asked_about_in_it_is(
         let differs = hook_differs(&html);
         assert!(differs.is_none(), "{differs:?}");
     }
-}
-
-/// A picture written into the HTML as SVG, which the pane may draw, is never offered to the hook:
-/// what it is asked about is a PNG, JPEG, GIF or WebP file. It stays the pane's picture.
-#[test]
-fn an_svg_written_into_the_html_is_never_asked_about() {
-    let svg = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiLz4=";
-    let html = format!("<div>a<img src=\"data:image/svg+xml;base64,{svg}\" alt=\"S\">b</div>");
-    let pane = parse(&html);
-    assert!(pane.iter().any(|b| matches!(&b.kind, BlockKind::Image { data: Some(_), .. })), "{pane:?}");
-    let mut asked = 0;
-    parse_text_with(&html, &mut |_| {
-        asked += 1;
-        Some(7)
-    });
-    assert_eq!(asked, 0);
 }

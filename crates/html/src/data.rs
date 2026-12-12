@@ -243,7 +243,7 @@ fn base64(text: &str, size: usize) -> Option<Vec<u8>> {
 }
 
 /// Whether the bytes are a PNG, JPEG, GIF or WebP, by how each begins.
-pub(crate) fn is_picture(bytes: &[u8]) -> bool {
+fn is_picture(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         || bytes.starts_with(&[0xff, 0xd8, 0xff])
         || bytes.starts_with(b"GIF87a")

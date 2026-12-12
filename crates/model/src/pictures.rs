@@ -88,13 +88,14 @@ pub fn add(
     alt: Option<&str>,
     width: Option<u16>,
 ) -> Result<u32, ModelError> {
-    // (Let go of only when that makes room: else undo could no longer bring them back.)
+    // (Let go of only when the new one then goes in, with an id to give it: else undo could no
+    // longer bring them back.)
+    let id = FIRST_ID.checked_add(*seq).ok_or_else(|| ModelError::Invalid("this message has had as many pictures as it can".into()))?;
     if check(pictures, &data).is_err() {
         check_among(pictures.iter().filter(|p| held.contains(&p.id)), &data)?;
         pictures.retain(|p| held.contains(&p.id));
     }
     let mime = check(pictures, &data)?;
-    let id = FIRST_ID.checked_add(*seq).ok_or_else(|| ModelError::Invalid("this message has had as many pictures as it can".into()))?;
     *seq = seq.saturating_add(1);
     pictures.push(Picture {
         id,

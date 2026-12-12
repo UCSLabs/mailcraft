@@ -171,6 +171,8 @@ fn a_manual_break_beside_a_picture_comes_back_with_a_draft() {
         vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain("after")],
         vec![Run::plain("before"), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
         vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
+        // (A space typed after the break, before a picture.)
+        vec![Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK} ")), Run::picture(7, Style::default())],
         vec![
             Run::plain(format!("one{LINE_BREAK}")),
             Run::picture(7, Style::default()),
@@ -185,4 +187,19 @@ fn a_manual_break_beside_a_picture_comes_back_with_a_draft() {
         assert_eq!(back.text(), t.text(), "{html}");
         assert!(back.text().contains(OBJECT));
     }
+}
+
+#[test]
+fn a_manual_break_after_a_picture_keeps_its_own_look_before_a_bold_caption() {
+    let bold = Style { bold: true, ..Style::default() };
+    let t = RichText::from_paragraphs(vec![Paragraph::new(
+        vec![Run::picture(7, Style::default()), Run::plain(LINE_BREAK.to_string()), Run { style: bold, ..Run::plain("caption") }],
+        ListKind::None,
+    )]);
+    let html = to_html_with(&t, &|id| (id == 7).then(|| Img { content_id: "p7".into(), width: None, alt: "P".into() }));
+    let back = from_html_with_pictures(&html, &mut |img| (img.cid == "p7").then_some(7));
+    assert_eq!(back.text(), t.text(), "{html}");
+    let runs = &back.paragraphs()[0].runs;
+    let brk = runs.iter().find(|r| r.text.contains(LINE_BREAK)).expect("the break");
+    assert!(!brk.style.bold, "{html}: {runs:?}");
 }

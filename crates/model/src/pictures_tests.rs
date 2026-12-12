@@ -115,3 +115,17 @@ fn a_message_has_its_own_caps_and_a_signatures_are_unchanged() {
         (256 * 1024, 512 * 1024, 10, 600)
     );
 }
+
+#[test]
+fn a_picture_the_text_let_go_is_kept_when_no_id_is_left_for_a_new_one() {
+    // As many pictures as a message holds, one let go of (a cut, for undo), and no id left to give.
+    let (mut list, mut seq, mut held) = (Vec::new(), 0, HashSet::new());
+    for _ in 0..MAX_PICTURES {
+        let id = add(&mut list, &mut seq, &held, "p.png", png(8), None, None).unwrap();
+        held.insert(id);
+    }
+    held.remove(&FIRST_ID);
+    seq = u32::MAX;
+    assert!(add(&mut list, &mut seq, &held, "q.png", png(8), None, None).is_err());
+    assert!(list.iter().any(|p| p.id == FIRST_ID), "the cut one is still there for undo");
+}
