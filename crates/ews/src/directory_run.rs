@@ -56,25 +56,45 @@ const MAX_CONTACT_BATCHES: usize = mailcraft_model::remote::MAX_CONTACTS.div_cei
 /// budget is spent, what is left is not read and no folder's list is taken as whole.
 const MAX_CONTACTS_RUN: usize = 10_000;
 const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
+/// (Id/key pairs of first-pass listings the run may hold for its continuation pass; a listing
+/// past what's left keeps its book incomplete rather than costing the run its memory.)
+const MAX_LISTING_RETAIN: usize = 10_000;
 
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
-struct ContactsRoom {
+pub(crate) struct ContactsRoom {
     contacts: usize,
     bytes: usize,
+    /// What the account's own books leave standing for the public ones the owner picked: each
+    /// pick gets its first read even when the own books are large (#1270 review).
+    reserve_contacts: usize,
+    reserve_bytes: usize,
 }
 
 impl ContactsRoom {
-    fn new() -> ContactsRoom {
-        ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
+    /// The run's room for contacts; `public_books` address books the owner picked share half of
+    /// it between them, kept back from the account's own books.
+    pub(crate) fn new(public_books: usize) -> ContactsRoom {
+        let (reserve_contacts, reserve_bytes) = if public_books == 0 { (0, 0) } else { (MAX_CONTACTS_RUN / 2, MAX_CONTACT_BYTES_RUN / 2) };
+        ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN, reserve_contacts, reserve_bytes }
+    }
+
+    /// A room of exact parts, for tests that need the run to run out at a known contact.
+    #[cfg(test)]
+    pub(crate) fn sized(contacts: usize, bytes: usize) -> ContactsRoom {
+        ContactsRoom { contacts, bytes, reserve_contacts: 0, reserve_bytes: 0 }
     }
 
     /// Take one contact's room: false when the run has read enough, and then the room is spent
-    /// whole, so that nothing more is read in this run.
-    fn spend(&mut self, contact: &RemoteContact) -> bool {
+    /// whole, so that nothing more is read in this run. The account's own reads (`own`) stop
+    /// where the picked public books' share begins.
+    pub(crate) fn spend(&mut self, contact: &RemoteContact, own: bool) -> bool {
         let bytes = kept_bytes(contact);
         if self.contacts == 0 || bytes > self.bytes {
             self.contacts = 0;
+            return false;
+        }
+        if own && (self.contacts.saturating_sub(1) < self.reserve_contacts || self.bytes.saturating_sub(bytes) < self.reserve_bytes) {
             return false;
         }
         self.contacts = self.contacts.saturating_sub(1);
@@ -82,14 +102,94 @@ impl ContactsRoom {
         true
     }
 
+    /// The room one of `books` reads may take: each picked book gets a share, so a large one
+    /// can't leave the later picks empty (#1270 review).
+    pub(crate) fn share(&self, books: usize) -> (usize, usize) {
+        let books = books.max(1);
+        (self.contacts.checked_div(books).unwrap_or(0), self.bytes.checked_div(books).unwrap_or(0))
+    }
+
+    /// A contact kept is not kept after all: its place and bytes are free again.
+    pub(crate) fn free(&mut self, contact: &RemoteContact) {
+        self.contacts = self.contacts.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(kept_bytes(contact));
+    }
+
+    /// Room to read the contacts `old` (id and bytes held) again: their own places and no other,
+    /// with their bytes and those still free.
+    fn places_of(&self, old: &std::collections::HashMap<String, usize>) -> ContactsRoom {
+        let bytes = old.values().fold(self.bytes, |sum, bytes| sum.saturating_add(*bytes));
+        ContactsRoom { contacts: old.len(), bytes, reserve_contacts: 0, reserve_bytes: 0 }
+    }
+
+    /// Put what was read again in the old copies' place and count the difference; one that
+    /// doesn't fit leaves the old copy, with its room. With the read `whole`, one that didn't
+    /// come is gone from the server. Answers whether everything is now as the server has it.
+    pub(crate) fn adopt(
+        &mut self,
+        kept: &mut Vec<RemoteContact>,
+        old: &std::collections::HashMap<String, usize>,
+        fresh: Vec<RemoteContact>,
+        whole: bool,
+    ) -> bool {
+        let came: std::collections::HashSet<String> = fresh.iter().map(|c| c.id.clone()).collect();
+        if whole {
+            kept.retain(|c| {
+                let gone = old.contains_key(&c.id) && !came.contains(&c.id);
+                if gone {
+                    self.free(c);
+                }
+                !gone
+            });
+        }
+        let at: std::collections::HashMap<String, usize> = kept.iter().enumerate().map(|(i, c)| (c.id.clone(), i)).collect();
+        let mut fitted = true;
+        // (Those that shrink first: what they free is there for those that grow.)
+        let mut fresh = fresh;
+        let grows = |c: &RemoteContact| kept_bytes(c) > old.get(&c.id).copied().unwrap_or(0);
+        fresh.sort_by_key(grows);
+        for contact in fresh {
+            let Some(held) = at.get(&contact.id).and_then(|i| kept.get_mut(*i)) else { continue };
+            let before = kept_bytes(held);
+            let after = kept_bytes(&contact);
+            if after > self.bytes.saturating_add(before) {
+                fitted = false;
+                continue;
+            }
+            self.bytes = self.bytes.saturating_add(before).saturating_sub(after);
+            *held = contact;
+        }
+        whole && fitted
+    }
+
+    /// What the room still holds: an increase of this over a round is room a replacement or a
+    /// confirmed deletion handed back — progress even when no contact came in (#1270 review).
+    pub(crate) fn spare(&self) -> (usize, usize) {
+        (self.contacts, self.bytes)
+    }
+
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
-    fn spent(&self) -> bool {
+    pub(crate) fn spent(&self) -> bool {
         self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
+    }
+
+    /// The picked public books have had their turn: what was kept back for them comes back to
+    /// the account's own reads (#1270 review).
+    pub(crate) fn release(&mut self) {
+        self.reserve_contacts = 0;
+        self.reserve_bytes = 0;
+    }
+
+    /// Whether the account's own reads have taken all their books may take: what the run holds
+    /// now belongs to the picked public books, and listing another own book would only ask for
+    /// contacts it can't keep (#1270 review).
+    pub(crate) fn own_spent(&self) -> bool {
+        self.contacts <= self.reserve_contacts || self.bytes.saturating_sub(self.reserve_bytes) < kept_bytes(&RemoteContact::default())
     }
 }
 /// The bytes a contact holds: every string kept of it, each with what a string itself takes.
-fn kept_bytes(c: &RemoteContact) -> usize {
+pub(crate) fn kept_bytes(c: &RemoteContact) -> usize {
     let names = [&c.id, &c.change_key, &c.display_name, &c.first, &c.middle, &c.last, &c.nickname, &c.company, &c.title, &c.department, &c.notes];
     let labeled = c.emails.iter().chain(&c.phones).flat_map(|e| [&e.label, &e.value]);
     let addresses = c.addresses.iter().flat_map(|a| [&a.label, &a.street, &a.city, &a.region, &a.postal_code, &a.country]);
@@ -110,18 +210,70 @@ const MAX_EVENT_BYTES_RUN: usize = 64 * 1024 * 1024;
 pub(crate) struct EventsRoom {
     events: usize,
     bytes: usize,
+    /// What the account's own calendars leave for the picked public ones.
+    reserve_events: usize,
+    reserve_bytes: usize,
+    /// An event didn't fit: nothing more is taken until room is handed back. (What is left is
+    /// still counted, for the reads that come after.)
+    full: bool,
 }
 
 impl EventsRoom {
     pub(crate) fn new() -> EventsRoom {
-        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN }
+        EventsRoom { events: MAX_EVENTS_RUN, bytes: MAX_EVENT_BYTES_RUN, reserve_events: 0, reserve_bytes: 0, full: false }
+    }
+
+    /// The tests' room: exactly `events` events and `bytes` bytes, nothing kept back.
+    #[cfg(test)]
+    pub(crate) fn for_tests(events: usize, bytes: usize) -> EventsRoom {
+        EventsRoom { events, bytes, ..EventsRoom::new() }
+    }
+
+    /// The run's room with a quarter kept back for the picked public calendars: own calendars
+    /// are read first on every run, and full ones would otherwise leave the picks unread for
+    /// good (#1365 review). [`EventsRoom::release`] hands it over.
+    pub(crate) fn keeping_back(public_calendars: usize) -> EventsRoom {
+        let (reserve_events, reserve_bytes) = if public_calendars == 0 { (0, 0) } else { (MAX_EVENTS_RUN / 4, MAX_EVENT_BYTES_RUN / 4) };
+        EventsRoom { reserve_events, reserve_bytes, ..EventsRoom::new() }
+    }
+
+    /// Give back the room of events that aren't kept any more — read again, or dropped. The
+    /// room comes back for what comes after; a run cut short by the budget says so by staying
+    /// full, which the caller restores when the cut was the reason (#1365 review).
+    pub(crate) fn give_back(&mut self, events: &[RemoteEvent]) {
+        self.events = self.events.saturating_add(events.len());
+        self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_add);
+        self.full = false;
+    }
+
+    /// What one of `calendars` reads may take of what is left.
+    pub(crate) fn share(&self, calendars: usize) -> EventsRoom {
+        let calendars = calendars.max(1);
+        EventsRoom {
+            events: self.events.checked_div(calendars).unwrap_or(0),
+            bytes: self.bytes.checked_div(calendars).unwrap_or(0),
+            ..EventsRoom::new()
+        }
+    }
+
+    /// Take the room of events read with a share of this one.
+    pub(crate) fn take(&mut self, events: &[RemoteEvent]) {
+        self.events = self.events.saturating_sub(events.len());
+        self.bytes = events.iter().map(event_bytes).fold(self.bytes, usize::saturating_sub);
+    }
+
+    /// The own calendars are read: what was kept back is the public calendars' now.
+    pub(crate) fn release(&mut self) {
+        self.reserve_events = 0;
+        self.reserve_bytes = 0;
+        self.full = false;
     }
 
     /// Take one event's room: false when the run has read enough, and then the room is spent
     /// whole, so that nothing more is read in this run.
     fn spend(&mut self, event: &RemoteEvent) -> bool {
-        if self.events == 0 || !self.spend_bytes(event_bytes(event)) {
-            self.events = 0;
+        if self.full || self.events <= self.reserve_events || !self.spend_bytes(event_bytes(event)) {
+            self.full = true;
             return false;
         }
         self.events = self.events.saturating_sub(1);
@@ -131,10 +283,25 @@ impl EventsRoom {
     /// Take `bytes` more of what is kept of events already taken: false when they don't fit,
     /// and then the room is spent whole.
     fn spend_bytes(&mut self, bytes: usize) -> bool {
-        if bytes > self.bytes {
-            self.events = 0;
+        if bytes > self.bytes.saturating_sub(self.reserve_bytes) {
+            self.full = true;
             return false;
         }
+        self.bytes = self.bytes.saturating_sub(bytes);
+        true
+    }
+
+    /// Take the room of an event back that stepped aside for its copy: the capacity decides
+    /// here, not the stop flag - the room the step aside freed is real room, and a copy that
+    /// failed for the byte budget must not cost the master its place. The stop flag stays for
+    /// what comes after; the caller keeps saying the read isn't whole when the copy failed
+    /// (#1270 review).
+    fn restore(&mut self, event: &RemoteEvent) -> bool {
+        let bytes = event_bytes(event);
+        if self.events <= self.reserve_events || bytes > self.bytes.saturating_sub(self.reserve_bytes) {
+            return false;
+        }
+        self.events = self.events.saturating_sub(1);
         self.bytes = self.bytes.saturating_sub(bytes);
         true
     }
@@ -142,8 +309,20 @@ impl EventsRoom {
     /// Whether no event at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
-        self.events == 0 || self.bytes < event_bytes(&RemoteEvent::default())
+        self.full || self.events <= self.reserve_events || self.bytes.saturating_sub(self.reserve_bytes) < event_bytes(&RemoteEvent::default())
     }
+}
+
+/// A calendar a share of the run's room cut short or left unread: what it takes to read it again.
+pub(crate) struct CutCalendar {
+    pub(crate) folder: FolderInfo,
+    /// The id its events go by.
+    pub(crate) calendar: String,
+    /// The group of its download (empty: the account's own).
+    pub(crate) group: String,
+    pub(crate) from: i64,
+    pub(crate) to: i64,
+    pub(crate) plain: bool,
 }
 
 /// The bytes an event holds: the event itself, and every string and list kept of it.
@@ -186,6 +365,10 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -210,6 +393,9 @@ pub async fn sync_directory<E: HttpExchange>(
             }
         }
     }
+    // (A listing asked for that the run never came to is one that couldn't be made, not one
+    // still on its way.)
+    out.public_browsed |= request.browse_public;
     out.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     out
 }
@@ -286,20 +472,89 @@ impl<E: HttpExchange> Run<'_, E> {
                 return Err(Asked::Stop(stop));
             }
         }
+        // (What one run may hold of events, shared by the account's own calendars and the picked
+        // public ones: two budgets would let one run hold twice what one run may (#1270 review).)
+        let public_calendars = picked_calendars(request);
+        let mut events_room = EventsRoom::keeping_back(public_calendars);
+        let mut cut_calendars: Vec<CutCalendar> = Vec::new();
+        // (The account's own calendars the capped list couldn't hold, by their ids: a picked
+        // public folder may not stand for one of them either, listed here or not (#1270 review).)
+        let mut own_unlisted: Vec<String> = Vec::new();
+        // (Whether nothing but the room left the calendar list short of whole.)
+        let mut only_room = false;
         // The account's calendars: a refused or changed item is then read as the server has it.
         if request.calendars {
-            match self.read_calendars(request, mailbox, out).await {
-                Ok(()) => {}
+            match self.read_calendars(request, mailbox, out, &mut events_room, &mut cut_calendars, &mut own_unlisted).await {
+                Ok(room_alone) => only_room = room_alone,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the calendars from the server".to_owned()),
             }
         }
-        // The account's address books, the same way.
+        events_room.release();
+        // The account's address books, the same way. (What one run holds of contacts: the account's
+        // own books and the picked public ones share one room, as the account's own books do.)
+        let public_books = if request.contacts {
+            request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Contacts).count()
+        } else {
+            0
+        };
+        let mut room = ContactsRoom::new(public_books);
+        let mut main_remote: Option<String> = None;
+        let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         if request.contacts {
-            match self.read_contacts(request, mailbox, out).await {
-                Ok(()) => {}
+            match self.read_contacts(request, mailbox, out, &mut room, public_books > 0).await {
+                Ok((main, listed)) => {
+                    main_remote = main;
+                    first_listed = listed;
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
+            }
+        }
+        // The public folders' calendars and books the owner picked, and their listing when asked.
+        if mailbox.is_none() {
+            // (Only the calendars the public phase left short keep the list short of whole for
+            // the retry: the books' troubles are said, but say nothing about the calendar
+            // inventory (#1365 review).)
+            let cal_short = self.public_folders(request, out, &mut room, &mut events_room, &own_unlisted).await?;
+            only_room &= !cal_short;
+        }
+        // (The share of events kept for the public calendars is no longer needed: what they left
+        // goes to the own calendars it cut short. A room the public phase filled is no reason to
+        // skip the retries: each one first credits the download its read would replace and only
+        // then asks for room - a smaller copy on the server can fit in the old charge's place
+        // (#1365 review).)
+        if public_calendars > 0 && !cut_calendars.is_empty() {
+            if let Err(Asked::Stop(stop)) = self.read_calendars_again(request, out, &mut events_room, &cut_calendars).await {
+                return Err(Asked::Stop(stop));
+            }
+            let whole = |cut: &CutCalendar| out.events.iter().any(|d| d.group.is_empty() && d.calendar == cut.calendar && d.complete);
+            if only_room
+                && cut_calendars.iter().all(whole)
+                && let Some(list) = &mut out.calendars
+            {
+                list.complete = true;
+            }
+        }
+        // (The reservation did its work: what the picked books left standing comes back to the
+        // account's own books, so an empty pick no longer keeps the last of every run's contacts
+        // unread. Only a run that kept a reservation back has anything to give back — with no
+        // picks the own books held the whole room from the start, and re-listing their short
+        // books would only ask the server again for what the room couldn't keep (#1270 review).)
+        if request.contacts && public_books > 0 && !room.spent() {
+            let short: Vec<String> = out
+                .contacts
+                .iter()
+                .filter(|d| d.account == request.account && !d.complete)
+                .filter_map(|d| d.folder.as_ref().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own).map(|f| f.id.clone()))
+                .collect();
+            if !short.is_empty() {
+                room.release();
+                if let Err(Asked::Stop(stop)) =
+                    self.read_own_continuation(request, mailbox, out, &mut room, &short, main_remote.as_deref(), &first_listed).await
+                {
+                    return Err(Asked::Stop(stop));
+                }
             }
         }
         Ok(())
@@ -424,18 +679,31 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
-    ) -> Result<(), Asked> {
+        room: &mut EventsRoom,
+        // The calendars the room cut short or left unread.
+        cut: &mut Vec<CutCalendar>,
+        // The calendars the capped list leaves out, by their ids: a public pick may not stand
+        // for one of them either (#1270 review).
+        unlisted: &mut Vec<String>,
+        // Answers whether nothing but the room left the list short of whole.
+    ) -> Result<bool, Asked> {
         let (default, folders, complete) = self.folders_of(DistinguishedFolder::Calendar, directory::CALENDAR_CLASS, mailbox).await?;
+        // (The picked public calendars go into the same list after these: their places are kept,
+        // or an account with as many calendars of its own would never show them.)
+        let places = mailcraft_model::remote::MAX_REMOTE_CALENDARS.saturating_sub(picked_calendars(request));
+        unlisted.extend(folders.iter().skip(places).map(|folder| folder.id.as_str().to_owned()));
         let mut list = CalendarsDownload {
             account: request.account,
             email: request.email.clone(),
-            complete: complete && folders.len() <= mailcraft_model::remote::MAX_REMOTE_CALENDARS,
+            complete: complete && folders.len() <= places,
             ..Default::default()
         };
+        let mut room_alone = list.complete;
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
-        let mut room = EventsRoom::new();
-        for folder in folders.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
+        let plain = mailbox.is_some();
+        let short = |folder: &FolderInfo, calendar: String| CutCalendar { folder: folder.clone(), calendar, group: String::new(), from, to, plain };
+        for folder in folders.iter().take(places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
             // the list names it by its real id, and `apply_calendars` makes its origin empty.)
@@ -452,13 +720,26 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The run holds as many events as one run may: this calendar is left unread, and
                 // no list is taken as whole, so nothing here is removed for not being read.)
                 list.complete = false;
+                cut.push(short(folder, remote_id));
                 continue;
             }
             let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
-            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut room).await {
+            // (Read against a copy of the room, committed only when the download is kept: what a
+            // read asked for and then lost — a series read, a view refused — must not leave the
+            // later calendars of this run short (#1365 review).)
+            let mut trial = *room;
+            match self.read_events(folder, &remote_id, from, to, mailbox.is_some(), known, &mut trial).await {
                 Ok(mut download) => {
+                    *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
+                    if !download.complete && room.spent() {
+                        // (Cut short: the list is not whole until this calendar's read is.)
+                        cut.push(short(folder, remote_id));
+                        list.complete = false;
+                    } else {
+                        room_alone &= download.complete;
+                    }
                     out.events.push(download);
                 }
                 Err(Asked::Stop(stop)) => {
@@ -468,32 +749,47 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (One calendar that can't be read keeps what is here of it; the others are read.)
                 Err(_) => {
                     list.complete = false;
+                    room_alone = false;
                     out.errors.push("Couldn't read a calendar from the server".to_owned());
                 }
             }
         }
-        if room.spent() {
-            list.complete = false;
-        }
+        // (The list of calendars is short of whole when one was left unread or its download cut
+        // short, both said above: a last read that spent the room whole changes nothing — every
+        // calendar is listed, and its events keep their own flag (#1365 review).)
         out.calendars = Some(list);
-        Ok(())
+        Ok(room_alone)
     }
 
     /// The account's contacts, folder by folder, into `out`. A folder whose contacts can't be
     /// read is said and left as it is here; the others are read. No list says the whole mailbox
     /// was read — when the folders or a folder's contacts aren't whole, its downloads say so.
+    /// The account's own books: what each brought, whether each is whole, and — for the short
+    /// ones and only when `keep_listings` — the ids its listing named, which the continuation
+    /// merges against (#1270 review). Without picked public books no continuation can run, and
+    /// the listings would only be held to nothing.
     async fn read_contacts(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
-    ) -> Result<(), Asked> {
+        room: &mut ContactsRoom,
+        keep_listings: bool,
+    ) -> Result<(Option<String>, std::collections::HashMap<String, Option<Vec<(String, String)>>>), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
+        // (Which folder physically stood under the Contacts name in this lookup: the one the
+        // main book, named by nothing of its own, stands for.)
+        let main_remote = default.as_ref().map(|f| f.id.as_str().to_owned());
         // (More folders than one read keeps: which are missing is not known, so no folder's list
         // may remove contacts here.)
         let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
         let mut listed_books: Vec<String> = Vec::new();
-        let mut room = ContactsRoom::new();
+        // (What the continuation pass may check books against: `Some` is a walked listing, `None`
+        // a book whose listing the run couldn't retain. A hostile server names tens of thousands
+        // of ids per book and fails every item read, and the run would otherwise hold every
+        // listing it walked while keeping no contact at all (#1270 review).)
+        let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
+        let mut retain = MAX_LISTING_RETAIN;
         for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
@@ -522,16 +818,28 @@ impl<E: HttpExchange> Run<'_, E> {
                 });
                 continue;
             }
-            match self.read_book(folder, mailbox, &mut room).await {
-                Ok((contacts, complete)) => out.contacts.push(ContactsDownload {
-                    account: request.account,
-                    email: request.email.clone(),
-                    complete: whole_books && complete,
-                    contacts,
-                    folder: Some(book),
-                    read_at: request.read_at,
-                    ..Default::default()
-                }),
+            match self.read_book(folder, mailbox, &mut *room).await {
+                Ok((contacts, complete, listed)) => {
+                    if keep_listings && !complete && !listed.is_empty() {
+                        if listed.len() <= retain {
+                            retain = retain.saturating_sub(listed.len());
+                            first_listed.insert(book.id.clone(), Some(listed));
+                        } else {
+                            // (Out of the run's metadata budget: the continuation can't check
+                            // this book against its first listing, and won't claim it whole.)
+                            first_listed.insert(book.id.clone(), None);
+                        }
+                    }
+                    out.contacts.push(ContactsDownload {
+                        account: request.account,
+                        email: request.email.clone(),
+                        complete: whole_books && complete,
+                        contacts,
+                        folder: Some(book),
+                        read_at: request.read_at,
+                        ..Default::default()
+                    });
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (One folder that can't be read keeps what is here of it; the others are read.)
                 Err(_) => out.errors.push("Couldn't read the contacts of a folder from the server".to_owned()),
@@ -542,16 +850,159 @@ impl<E: HttpExchange> Run<'_, E> {
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
+        Ok((main_remote, first_listed))
+    }
+
+    /// Read again the calendars a share of the room cut short, with what is left of it: one that
+    /// now brings more takes the cut read's place.
+    pub(crate) async fn read_calendars_again(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut EventsRoom,
+        cut: &[CutCalendar],
+    ) -> Result<(), Asked> {
+        for short in cut {
+            let at = out.events.iter().position(|d| d.group == short.group && d.calendar == short.calendar);
+            let had = at.and_then(|at| out.events.get(at)).map_or(&[][..], |d| d.events.as_slice());
+            let mut again = *room;
+            again.give_back(had);
+            if again.spent() {
+                continue;
+            }
+            let known: &[String] =
+                request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
+            self.route = self.routes.get(&short.calendar).cloned();
+            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await;
+            self.route = None;
+            let mut download = match read {
+                Ok(download) => download,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (The cut read stands.)
+                Err(_) => continue,
+            };
+            download.account = request.account;
+            download.email = request.email.clone();
+            download.group.clone_from(&short.group);
+            match at.and_then(|at| out.events.get_mut(at)) {
+                // (A complete retry stands for the whole stretch and replaces. An incomplete one
+                // may hold more events than the cut read yet have lost one of them - its answer
+                // says nothing about where that one went, so it replaces only when every held
+                // event is in it too (#1365 review), looked up in one set made of the retry's
+                // ids (#1270 review).)
+                Some(old) => {
+                    let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
+                    if !(download.complete
+                        || (download.events.len() > old.events.len() && old.events.iter().all(|held| fresh.contains(held.id.as_str()))))
+                    {
+                        // (The retry's list may not stand for the stretch, but a series its
+                        // by-name probe confirmed gone stands on its own: that is the server
+                        // saying the series is gone, whatever else the retry couldn't read
+                        // (#1270 review). The leaving copy's place comes back to the run's
+                        // room itself — the trial room's refund of the held events is thrown
+                        // away with the rejected retry, and the shared room still carries the
+                        // cut read's charges (#1270 review).)
+                        for said in &download.gone {
+                            if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
+                                old.events.retain(|held| held.id != *said);
+                                room.give_back(std::slice::from_ref(&held));
+                                if !old.gone.iter().any(|kept| kept == said) {
+                                    old.gone.push(said.clone());
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    // (A confirmed removal the retry says nothing about stands: the retry ran
+                    // out of room before that series, and its silence is no newer answer than
+                    // the first read's gone. A series the retry read as an item — back as a
+                    // series, or as a kind the merge hears of through its own removal — or
+                    // confirmed gone again supersedes it (#1270 review).)
+                    for confirmed in &old.gone {
+                        if !fresh.contains(confirmed.as_str()) && !download.gone.iter().any(|said| said == confirmed) {
+                            download.gone.push(confirmed.clone());
+                        }
+                    }
+                    *old = download;
+                }
+                None => out.events.push(download),
+            }
+            // (What is left goes on; that this read stopped is its own.)
+            *room = EventsRoom { full: false, ..again };
+        }
         Ok(())
     }
 
-    /// One contacts folder: its contacts, and whether the folder's whole list of them is here.
-    async fn read_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>, room: &mut ContactsRoom) -> Result<(Vec<RemoteContact>, bool), Asked> {
+    /// Read again the contacts of `kept` that `changed` names, each in its old copy's place.
+    /// Answers whether all of them are now as the server has them, and whether the room — not
+    /// the server — is why they aren't: a contact that outgrew its place while it was held can
+    /// fit once other books hand their bytes back (#1270 review).
+    pub(crate) async fn reread_contacts(
+        &mut self,
+        kept: &mut Vec<RemoteContact>,
+        changed: &[(String, String)],
+        room: &mut ContactsRoom,
+    ) -> Result<(bool, bool), Asked> {
+        if changed.is_empty() {
+            return Ok((true, false));
+        }
+        let named: std::collections::HashSet<&str> = changed.iter().map(|(id, _)| id.as_str()).collect();
+        let old: std::collections::HashMap<String, usize> =
+            kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
+        let mut places = room.places_of(&old);
+        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
+        let fitted = room.adopt(kept, &old, fresh, whole);
+        Ok((whole && fitted, (out_of_room || !fitted) && !hole))
+    }
+
+    /// One contacts folder: its contacts, whether the folder's whole list of them is here, and
+    /// the ids the listing named — what a later pass merges against, since a contact listed but
+    /// never brought is still a contact the book has.
+    async fn read_book(
+        &mut self,
+        folder: &FolderInfo,
+        mailbox: Option<&str>,
+        room: &mut ContactsRoom,
+    ) -> Result<(Vec<RemoteContact>, bool, Vec<(String, String)>), Asked> {
+        if room.own_spent() {
+            // (The own books have taken all their books may take: this one isn't listed either —
+            // the requests would fetch contacts the run can't keep, and what the run holds
+            // belongs to the picked public books (#1270 review).)
+            return Ok((Vec::new(), false, Vec::new()));
+        }
         // A list says only which contacts the folder has; each is then read whole.
+        let (ids, listed) = self.list_book(folder, mailbox).await?;
+        if room.spent() {
+            // (The run has read enough: the listed contacts are left, and the list is not whole.)
+            return Ok((Vec::new(), false, ids));
+        }
+        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        Ok((contacts, listed && whole, ids))
+    }
+
+    /// Which contacts one folder has, in its listing order, and whether the list is whole.
+    pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
         let mut ids: Vec<(String, String)> = Vec::new();
+        // (Where each listed id sits in `ids`: a listing that shifted between pages can name a
+        // contact again from further back than the expected repeat at the page end. One entry
+        // per id, and the newer version's key stands - a second entry would read the contact
+        // twice and spend a second place of the run's room on it, where another contact could
+        // still have fit, and repeats must not fill the listing cap either (#1365 review).)
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut offset = 0u32;
         let mut capped = false;
         let mut listed = false;
+        // (The entry a page ended with: each later page is asked for one entry back from where
+        // the page before ended, so it must lead with exactly that entry. Leading with another
+        // one — or with none — means the listing shifted between the two requests: a contact
+        // deleted while the book was read lets its successor move up, and whoever moved up is
+        // stepped over by the plain step ahead. A list walked over such a shift is not whole:
+        // it could say a live contact the merge still holds is gone (#1365 review, the page
+        // boundary check the public reader makes since #1270).)
+        let mut back_to = Option::<String>::None;
+        // (Whether the page before ended with an item nobody could name while the step back
+        // overlapped it: the page after it can't be checked against anything (#1365 review).)
+        let mut blind = false;
         for _ in 0..MAX_PAGES {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = match mailbox {
@@ -561,48 +1012,229 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             // (A contact the server listed that couldn't be read: the list isn't whole.)
             capped |= page.ids.len() < page.contacts;
+            // (Against the raw first and last of each page: a distribution list ends one now and
+            // then, and the step back re-lists it — the page after leads with it, not with a
+            // contact, and only the raw ids tell a steady listing from a shifted one.)
+            capped |= blind;
+            capped |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
+            back_to = page.last_listed.clone();
             for contact in page.ids {
+                // (An id the walk already holds - the seam repeat the step back asked for, or
+                // one a shift brought back from further behind: the newer version's key stands,
+                // and the id counts toward the cap once.)
+                if let Some(&place) = at.get(&contact.0) {
+                    if let Some(prior) = ids.get_mut(place) {
+                        prior.1.clone_from(&contact.1);
+                    }
+                    continue;
+                }
                 if ids.len() < mailcraft_model::remote::MAX_CONTACTS {
+                    at.insert(contact.0.clone(), ids.len());
                     ids.push(contact);
                 } else {
-                    // (More than are read: the list is not whole.)
+                    // (More contacts than are read: the list is not whole.)
                     capped = true;
                 }
             }
             // (By what the server listed, read or not: a contact that can't be read is neither
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
+                // (A terminal page whose reported total promises entries past where the walk
+                // ended has entries no page brought: as in the public reader's rule, a listing
+                // missing entries may not say what became of what stands in it (#1270 review).)
+                capped |= page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX)));
                 listed = page.last && !capped;
                 break;
             }
-            offset = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+            // (One entry back, so the next page leads with this one's last and a shift shows.
+            // A page of a single entry can't step one back without standing still — it steps
+            // whole, and there is nothing to check on the page after it.)
+            let step = if page.listed <= 1 { page.listed } else { page.listed.saturating_sub(1) };
+            if page.listed <= 1 {
+                // (A page of a single entry steps whole: the page after it starts after that
+                // entry with nothing to check it against — if the server deleted the entry
+                // between the two requests, its neighbour moves up and the step ahead goes
+                // over it. That boundary is unverified and the list isn't whole (#1270 review).)
+                back_to = None;
+                blind = true;
+            } else {
+                blind = page.last_listed.is_none();
+            }
+            offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        if room.spent() {
-            // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok((Vec::new(), false));
+        Ok((ids, listed))
+    }
+
+    /// The account's own books the first pass left short, after the picked public books had
+    /// their turn: each is listed again and its unread contacts read — what the first pass
+    /// brought is skipped by the server's id, never by its place in the listing, so a contact
+    /// the first pass failed to read is asked for again and a shifted listing costs a contact
+    /// room or a duplicate answer, never a wrong removal. The book is only called whole when
+    /// the second listing still holds every contact the first pass brought (#1270 review).
+    /// Bounded by what the run still holds.
+    async fn read_own_continuation(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        mailbox: Option<&str>,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        room: &mut ContactsRoom,
+        short: &[String],
+        first_main: Option<&str>,
+        first_listed: &std::collections::HashMap<String, Option<Vec<(String, String)>>>,
+    ) -> Result<(), Asked> {
+        let listed_folders = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await;
+        let (default, folders, listed) = match listed_folders {
+            Ok(got) => got,
+            Err(asked) => {
+                // (A listing that failed says nothing about the books the first inventory
+                // missed: its removal authority goes with the failure, as it does for a listing
+                // cut short. What the first pass brought stands; only nothing may be taken for
+                // gone (#1365 review).)
+                out.contact_listed.clear();
+                return Err(asked);
+            }
+        };
+        let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
+        // (A book this newer list names is on the server, whatever the first one said: only one
+        // that neither names is gone (#1365 review).)
+        if let Some(own) = out.contact_listed.iter_mut().find(|p| p.owner == mailcraft_model::contact_sync::FolderOwner::Own) {
+            for folder in &folders {
+                let main = default.as_ref().is_some_and(|default| default.id == folder.id);
+                let id = if main { String::new() } else { folder.id.as_str().to_owned() };
+                if !own.books.contains(&id) {
+                    own.books.push(id);
+                }
+            }
         }
-        let (contacts, whole) = self.read_contacts_whole(&ids, room).await?;
-        Ok((contacts, listed && whole))
+        // (A removal authority needs a whole list on both halves: this one cut short, a cached
+        // book the first inventory missed and this one never reached would look gone while it
+        // stands. Its contacts are still read below; only the removal waits for a whole
+        // inventory (#1365 review).)
+        if !whole_books {
+            out.contact_listed.clear();
+        }
+        // (The two together can name more books than a result may: then nothing is said of what
+        // is gone, rather than the whole result being refused or a cut list removing books.)
+        out.contact_listed.retain(|p| p.books.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS);
+        for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
+            let main = default.as_ref().is_some_and(|default| default.id == folder.id);
+            let book_id = if main { String::new() } else { folder.id.as_str().to_owned() };
+            if !short.contains(&book_id) {
+                continue;
+            }
+            // (The main book stands for whichever folder the account's first lookup found under
+            // the Contacts name. A second lookup resolving that name to a different folder reads
+            // a different folder: its contacts must not be appended to the first book's
+            // download, which would mix two physical folders into one local book (#1365
+            // review).)
+            if main && first_main != Some(folder.id.as_str()) {
+                continue;
+            }
+            if room.spent() {
+                break;
+            }
+            let (ids, list_whole) = match self.list_book(folder, mailbox).await {
+                Ok(answer) => answer,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (One book that can't be read again keeps what the first pass brought of it.)
+                Err(_) => continue,
+            };
+            let Some(download) = out.contacts.iter_mut().find(|d| {
+                d.account == request.account
+                    && d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own && f.id == book_id)
+            }) else {
+                continue;
+            };
+            let have: std::collections::HashMap<String, String> = download.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect();
+            // (First those not here yet, then those not known to be in the version held.)
+            let rest: Vec<(String, String)> = ids.iter().filter(|(id, _)| !have.contains_key(id)).cloned().collect();
+            let changed: Vec<(String, String)> =
+                ids.iter().filter(|(id, key)| have.get(id).is_some_and(|held| key.is_empty() || held != key)).cloned().collect();
+            let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
+            // (A contact the first pass brought that the second listing no longer names: the
+            // download may carry it, but can't claim to be the book whole. A contact the first
+            // pass listed but never brought needs the same check just as much — its first
+            // listing is the only record the book held it, and a download that claimed to be
+            // whole would have the engine remove a cached copy the shifted second listing
+            // stepped over (#1270 review).)
+            let first_still_listed = match first_listed.get(&book_id) {
+                Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id)),
+                // (The first pass walked this book's listing but the run couldn't retain it:
+                // a download the continuation can't check against that listing isn't whole.)
+                Some(None) => false,
+                None => have.keys().all(|id| listed_ids.contains(id)),
+            };
+            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
+                Ok(answer) => answer,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => continue,
+            };
+            download.contacts.extend(contacts);
+            let whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
+                // (The own books have no round to wait for: whether the room or the server cut
+                // the re-read changes nothing here.)
+                Ok((again, _cut)) => whole && again,
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => false,
+            };
+            download.complete = whole_books && list_whole && whole && first_still_listed;
+        }
+        Ok(())
     }
 
     /// The contacts `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
     /// [`MAX_CONTACT_BATCHES`] requests; and whether every one was. One the server says it no
     /// longer has is simply not in the list, which is whole without it. One whose answer can't be
     /// read leaves the list not whole — never the end of the run.
-    async fn read_contacts_whole(&mut self, ids: &[(String, String)], room: &mut ContactsRoom) -> Result<(Vec<RemoteContact>, bool), Asked> {
+    /// The third answer says the read stopped at the room or the book's share: the rest of the
+    /// ids wasn't read (`out_of_room`). The fourth says the server or the reader left a hole a
+    /// later pass couldn't close (`hole`): the list isn't whole, and reading it again this run
+    /// wouldn't change that (#1270 review).
+    pub(crate) async fn read_contacts_whole(
+        &mut self,
+        ids: &[(String, String)],
+        room: &mut ContactsRoom,
+        own: bool,
+        cap_contacts: usize,
+        cap_bytes: usize,
+    ) -> Result<(Vec<RemoteContact>, bool, bool, bool), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
-        // read and the list is not whole.)
+        // read and the list is not whole. A public book stops at its share of the room, so a
+        // large pick leaves the later ones room of their own (#1270 review).)
         let mut out_of_room = false;
+        // (An id nobody's answer can bring, or one the run's one-at-a-time budget left unread:
+        // a later pass within the run wouldn't close that (#1270 review).)
+        let mut hole = false;
+        let (mut taken, mut taken_bytes) = (0usize, 0usize);
+        // (Room for a share's next contact means room for the smallest one it could be, as the
+        // run's room counts it: a share with a byte or two left can't hold any contact, and
+        // asking for one spends a request - and a fallback unit - nothing of this run could
+        // keep (#1270 review).)
+        let smallest = kept_bytes(&RemoteContact::default());
+        let fits = |taken: usize, taken_bytes: usize| taken < cap_contacts && taken_bytes.saturating_add(smallest) <= cap_bytes;
+        // (A contact bigger than the book's remaining share doesn't fit either — the run-wide
+        // room alone would let one cross its book's share by its whole size (#1270 review).)
+        let fits_one = |taken: usize, taken_bytes: usize, contact: &RemoteContact| {
+            fits(taken, taken_bytes) && kept_bytes(contact) <= cap_bytes.saturating_sub(taken_bytes)
+        };
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || room.spent() {
+            if out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+                // (Capacity is why this batch isn't asked for - the same reason a refusal
+                // inside a batch says so. A read whose last requested batch filled the room
+                // exactly never reaches here, and stays whole (#1365 review).)
+                out_of_room |= room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes);
                 whole = false;
                 break;
             }
             let get = directory::GetContactItems::new(batch);
-            whole &= get.ids().len() == batch.len();
+            if get.ids().len() != batch.len() {
+                // (An id the reader won't ask for: nobody's answer can bring it.)
+                hole = true;
+                whole = false;
+            }
             if get.ids().is_empty() {
                 continue;
             }
@@ -611,7 +1243,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     for item in items {
                         match item {
                             directory::GotContact::Item(contact) => {
-                                if room.spend(&contact) {
+                                if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                    taken = taken.saturating_add(1);
+                                    taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                     out.push(*contact);
                                 } else {
                                     out_of_room = true;
@@ -622,7 +1256,10 @@ impl<E: HttpExchange> Run<'_, E> {
                             // whole list says so.)
                             directory::GotContact::Gone => {}
                             // (The server has it and wouldn't say how: the list isn't whole.)
-                            directory::GotContact::Failed => whole = false,
+                            directory::GotContact::Failed => {
+                                hole = true;
+                                whole = false;
+                            }
                         }
                     }
                 }
@@ -633,8 +1270,18 @@ impl<E: HttpExchange> Run<'_, E> {
                     log::info!("ews contacts: a batch of contacts couldn't be read whole; read one at a time");
                     let mut any = false;
                     for id in get.ids() {
-                        // (Past what is asked so in a run: the rest isn't read, nor whole.)
+                        // (No room left for another: the ids from here on couldn't be kept even
+                        // when read - a capacity stop, not a hole, and not one unit of the
+                        // run-wide one-at-a-time budget spent on a request nothing of this run
+                        // could hold, which a later book with room still needs (#1365 review).)
+                        if room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+                            out_of_room = true;
+                            break;
+                        }
+                        // (Past what is asked so in a run: the rest isn't read, nor whole. A
+                        // later pass within the run would run past the same budget: a hole.)
                         let Some(left) = self.one_at_a_time.checked_sub(1) else {
+                            hole = true;
                             whole = false;
                             break;
                         };
@@ -646,7 +1293,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                 for item in items {
                                     match item {
                                         directory::GotContact::Item(contact) => {
-                                            if room.spend(&contact) {
+                                            if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                                taken = taken.saturating_add(1);
+                                                taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
                                                 out.push(*contact);
                                             } else {
                                                 out_of_room = true;
@@ -654,12 +1303,19 @@ impl<E: HttpExchange> Run<'_, E> {
                                             }
                                         }
                                         directory::GotContact::Gone => {}
-                                        directory::GotContact::Failed => whole = false,
+                                        directory::GotContact::Failed => {
+                                            hole = true;
+                                            whole = false;
+                                        }
                                     }
                                 }
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                            Err(_) => whole = false,
+                            // (One id the reader wouldn't take even alone: the list isn't whole.)
+                            Err(_) => {
+                                hole = true;
+                                whole = false;
+                            }
                         }
                         if out_of_room {
                             break;
@@ -671,6 +1327,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 Err(_) => {
                     log::info!("ews contacts: a contact couldn't be read whole");
+                    hole = true;
                     whole = false;
                 }
             }
@@ -681,7 +1338,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole))
+        Ok((out, whole, out_of_room, hole))
     }
 
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
@@ -736,12 +1393,23 @@ impl<E: HttpExchange> Run<'_, E> {
         let unlisted: Vec<String> = known.iter().filter(|id| !series_ids.contains(id)).take(MAX_SERIES).cloned().collect();
         let asked_by_name = unlisted.len();
         series_ids.extend(unlisted);
-        let (read, all_read, gone) = self.read_whole(&series_ids, room).await?;
+        // (A plain list names every item: one that turns out to be neither a series nor in the
+        // stretch is dropped as it comes, or years of old appointments would fill the run's
+        // room before the stretch is listed (#1365 review).)
+        let wanted = |event: &RemoteEvent| event.kind == RemoteEventKind::SeriesMaster || (event.start < to && event.end >= from);
+        // (Only the ones asked about by name: what those answers say — gone, or a kind the
+        // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
+        let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
+        let mut changed_kind = Vec::new();
+        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new()).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
         let by_uid: std::collections::HashMap<String, String> =
             masters.iter().filter(|event| !event.uid.is_empty()).map(|event| (event.uid.clone(), event.id.clone())).collect();
+        // (The series this read already holds whole: a master the view names besides these came
+        // in after the listing, and is not the one already kept.)
+        let read_masters: std::collections::HashSet<String> = masters.iter().map(|event| event.id.clone()).collect();
         let mut download = EventsDownload {
             account: 0,
             email: String::new(),
@@ -756,27 +1424,30 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (Only those asked about by name: an item that was listed and is gone a moment later is
         // left for the next read.)
-        let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
-        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
+        // (Only those asked about by name: an item that was listed and is gone a moment later is
+        // left for the next read. Series that answered as another kind go too — the kind change
+        // is their answer, however the listing brought their id (#1270 review).)
+        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).chain(changed_kind).collect();
         // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
         // here, and its occurrences are events of their own. Left out, a series known here would
         // keep its old rule, and its old days, CodeRabbit on #2471.)
         download.events.extend(masters);
-        if room.spent() {
-            // (The run holds as many events as one run may: the stretch is not listed, and what
-            // is here is not whole.)
-            download.complete = false;
-            return Ok(download);
-        }
+        // (The run holds as many events as one run may: the stretch is not listed, and what is
+        // here is not whole. What of the stretch was read already is kept: it has had its room.)
+        let spent = room.spent();
+        download.complete &= !spent;
         // What the stretch may hold besides the series, so that all of it is within what a
         // download is taken with.
         let left = mailcraft_model::remote::MAX_EVENTS.saturating_sub(download.events.len());
         // CalendarView has no offset. A long appointment can overlap both halves of a
         // truncated view, so cover both time ranges and keep each returned item only once.
-        let mut windows = vec![(from, to)];
+        let mut windows = if spent { Vec::new() } else { vec![(from, to)] };
         let mut seen = std::collections::HashSet::new();
         let mut listed: Vec<String> = Vec::new();
-        let mut reused: Vec<RemoteEvent> = Vec::new();
+        let mut reused: Vec<RemoteEvent> = if spent { std::mem::take(&mut read_already) } else { Vec::new() };
+        // (The reused copies by id: a repeat naming the same version scans the whole list on
+        // every overlapping page otherwise (#1270 review).)
+        let mut reused_at: std::collections::HashMap<String, usize> = reused.iter().enumerate().map(|(at, event)| (event.id.clone(), at)).collect();
         'pages: for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
             let find = directory::FindItems::new(folder.id.as_str(), 0, directory::MAX_PAGE).view(start, end);
@@ -795,7 +1466,27 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             for item in page.items {
+                // (A window later in the walk that names an item already walked: only a matching,
+                // nonempty version says the copy read a moment ago still stands. A newer key or a
+                // missing one says it may be stale — the reused copy gives its room back and the
+                // item is read again; one still on the unread list is read fresh anyway (#1365
+                // review).)
                 if !seen.insert(item.id.clone()) {
+                    let stale = reused_at
+                        .get(&item.id)
+                        .copied()
+                        .filter(|&at| item.change_key.is_empty() || reused.get(at).is_some_and(|held| held.change_key != item.change_key));
+                    if let Some(at) = stale {
+                        let held = reused.swap_remove(at);
+                        if let Some(moved) = reused.get(at) {
+                            reused_at.insert(moved.id.clone(), at);
+                        }
+                        reused_at.remove(&held.id);
+                        room.give_back(std::slice::from_ref(&held));
+                        if !listed.contains(&item.id) {
+                            listed.push(item.id.clone());
+                        }
+                    }
                     continue;
                 }
                 if listed.len().saturating_add(reused.len()) >= left {
@@ -803,26 +1494,69 @@ impl<E: HttpExchange> Run<'_, E> {
                     download.complete = false;
                     break 'pages;
                 }
-                match read_already.iter().position(|event| event.id == item.id && event.change_key == item.change_key && !item.change_key.is_empty())
+                // (Only by a version: without one, there is no telling that it is still as it
+                // was a moment ago, so it is read again.)
+                match read_already.iter().position(|event| event.id == item.id && !item.change_key.is_empty() && event.change_key == item.change_key)
                 {
-                    Some(at) => reused.push(read_already.swap_remove(at)),
+                    Some(at) => {
+                        let taken = read_already.swap_remove(at);
+                        reused_at.insert(taken.id.clone(), reused.len());
+                        reused.push(taken);
+                    }
                     None => listed.push(item.id),
                 }
             }
         }
         download.complete &= windows.is_empty();
-        let (mut events, all_read, _) = self.read_whole(&listed, room).await?;
-        events.append(&mut reused);
+        // (A copy read to know what it is that isn't taken over, because the stretch doesn't list
+        // it or it is read again, gives its room back first: nothing counts twice, and nothing
+        // that isn't kept takes the place of what is.)
+        if !read_already.is_empty() {
+            room.give_back(&read_already);
+        }
+        // (An id the view has this read bring that the listing's read holds as a master: the
+        // copy read now stands in the master's place, so the master's charge steps aside first
+        // and the copy is tested against the room the master pays for. A copy that isn't kept
+        // brings its master back below; one that is kept takes the place for good (#1365
+        // review).)
+        let (stepped, rest): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
+            download.events.drain(..).partition(|event| matches!(event.kind, RemoteEventKind::SeriesMaster) && listed.contains(&event.id));
+        if !stepped.is_empty() {
+            room.give_back(&stepped);
+        }
+        download.events = rest;
+        let mut answered: Vec<String> = Vec::new();
+        // (The masters this read holds are expected here: one that answers as another kind is a
+        // kind change the way the series read records one — the server has said the series is no
+        // more, and the obsolete master may not stand again below while the download says it is
+        // whole. A single the view merely listed is no master's answer and goes unrecorded. The
+        // window test again, not a plain "keep everything": the view named the id at its own
+        // moment, but an answer standing outside the stretch — a series that moved back out
+        // between the listing and this read — says nothing that should clear a removal, and
+        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
+        let held_masters: Vec<String> = read_masters.iter().cloned().collect();
+        let mut turned_kind: Vec<String> = Vec::new();
+        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
-        for mut event in events {
+        // (The id's own answer, as the series read's kind changes are: the tail below keeps it
+        // only where no copy or answer of this read stands for it.)
+        download.gone.extend(turned_kind.iter().cloned());
+        // (Charged by the room is every event of this list: the items read now, and the reused
+        // ones, which kept their charge — the give back above let go of the copies not taken
+        // over, and a reused event was taken out of that set before it.)
+        events.append(&mut reused);
+        // (Where the series id of an occurrence stops fitting: from there on nothing is kept.)
+        let mut cut = events.len();
+        for (at, event) in events.iter_mut().enumerate() {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
                 if let Some(master) = by_uid.get(&event.uid) {
                     // (The series id it is given is kept too: spent from the run's room. When it
                     // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
                     if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
                         download.complete = false;
+                        cut = at;
                         break;
                     }
                     event.series.clone_from(master);
@@ -833,9 +1567,92 @@ impl<E: HttpExchange> Run<'_, E> {
                     event.kind = RemoteEventKind::Single;
                 }
             }
-            if event.kind != RemoteEventKind::SeriesMaster {
-                download.events.push(event);
+        }
+        // (Whether the room said stop at any point of this read — a view item that didn't fit
+        // its GetItem, an occurrence whose series id didn't fit: either way the run is through
+        // with its room, and stays so across the refund: the bytes come back for the retry,
+        // the signal stays (#1365 review).)
+        let budget_stop = room.full;
+        // (What was charged for an event that isn't kept goes back to the room: a discarded
+        // occurrence must not cost the next calendar its read, and what a cut download keeps is
+        // exactly what its room pays for — the reused events included, which are charged just
+        // the same (#1365 review). The budget cut itself is not refunded: the bytes come back
+        // for the retry, the signal that this run is through with its room stays.)
+        let mut kept: Vec<RemoteEvent> = Vec::new();
+        let mut dropped: Vec<RemoteEvent> = Vec::new();
+        // (Ids whose stepped-aside master this read brought back from the view as a master:
+        // the newer version of the series the server has now, standing in the old copy's
+        // place (#1270 review).)
+        let mut replaced: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for (at, event) in events.into_iter().enumerate() {
+            if at < cut && event.kind != RemoteEventKind::SeriesMaster {
+                kept.push(event);
+            } else if at < cut && read_masters.contains(&event.id) {
+                // (The view's fetch of a master this read holds, still a master: the listing
+                // agreed the series stands and this is its newer version — dropping it would
+                // hand the merge the old rule the server just replaced. It stands in the
+                // stepped copy's place; that copy does not come back.)
+                replaced.insert(event.id.clone());
+                kept.push(event);
+            } else {
+                if event.kind == RemoteEventKind::SeriesMaster && !read_masters.contains(&event.id) {
+                    // (An appointment that turned recurring after the listing above: its master
+                    // stands in no list this download is checked against, and dropping it whole
+                    // would leave a complete download that misses the appointment — the merge
+                    // would take the copy kept here for gone. The master is the listing's to
+                    // bring; this read stays incomplete until it does (#1365 review).)
+                    download.complete = false;
+                }
+                dropped.push(event);
             }
+        }
+        if !dropped.is_empty() {
+            room.give_back(&dropped);
+            if budget_stop {
+                room.full = true;
+            }
+        }
+        // (An appointment that turned from recurring to single between the listing's read and
+        // the view: the copy the view brought has the id of a master this read holds, and a
+        // download may not hold two events of one id while it says it is whole. The copy keeps
+        // the place - the master stepped aside for it and does not come back - and the read
+        // says it isn't whole until a listing settles which it is; the next read brings the
+        // settled version (#1365 review).)
+        let turned: std::collections::HashSet<String> = kept
+            .iter()
+            .filter(|event| event.kind != RemoteEventKind::SeriesMaster)
+            .map(|event| event.id.clone())
+            .filter(|id| read_masters.contains(id))
+            .collect();
+        if !turned.is_empty() {
+            download.complete = false;
+        }
+        // (A master whose copy didn't come stands again where the room still pays for it;
+        // where the read's other copies took the room it stepped aside for, it waits for the
+        // next read and the download says it isn't whole (#1365 review). One whose own answer
+        // said it is no longer a series stays down for good, and one the view brought back as
+        // a newer master stands at that newer version (#1270 review).)
+        for master in
+            stepped.into_iter().filter(|master| !turned.contains(&master.id) && !turned_kind.contains(&master.id) && !replaced.contains(&master.id))
+        {
+            if room.restore(&master) {
+                download.events.push(master);
+            } else {
+                download.complete = false;
+            }
+        }
+        download.events.extend(kept);
+        // (A kind change told from the listing's read is the id's answer only while the stretch
+        // didn't bring it: a single that moved into the stretch between the two reads stands
+        // here as this download's own newer copy, and the earlier removal must not take that
+        // copy back — the merge would apply it and delete it again. The view's answer counts
+        // even where the room couldn't pay for the copy: the server has the appointment and a
+        // later read brings it, while the removal would delete it meanwhile. One that stayed
+        // outside keeps its removal (#1270 review).)
+        if !download.gone.is_empty() {
+            let held: std::collections::HashSet<&str> =
+                download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
+            download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
         Ok(download)
@@ -847,7 +1664,22 @@ impl<E: HttpExchange> Run<'_, E> {
     /// leaves those items out and the read not whole: never the end of the read (only what ends
     /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
     /// the read is not whole.
-    async fn read_whole(&mut self, ids: &[String], room: &mut EventsRoom) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
+    /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
+    /// every series id the engine holds for this read: an answer naming an expected id as
+    /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
+    /// `answered` collects the ids of every wanted item the server returned, before the room
+    /// decides whether the copy fits: an answer is the server saying it has the appointment,
+    /// whoever gets to keep a copy of it.
+    async fn read_whole(
+        &mut self,
+        ids: &[String],
+        room: &mut EventsRoom,
+        by_name: &[String],
+        expected: &[String],
+        changed_kind: &mut Vec<String>,
+        wanted: &dyn Fn(&RemoteEvent) -> bool,
+        answered: &mut Vec<String>,
+    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut whole = true;
@@ -863,7 +1695,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, room),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -887,7 +1719,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, room);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1143,7 +1975,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _) = self.read_whole(&ids, &mut room).await?;
+        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut Vec::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -1226,21 +2058,67 @@ struct Pushing<'a> {
     after: std::collections::HashMap<String, String>,
 }
 
+/// How many of the picked public folders are calendars, as far as a run reads them.
+fn picked_calendars(request: &mailcraft_model::sync::EwsDirectoryRequest) -> usize {
+    request.public.iter().take(mailcraft_model::MAX_PUBLIC_FOLDERS).filter(|p| p.kind == mailcraft_model::PublicFolderKind::Calendar).count()
+}
+
 /// Take in what one `GetItem` answer brought for `ids`, as far as `room` lets: whether every one
 /// of them was read and kept.
-fn took(ids: &[String], items: Vec<directory::Got>, out: &mut Vec<RemoteEvent>, gone: &mut Vec<String>, room: &mut EventsRoom) -> bool {
+fn took(
+    ids: &[String],
+    items: Vec<directory::Got>,
+    out: &mut Vec<RemoteEvent>,
+    gone: &mut Vec<String>,
+    answered: &mut Vec<String>,
+    changed_kind: &mut Vec<String>,
+    room: &mut EventsRoom,
+    by_name: &[String],
+    expected: &[String],
+    wanted: &dyn Fn(&RemoteEvent) -> bool,
+) -> bool {
     let mut whole = true;
+    // (Once the room refused one copy, this batch is through for copying: what comes after it
+    // is still read for what it says — an item the server no longer has, or one the caller
+    // clears its own removal with — but no further copy is taken (#1270 review).)
+    let mut refused = false;
     for (id, item) in ids.iter().zip(items) {
         match item {
             directory::Got::Item(event) => {
+                if !wanted(&event) {
+                    // (A series the read expected — asked by name or named by the listing —
+                    // that came back as something it isn't any more, an out-of-window single,
+                    // is a kind the merge cannot see: a recurring series is never removed for
+                    // standing outside the stretch, so the read says the server no longer has
+                    // it as a series and the cached occurrences go with it (#1270 review).)
+                    if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
+                        changed_kind.push(id.clone());
+                    }
+                    continue;
+                }
+                // (The server has this appointment, whether or not this run still has room for
+                // the copy: a caller that asked because it holds the id clears its own removal
+                // from this answer even where the copy doesn't fit (#1270 review).)
+                answered.push(id.clone());
+                if refused {
+                    continue;
+                }
                 if !room.spend(&event) {
                     // (The run has read enough: this and the rest are not kept.)
-                    return false;
+                    whole = false;
+                    refused = true;
+                    continue;
                 }
                 out.push(*event);
             }
             directory::Got::Gone => {
-                whole = false;
+                // (A listed item that isn't there anymore means the listing shifted: the read
+                // isn't whole. One asked about by name — a series the engine still holds — is
+                // accounted for by the `gone` entry itself: saying it goes is a whole answer
+                // (#1270 review).)
+                if !by_name.iter().any(|k| k == id) {
+                    whole = false;
+                }
                 gone.push(id.clone());
             }
             directory::Got::Failed => whole = false,

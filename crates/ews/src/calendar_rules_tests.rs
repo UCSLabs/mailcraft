@@ -594,6 +594,10 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
@@ -757,7 +761,7 @@ fn the_series_id_an_occurrence_is_given_spends_the_budget() {
     let server = Script::new(&[view(&series), whole(&[Some(series.clone())]), view(&day), whole(&[Some(day.clone())])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
-    let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget };
+    let mut room = crate::directory_run::EventsRoom { events: 10, bytes: budget, ..crate::directory_run::EventsRoom::new() };
     let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &[], &mut room)) else {
         panic!("not read")
     };
@@ -867,5 +871,253 @@ fn a_series_whose_rule_cant_be_kept_comes_down_with_no_rule() {
     assert_eq!((series.kind, series.recurrence.is_none()), (mailcraft_model::remote::RemoteEventKind::SeriesMaster, true));
     let day = read.events.iter().find(|e| e.id == "o-30").expect("its occurrence comes down");
     assert_eq!(day.series, "s-1");
+    assert!(read.complete);
+}
+
+/// A plain list's own reads can spend the room before the stretch is listed: the events of the
+/// stretch read by then are kept.
+#[test]
+fn events_of_the_stretch_read_before_the_room_ran_out_are_kept() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(&format!("{}{}", named("a"), named("b"))), whole(&[Some(single("a")), Some(single("b"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert!(!read.complete);
+}
+
+/// An own calendar the public calendars' share cut short is read again with what they left.
+#[test]
+fn a_cut_own_calendar_is_read_again_with_what_the_public_ones_left() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let both = format!("{}{}", single("a"), single("b"));
+    let server = Script::new(&[view(""), view(&both), whole(&[Some(single("a")), Some(single("b"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    // One event kept by the cut read, and room for one more: only with the first one's place
+    // given back do both fit.
+    let had = mailcraft_model::remote::EventsDownload { events: vec![mailcraft_model::remote::RemoteEvent::default()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom { events: 1, ..crate::directory_run::EventsRoom::new() };
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.len(), 2);
+    assert!(out.events[0].complete);
+}
+
+/// The room the public calendars filled is no reason to skip an own calendar's retry: the read
+/// first credits the partial download it would replace, and a smaller copy on the server fits in
+/// the old charge's place. A calendar with nothing to credit still goes unread in a full room -
+/// the retry's own check says so, which is why the directory run needn't (#1365 review).
+#[test]
+fn a_retry_in_a_room_the_public_ones_filled_credits_its_old_charge() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = r#"<t:CalendarItem><t:ItemId Id="a" ChangeKey="k"/></t:CalendarItem>"#;
+    let server = Script::new(&[view(""), view(named), whole(&[Some(single("a"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    // The cut download holds one place; the room is spent to the last one. The credit for it
+    // opens the way for the read - which takes that place right back, so the calendar with
+    // nothing to credit is still kept out.
+    let had = mailcraft_model::remote::EventsDownload { events: vec![mailcraft_model::remote::RemoteEvent::default()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    assert!(room.spent(), "the public phase took the run's last place");
+    let cut = [
+        crate::directory_run::CutCalendar {
+            folder: calendar_folder(),
+            calendar: String::new(),
+            group: String::new(),
+            from: 0,
+            to: 2_000_000_000,
+            plain: false,
+        },
+        // The own calendar with no download here: nothing to credit, so the full room keeps its retry unasked.
+        crate::directory_run::CutCalendar {
+            folder: calendar_folder(),
+            calendar: "c-none".to_owned(),
+            group: String::new(),
+            from: 0,
+            to: 2_000_000_000,
+            plain: false,
+        },
+    ];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        server.asked().iter().filter(|sent| sent.contains("<m:FindItem")).count(),
+        2,
+        "the retry with a credit to make is asked for; the one without isn't"
+    );
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.len(), 1, "the smaller copy stands in the old charge's place");
+    assert!(out.events[0].complete);
+}
+
+/// A retry can bring more events than the cut read kept and still have lost one of them: its
+/// answer says nothing about where that one went, so the events fetched stand until a complete
+/// read speaks - the first sync would otherwise lose an event the same run had fetched (#1365
+/// review).
+#[test]
+fn an_incomplete_retry_that_dropped_a_held_event_keeps_the_old_download() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let three = format!("{}{}{}", named("a"), named("b"), named("c"));
+    // The retry's view names all three; the answer gives b and c - a comes back as gone, so the
+    // read is incomplete even though two events stand where the cut read had one.
+    let server = Script::new(&[view(""), view(&three), whole(&[None, Some(single("b")), Some(single("c"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, from: 0, to: 2_000_000_000, ..Default::default() };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert!(server.asked().iter().any(|sent| sent.contains("<m:FindItem")), "the retry was made");
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the event the retry lost stands until a complete read speaks"
+    );
+    assert!(!out.events[0].complete);
+}
+
+/// A retry that can't replace the cut read may still have confirmed a held series gone by name:
+/// that answer stands on its own — it is the server saying the series is gone, whatever else the
+/// retry couldn't read. The series leaves the held download and is marked gone; the rest of the
+/// cut read stands until a whole retry speaks (#1270 review).
+#[test]
+fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // The listing doesn't bring the series s: asked by name, the server says it is gone. The
+    // view read stops incomplete — z was listed and couldn't be read — so the retry can't
+    // replace; s's answer is not held back with the rest.
+    let server = Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("a"), named("z"))), whole(&[Some(single("a")), None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (The run's room holds no free place: the cut read's charges stand in it. What the retry
+    // rejects is thrown away with its trial room — so the gone copy's place must come back to
+    // this room itself, or its slot would go to waste (#1270 review).)
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    assert!(room.spent(), "the shared room carries the cut read's charges");
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the series the server disowned leaves; the rest of the cut read stands"
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmed gone reaches the download: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
+}
+
+/// A server that names no versions: an event read to know what it is is read again for the
+/// stretch, as it may have changed, and still takes one place.
+#[test]
+fn an_event_without_a_version_is_read_again_and_counted_once() {
+    let single = |hour: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="a"/><t:Start>2026-10-14T{hour}:00:00Z</t:Start><t:End>2026-10-14T12:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = r#"<t:CalendarItem><t:ItemId Id="a"/></t:CalendarItem>"#;
+    let server = Script::new(&[view(named), whole(&[Some(single("09"))]), view(named), whole(&[Some(single("10"))])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.len(), 1);
+    assert!(read.complete);
+    assert_eq!(read.events[0].start % 86_400, 10 * 3600);
+    assert_eq!(room.events, 1);
+}
+
+/// One read to know what it is that the stretch no longer lists leaves its place to the others.
+#[test]
+fn an_event_the_stretch_no_longer_lists_takes_no_place() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[
+        view(&named("a")),
+        whole(&[Some(single("a"))]),
+        view(&format!("{}{}", named("b"), named("c"))),
+        whole(&[Some(single("b")), Some(single("c"))]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom { events: 2, ..crate::directory_run::EventsRoom::new() };
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
     assert!(read.complete);
 }
