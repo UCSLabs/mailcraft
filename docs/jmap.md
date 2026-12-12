@@ -21,8 +21,8 @@ to its server, and sends mail through it. The command line has no way to reach a
 - **What the server changes comes down**: new mail, read marks, flags, answered and forwarded marks,
   and mail gone from a mailbox small enough to be read whole in a run (no more messages than
   Messages to download per folder, nor than the server takes in one request).
-- **New mail the moment the server has it** (#1522), in the browser build: while the page is open and
-  Send/Receive runs by itself, an account whose server offers push (an `eventSourceUrl` in its session, RFC 8620
+- **New mail the moment the server has it** (#1522 in the browser build, #2405 in the desktop app):
+  while the page or the window is open and Send/Receive runs by itself, an account whose server offers push (an `eventSourceUrl` in its session, RFC 8620
   §7.3) keeps one request to that address open, and hears there what changes: its mailboxes, mail
   delivered, its address books and contacts. When the server says something changed, the account's
   Send/Receive is queued quietly, once, as a change made here is; it brings the mail the way it
@@ -44,8 +44,10 @@ to its server, and sends mail through it. The command line has no way to reach a
   before the first opening does that count as turned down. Without push, or while it is left
   alone, the timer reads the account as before. It is the same rule as for an IMAP account's IDLE: only with the password
   or token in memory (or held by the page), never while Send/Receive is off or you work offline, and
-  stopped when the account changes, is removed or another mailbox is opened. The desktop app has no
-  push for JMAP accounts.
+  stopped when the account changes, is removed or another mailbox is opened. The desktop app keeps the
+  request open over its own connection (TLS checked by the system, the password or token in the
+  request's header, never in its address, no redirect followed), on a thread of the account's own, and
+  a stop is heard within a fraction of a second.
 
 - **What you change goes up** (#1074): a read mark, a flag, the answered and forwarded marks, a
   move between two of the server's mailboxes (Delete is a move into its Deleted Items) and a
@@ -294,8 +296,11 @@ File › Open, and give the token when Send/Receive asks.
 - Push: `mailcraft_jmap::push` holds what a watch decides (the request, the event stream read by an
   I/O-free parser of its format, what a StateChange and a ping say, when to open it again) and runs
   over a host that does the I/O; the window starts and stops watches by the IDLE watch's rules
-  (`Services::jmap_push`, `crates/ui-egui/src/idle_watch.rs`); the browser build is the host
-  (`apps/mailcraft-web/src/push.rs`), reading the stream with `fetch` a chunk at a time.
+  (`Services::jmap_push`, `crates/ui-egui/src/idle_watch.rs`); the browser build is a host
+  (`apps/mailcraft-web/src/push.rs`), reading the stream with `fetch` a chunk at a time, and the
+  desktop app is another (`apps/mailcraft/src/jmap_push.rs`), one thread an account, reading it with
+  `mailcraft_net::https::listen`: the head of the answer held to a deadline, the body read a chunk at
+  a time with no limit but its silences, and stopped from outside.
 
 ## Revision history
 

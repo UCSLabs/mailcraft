@@ -175,6 +175,52 @@ impl<'a> Stream<'a> {
         tcp.set_read_timeout(Some(IO_TIMEOUT))
     }
 
+    /// One read for a connection that waits for the server to speak ([`Stream::wait_for_news`]), which
+    /// asks `go_on` after every read of the socket that gives up or brings no whole piece to hand over:
+    /// once it says no, the read ends with [`ErrorKind::TimedOut`]. Over TLS the socket is read here,
+    /// a read at a time, and rustls is given what came, so that a server that sends a record a
+    /// byte at a time can't keep a read waiting past `go_on` (#2405); what came of a record is kept
+    /// for the next read. Bytes come back as `read` gives them; 0 is the end of the connection.
+    pub(crate) fn read_watched(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
+        let waited = |e: &std::io::Error| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted);
+        match &mut self.io {
+            // Looked at before every read: a server that sends a byte at a time never makes a read wait.
+            Io::Plain(tcp) => loop {
+                if !go_on() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                match tcp.read(buf) {
+                    Err(e) if waited(&e) => {}
+                    other => return other,
+                }
+            },
+            Io::Tls(tls) => loop {
+                // What rustls already has in hand.
+                match tls.conn.reader().read(buf) {
+                    Ok(n) => return Ok(n),
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    Err(e) => return Err(mid_connection(e)),
+                }
+                if !go_on() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                match tls.conn.read_tls(&mut tls.sock) {
+                    // The server hung up without TLS's goodbye.
+                    Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+                    Ok(_) => {
+                        tls.conn.process_new_packets().map_err(|e| mid_connection(std::io::Error::new(ErrorKind::InvalidData, e)))?;
+                        // (An answer rustls owes the server, a key update's: sent now.)
+                        while tls.conn.wants_write() {
+                            tls.conn.write_tls(&mut tls.sock)?;
+                        }
+                    }
+                    Err(e) if waited(&e) => {}
+                    Err(e) => return Err(e),
+                }
+            },
+        }
+    }
+
     /// The DER of the certificate the server showed first (its end-entity certificate), on an
     /// encrypted connection whose handshake is done: for channel binding.
     pub(crate) fn server_certificate(&self) -> Option<Vec<u8>> {
