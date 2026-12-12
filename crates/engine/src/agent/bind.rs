@@ -267,6 +267,8 @@ pub(super) enum Shape {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Held {
     folder: Id,
+    /// The effect of a folder deletion as shown when the owner was asked.
+    delete_effect: Option<super::FolderDeleteEffect>,
     /// The messages that go with it.
     messages: HashSet<Id>,
     /// The folders that go with it: those deleted into Deleted Items that its emptying takes, or
@@ -412,7 +414,7 @@ impl Shown {
         }
         if self.object == Object::FolderContent {
             let (Some(shown), Some(now)) = (&self.held, held(s, id, params)) else { return changed() };
-            if shown.folder != now.folder {
+            if shown.folder != now.folder || shown.delete_effect != now.delete_effect {
                 return changed();
             }
             if now.messages.is_subset(&shown.messages) && now.folders.is_subset(&shown.folders) {
@@ -482,7 +484,16 @@ fn held(s: &Session, id: &str, params: &Value) -> Option<Held> {
     } else {
         (crate::cmd::folder::deleted_with(s, folder), s.mailbox.subtree(folder))
     };
-    Some(Held { folder, messages: messages.into_iter().collect(), folders: folders.into_iter().collect(), as_shown, zone: s.zone(), rules })
+    let delete_effect = (id == "folder.delete").then(|| super::folder_delete_effect(s, folder));
+    Some(Held {
+        folder,
+        delete_effect,
+        messages: messages.into_iter().collect(),
+        folders: folders.into_iter().collect(),
+        as_shown,
+        zone: s.zone(),
+        rules,
+    })
 }
 
 /// A rule as far as what it reads and does: what only its server's answer changes (its copy

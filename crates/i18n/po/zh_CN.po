@@ -26564,6 +26564,12 @@ msgstr "日"
 msgid "delete it"
 msgstr "删除"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -27147,6 +27153,12 @@ msgstr "移动到 {folder}"
 #, fuzzy
 msgid "move it to {folder} - {who}"
 msgstr "移动到 {folder} - {who}"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27741,6 +27753,12 @@ msgstr "所有者"
 #, fuzzy
 msgid "past"
 msgstr "过去"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs

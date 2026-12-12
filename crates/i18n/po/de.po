@@ -25296,6 +25296,14 @@ msgstr "Tag"
 msgid "delete it"
 msgstr "löschen"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -25851,6 +25859,14 @@ msgstr "nach {folder} verschieben"
 #, fuzzy
 msgid "move it to {folder} - {who}"
 msgstr "nach {folder} - {who} verschieben"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht nach „Gelöschte Elemente“ verschieben"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten nach „Gelöschte Elemente“ verschieben"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26417,6 +26433,14 @@ msgstr "Besitzer"
 #, fuzzy
 msgid "past"
 msgstr "past"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht endgültig löschen"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten endgültig löschen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
