@@ -227,7 +227,7 @@ msgid "(no recipients)"
 msgstr "（无收件人）"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "（无主题）"
@@ -2440,6 +2440,12 @@ msgstr "请求读取和更改 To Do 列表及任务的权限：Microsoft 页面�
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "请求读取共享邮箱并从中发送邮件、读取与您共享的日历的权限：Microsoft 的页面将在浏览器中打开。没有该权限，不会读取或发送其中任何内容。"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "请求通过 Outlook.com 的邮件服务器发送此帐户邮件的权限：Microsoft 的页面会在浏览器中打开。没有此权限时，邮件在发件箱中等待。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4761,6 +4767,18 @@ msgstr "无法检查"
 msgid "Couldn't check for new mail"
 msgstr "无法检查新邮件"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "无法确认服务器上有“{subject}”的副本，且不会再次尝试：邮件保留在这里。"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "无法确认服务器是否在“已发送邮件”中保留了“{subject}”的副本；如果保留了，它会显示在那里。不会再次尝试。"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4792,7 +4810,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "无法确定是否有新版本发布：{why}。"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "无法在服务器上保留“{subject}”的副本：{error}"
@@ -4957,6 +4975,12 @@ msgstr "无法发送邮件"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "无法发送邮件：该账户没有发送服务器"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "无法通过 Outlook.com 的邮件服务器发送"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10388,6 +10412,36 @@ msgstr "要保留以供离线使用的邮件"
 msgid "Mail to keep offline:"
 msgstr "要保留以供离线使用的邮件："
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "邮件暂时在发件箱中等待：{error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "邮件在发件箱中等待：发送它需要你的权限。文件 › 信息 › 再次询问"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "邮件等待发送：找不到它在服务器上的草稿"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "邮件等待发送：本次没有通过 Outlook.com 的邮件服务器发送的权限"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "邮件已发送但没有送达回执：Outlook.com 的邮件服务器不提供回执"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -11233,6 +11287,18 @@ msgstr "Microsoft 应用程序 ID"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft 未返回此帐户的有效邮件授权"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft 未允许 MailCraft 发送此帐户的邮件：它在发件箱中等待"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft 不允许 MailCraft 将此邮箱与 Outlook 保持同步"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17354,6 +17420,12 @@ msgstr "稍后发送…"
 msgid "Send Local Tasks to To Do"
 msgstr "将本地任务发送到 To Do"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "发送邮件"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17730,6 +17802,18 @@ msgid "Sending in {n} s"
 msgstr "{n} 秒后发送"
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "发送邮件：正在请求你的权限…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "发送邮件：正在等待你的权限"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Sending the report…"
@@ -17805,8 +17889,8 @@ msgstr "已发送邮件"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "按原样发送，不包含可运行内容或跟踪内容。图片来自其网络地址，由收件人的程序决定是否加载。您撰写的邮件显示此签名的简化副本；如果您在邮件中编辑该副本，发送时将使用编辑后的版本。"
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "按原样发送，不包含可执行或跟踪内容。最多包含 32 张嵌入的 PNG、JPEG、GIF 或 WebP 图片；超出数量或不支持的图片将被省略。是否加载网络图片由收件人的程序决定。将签名作为文本编辑时，会改为发送简化副本。"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21558,6 +21642,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "同一页面还会请求读取您有权访问的共享邮箱并从中发送邮件，以及读取与您共享的日历，这样 MailCraft 就不必再次询问。"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "同一页面还会请求通过 Outlook.com 的邮件服务器发送你的邮件，这是 Microsoft 投递邮件的方式。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
@@ -22996,8 +23086,8 @@ msgstr "此文件夹"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "此文件夹仅用于归纳其他文件夹。请将邮件和新文件夹放入其中一个子文件夹。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23848,6 +23938,18 @@ msgstr ""
 "要读取你通过 {address} 打开的共享邮箱并从中发送邮件，以及显示与你共享的日历，MailCraft 需要你的许可。Microsoft 的页面将在浏览器中打开，一次性询问 MailCraft 使用但你尚未允许的所有权限。\n"
 "\n"
 "在你允许之前，不会读取这些邮箱和日历的任何内容，来自共享邮箱的邮件和会议答复会在这台电脑上等待，也不会改用你自己的地址发送任何内容。"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"要发送 {address} 的邮件，MailCraft 需要你的权限，通过 Outlook.com 的邮件服务器发送，这是 Microsoft 投递邮件的方式。Microsoft 的页面会在浏览器中打开询问你一次。\n"
+"\n"
+"在你允许之前，你的邮件在发件箱中等待，任何内容都不会发送。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27630,6 +27732,12 @@ msgstr "每一个的"
 msgid "on"
 msgstr "上"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "只有 Microsoft 登录会以这种方式发送"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -28898,6 +29006,12 @@ msgstr "在线存档有尚未到达服务器的更改：请先发送/接收，�
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "原文太大，无法作为文本编辑"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "缺少原始签名数据"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -32129,6 +32243,18 @@ msgstr "{phase} {time}"
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} 不会再次尝试。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}。不会再次尝试。"
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -32408,6 +32534,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "按原样发送，不包含可运行内容或跟踪内容。图片来自其网络地址，由收件人的程序决定是否加载。您撰写的邮件显示此签名的简化副本；如果您在邮件中编辑该副本，发送时将使用编辑后的版本。"
+
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
+
+#, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "自动回复保存在邮件服务器上。目前 MailCraft 只能为通过 Microsoft 登录的账户设置自动回复：IMAP 没有标准设置方式（将来可能支持 Sieve 假期回复）。"
 
@@ -32444,6 +32577,7 @@ msgstr "−行"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
 #~ msgstr[0] "正在 {printer} 上打印 {n} 页。仅打印前 {n} 页：其余部分被省略"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "其中还有未加密且无人签名的文本和文件。此处不显示。"
 

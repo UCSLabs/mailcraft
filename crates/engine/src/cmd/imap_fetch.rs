@@ -149,6 +149,8 @@ pub fn apply_imap_fetch(s: &mut Session, mut result: GraphFetchResult) -> CmdRes
     // Refused although there, or numbered anew: not asked for again in the background this session.
     // Gone from the server: not asked for again either, until a Send/Receive takes it away here.
     result.failed.extend(another);
+    // Counted against the memory budget, as a Microsoft account's download is (#2616).
+    s.took_whole(&taken);
     s.graph_unfetchable.extend(result.failed.iter().chain(&result.missing).take(1_000).map(|id| (account, id.clone())));
     if !taken.is_empty() {
         s.mailbox_changed();

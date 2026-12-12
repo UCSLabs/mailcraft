@@ -78,6 +78,22 @@ fn mail_get_gives_the_warnings_as_data() {
 }
 
 #[test]
+fn a_lifted_authentication_result_updates_the_sender_warning() {
+    let (mut s, _) = imap(vec![mail("Lin Zhao", "lin.zhao@harborworks.example", "Invoice")]);
+    let id = id_of(&s, "Invoice");
+    let m = s.mailbox.message_mut(id).unwrap();
+    m.read = true;
+    m.header_block = mailcraft_model::HeaderBlock::of(&[mailcraft_model::HeaderLine {
+        at: 0,
+        name: "Authentication-Results".into(),
+        value: "mx.lumen.example; dmarc=fail header.from=harborworks.example".into(),
+    }]);
+    assert!(!kinds(&mut s, "Invoice").iter().any(|kind| kind == "failedCheck"));
+    s.run("mail.select", &json!({"id": id})).unwrap();
+    assert!(kinds(&mut s, "Invoice").iter().any(|kind| kind == "failedCheck"));
+}
+
+#[test]
 fn a_contact_or_a_new_recipient_makes_a_lookalike_known() {
     let (mut s, _) = imap(vec![
         mail("Lin Zhao", "lin.zhao@harborworks.example", "Old thread"),

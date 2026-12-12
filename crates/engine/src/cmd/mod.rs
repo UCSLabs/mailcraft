@@ -118,6 +118,8 @@ pub mod graph_drafts;
 pub mod graph_mail;
 pub mod graph_place;
 pub mod graph_send;
+#[cfg(test)]
+mod graph_send_smtp_tests;
 pub mod graph_switch;
 pub mod graph_up;
 #[cfg(test)]
@@ -459,12 +461,25 @@ pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session)
     Ok(taken)
 }
 
+/// The id of the mailbox's newest message (0: none), to find what is made after it
+/// ([`made_after`]).
+pub(crate) fn last_message(mb: &mailcraft_model::Mailbox) -> Id {
+    mb.messages.last_key_value().map_or(0, |(id, _)| *id)
+}
+
+/// The messages made since `last` was the newest ([`last_message`]): a new message takes the
+/// mailbox's next id, which is past every id it has given (a rule's copies, #2616).
+pub(crate) fn made_after(mb: &mailcraft_model::Mailbox, last: Id) -> impl Iterator<Item = Id> + '_ {
+    mb.messages.range(last.saturating_add(1)..).map(|(id, _)| *id)
+}
+
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
 /// work left ([`mailcraft_model::Mailbox::run_rules_due`]): a body kept on disk is brought in
 /// first. Returns the messages a rule marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
+    let last = last_message(&s.mailbox);
     for id in s.mailbox.rules_due() {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
@@ -474,14 +489,22 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         if !s.mailbox.rules_may_read(id) {
             continue;
         }
-        let Some((account, alert, kept)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.body_is_kept())) else {
+        let Some((account, alert, load_bytes)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.kept_body_bytes())) else {
             continue;
         };
-        // (One that can't be brought in now waits on.)
-        if kept && s.load_where(id, |_| false).is_err() {
+        let loaded = load_bytes.is_none() || s.load_where(id, |_| false).is_ok();
+        if loaded {
+            s.mailbox.run_rules_due(id, &clock);
+        }
+        // The disk read counts even if it failed or no rule read the text. Charge it after the
+        // rules have run so the first message still has its turn whatever its body costs.
+        if let (Some(bytes), Some(work)) = (load_bytes, &mut s.mailbox.rule_work) {
+            work.left = work.left.saturating_sub(bytes);
+            work.fresh &= bytes == 0;
+        }
+        if !loaded {
             continue;
         }
-        s.mailbox.run_rules_due(id, &clock);
         let now = s.mailbox.message(id);
         ran |= now.is_none_or(|m| m.rules_waiting.is_none());
         moved |= now.is_none_or(|m| m.account != account);
@@ -489,6 +512,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
             alerted.push(id);
         }
     }
+    // What the rules copied: whole bodies again, counted against the memory budget (#2616).
+    let copies: Vec<Id> = made_after(&s.mailbox, last).collect();
+    s.took_whole(&copies);
     if ran {
         s.mailbox_changed();
     }

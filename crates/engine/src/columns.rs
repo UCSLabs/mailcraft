@@ -170,13 +170,15 @@ pub fn has_files(m: &mailcraft_model::Message) -> bool {
     by_parts(m)
 }
 
-/// Whether a message has files by its parts, while their bytes are here: the calendar part of
+/// Whether a message has files by its parts: the calendar part of
 /// meeting mail is not one (the row wears the meeting's mark for it), any other calendar file
 /// is, and a message not fetched yet goes by the server.
 pub(crate) fn by_parts(m: &mailcraft_model::Message) -> bool {
     let index = m.attachments.iter().position(crate::session::is_calendar_part);
     match index.and_then(|i| Some((i, m.attachments.get(i)?))) {
-        Some((index, a)) if is_meeting_mail(&a.data) => m.listed_attachments().any(|(other, _)| other != index),
+        Some((index, a)) if is_meeting_mail(&a.data) || (a.meeting_when_kept && !a.is_loaded()) => {
+            m.listed_attachments().any(|(other, _)| other != index)
+        }
         _ => m.has_attachments(),
     }
 }

@@ -359,6 +359,9 @@ mod signatures;
 mod signatures_tests;
 #[cfg(test)]
 mod signing_problems_tests;
+mod smtp_permission;
+#[cfg(test)]
+mod smtp_permission_tests;
 #[cfg(test)]
 mod snooze_tell_tests;
 mod snooze_tick;
@@ -2173,6 +2176,9 @@ pub struct MailApp {
     /// whose question went away unanswered in this session (not put again by itself).
     pub(crate) sync_asking: std::collections::HashSet<Id>,
     pub(crate) sync_declined: std::collections::HashSet<Id>,
+    /// The personal Microsoft accounts whose mail waits to go over SMTP for the owner's permission
+    /// (#2603, [`smtp_permission`]).
+    pub(crate) smtp_send_waits: std::collections::HashSet<Id>,
     /// The accounts whose page was answered with the shared mailboxes' permissions in this session:
     /// a job that still finds them missing doesn't open it again by itself.
     pub(crate) shared_page_given: std::collections::HashSet<Id>,
@@ -2605,6 +2611,7 @@ impl MailApp {
             sync_next: false,
             sync_asking: Default::default(),
             sync_declined: Default::default(),
+            smtp_send_waits: Default::default(),
             shared_page_given: Default::default(),
             shared_send_refused: Default::default(),
             tasks: Default::default(),
@@ -4942,7 +4949,9 @@ impl MailApp {
             // calendar and contacts are not part of it: they come in a job of their own after
             // the round ([`calendar_sync`]), so that they never hold up the mail (#276).
             let after_graph = p.get("afterGraph").and_then(Value::as_bool).unwrap_or(false);
-            let microsoft = oauth.provider == mailcraft_model::OAuthProvider::Microsoft;
+            // (Never a personal account's: Microsoft takes its mail through Graph and then bounces
+            // it, #2603. Its SMTP leg sends it.)
+            let microsoft = oauth.provider == mailcraft_model::OAuthProvider::Microsoft && !oauth.is_personal(&address);
             if !after_graph
                 && microsoft
                 && !refresh.is_empty()
@@ -5249,6 +5258,7 @@ impl MailApp {
             // mailbox's accounts, goes too: its account ids may name others here (#661).
             self.sync_asking.clear();
             self.sync_declined.clear();
+            self.smtp_send_waits.clear();
             self.shared_page_given.clear();
             self.shared_send_refused.clear();
             // And a mailbox from a file is held back until its servers are confirmed.
@@ -5648,6 +5658,17 @@ impl MailApp {
             errors.append(&mut self.graph_problems);
             // What still waits after this run doesn't start another every few seconds.
             self.note_pushed(account);
+            // A personal account's mail waits to go over SMTP for the owner's permission (#2603):
+            // asked once; otherwise said.
+            if result.smtp_consent_needed {
+                if let Some(said) = self.smtp_send_needs_permission(account) {
+                    errors.push(said);
+                }
+            } else if result.smtp_allowed {
+                // (Only once a token for it was had: a run that couldn't ask, Microsoft busy, says
+                // nothing of the permission, and the wait stays with its Ask again.)
+                self.smtp_send_waits.remove(&account);
+            }
             // No token for the mail: Microsoft wants the owner's say-so for it, or the sign-in has
             // run out. There is no IMAP leg to ask instead, so the owner is asked here (#124).
             if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
@@ -6520,10 +6541,15 @@ impl MailApp {
         }
         // A GIF that has come takes the place of the still frame pasted for it.
         web_gif::poll(self);
+        // Check the mailbox before running its rules on the first frame. Check again after
+        // control requests below, since a request can open another mailbox in this frame.
+        if self.opening.is_none() {
+            self.drop_secrets_if_replaced();
+        }
         // Rules waiting for time to read mail have their say a period's worth at a time, with or
-        // without Send/Receive; the window comes back for the rest. Not in a mailbox whose
-        // servers aren't confirmed: its rules don't run ([`unconfirmed`]).
-        if !self.unconfirmed {
+        // without Send/Receive; the window comes back for the rest. Wait for server confirmation
+        // ([`unconfirmed`]) and stop once MailCraft's local data has been removed.
+        if !self.unconfirmed && !self.data_removed {
             let alerted = self.session.rules_tick();
             if !alerted.is_empty() {
                 crate::alerts::downloaded(self, &serde_json::json!({ "alerts": alerted }));

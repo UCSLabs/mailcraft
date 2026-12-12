@@ -35,6 +35,26 @@ fn quoted(html: &str) -> (String, Vec<(String, Picture)>) {
 }
 
 #[test]
+fn signature_descriptions_survive_cleaning_without_changing_quoted_mail() {
+    let html = format!("<img src=\"{}\" alt=\"Studio &amp; partners\"><div hidden><img src=\"{}\" alt=\"Hidden description\"></div>", png(), png());
+    let mut carried = 0;
+    let clean = signature_html(
+        &html,
+        Some(&mut |_, _| {
+            carried += 1;
+            Some("logo@signature.example".to_string())
+        }),
+    );
+    assert_eq!(carried, 1);
+    assert_eq!(clean, "<img src=\"cid:logo@signature.example\" alt=\"Studio &amp; partners\">");
+    assert_eq!(signature_html(&clean, None), clean);
+    assert_eq!(signature_html(&format!("<html><head><title>Ignored</title></head><body>{clean}</body></html>"), None), clean);
+    assert_eq!(crate::to_text(&clean).trim(), "[Studio & partners]");
+    assert!(!quotable(&clean).contains("Studio"));
+    assert!(!quoted(&html).0.contains("Studio"));
+}
+
+#[test]
 fn a_picture_written_into_the_message_is_carried_as_a_part_of_its_own() {
     let (out, handed) = quoted(&format!("<p>Before</p><img src=\"{}\" alt=\"Chart\" width=\"40\"><p>After</p>", png()));
     assert_eq!(out, "<p>Before</p><img src=\"cid:p1@mailcraft.invalid\" width=\"40\"><p>After</p>");
