@@ -555,9 +555,14 @@ fn recipients_line(field: select::Field) -> Option<(usize, &'static str)> {
 }
 
 /// Whether a To, Cc or Bcc line is cut at `room`: one too long to measure (`measure` is not asked)
-/// is, for no pane is that wide.
-fn is_cut(text: &str, measure: impl FnOnce() -> f32, room: f32) -> bool {
-    text.len() > RECIPIENTS_MEASURED || measure() > room
+/// is, for no pane is that wide; so is one with a line break in a name (`measure` gives its width
+/// and its rows), which a line of one row can't show.
+fn is_cut(text: &str, measure: impl FnOnce() -> (f32, usize), room: f32) -> bool {
+    if text.len() > RECIPIENTS_MEASURED {
+        return true;
+    }
+    let (width, rows) = measure();
+    rows > 1 || width > room
 }
 
 /// How tall a line wrapped whole is in a pane `pane` points high: a sixth of it, so that To, Cc
@@ -753,7 +758,10 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         let line_text = crate::i18n::fmt(said, &[("names", &names)]);
                         let cut = is_cut(
                             &line_text,
-                            || ui.painter().layout_no_wrap(line_text.clone(), regular(11.5), t.text_dim).size().x,
+                            || {
+                                let galley = ui.painter().layout_no_wrap(line_text.clone(), regular(11.5), t.text_dim);
+                                (galley.size().x, galley.rows.len())
+                            },
                             ui.available_width(),
                         );
                         if !cut {

@@ -320,8 +320,23 @@ fn a_press_on_a_line_under_an_open_one_is_for_that_line() {
 fn a_line_too_long_to_measure_is_cut_without_being_measured() {
     let long = "x".repeat(super::RECIPIENTS_MEASURED + 1);
     assert!(super::is_cut(&long, || panic!("measured"), 1.0e9));
-    assert!(!super::is_cut("short", || 10.0, 100.0));
-    assert!(super::is_cut("short", || 200.0, 100.0));
+    assert!(!super::is_cut("short", || (10.0, 1), 100.0));
+    assert!(super::is_cut("short", || (200.0, 1), 100.0));
+    assert!(super::is_cut("two\nrows", || (10.0, 2), 100.0));
+}
+
+#[test]
+fn a_name_with_a_line_break_in_it_has_the_control_though_each_row_fits() {
+    let mut m = web_message(0, "sender@example.org", "Planning", &[]);
+    m.cc = vec![Address::new("Alice\nBob", "a@example.org")];
+    let (app, ids) = app_with(vec![m]);
+    let mut h = window(app, (1280.0, 800.0));
+    select(&mut h, ids[0]);
+    h.run_steps(3);
+    let folded = cc_line(&h).height();
+    assert!(toggle(&h, ids[0]).is_some(), "a line of one row can't show it, so it has the control");
+    press(&mut h, ids[0]);
+    assert!(cc_line(&h).height() > 1.5 * folded, "opened, both rows are shown");
 }
 
 #[test]
