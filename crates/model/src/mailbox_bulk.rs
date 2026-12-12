@@ -135,6 +135,8 @@ impl Mailbox {
             let waits = match first.get(id) {
                 Some(at) => Waits::MoveAt(*at),
                 None if queued.contains(id) => Waits::Unknown,
+                // (A copy of what was sent given up on may be there still, #2657 review.)
+                None if self.message(*id).is_some_and(|m| self.sent_copy_given_up(m)) => Waits::Unknown,
                 None => Waits::Nothing,
             };
             self.move_anyway(*id, *folder, waits)?;
@@ -148,7 +150,15 @@ impl Mailbox {
     pub(super) fn remove_one(&mut self, id: Id, r: &mut Removal) -> Result<Arc<Message>, ModelError> {
         let (was_in, account, uid, message_id, seen, awaiting) = {
             let m = self.message(id).ok_or(not_found("message", id))?;
-            (m.folder, m.account, m.uid, m.message_id.clone(), (!m.message_id.is_empty()).then(|| MailIdentity::of(m)), awaits_its_copy(m, m.synced))
+            (
+                m.folder,
+                m.account,
+                m.uid,
+                m.message_id.clone(),
+                (!m.message_id.is_empty()).then(|| MailIdentity::of(m)),
+                // (One given up on goes from the mailbox for sent mail: `sent_copy_gone_after`.)
+                awaits_its_copy(m, m.synced),
+            )
         };
         self.queue_graph_delete_in(id, true, r);
         // A message kept here as sent whose server's copy is still to be listed (#2211): that copy
@@ -182,8 +192,11 @@ impl Mailbox {
             }
             None => {
                 let from = self.folder(was_in).filter(|f| f.account == account && !f.remote.is_empty()).map(|f| f.remote.clone());
-                // (Or one whose copy hasn't come down yet: deleted there once it is matched.)
-                if let Some(from) = from.filter(|_| uid != 0 || (awaiting && seen.is_some())) {
+                // (Or one whose copy hasn't come down yet: deleted there once it is matched. Also
+                // one whose copy of what was sent waits to go up, should it be there, #2657.)
+                if let Some(gone_after) = self.sent_copy_gone_after(id) {
+                    self.pending.push(gone_after);
+                } else if let Some(from) = from.filter(|_| uid != 0 || (awaiting && seen.is_some())) {
                     self.pending.push(Pending::Delete { account, from, uid, message_id, seen });
                 }
             }

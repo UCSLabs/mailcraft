@@ -8,7 +8,7 @@
 #
 # Slow (an emulator boots and the app is built), so never on a pull request: every week, by hand
 # (Actions › Android end to end › Run workflow, on any branch), and from release.yml for every
-# release tag and dry run.
+# test build (not on a release run).
 name: Android end to end
 
 on:
@@ -102,3 +102,7 @@ jobs:
             ${{ runner.temp }}/standin.log
             ${{ runner.temp }}/logcat.txt
           if-no-files-found: ignore
+          # A day: release.yml calls this workflow, and what it calls keeps its artifacts a day on a
+          # release run (`cargo xtask workflows`). This workflow has no `kind` input to tell a test
+          # build from the weekly run, so a failure's reports are read within the day.
+          retention-days: 1
