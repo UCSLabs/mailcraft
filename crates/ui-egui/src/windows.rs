@@ -156,6 +156,9 @@ pub(crate) struct Open {
     /// The backend was asked for its window at least once (it can be asked for it only while the
     /// main window is on screen, #1224).
     asked: bool,
+    /// It waited for an agent's question, and the main window, where the question is, was asked to
+    /// come forward in its stead ([`show_native`], #2233).
+    stood_in: bool,
     /// Its size and place, in the system's pixels, as the system last said.
     seen: Option<window_places::Place>,
 }
@@ -302,6 +305,7 @@ impl Windows {
             waited: false,
             positioned: false,
             asked: false,
+            stood_in: false,
             seen: None,
         });
         self.last
@@ -1229,6 +1233,12 @@ fn main_is_hidden(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().visible()) == Some(false)
 }
 
+/// The main window is minimized: asked to come forward, it doesn't (on macOS and Windows, winit
+/// brings forward only a window that isn't). One that is only covered by others does come forward.
+pub(crate) fn main_is_minimized(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().minimized) == Some(true)
+}
+
 /// How often at most [`wake`] has the main window painted unseen, in milliseconds.
 const WAKE_EVERY: f64 = 500.0;
 
@@ -1267,7 +1277,16 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // frame, which it can't do for a main window that is minimized or hidden: it paints such a
     // main window outside its event loop, finds no window to make, never runs the callback, and
     // egui panics (#1224). The window waits, still open, until the main window is on screen.
-    if !window.asked && main_is_hidden(ctx) {
+    // Nor is one made while an agent's question is up in the main window: the system would put it
+    // in front of the question, even one an agent opened without the keyboard (#2233). It waits
+    // until the question is answered or runs out. One that was to come to the front with the
+    // keyboard (a Reply the owner starts in a message's window, say) has the main window, with the
+    // question, asked to come forward in its stead, once: the owner sees why it doesn't open.
+    let asking = !app.asking.is_empty();
+    if !window.asked && (main_is_hidden(ctx) || asking) {
+        if asking && !window.behind && !main_is_minimized(ctx) && !std::mem::replace(&mut window.stood_in, true) {
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         return false;
     }
@@ -1296,7 +1315,9 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         Some(at) => builder.with_position(at / start.pixels_per_point),
         None => builder,
     };
-    // One an agent opened comes up behind the owner's window, without the keyboard (#286).
+    // One an agent opened comes up without the keyboard, to stay behind the owner's window (#286).
+    // The system may still put it in front of the main window (macOS orders it in front): it isn't
+    // made while an agent's question is up there (above), but one made before can stay in front.
     let builder = like_main(ctx, if window.behind { builder.with_active(false) } else { builder });
     if std::mem::take(&mut window.raise) {
         ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);

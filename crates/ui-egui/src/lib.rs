@@ -57,6 +57,8 @@ pub mod agent_gate;
 #[cfg(test)]
 mod agent_gate_binding_tests;
 #[cfg(test)]
+mod agent_gate_raise_tests;
+#[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
 mod agent_leaves_tests;
