@@ -2169,6 +2169,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Uporabi prenesena opravila"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Uporabi prenesena sporočila Zimbra"
+
+#. command label
 #: crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "Apply IMAP Fetch"
@@ -19337,7 +19343,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Ustavljeno pred koncem. Datoteko znova uvozite, da prenesete preostanek."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "Ustavljeno; naslednjič se nadaljuje od tukaj"
@@ -21867,7 +21873,7 @@ msgid "The server turned down the sign-in for {account}: type its password again
 msgstr "Strežnik je zavrnil prijavo za {account}: znova vnesite geslo"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "Strežnik je zavrnil prijavo za {name}: prijavite se znova"
@@ -24396,7 +24402,7 @@ msgid "Up to 50 MB"
 msgstr "Do 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "Posodobljeno"
@@ -25800,8 +25806,8 @@ msgstr "Računi Zimbra so v preizkušanju: zaženite MailCraft z MAILCRAFT_ZIMBR
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Za račune Zimbra pošiljanje in prejemanje še ni mogoče: ta del še ni izdelan"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "Računi Zimbra pošiljajo in prejemajo prek spletne storitve Zimbra, ne tako kot račun IMAP"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27466,7 +27472,7 @@ msgid "no message with id {id}"
 msgstr "ni sporočila z identifikatorjem {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "ni sporočila z identifikatorjem {id} v {name}"
@@ -29032,18 +29038,6 @@ msgstr "zahteva se je izgubila"
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "rezultat je za drug strežnik Zimbra"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "rezultat je za drug račun"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result names no Zimbra server"
 msgstr "rezultat ne navaja nobenega strežnika Zimbra"
 
@@ -29774,16 +29768,22 @@ msgid "this Exchange server account has no server settings"
 msgstr "ta račun strežnika Exchange nima nastavitev strežnika"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "to Pošlji/prejmi je bilo za drug račun, ne za {name}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "to Pošlji/prejmi je bilo za prej navedeni strežnik {name}"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "to Pošlji/prejmi se je nadaljevalo od mesta, kjer račun ni več: naslednje bo bralo znova"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32900,6 +32900,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Za račune Zimbra pošiljanje in prejemanje še ni mogoče: ta del še ni izdelan"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "rezultat je za drug strežnik Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "rezultat je za drug račun"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

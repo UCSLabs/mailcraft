@@ -1794,6 +1794,11 @@ msgid "Apply Downloaded To-dos"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+msgid "Apply Downloaded Zimbra Messages"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/imap_fetch.rs
 msgid "Apply IMAP Fetch"
 msgstr ""
@@ -15966,7 +15971,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 msgid "Stopped; carries on from here next time"
 msgstr ""
 
@@ -18061,7 +18066,7 @@ msgid "The server turned down the sign-in for {account}: type its password again
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr ""
 
@@ -20132,7 +20137,7 @@ msgid "Up to 50 MB"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 msgid "Up to date"
 msgstr ""
 
@@ -21292,7 +21297,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
 msgstr ""
 
 #. what a command says
@@ -22678,7 +22683,7 @@ msgid "no message with id {id}"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 msgid "no message with id {id} in {name}"
 msgstr ""
 
@@ -23983,16 +23988,6 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
-msgid "the result is for another Zimbra server"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-msgid "the result is for another account"
-msgstr ""
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
 msgid "the result names no Zimbra server"
 msgstr ""
 
@@ -24602,13 +24597,18 @@ msgid "this Exchange server account has no server settings"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 msgid "this Send/Receive was for the server {name} named before"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
 msgstr ""
 
 #. why a mail server couldn't be used

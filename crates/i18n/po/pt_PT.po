@@ -2159,6 +2159,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "Aplicar Tarefas Transferidas"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "Aplicar Mensagens Zimbra Transferidas"
+
+#. command label
 #: crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "Apply IMAP Fetch"
@@ -19271,7 +19277,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Parou antes do fim. Importe o ficheiro de novo para trazer o resto."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "Parado; continua daqui na próxima vez"
@@ -21787,7 +21793,7 @@ msgid "The server turned down the sign-in for {account}: type its password again
 msgstr "O servidor recusou a entrada de {account}: escreva a palavra-passe de novo"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "O servidor recusou a entrada de {name}: entre de novo"
@@ -24284,7 +24290,7 @@ msgid "Up to 50 MB"
 msgstr "Até 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "Atualizado"
@@ -25680,8 +25686,8 @@ msgstr "As contas Zimbra estão em teste: inicie o MailCraft com MAILCRAFT_ZIMBR
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "Ainda não é possível enviar e receber com contas Zimbra: essa parte não foi construída"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "As contas Zimbra enviam e recebem pelo serviço web do Zimbra, não como uma conta IMAP"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27338,7 +27344,7 @@ msgid "no message with id {id}"
 msgstr "nenhuma mensagem com id {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "nenhuma mensagem com id {id} em {name}"
@@ -28904,18 +28910,6 @@ msgstr "a solicitação foi perdida"
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "o resultado é de outro servidor Zimbra"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "o resultado é de outra conta"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result names no Zimbra server"
 msgstr "o resultado não indica nenhum servidor Zimbra"
 
@@ -29646,16 +29640,22 @@ msgid "this Exchange server account has no server settings"
 msgstr "esta conta de servidor Exchange não tem definições de servidor"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "este Enviar/Receber era de outra conta, não de {name}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "este Enviar/Receber era do servidor {name} nomeado antes"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "este Enviar/Receber continuou de onde a conta já não está: o próximo lê de novo"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32482,6 +32482,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "Ainda não é possível enviar e receber com contas Zimbra: essa parte não foi construída"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "o resultado é de outro servidor Zimbra"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "o resultado é de outra conta"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

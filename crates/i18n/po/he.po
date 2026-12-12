@@ -2158,6 +2158,12 @@ msgid "Apply Downloaded To-dos"
 msgstr "החלת משימות שהורדו"
 
 #. command label
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "Apply Downloaded Zimbra Messages"
+msgstr "החלת הודעות Zimbra שהורדו"
+
+#. command label
 #: crates/engine/src/cmd/imap_fetch.rs
 #, fuzzy
 msgid "Apply IMAP Fetch"
@@ -19272,7 +19278,7 @@ msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "הייבוא הופסק לפני שהסתיים. יש לייבא שוב את הקובץ כדי להוסיף את השאר."
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "Stopped; carries on from here next time"
 msgstr "הופסק; ימשיך מכאן בפעם הבאה"
@@ -21788,7 +21794,7 @@ msgid "The server turned down the sign-in for {account}: type its password again
 msgstr "השרת דחה את הכניסה עבור {account}: יש להקליד שוב את הסיסמה"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "The server turned down the sign-in for {name}: sign in again"
 msgstr "השרת דחה את הכניסה עבור {name}: יש להיכנס שוב"
@@ -24285,7 +24291,7 @@ msgid "Up to 50 MB"
 msgstr "עד 50 MB"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/model/src/sync.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs crates/model/src/sync.rs
 #, fuzzy
 msgid "Up to date"
 msgstr "מעודכן"
@@ -25683,8 +25689,8 @@ msgstr "חשבונות Zimbra נמצאים בבדיקה: יש להפעיל את 
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "Zimbra accounts can't be sent and received yet: that part is not built"
-msgstr "עדיין לא ניתן לשלוח ולקבל בחשבונות Zimbra: חלק זה עדיין לא נבנה"
+msgid "Zimbra accounts are sent and received through Zimbra's web service, not as an IMAP account is"
+msgstr "חשבונות Zimbra שולחים ומקבלים דרך שירות האינטרנט של Zimbra, ולא כמו חשבון IMAP"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -27341,7 +27347,7 @@ msgid "no message with id {id}"
 msgstr "אין הודעה עם המזהה {id}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no message with id {id} in {name}"
 msgstr "אין הודעה עם המזהה {id} ב־{name}"
@@ -28907,18 +28913,6 @@ msgstr "הבקשה אבדה"
 #. what a command says
 #: crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
-msgid "the result is for another Zimbra server"
-msgstr "התוצאה היא עבור שרת Zimbra אחר"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
-msgid "the result is for another account"
-msgstr "התוצאה היא עבור חשבון אחר"
-
-#. what a command says
-#: crates/engine/src/cmd/zimbra_mail.rs
-#, fuzzy
 msgid "the result names no Zimbra server"
 msgstr "התוצאה אינה מציינת שרת Zimbra"
 
@@ -29649,16 +29643,22 @@ msgid "this Exchange server account has no server settings"
 msgstr "לחשבון שרת Exchange זה אין הגדרות שרת"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for another account, not for {name}"
 msgstr "פעולת שלח/קבל זו הייתה עבור חשבון אחר, לא עבור {name}"
 
 #. what a command says
-#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs
+#: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "this Send/Receive was for the server {name} named before"
 msgstr "פעולת שלח/קבל זו הייתה עבור השרת {name} שצוין קודם לכן"
+
+#. what a command says
+#: crates/engine/src/cmd/zimbra_mail.rs
+#, fuzzy
+msgid "this Send/Receive went on from where the account no longer is: the next one reads again"
+msgstr "פעולת שלח/קבל זו המשיכה מנקודה שבה החשבון כבר אינו נמצא: הפעולה הבאה תקרא מחדש"
 
 #. why a mail server couldn't be used
 #: crates/net/src/oauth/custom.rs
@@ -32485,6 +32485,18 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Zimbra accounts can't be sent and received yet: that part is not built"
+#~ msgstr "עדיין לא ניתן לשלוח ולקבל בחשבונות Zimbra: חלק זה עדיין לא נבנה"
+
+#, fuzzy
+#~ msgid "the result is for another Zimbra server"
+#~ msgstr "התוצאה היא עבור שרת Zimbra אחר"
+
+#, fuzzy
+#~ msgid "the result is for another account"
+#~ msgstr "התוצאה היא עבור חשבון אחר"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
