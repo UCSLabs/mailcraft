@@ -1066,6 +1066,11 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
         if before.origin.id.is_empty() {
             return Err(failed!("This meeting hasn't reached the server of {who} yet.", who));
         }
+        // Graph takes an answer only in a person's own calendar (`/me`, `/users/{id}`), never at
+        // `/groups/{id}`: a Microsoft 365 group's calendar takes no answers (#2353).
+        if remote::is_group_calendar(&s.mailbox, before.calendar) {
+            return Err(fail("A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."));
+        }
         writable(s, before.calendar)?;
         let (send, note) = (p::bool(v, "send") == Some(true), comment(v));
         // Another time proposed with the answer (`calendar.propose`): mail to the organizer.

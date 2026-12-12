@@ -551,6 +551,12 @@ msgstr "A digitális aláírás igazolja, hogy a(z) {account} fiókból érkező
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Egy JMAP-fiók levele még nem szivároghat ki."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Egy Microsoft 365-csoport naptára nem fogad válaszokat: a megbeszélésre a saját naptárában válaszoljon."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -20100,6 +20106,12 @@ msgstr "A GNOME-fiók kapcsolata megváltozott. Távolítsa el a MailCraftból, 
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "A GNOME-fiók nem érhető el."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All)."
+msgstr "A(z) „{name}” Microsoft 365-csoportnaptár csak olvasható: a MailCraft a csoport tagjai számára módosítja, amint a szervezet rendszergazdája engedélyezi a MailCraftnak a csoportok módosítását (Group.ReadWrite.All)."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

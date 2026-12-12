@@ -1,0 +1,1 @@
+| 2026-12-07 | #2353: a member of a Microsoft 365 group changes its calendar when the organisation allows `Group.ReadWrite.All`, its changes up before the calendar comes down; read-only to anybody else, with the reason |

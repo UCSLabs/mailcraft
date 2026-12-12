@@ -548,6 +548,12 @@ msgstr "ციფრული ხელმოწერა აჩვენებ�
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP ანგარიშის ფოსტის გადადება ჯერ შეუძლებელია."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Microsoft 365 ჯგუფის კალენდარი პასუხებს არ იღებს: უპასუხეთ შეხვედრას თქვენს საკუთარ კალენდარში."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -20133,6 +20139,12 @@ msgstr "GNOME ანგარიშის კავშირი შეიცვ�
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "GNOME ანგარიში მიუწვდომელია."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All)."
+msgstr "Microsoft 365 ჯგუფის კალენდრის „{name}“ მხოლოდ წაკითხვაა შესაძლებელი: MailCraft მას ჯგუფის წევრებისთვის შეცვლის, როგორც კი ორგანიზაციის ადმინისტრატორი MailCraft-ს ჯგუფების შეცვლის ნებას მისცემს (Group.ReadWrite.All)."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

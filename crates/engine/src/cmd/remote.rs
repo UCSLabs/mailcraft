@@ -895,6 +895,12 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Jmap) => {
             Err(failed!("The calendar \"{name}\" is on a JMAP server: this version reads it but can't send changes to it yet.", name = c.name))
         }
+        // A Microsoft 365 group's (#2353): Graph never says it can be changed; the job does,
+        // for a member whose sign-in may change groups.
+        Some(c) if !c.can_edit() && is_group_calendar(mailbox, calendar) => Err(failed!(
+            "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All).",
+            name = c.name
+        )),
         Some(c) if !c.can_edit() && keeper(mailbox, &c.origin).is_some() => {
             if c.rights == Rights::FreeBusy {
                 Err(failed!("The calendar \"{name}\" only shows when its owner is busy: this account can't change it.", name = c.name))
@@ -904,6 +910,14 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         }
         _ => Ok(()),
     }
+}
+
+/// Whether `calendar` is a Microsoft 365 group's, opened by its address (#2353): the account
+/// keeps the group's id with the address.
+pub(crate) fn is_group_calendar(mailbox: &Mailbox, calendar: Id) -> bool {
+    let Some(c) = mailbox.calendar(calendar) else { return false };
+    let Some(address) = mailcraft_model::remote::opened_address(&c.origin.id) else { return false };
+    keeper(mailbox, &c.origin).is_some_and(|a| a.opened_calendars.iter().any(|o| !o.group.is_empty() && o.address.eq_ignore_ascii_case(&address)))
 }
 
 /// An event was made in (or put into) a calendar that a server keeps: it is that server's from

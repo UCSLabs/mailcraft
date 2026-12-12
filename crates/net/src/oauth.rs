@@ -214,8 +214,17 @@ const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Conta
 /// organisation's administrator consents to, so it is **not** on the page of a sign-in, which must
 /// never wait on an administrator: a calendar job with a group's calendar to read asks for a token
 /// with it by itself ([`refresh_graph_group_calendars`]), and nothing of the group is read without
-/// one. Never written with it.
+/// one.
 const MICROSOFT_GRAPH_GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
+/// And changing the events of such a calendar (#2353): `Group.ReadWrite.All`, the only
+/// permission Graph has for it, which an administrator consents to as well. Asked for in place of
+/// [`MICROSOFT_GRAPH_GROUPS`] (it reads too) by a job with the list of calendars or with a
+/// group's events to send, and never on a sign-in's page.
+const MICROSOFT_GRAPH_GROUPS_WRITE: &str = "https://graph.microsoft.com/Group.ReadWrite.All";
+/// And who the owner is, for the token that may change groups (#2353): `User.Read`, the
+/// least permission Graph has for `/me/checkMemberGroups`, which says whether he is a member of a
+/// group before anything of it is changed. Not on the token that only reads groups.
+const MICROSOFT_GRAPH_ME: &str = "https://graph.microsoft.com/User.Read";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -666,6 +675,8 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
         MICROSOFT_GRAPH_GROUPS,
+        MICROSOFT_GRAPH_GROUPS_WRITE,
+        MICROSOFT_GRAPH_ME,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -997,25 +1008,33 @@ pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, r
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
-/// What the tokens for reading the calendars of Microsoft 365 groups are asked for (#2353):
-/// reading groups, and who signs in. Nothing else.
-fn group_calendars_scope() -> String {
-    format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+/// What the tokens for the calendars of Microsoft 365 groups are asked for (#2353): reading
+/// groups, or with `write` changing them too and who the owner is (#2353), and who signs in. Nothing else.
+fn group_calendars_scope(write: bool) -> String {
+    if write {
+        format!("{MICROSOFT_GRAPH_GROUPS_WRITE} {MICROSOFT_GRAPH_ME} {SIGN_IN_SCOPE}")
+    } else {
+        format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+    }
 }
 
-/// A token for reading the calendars of the Microsoft 365 groups the owner opened by address
-/// (#2353): asked for with `Group.Read.All`, and for nothing less. A sign-in that doesn't cover it
-/// (the organisation's administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the
-/// groups' calendars aren't read, and the job goes on with the rest.
-pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token)
+/// A token for the calendars of the Microsoft 365 groups the owner opened by address (#2353):
+/// asked for with `Group.Read.All`, or with `write` `Group.ReadWrite.All` and `User.Read`
+/// (#2353), and for nothing less. A sign-in that doesn't cover it (the organisation's
+/// administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the groups' calendars
+/// aren't read (or written), and the job goes on with the rest.
+pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str, write: bool) -> Result<GraphTokens, NetError> {
+    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token, write)
 }
 
 /// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
-pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: group_calendars_scope(), ..endpoints.clone() };
+pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str, write: bool) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: group_calendars_scope(write), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_GROUPS)?;
+    let tokens = match write {
+        true => granted(granted(tokens, MICROSOFT_GRAPH_GROUPS_WRITE)?, MICROSOFT_GRAPH_ME)?,
+        false => granted(tokens, MICROSOFT_GRAPH_GROUPS)?,
+    };
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 

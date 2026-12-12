@@ -1,0 +1,1 @@
+| 2026-12-07 | #2353: a Microsoft 365 group's calendar opened by address can be changed by a member of the group, with `Group.ReadWrite.All` asked for only by a job with the list of calendars or a group's changes to send |

@@ -550,6 +550,12 @@ msgstr "Dijital imza, {account} hesabından gelen bir iletinin sizden geldiğini
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Bir JMAP hesabının postaları henüz ertelenemiyor."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Bir Microsoft 365 grubunun takvimi yanıt kabul etmez: toplantıyı kendi takviminizde yanıtlayın."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -20137,6 +20143,12 @@ msgstr "GNOME hesap bağlantısı değişti. Farklı sunuculardan gelen postalar
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "GNOME hesabı kullanılamıyor."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All)."
+msgstr "Microsoft 365 grubunun \"{name}\" takvimi yalnızca okunabilir: kuruluşun yöneticisi MailCraft'ın grupları değiştirmesine izin verdiğinde (Group.ReadWrite.All) MailCraft bunu grubun üyeleri için değiştirir."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

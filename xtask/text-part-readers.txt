@@ -106,7 +106,7 @@ crates/model/src/search/advanced.rs 2  # the Advanced Find form's body field (th
 crates/net/src/autoconfig.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/dns.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/dns_srv.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
-crates/net/src/graph.rs 10  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph.rs 11  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/auto_replies.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/categories.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/check.rs 2  # a Graph request's or reply's body (JSON), not a message's

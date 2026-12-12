@@ -470,6 +470,12 @@ msgstr "Une signature numérique montre qu'un message de {account} vient bien de
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Il n'est pas encore possible de mettre en attente les e-mails d'un compte JMAP."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Le calendrier d'un groupe Microsoft 365 n'accepte pas de réponses : répondez à la réunion dans votre propre calendrier."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "A brand's name on another address."
@@ -19524,6 +19530,12 @@ msgstr "La connexion au compte GNOME a changé. Supprimez-le de MailCraft et ass
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "Le compte GNOME n'est pas disponible."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All)."
+msgstr "Le calendrier « {name} » du groupe Microsoft 365 est en lecture seule : MailCraft le modifie pour les membres du groupe dès que l'administrateur de l'organisation autorise MailCraft à modifier les groupes (Group.ReadWrite.All)."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

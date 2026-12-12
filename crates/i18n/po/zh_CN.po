@@ -546,6 +546,12 @@ msgstr "数字签名表明来自 {account} 的邮件确实由您发出，且在�
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP 账户的邮件暂不支持暂缓。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Microsoft 365 组的日历不接受答复：请在您自己的日历中答复该会议。"
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -20090,6 +20096,12 @@ msgstr "GNOME 帐户连接已更改。将其从 MailCraft 中删除并再次链�
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "GNOME 帐户不可用。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read: MailCraft changes it for the group's members once the organisation's administrator allows MailCraft to change groups (Group.ReadWrite.All)."
+msgstr "Microsoft 365 组的日历“{name}”只能读取：组织管理员允许 MailCraft 更改组（Group.ReadWrite.All）后，MailCraft 会为组成员更改它。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
