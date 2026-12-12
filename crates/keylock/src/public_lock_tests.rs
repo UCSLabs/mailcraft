@@ -425,10 +425,3 @@ fn a_generator_without_entropy_is_an_error_not_a_panic() {
     let sealed = seal(&mut NoEntropy, PublicKind::Device, MAILBOX, 3, &t.locked, t.recipient.public(), &t.signer, CREATED);
     assert!(matches!(sealed, Err(Error::Write(_))));
 }
-
-#[test]
-fn a_message_over_the_largest_lock_is_refused_by_decrypt() {
-    let t = three(401);
-    let big = vec![0u8; Limits::largest().lock_bytes + 1];
-    assert!(matches!(crate::decrypt(&t.recipient, &big, 10), Err(Error::TooLarge)));
-}

@@ -32,7 +32,7 @@ fn main() -> Result<()> {
 
     let cert = Cert::from_bytes(&read("key.pub")?).context("Sequoia reads the public key")?;
     cert.with_policy(&policy, None).context("the public key is valid to Sequoia")?;
-    p1_algorithms(&cert)?;
+    p1_key(&policy, &cert)?;
     let tsk = Cert::from_bytes(&read("key.sec")?).context("Sequoia reads the secret key")?;
     if tsk.fingerprint() != cert.fingerprint() {
         bail!("the secret key is not the public key's");
@@ -47,8 +47,14 @@ fn main() -> Result<()> {
 
     let lock = read("lock.bin")?;
     let (bound, inner, signature) = lock_parts(&lock)?;
-    let signer = Cert::from_bytes(&read("signer.pub")?)?;
-    p1_algorithms(&signer)?;
+    let mut signer_bytes = read("signer.pub")?;
+    let signer = Cert::from_bytes(&signer_bytes)?;
+    p1_key(&policy, &signer)?;
+    // The check itself: the key's last byte, the end of its subkey binding signature, changed.
+    *signer_bytes.last_mut().context("signer.pub is empty")? ^= 1;
+    if p1_key(&policy, &Cert::from_bytes(&signer_bytes)?).is_ok() {
+        bail!("a broken subkey binding went unnoticed");
+    }
     let sig = openpgp::Packet::from_bytes(signature).context("Sequoia reads the lock's signature")?;
     match sig {
         openpgp::Packet::Signature(s) if s.pk_algo() == PublicKeyAlgorithm::SLHDSA256s && s.hash_algo() == HashAlgorithm::SHA3_512 => {}
@@ -118,8 +124,16 @@ fn lock_parts(lock: &[u8]) -> Result<(Vec<u8>, &[u8], &[u8])> {
 }
 
 /// The key is `p1`'s by its algorithms: an SLH-DSA-SHAKE-256s primary, one ML-KEM-1024+X448
-/// subkey, and every self-signature SLH-DSA-SHAKE-256s over SHA3-512.
-fn p1_algorithms(cert: &Cert) -> Result<()> {
+/// subkey, and every self-signature SLH-DSA-SHAKE-256s over SHA3-512. Every signature on it
+/// verifies, and the subkey is validly bound: Sequoia sets a signature that doesn't verify aside
+/// (`bad_signatures`) and reads on.
+fn p1_key(policy: &StandardPolicy, cert: &Cert) -> Result<()> {
+    if cert.bad_signatures().next().is_some() {
+        bail!("a signature on the key {} does not verify", cert.fingerprint());
+    }
+    if cert.with_policy(policy, None)?.keys().subkeys().count() != 1 {
+        bail!("the key {} has no validly bound subkey", cert.fingerprint());
+    }
     if cert.primary_key().key().pk_algo() != PublicKeyAlgorithm::SLHDSA256s {
         bail!("the primary key is {}, not SLH-DSA-SHAKE-256s", cert.primary_key().key().pk_algo());
     }

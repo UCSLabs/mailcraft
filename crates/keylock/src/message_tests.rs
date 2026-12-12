@@ -53,6 +53,28 @@ fn at_most_64_recipients() {
     assert!(matches!(encrypt(&mut r, &many, &b"x"[..]), Err(Error::Write(_))));
     let message = encrypt(&mut r, &many[1..], &b"x"[..]).unwrap();
     assert_eq!(check_message_headers(&message, &[k.public().encryption_fingerprint()]), Ok(()));
+    // One more session key packet is refused for the count, not as a wrong type of packet.
+    let more = [&message[split(&message)[0].2.clone()], &message].concat();
+    assert_eq!(check_message_headers(&more, &[k.public().encryption_fingerprint()]), Err(MessageRefusal::TooManyRecipients));
+}
+
+/// Whatever `encrypt` writes, `decrypt` reads when `max_len` allows the plaintext: also one larger
+/// than any Key Lock, and an empty one to the most recipients. A longer input is refused by its
+/// size, before it is read.
+#[test]
+fn the_reader_takes_whatever_the_writer_makes() {
+    let k = key(0);
+    let mut r = rng(105);
+    let len = 1024 * 1024;
+    let message = encrypt(&mut r, &[k.public()], vec![7u8; len]).unwrap();
+    assert!(decrypt(&k, &message, len).unwrap().as_slice() == vec![7u8; len]);
+    assert_eq!(decrypt(&k, &message, len - 1), Err(Error::TooLarge));
+    let many = vec![k.public(); crate::MAX_RECIPIENTS];
+    assert_eq!(decrypt(&k, &encrypt(&mut r, &many, &b""[..]).unwrap(), 0).unwrap().as_slice(), b"");
+    // Junk: at the size limit it is read and refused for what it is, over it for its size.
+    let limit = 2 * 1000 + 128 * 1024;
+    assert!(matches!(decrypt(&k, &vec![0; limit], 1000), Err(Error::Message(MessageRefusal::Framing(_)))));
+    assert_eq!(decrypt(&k, &vec![0; limit + 1], 1000), Err(Error::TooLarge));
 }
 
 #[test]
@@ -131,6 +153,15 @@ fn every_refusal_in_the_header_check() {
     let mut short = message[..range.end].to_vec();
     short.extend_from_slice(&packet(tag::SEIPD, &[2, 9, 2]));
     assert!(matches!(check(&short), Err(MessageRefusal::Framing(_))));
+    // The four checked octets, then a cut-off salt or final tag: the least is 4 + 32 + 16.
+    for (len, ok) in [(4, false), (35, false), (36, false), (51, false), (52, true)] {
+        let mut body = vec![2, 9, 2, 6];
+        body.resize(len, 0);
+        let mut cut = message[..range.end].to_vec();
+        cut.extend_from_slice(&packet(tag::SEIPD, &body));
+        let expected = if ok { Ok(()) } else { Err(MessageRefusal::Framing("a short encrypted data packet")) };
+        assert_eq!(check(&cut), expected, "{len}");
+    }
 
     assert_eq!(check(&message[range.end..]), Err(MessageRefusal::NoSessionKey));
     assert_eq!(check(&message[..range.end]), Err(MessageRefusal::NoData));

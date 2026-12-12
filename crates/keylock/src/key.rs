@@ -10,7 +10,8 @@
 //!    is verified before this passes;
 //! 2. rPGP parses it, and writing it back must give the same bytes, so that nothing it skipped
 //!    or mended goes unnoticed;
-//! 3. no revocation, no expiry, the key flags, then the self-signatures and the subkey binding
+//! 3. no revocation, no expiry, a creation time in every signature and nothing in its unhashed
+//!    area (which no signature covers), the key flags, then the self-signatures and the subkey binding
 //!    verify;
 //! 4. the fingerprint the caller expects, and a trial encryption to the subkey. For a secret key,
 //!    the trial message is decrypted again with it, and the primary key's SLH-DSA public key is
@@ -135,6 +136,8 @@ pub(crate) struct Shape {
     pub revoke_subkey: bool,
     /// The subkey binding also says the subkey signs (with no back-signature).
     pub subkey_signs: bool,
+    /// Signatures of this type have no creation time.
+    pub undated: Option<SignatureType>,
 }
 
 impl Shape {
@@ -149,6 +152,7 @@ impl Shape {
             revoke_key: false,
             revoke_subkey: false,
             subkey_signs: false,
+            undated: None,
         }
     }
 }
@@ -181,7 +185,10 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
     let regular = |d: SubpacketData| Subpacket::regular(d).map_err(w);
     let config = |rng: &mut R, typ: SignatureType, hashed: Vec<SubpacketData>| -> Result<SignatureConfig, Error> {
         let mut c = SignatureConfig::v6(&mut *rng, typ, primary.algorithm(), shape.hash).map_err(w)?;
-        let mut all = vec![regular(SubpacketData::SignatureCreationTime(at))?, regular(SubpacketData::IssuerFingerprint(primary.fingerprint()))?];
+        let mut all = vec![regular(SubpacketData::IssuerFingerprint(primary.fingerprint()))?];
+        if shape.undated != Some(typ) {
+            all.insert(0, regular(SubpacketData::SignatureCreationTime(at))?);
+        }
         for d in hashed {
             all.push(regular(d)?);
         }
@@ -425,7 +432,7 @@ fn same_bytes(key: &impl Serialize, bytes: &[u8]) -> Result<(), KeyRefusal> {
     }
 }
 
-/// Step 3, before any signature is verified: revocations, expiry and key flags.
+/// Step 3, before any signature is verified: revocations, expiry, subpackets and key flags.
 fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) -> Result<(), KeyRefusal> {
     if !details.revocation_signatures.is_empty() {
         return Err(KeyRefusal::Revoked);
@@ -441,7 +448,7 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
             return Err(KeyRefusal::UnexpectedPacket);
         }
         no_expiry(sig)?;
-        no_embedded(sig)?;
+        strict_subpackets(sig)?;
         let flags = sig.key_flags();
         if !(flags.certify() && flags.sign()) {
             return Err(KeyRefusal::NotForSigning);
@@ -453,7 +460,7 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
                 Some(SignatureType::CertRevocation) => return Err(KeyRefusal::Revoked),
                 Some(SignatureType::CertGeneric | SignatureType::CertPersona | SignatureType::CertCasual | SignatureType::CertPositive) => {
                     no_expiry(sig)?;
-                    no_embedded(sig)?
+                    strict_subpackets(sig)?
                 }
                 _ => return Err(KeyRefusal::UnexpectedPacket),
             }
@@ -469,7 +476,7 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
             _ => return Err(KeyRefusal::UnexpectedPacket),
         }
         no_expiry(sig)?;
-        no_embedded(sig)?;
+        strict_subpackets(sig)?;
         let flags = sig.key_flags();
         if !(flags.encrypt_comms() || flags.encrypt_storage()) {
             return Err(KeyRefusal::NotForEncryption);
@@ -478,12 +485,17 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
     Ok(())
 }
 
-/// No embedded signature, in either subpacket area: a `p1` key has no signing subkey, so none is
-/// needed, and rPGP doesn't verify one in the unhashed area.
-fn no_embedded(sig: &Signature) -> Result<(), KeyRefusal> {
+/// Nothing in the unhashed area, which the signature doesn't cover, so anyone could add to it; no
+/// embedded signature, as a `p1` key has no signing subkey and needs none; and a creation time,
+/// which RFC 9580 §5.2.3.11 requires in the hashed area.
+fn strict_subpackets(sig: &Signature) -> Result<(), KeyRefusal> {
     let config = sig.config().ok_or(KeyRefusal::Unreadable)?;
-    if config.hashed_subpackets().chain(config.unhashed_subpackets()).any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_))) {
+    if !config.unhashed_subpackets.is_empty() || config.hashed_subpackets().any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_))) {
         return Err(KeyRefusal::UnexpectedPacket);
+    }
+    // For a v6 signature rPGP reads it from the hashed subpackets only.
+    if config.created().is_none() {
+        return Err(KeyRefusal::NoCreationTime);
     }
     Ok(())
 }

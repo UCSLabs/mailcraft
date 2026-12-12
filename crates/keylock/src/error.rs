@@ -33,6 +33,8 @@ pub enum KeyRefusal {
     UserAttribute,
     #[error("the key could not be read")]
     Unreadable,
+    #[error("a signature on the key has no creation time")]
+    NoCreationTime,
     #[error("a self-signature or the subkey binding does not verify")]
     BadSignature,
     #[error("the key has no direct-key self-signature")]
@@ -81,6 +83,8 @@ pub enum MessageRefusal {
     ChunkSize,
     #[error("the message has a packet other than session keys and one encrypted data packet")]
     UnexpectedPacket,
+    #[error("the message has more than 64 session key packets")]
+    TooManyRecipients,
     #[error("the message has something after its encrypted data packet")]
     Trailing,
     #[error("the message has no encrypted data packet")]
@@ -99,7 +103,7 @@ pub enum Error {
     Decrypt,
     #[error("the decrypted message is not plain literal data")]
     NotLiteral,
-    #[error("the decrypted message is larger than allowed")]
+    #[error("the message or lock is larger than allowed")]
     TooLarge,
     #[error("the lock is not in a format this version reads: {0}")]
     LockFormat(&'static str),

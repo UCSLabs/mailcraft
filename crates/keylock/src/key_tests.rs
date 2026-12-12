@@ -3,7 +3,7 @@
 
 use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedSecretKey, SubkeyParamsBuilder};
 use pgp::crypto::hash::HashAlgorithm;
-use pgp::packet::SubpacketData;
+use pgp::packet::{SignatureType, SubpacketData};
 use pgp::ser::Serialize;
 use pgp::types::{Duration, KeyVersion};
 
@@ -340,30 +340,52 @@ fn a_secret_key_passes_only_if_its_public_half_would() {
     assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(42)).unwrap_err(), KeyRefusal::BadSignature);
 }
 
-/// A small, well-formed embedded signature (a v4 RSA key binding signature with a one-octet
-/// MPI) spliced into the unhashed area of the subkey binding, the last packet: the key still
-/// reads back byte for byte, so only `no_embedded` can refuse it.
-#[test]
-fn an_embedded_signature_is_refused() {
-    let public = key(0).public().to_bytes().unwrap();
-    let (_, body, range) = split(&public).pop().unwrap();
+/// `public` with `subpacket` (length octet, type octet, body) added to the unhashed area of its
+/// `nth` signature, every length set right: the key still reads back byte for byte and every
+/// signature still verifies.
+fn with_unhashed(public: &[u8], nth: usize, subpacket: &[u8]) -> Vec<u8> {
+    let (_, body, range) = split(public).into_iter().filter(|p| p.0 == tag::SIGNATURE).nth(nth).unwrap();
     // Version 6: version, type, algorithm, hash, then the hashed area (a four-octet length).
-    let hashed_at = 4;
-    let hashed_len = u32::from_be_bytes(body[hashed_at..hashed_at + 4].try_into().unwrap()) as usize;
-    let unhashed_at = hashed_at + 4 + hashed_len;
-    let unhashed_len = u32::from_be_bytes(body[unhashed_at..unhashed_at + 4].try_into().unwrap()) as usize;
-    let inner = [4, 0x19, 1, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0xFF];
-    let mut subpacket = vec![u8::try_from(inner.len() + 1).unwrap(), 32];
-    subpacket.extend_from_slice(&inner);
-    let mut new = body[..unhashed_at].to_vec();
-    new.extend_from_slice(&u32::try_from(unhashed_len + subpacket.len()).unwrap().to_be_bytes());
-    new.extend_from_slice(&body[unhashed_at + 4..unhashed_at + 4 + unhashed_len]);
-    new.extend_from_slice(&subpacket);
-    new.extend_from_slice(&body[unhashed_at + 4 + unhashed_len..]);
-    let mut spliced = public[..range.start].to_vec();
-    spliced.push(0xC0 | tag::SIGNATURE);
-    spliced.push(0xFF);
-    spliced.extend_from_slice(&u32::try_from(new.len()).unwrap().to_be_bytes());
-    spliced.extend_from_slice(&new);
-    assert_eq!(check_public_key(&spliced, None, &mut rng(62)).unwrap_err(), KeyRefusal::UnexpectedPacket);
+    let at = 8 + u32::from_be_bytes(body[4..8].try_into().unwrap()) as usize;
+    assert_eq!(body[at..at + 4], [0; 4], "a made key has nothing there");
+    let mut new = body[..at].to_vec();
+    new.extend_from_slice(&u32::try_from(subpacket.len()).unwrap().to_be_bytes());
+    new.extend_from_slice(subpacket);
+    new.extend_from_slice(&body[at + 4..]);
+    [&public[..range.start], &crate::tests::packet(tag::SIGNATURE, &new), &public[range.end..]].concat()
+}
+
+/// A small, well-formed signature to embed: a v4 RSA key binding signature with a one-octet MPI.
+const EMBEDDED: [u8; 13] = [4, 0x19, 1, 8, 0, 0, 0, 0, 0, 0, 0, 8, 0xFF];
+
+#[test]
+fn anything_in_a_signature_s_unhashed_area_is_refused() {
+    let public = key(0).public().to_bytes().unwrap();
+    // An unknown critical subpacket (type 100), and an embedded signature (type 32).
+    let unknown = [2, 0x80 | 100, 0];
+    let embedded = [&[14, 32], &EMBEDDED[..]].concat();
+    // The direct-key signature, then the subkey binding.
+    for nth in [0, 1] {
+        for subpacket in [&unknown[..], &embedded[..]] {
+            let changed = with_unhashed(&public, nth, subpacket);
+            assert_eq!(check_public_key(&changed, None, &mut rng(62)).unwrap_err(), KeyRefusal::UnexpectedPacket, "{nth}");
+        }
+    }
+}
+
+#[test]
+fn a_hashed_embedded_signature_is_refused() {
+    // Subpacket type 32, the same small signature, read back as an embedded one.
+    let key = shaped(63, |s| s.binding_extra = vec![SubpacketData::Other(32, EMBEDDED.to_vec().into())]);
+    assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(64)).unwrap_err(), KeyRefusal::UnexpectedPacket);
+}
+
+/// RFC 9580 §5.2.3.11: every signature has its creation time in the hashed area.
+#[test]
+fn a_signature_without_a_creation_time_is_refused() {
+    for typ in [SignatureType::Key, SignatureType::SubkeyBinding] {
+        let key = shaped(65, |s| s.undated = Some(typ));
+        assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(66)).unwrap_err(), KeyRefusal::NoCreationTime, "{typ:?}");
+        assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(66)).unwrap_err(), KeyRefusal::NoCreationTime, "{typ:?}");
+    }
 }

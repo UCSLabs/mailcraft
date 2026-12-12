@@ -25,6 +25,13 @@ use crate::{Fingerprint, Limits, guard};
 /// The most PKESKs a message may have, written or read.
 pub const MAX_RECIPIENTS: usize = 64;
 
+/// What [`decrypt`] allows a message besides its literal data: room for [`MAX_RECIPIENTS`] session
+/// key packets (about 1.7 KB each) and the framing.
+const OVERHEAD: usize = 128 * 1024;
+/// The least of a SEIPD v2 packet (RFC 9580 §5.13.2): version, cipher, AEAD mode and chunk size (an
+/// octet each), a 32-octet salt and the final 16-octet authentication tag.
+const MIN_SEIPD: usize = 4 + 32 + 16;
+
 /// Encrypts `plaintext` to every key in `recipients` (1 to [`MAX_RECIPIENTS`]), as binary OpenPGP (no armour): v6 PKESKs and
 /// SEIPD v2, AES-256-OCB, the plaintext in one literal data packet, uncompressed.
 ///
@@ -66,9 +73,13 @@ pub fn check_message_headers(bytes: &[u8], subkeys: &[Fingerprint]) -> Result<()
 /// Decrypts a message to `key`, giving the literal data, at most `max_len` bytes, wiped when
 /// dropped. The message must pass the same header check first, except that its other PKESKs may
 /// name any v6 subkey (it may be to other mailboxes too); one of them must be to this key.
+///
+/// `max_len` bounds the encrypted input too: one longer than `2 * max_len` + 128 KiB is refused
+/// before anything in it is read. That leaves room for whatever [`encrypt`] writes for `max_len`
+/// bytes, and for another writer's smallest chunks (a 16-byte tag for every 64 bytes), so pass the
+/// real limit, not `usize::MAX`.
 pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
-    // No message here is larger than the largest Key Lock.
-    if bytes.len() > Limits::largest().lock_bytes {
+    if bytes.len() > max_len.saturating_mul(2).saturating_add(OVERHEAD) {
         return Err(Error::TooLarge);
     }
     let ours = scan(bytes, None)?;
@@ -132,6 +143,9 @@ pub(crate) fn scan(bytes: &[u8], subkeys: Option<&[Fingerprint]>) -> Result<Vec<
                     Some(_) => return Err(MessageRefusal::ChunkSize),
                     None => return Err(MessageRefusal::Framing("a short encrypted data packet")),
                 }
+                if packet.content.len() < MIN_SEIPD {
+                    return Err(MessageRefusal::Framing("a short encrypted data packet"));
+                }
                 data = true;
             }
             // Symmetrically Encrypted Data (RFC 9580 §5.7): the obsolete data packet.
@@ -139,7 +153,7 @@ pub(crate) fn scan(bytes: &[u8], subkeys: Option<&[Fingerprint]>) -> Result<Vec<
             _ => return Err(MessageRefusal::UnexpectedPacket),
         }
         if recipients.len() > MAX_RECIPIENTS {
-            return Err(MessageRefusal::UnexpectedPacket);
+            return Err(MessageRefusal::TooManyRecipients);
         }
     }
     if !data {

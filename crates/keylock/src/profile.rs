@@ -4,14 +4,16 @@
 //! may be. `p1` is the only one; a later profile comes as a new key generation, and keys of an
 //! older one stay readable.
 
-/// A key profile. Its id is stored with every key and every Key Lock, and is among a public-key
-/// lock's signed fields.
+/// A key profile. Every Key Lock stores its id (among the signed fields of a public-key lock). A
+/// key's own bytes hold no id: they are plain OpenPGP packets, and the key checks recognise the
+/// profile from those.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Profile {
     /// OpenPGP v6; primary SLH-DSA-SHAKE-256s (RFC 9980, algorithm 34), which certifies and signs;
     /// one encryption subkey ML-KEM-1024+X448 (algorithm 36), whose protection is ML-KEM-1024's
     /// alone (the X448 half is there because OpenPGP has no ML-KEM-only algorithm, and is counted
-    /// as worth nothing); every signature over SHA3-512; no expiry; messages are v6 PKESK and SEIPD
+    /// as worth nothing; an ML-KEM-only subkey, once OpenPGP and rPGP have one, would be a new
+    /// profile); every signature over SHA3-512; no expiry; messages are v6 PKESK and SEIPD
     /// v2 with AES-256-OCB.
     P1,
 }
@@ -60,7 +62,7 @@ impl Profile {
     /// The profile a new key is made to.
     pub const CURRENT: Profile = Profile::P1;
 
-    /// The id stored with keys and locks: `"p1"`.
+    /// The id a Key Lock stores: `"p1"`. Exported key bytes don't hold it.
     pub fn id(self) -> &'static str {
         match self {
             Profile::P1 => "p1",

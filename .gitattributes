@@ -23,4 +23,4 @@ assets/dictionaries/** text eol=lf
 crates/smime/testdata/** binary
 fuzz/seeds/smime/** binary
 # The ACVP vectors are checked against a SHA-384, so every checkout keeps their bytes.
-crates/keylock/testdata/acvp/** binary
+crates/keylock/testdata/acvp/*.json binary
