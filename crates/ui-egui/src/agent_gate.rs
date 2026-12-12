@@ -63,6 +63,8 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// Whether the window has asked for the owner's attention for it: once, when it comes up.
+    alerted: bool,
 }
 
 /// The owner's answer to an agent's question.
@@ -213,6 +215,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        alerted: false,
     });
     Outcome::Pending
 }
@@ -497,12 +500,27 @@ pub fn forget(app: &mut MailApp) {
     }
 }
 
-/// Questions nobody answered in time are a no.
+/// Questions nobody answered in time are a no. The agent is told it may ask again, since the
+/// owner may only have been away from the window (`"expired": true`), and the owner is told
+/// that a question went by.
 pub fn expire(app: &mut MailApp, now: f64) {
+    let mut went = false;
     while app.asking.front().is_some_and(|a| now >= a.deadline) {
         if let Some(a) = app.asking.pop_front() {
-            let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
+            went = true;
+            let seconds = WAIT_MS / 1000.0;
+            let _ = a.reply.send(json!({
+                "ok": false,
+                "expired": true,
+                "error": format!(
+                    "the owner didn't answer about `{}` in time (within {seconds} seconds): nothing was done. They may not have seen the question; you can ask again",
+                    a.id
+                ),
+            }));
         }
+    }
+    if went {
+        app.status(tl!("An agent's question went unanswered, so nothing was done. The agent can ask again."));
     }
 }
 
@@ -546,6 +564,17 @@ pub fn keys(app: &mut MailApp, ctx: &egui::Context) {
 /// The question over the window, when there is one. Enter and Escape say no ([`keys`]).
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     expire(app, crate::now_ms());
+    // A question that has just come up: the window's taskbar button (the Dock icon on macOS)
+    // asks for the owner, who may be in the agent's terminal, as a reminder does when the window
+    // isn't in front. Once for each question.
+    if let Some(a) = app.asking.front_mut()
+        && !a.alerted
+    {
+        a.alerted = true;
+        if !ctx.input(|i| i.focused) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+    }
     let Some(a) = app.asking.front() else { return };
     // Nothing from the control channel reaches the window while the owner is asked.
     app.synthetic.clear();
@@ -610,6 +639,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
 #[cfg(test)]
 #[path = "calendar_batch_guard_tests.rs"]
 mod calendar_batch_guard_tests;
+
+/// A question nobody answers in time: what the agent and the owner are told, and the window's
+/// call for the owner's attention when a question comes up.
+#[cfg(test)]
+#[path = "agent_gate_expiry_tests.rs"]
+mod expiry_tests;
 
 #[cfg(test)]
 mod tests {
