@@ -959,6 +959,8 @@ struct CellBuild {
     faint: bool,
     /// [`Builder::unshown`] when it was opened.
     unshown_at: usize,
+    /// Its own style gives it padding on a side (not the table's `cellpadding`).
+    padded: bool,
 }
 
 /// What an open element is.
@@ -1609,6 +1611,15 @@ impl Builder {
         }
     }
 
+    /// Room that adds to the room already asked for above the next block: a spacer row is as tall
+    /// as its padding, and two of them are as tall as both.
+    fn add_gap(&mut self, px: u8) {
+        if self.hidden == 0 && px > 0 {
+            let frame = self.frame();
+            frame.gap = frame.gap.saturating_add(px).min(MAX_BOX_PX);
+        }
+    }
+
     /// One more blank line above the next block.
     fn add_space(&mut self) {
         if self.hidden == 0 {
@@ -1727,6 +1738,10 @@ impl Builder {
         let quote = self.quote_depth();
         let pad = padding.unwrap_or_default();
         let inset = self.inset_now();
+        if blocks.is_empty() {
+            self.add_gap(pad.top.saturating_add(pad.bottom));
+            return;
+        }
         let frame = self.frame();
         for (i, mut block) in blocks.into_iter().enumerate() {
             if i == 0 {
@@ -2317,6 +2332,7 @@ impl Builder {
             Some(height) if blank(&blocks) => (Vec::new(), bar(cell.padding, height)),
             _ => (blocks, cell.padding),
         };
+        let spacer = cell.padded && blocks.is_empty();
         let cell = Cell {
             blocks,
             header: cell.header,
@@ -2331,6 +2347,7 @@ impl Builder {
             valign: cell.valign,
             bg_picture: cell.bg_picture,
             held: cell.held,
+            spacer,
         };
         // Its row is the nearest one, this side of the table.
         for node in self.nodes.iter_mut().rev() {
@@ -2418,12 +2435,14 @@ impl Builder {
             cell.bg_picture = self.bg_decoded(cell.bg_picture.take());
         }
         // (A cell hidden in its place holds its column.)
-        let empty =
-            |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held;
+        // (A cell its own style gives padding, holding nothing, keeps its room: a spacer row or column.)
+        let blank = |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any();
+        let empty = |cell: &Cell| blank(cell) && !cell.held && !cell.spacer;
         // Rows and columns that only make room make none here. (A row of cells hidden in their
         // places keeps its place, under a row span too; a table of nothing else shows nothing.)
-        // (A grid kept for the composer too: one that shows nothing is no grid to write in.)
-        if rows.iter().flat_map(|r| &r.cells).all(|c| empty(c) || c.held) {
+        // (A grid kept for the composer too: one that shows nothing is no grid to write in, its
+        // spacers included.)
+        if rows.iter().flat_map(|r| &r.cells).all(|c| c.held || if table.compose_grid { blank(c) } else { empty(c) }) {
             return;
         }
         if !table.compose_grid {
@@ -2803,6 +2822,7 @@ impl Builder {
             held: self.hidden > 0 || css.hidden,
             faint: false,
             unshown_at: self.unshown,
+            padded: css.padding.iter().flatten().any(|px| *px > 0),
         };
         // A cell hidden in its place (`visibility: hidden` and the like, its own or round it) keeps
         // its room and shows nothing: no colour, picture, lines or bar.
