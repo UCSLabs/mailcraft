@@ -433,12 +433,31 @@ fn adaptive_actions_and_search_fit_at_scaled_widths() {
                 assert!(band.right() <= width + 0.5 && header_height <= 76.0);
                 assert!(!band.intersects(search) && !band.intersects(commands));
                 assert!(search.right() <= commands.left() + 0.5);
+                if mode == Mode::Compact {
+                    assert!(band.height() >= 28.0);
+                    if let Some(tab) = hit.rect("ribbonTab", hit_id("Home")) {
+                        assert!(tab.height() >= 28.0);
+                    }
+                }
                 if mode == Mode::UltraCompact {
                     assert!(header_height <= 42.0);
                 }
             }
         }
     }
+}
+
+#[test]
+fn adaptive_command_search_opens_without_the_mail_query() {
+    let mut a = app();
+    a.run("ui.ribbonMode", json!({"value":"compact"})).unwrap();
+    a.run("view.search", json!({"query":"subject:atlas"})).unwrap();
+    let mut h = window(a, 1024.0);
+    assert_eq!(h.state().search_text, "subject:atlas");
+    let button = h.state().hit.rect("ribbonSearch", 0).unwrap();
+    click(&mut h, button.center());
+    assert!(matches!(&h.state().dialog, Some(crate::dialogs::Dialog::Commands { query, .. }) if query.is_empty()));
+    assert_eq!(h.state().session.view.search, "subject:atlas");
 }
 
 /// Every tab of every module in one row at 1200, 1000 and 800 wide: nothing is cut off and

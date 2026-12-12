@@ -4327,7 +4327,7 @@ msgstr "Ennek a csoportnak az összecsukása"
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Collapse the Ribbon"
-msgstr "Összeomlik a Ribbon"
+msgstr "Szalag összecsukása"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs

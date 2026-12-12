@@ -4,7 +4,9 @@
 use super::*;
 use crate::chrome;
 
+// Keep tabs and controls at a fixed height as navigation folds into the menu.
 const BUTTON: f32 = 30.0;
+const TAB_LABEL_SIZE: f32 = 13.0;
 const SLOT: f32 = 32.0;
 const SEARCH: f32 = 220.0;
 
@@ -75,7 +77,7 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
         .iter()
         .map(|name| {
             let label = tl!(name);
-            let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), semibold(13.0), t.text).size().x) + 16.0;
+            let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), semibold(TAB_LABEL_SIZE), t.text).size().x) + 16.0;
             (label, w)
         })
         .collect();
@@ -106,7 +108,10 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
             width < nav + 6.0 * SLOT + SEARCH + if inline { 12.0 * BUTTON } else { 0.0 } || (focused && width < nav + 6.0 * SLOT + 520.0 + reserve);
         let logo = control(ui, x, y, "menu", tl!("Menu"), "ribbon");
         app.hit.add("ribbonMode", 0, logo.rect);
-        ribbon_popup(app, egui::Popup::menu(&logo), |ui, app| menu(ui, app, &tabs, folded, utilities));
+        ribbon_popup(app, egui::Popup::menu(&logo), |ui, app| {
+            let max_height = (ui.ctx().content_rect().height() - 64.0).max(160.0);
+            egui::ScrollArea::vertical().max_height(max_height).show(ui, |ui| menu(ui, app, &tabs, folded, utilities));
+        });
         x += SLOT;
         if !folded {
             for (tab, (label, w)) in tabs.iter().zip(names) {
@@ -120,7 +125,7 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
                     r.center(),
                     Align2::CENTER_CENTER,
                     label,
-                    if active { semibold(13.0) } else { regular(13.0) },
+                    if active { semibold(TAB_LABEL_SIZE) } else { regular(TAB_LABEL_SIZE) },
                     if active { t.accent_text } else { t.text },
                 );
                 if response.clicked() {
@@ -179,7 +184,7 @@ pub(crate) fn header(app: &mut MailApp, ui: &mut Ui) {
         let commands = control(ui, x, y, "commands", tl!("Search commands"), "search");
         app.hit.add("ribbonSearch", 0, commands.rect);
         if commands.clicked() {
-            let _ = app.run("ui.dialog", json!({"name":"commands","query":app.search_text.trim()}));
+            let _ = app.run("ui.dialog", json!({"name":"commands"}));
         }
         x += SLOT + 6.0;
         if app.syncing() {
