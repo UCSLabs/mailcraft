@@ -180,12 +180,10 @@ pub struct Folder {
     /// file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
-    /// An IMAP folder that only holds other people's folders (#1863): one of the levels above
-    /// another user's or a shared folder that the server lists as no mailbox of its own, or not
-    /// at all (Dovecot's `shared` and `shared/alice` above `shared/alice/INBOX`), as the listing
-    /// says ([`crate::sync::ListedFolder::holds_only`]). No mail goes into it and no folder is
-    /// made or moved into it here ([`HOLDS_ONLY`]): its server would refuse them, so they would
-    /// never get there. The folders the server lists under it still come into it.
+    /// A grouping folder in the IMAP hierarchy with no mailbox of its own
+    /// ([`crate::sync::ListedFolder::holds_only`]). Users cannot create folders here, move
+    /// local-only folders here, or move or copy mail here ([`HOLDS_ONLY`]). IMAP sync can add
+    /// or move server-listed child folders here to match the server's listing.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub holds_only: bool,
 }
@@ -1844,10 +1842,8 @@ const MAX_REFUSED_COPIES: usize = 1_000;
 /// in another mailbox without saying where, and it would come twice.
 pub const COPY_OUT_OF_ARCHIVE: &str = "Mail in an online archive is copied within the archive: move it out instead";
 
-/// Why nothing goes into a folder that only holds other people's folders ([`Folder::holds_only`],
-/// #1863): no mail, and no folder made or moved there. Its server keeps no mail in it and takes no
-/// new folder there, so the change would wait for a server that never takes it.
-pub const HOLDS_ONLY: &str = "This folder only holds other people's folders: mail and new folders go into the folders inside it";
+/// Why mail and local folders can't be put into a grouping folder ([`Folder::holds_only`]).
+pub const HOLDS_ONLY: &str = "This folder only groups other folders. Put mail and new folders inside one of its subfolders.";
 
 /// Why mail from another mailbox doesn't go into an Outbox that sends what lies in it, as a
 /// Microsoft account's does (#451); an IMAP account's holds it ([`MOVED_INTO_OUTBOX`], #607).
@@ -2718,10 +2714,14 @@ impl Mailbox {
             if pf.holds_only && f.remote.is_empty() {
                 return Err(invalid(HOLDS_ONLY));
             }
-            if self.subtree(id).contains(&p) {
+            let subtree = self.subtree(id);
+            if subtree.contains(&p) {
                 return Err(invalid("a folder can't move into itself"));
             }
-            if self.depth(p) + self.subtree(id).len() > MAX_DEPTH {
+            let root_depth = self.depth(id);
+            let deepest = subtree.iter().map(|&folder| self.depth(folder)).max().unwrap_or(root_depth);
+            let height = deepest.saturating_sub(root_depth) + 1;
+            if self.depth(p) + height > MAX_DEPTH {
                 return Err(invalid("folders are nested too deeply"));
             }
         }

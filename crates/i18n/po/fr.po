@@ -22332,8 +22332,8 @@ msgstr "Ce dossier"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Ce dossier ne contient que des dossiers d'autres personnes : le courrier et les nouveaux dossiers vont dans les dossiers qu'il contient"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Ce dossier sert uniquement à regrouper d’autres dossiers. Placez les messages et les nouveaux dossiers dans l’un de ses sous-dossiers."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -31801,6 +31801,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Ce dossier ne contient que des dossiers d'autres personnes : le courrier et les nouveaux dossiers vont dans les dossiers qu'il contient"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

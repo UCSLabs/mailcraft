@@ -3200,14 +3200,18 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
             .map(|(level, up)| (*level, Some(*up)))
             .collect()
     };
+    let has_mail: HashSet<Id> = if listed.iter().any(|f| f.holds_only) {
+        mb.messages.values().filter(|m| m.account == account).map(|m| m.folder).collect()
+    } else {
+        HashSet::new()
+    };
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
             Some(id) => {
-                // Whether it only holds others' folders is as the listing says now (a level
-                // that becomes a mailbox of its own takes mail from then on).
+                // A synthetic level alone doesn't replace a real mailbox's cached mail.
                 if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
-                    here.holds_only = f.holds_only;
+                    here.holds_only = f.holds_only && !has_mail.contains(&id);
                 }
                 let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get(i)) else { continue };
                 if here.kind != FolderKind::Custom {
@@ -3446,9 +3450,11 @@ fn jobs_given_up(mb: &mut Mailbox, account: Id, listed: &[mailcraft_model::sync:
 /// program, and its mail is no longer taken for the server's. A listing cut short only says
 /// which are there. A mailbox made in the run is there, though it was made after the listing.
 fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
-    let named: HashSet<&str> = result.listed.iter().map(|f| f.remote.as_str()).chain(result.created.iter().map(|c| c.remote.as_str())).collect();
+    let named: HashSet<&str> =
+        result.listed.iter().filter(|f| !f.holds_only).map(|f| f.remote.as_str()).chain(result.created.iter().map(|c| c.remote.as_str())).collect();
+    let groups: HashSet<&str> = result.listed.iter().filter(|f| f.holds_only).map(|f| f.remote.as_str()).collect();
     for f in mb.folders.iter_mut().filter(|f| f.account == account && !f.remote.is_empty()) {
-        let there = named.contains(f.remote.as_str());
+        let there = named.contains(f.remote.as_str()) || (f.holds_only && groups.contains(f.remote.as_str()));
         if there {
             f.unlisted = false;
         } else if result.listed_all {

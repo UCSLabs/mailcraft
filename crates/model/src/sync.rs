@@ -782,9 +782,8 @@ pub struct ListedFolder {
     pub parent: String,
     /// The last part of its name, as people read it.
     pub name: String,
-    /// It only holds other people's folders (#1863): a level above another user's or a shared
-    /// folder that the server lists as no mailbox, or doesn't list (Dovecot's `shared`,
-    /// `shared/alice`). Its folder here takes no mail and no new folder ([`crate::Folder::holds_only`]).
+    /// It only holds other folders: a level above a shared folder or a Gmail label that does not
+    /// have a mailbox of its own. It takes no mail and no new folder ([`crate::Folder::holds_only`]).
     #[serde(skip_serializing_if = "is_false")]
     pub holds_only: bool,
 }

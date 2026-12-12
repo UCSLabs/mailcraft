@@ -22897,8 +22897,8 @@ msgstr "このフォルダー"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "このフォルダーは他のフォルダーをまとめるためだけのものです。メールや新しいフォルダーは、配下のサブフォルダーに入れてください。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32273,6 +32273,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

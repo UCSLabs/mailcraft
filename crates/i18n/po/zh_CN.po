@@ -22884,8 +22884,8 @@ msgstr "此文件夹"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "此文件夹仅用于归纳其他文件夹。请将邮件和新文件夹放入其中一个子文件夹。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32268,6 +32268,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

@@ -22946,8 +22946,8 @@ msgstr "תיקייה זו"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "תיקייה זו מכילה רק תיקיות של אנשים אחרים: דואר ותיקיות חדשות נכנסים לתיקיות שבתוכה"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "תיקייה זו משמשת רק לקיבוץ תיקיות אחרות. יש להכניס דואר ותיקיות חדשות לאחת מתיקיות המשנה שלה."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32485,6 +32485,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "תיקייה זו מכילה רק תיקיות של אנשים אחרים: דואר ותיקיות חדשות נכנסים לתיקיות שבתוכה"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

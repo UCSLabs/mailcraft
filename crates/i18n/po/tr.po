@@ -22949,8 +22949,8 @@ msgstr "Bu klasör"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Bu klasör yalnızca başkalarının klasörlerini barındırır: posta ve yeni klasörler içindeki klasörlere gider"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Bu klasör yalnızca diğer klasörleri gruplar. Postaları ve yeni klasörleri alt klasörlerinden birine koyun."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32485,6 +32485,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Bu klasör yalnızca başkalarının klasörlerini barındırır: posta ve yeni klasörler içindeki klasörlere gider"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
