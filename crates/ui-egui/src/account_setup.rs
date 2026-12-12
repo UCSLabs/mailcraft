@@ -4586,6 +4586,9 @@ mod tests {
         // session's Send/Receive, and neither into the other's place.
         wizard_mut(&mut h).name = "Noor Haddad".into();
         assert_eq!(wizard(&h).unwrap().skip_sent_append, Some(false));
+        // (Below the Sieve server's field, #2057: scrolled to first.)
+        h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").scroll_to_me();
+        h.run_steps(3);
         h.get_by_role_and_label(Role::CheckBox, "Skip uploading sent copies").click();
         h.run_steps(3);
         type_password(&mut h);
