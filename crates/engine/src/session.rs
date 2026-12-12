@@ -132,16 +132,20 @@ pub enum PeopleSort {
     /// A to Z by the name each is filed as, favourites first, under their first letters.
     #[default]
     Name,
+    /// A to Z by first name, as the names are shown ("Aisha Rahman" under A), favourites first,
+    /// under their first letters (#1702).
+    FirstName,
     /// A to Z by the categories each carries, those with none first, then by name.
     Categories,
 }
 
 impl PeopleSort {
-    pub const ALL: [PeopleSort; 2] = [PeopleSort::Name, PeopleSort::Categories];
+    pub const ALL: [PeopleSort; 3] = [PeopleSort::Name, PeopleSort::FirstName, PeopleSort::Categories];
 
     pub fn label(self) -> &'static str {
         match self {
             PeopleSort::Name => "Name",
+            PeopleSort::FirstName => "First Name",
             PeopleSort::Categories => "Categories",
         }
     }

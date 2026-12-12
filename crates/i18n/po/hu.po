@@ -7072,6 +7072,12 @@ msgstr "Első"
 msgid "First Message"
 msgstr "Első üzenet"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Utónév"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy

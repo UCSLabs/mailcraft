@@ -20,6 +20,8 @@ mod address_book_tests;
 mod folder_tests;
 #[cfg(test)]
 mod share_tests;
+#[cfg(test)]
+mod sort_tests;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -40,7 +42,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("people.categorize", "Categorize", "Home › Tags", categorize)
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
             .selection(needs_changeable_contact),
-        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange).pure().params(r#"{"by": "name"|"categories"}"#),
+        CommandSpec::new("people.arrange", "Arrange Contacts By", "View › Arrangement", arrange).pure().params(r#"{"by": "name"|"firstName"|"categories"}"#),
         CommandSpec::new("people.email", "Email", "Home › Communicate", email)
             .pure()
             .params(r#"{"id"?: number, "discard"?: true} (default: the selected contact; a message being written stays open beside it, #286; `discard` changes nothing)"#)
@@ -349,22 +351,25 @@ pub fn sorted(s: &Session, query: &str) -> Vec<Id> {
     ids
 }
 
-/// Contacts of `account` in the People list's order: by name, favourites first; arranged by
-/// categories, by name alone (the list then puts each under each of its categories, and favourites
+/// Contacts of `account` in the People list's order: by name (or by first name, #1702),
+/// favourites first; arranged by categories, by name alone (the list then puts each under each of its categories, and favourites
 /// have no heading of their own there). Each contact once.
 pub fn sorted_of(s: &Session, query: &str, account: AccountChoice) -> Vec<Id> {
     let mut v: Vec<&Contact> =
         s.mailbox.contacts.values().map(|c| c.as_ref()).filter(|c| account.shows(&c.origin)).filter(|c| c.matches(query)).collect();
     let by_name = |a: &Contact, b: &Contact| a.file_as().to_lowercase().cmp(&b.file_as().to_lowercase()).then(a.id.cmp(&b.id));
+    // By first name: by the name as the row shows it ("Aisha Rahman", or a display name), #1702.
+    let by_first = |a: &Contact, b: &Contact| a.name().to_lowercase().cmp(&b.name().to_lowercase()).then(a.id.cmp(&b.id));
     match s.view.people_sort {
         PeopleSort::Name => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_name(a, b))),
+        PeopleSort::FirstName => v.sort_by(|a, b| b.favorite.cmp(&a.favorite).then_with(|| by_first(a, b))),
         PeopleSort::Categories => v.sort_by(|a, b| by_name(a, b)),
     }
     v.into_iter().map(|c| c.id).collect()
 }
 
 fn arrange(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.people_sort = parse_enum::<PeopleSort>(p::req_str(v, "by")?).ok_or_else(|| bad("`by` is name or categories"))?;
+    s.view.people_sort = parse_enum::<PeopleSort>(p::req_str(v, "by")?).ok_or_else(|| bad("`by` is name, firstName or categories"))?;
     Ok(json!({"by": s.view.people_sort}))
 }
 

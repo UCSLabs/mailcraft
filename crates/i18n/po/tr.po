@@ -7088,6 +7088,12 @@ msgstr "İlk"
 msgid "First Message"
 msgstr "İlk İleti"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "İlk ad"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy

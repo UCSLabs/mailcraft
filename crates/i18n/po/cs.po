@@ -7099,6 +7099,12 @@ msgstr "První"
 msgid "First Message"
 msgstr "První zpráva"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Křestní jméno"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy

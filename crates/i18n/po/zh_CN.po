@@ -7068,6 +7068,12 @@ msgstr "首个"
 msgid "First Message"
 msgstr "第一封邮件"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "名字"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy

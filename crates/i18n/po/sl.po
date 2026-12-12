@@ -7118,6 +7118,12 @@ msgstr "Prva"
 msgid "First Message"
 msgstr "Prvo sporočilo"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Osebno ime"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy

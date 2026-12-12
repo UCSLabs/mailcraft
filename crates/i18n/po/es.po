@@ -7080,6 +7080,12 @@ msgstr "Primero"
 msgid "First Message"
 msgstr "Primer mensaje"
 
+#. name
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "First Name"
+msgstr "Nombre de pila"
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
