@@ -2829,12 +2829,52 @@ impl Session {
             let hit = if (budget.out_of_time)() {
                 None
             } else {
-                match self.loaded_message_where(id, |_| false) {
-                    Ok(m) => {
-                        let attexts = if with_attachments { words.attachment_texts(&m) } else { Vec::new() };
-                        query.matches_within_full(&m, |at| self.offset_at(at), |_| None, || m.shown_within(budget).map(|shown| shown.text), &attexts)
+                // The attachments first: a phrase in one of them settles the message without
+                // reading its body at all (#2166 review). Only when the query still needs the
+                // body is the message loaded with it; a missing body file then doesn't undo a
+                // hit the attachments already gave.
+                let Some(m) = self.mailbox.messages.get(&id) else {
+                    decided.insert(id, false);
+                    unread += 1;
+                    continue;
+                };
+                let attexts = match (with_attachments, words.attachment_texts_within(m, budget.out_of_time)) {
+                    (true, Some(texts)) => texts,
+                    (true, None) => {
+                        unread += 1;
+                        decided.insert(id, false);
+                        continue;
                     }
-                    Err(_) => Some(false),
+                    (false, _) => Vec::new(),
+                };
+                let needs_body = std::cell::Cell::new(false);
+                let hit = query.matches_within_full(
+                    m,
+                    |at| self.offset_at(at),
+                    |_| None,
+                    || {
+                        if m.body_is_kept() {
+                            needs_body.set(true);
+                            None
+                        } else {
+                            m.shown_within(budget).map(|shown| shown.text)
+                        }
+                    },
+                    &attexts,
+                );
+                match (hit, needs_body.get()) {
+                    (Some(hit), _) => Some(hit),
+                    (None, true) if !(budget.out_of_time)() => match self.loaded_message_where(id, |_| false) {
+                        Ok(m) => query.matches_within_full(
+                            &m,
+                            |at| self.offset_at(at),
+                            |_| None,
+                            || m.shown_within(budget).map(|shown| shown.text),
+                            &attexts,
+                        ),
+                        Err(_) => Some(false),
+                    },
+                    _ => None,
                 }
             };
             unread += usize::from(hit.is_none());

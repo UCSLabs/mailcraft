@@ -1028,30 +1028,40 @@ fn hidden_of(m: &Message, reader: &crate::store::Reader) -> String {
 /// [`crate::attext::MAX_TEXT`] bounds what any one of them hands on. `false` beside the texts:
 /// a file kept on disk couldn't be read, so what came back is not all there is (#2166 review).
 fn attexts_of(m: &Message, reader: &crate::store::Reader, on: bool) -> (Vec<String>, bool) {
+    attexts_within(m, reader, on, &|| false).unwrap_or_default()
+}
+
+/// [`attexts_of`], stopping before the next attachment when `stop` says so: `None`, so a
+/// search that ran out of time counts the message as unsearched, never as a non-match.
+fn attexts_within(m: &Message, reader: &crate::store::Reader, on: bool, stop: &dyn Fn() -> bool) -> Option<(Vec<String>, bool)> {
     if !on {
-        return (Vec::new(), true);
+        return Some((Vec::new(), true));
     }
     let mut complete = true;
-    let texts = m
-        .attachments
-        .iter()
-        .filter_map(|a| {
-            let text = match a.kept.as_ref() {
-                Some(r) if r.len > crate::attext::MAX_INPUT as u64 => return None,
-                Some(r) => {
-                    let Some(bytes) = reader.read(r) else {
-                        complete = false;
-                        return None;
-                    };
-                    crate::attext::text(&a.name, &a.mime, &bytes)
-                }
-                // In memory: borrowed, and `attext` turns away what is over its cap unread.
-                None => crate::attext::text(&a.name, &a.mime, &a.data),
-            };
-            text.ok().filter(|t| !t.trim().is_empty())
-        })
-        .collect();
-    (texts, complete)
+    let mut texts = Vec::new();
+    for a in &m.attachments {
+        if stop() {
+            return None;
+        }
+        let text: Result<String, &str> = match a.kept.as_ref() {
+            Some(r) if r.len > crate::attext::MAX_INPUT as u64 => continue,
+            Some(r) => {
+                let Some(bytes) = reader.read(r) else {
+                    complete = false;
+                    continue;
+                };
+                crate::attext::text(&a.name, &a.mime, &bytes)
+            }
+            // In memory: borrowed, and `attext` turns away what is over its cap unread.
+            None => crate::attext::text(&a.name, &a.mime, &a.data),
+        };
+        if let Ok(t) = text {
+            if !t.trim().is_empty() {
+                texts.push(t);
+            }
+        }
+    }
+    Some((texts, complete))
 }
 
 /// Marks the fingerprint of a message whose attachment files couldn't all be read: never the
@@ -1100,7 +1110,16 @@ impl Words {
     /// The text of `m`'s attachments' contents as the index reads it, from memory or from the
     /// content folder; none with the option off. A phrase is looked for in it (#2166 review).
     pub fn attachment_texts(&self, m: &Message) -> Vec<String> {
-        attexts_of(m, &crate::store::Reader::new(&self.mailbox), self.attext()).0
+        self.attachment_texts_within(m, &|| false).unwrap_or_default()
+    }
+
+    /// [`Self::attachment_texts`], stopping between files when `stop` says so: `None` when it
+    /// stopped, so a search out of time counts the message as unsearched, not as a non-match.
+    pub fn attachment_texts_within(&self, m: &Message, stop: &dyn Fn() -> bool) -> Option<Vec<String>> {
+        if !self.attext() {
+            return Some(Vec::new());
+        }
+        attexts_within(m, &crate::store::Reader::new(&self.mailbox), true, stop).map(|(texts, _)| texts)
     }
 
     /// Read `messages` into the index on the background's thread (its file first, `open`).

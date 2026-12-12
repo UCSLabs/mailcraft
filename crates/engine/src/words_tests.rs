@@ -1093,4 +1093,45 @@ mod attachment_text {
         assert_eq!(attexts_of(&kept(100), &reader, true), (Vec::new(), false));
         assert_eq!(attexts_of(&kept(100), &reader, false), (Vec::new(), true));
     }
+
+    /// Out of time between two files: `None`, so the search counts the message as unsearched.
+    #[test]
+    fn attachment_texts_within_stops_between_files() {
+        let tmp = Temp::new("attext-stop");
+        let w = words_on(&tmp);
+        let m = Message {
+            attachments: vec![Attachment::new("a.txt", "text/plain", b"Alpha".to_vec()), Attachment::new("b.txt", "text/plain", b"Beta".to_vec())],
+            ..Default::default()
+        };
+        assert!(w.attachment_texts_within(&m, &|| true).is_none());
+        assert_eq!(w.attachment_texts_within(&m, &|| false).unwrap(), vec!["Alpha".to_string(), "Beta".to_string()]);
+    }
+
+    /// A phrase that matches only the attachment's text doesn't load the body: even a kept body
+    /// whose file is gone doesn't undo the match, and is read only when the query needs it.
+    #[test]
+    fn an_attachment_phrase_needs_no_body() {
+        let tmp = Temp::new("attext-nobody");
+        let path = tmp.0.join("mailbox.mailcraft");
+        let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+        let inbox = mb.inbox().unwrap();
+        let body = format!("{}meeting notes", "word ".repeat(50_000));
+        let mut m = Message { folder: inbox, ..message(0, "Plan", "Ada", &body) };
+        m.attachments = vec![Attachment::new("notiz.txt", "text/plain", b"budget review".to_vec())];
+        let id = mb.add_message(m).unwrap();
+        crate::store::save(&path, &mb).unwrap();
+        let mut s = session(&path);
+        assert!(found(&mut s, "nothing-here").is_empty());
+        s.words().unwrap().set_attext(true);
+        assert_eq!(found(&mut s, "budget"), ["Plan"]);
+        // The kept body goes missing after the index was built.
+        let kept = (**s.mailbox.messages.get(&id).unwrap()).clone();
+        let hash = kept.kept.as_ref().and_then(|k| k.text).expect("a large body is kept outside").sha256;
+        let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        std::fs::remove_file(crate::store::blob_dir(&path).join(&hex[..2]).join(&hex)).unwrap();
+        let loads = s.loads();
+        assert_eq!(found(&mut s, "attachment:\"budget review\""), ["Plan"]);
+        assert_eq!(s.loads(), loads, "no body loaded for an attachment-only phrase");
+        assert!(found(&mut s, "\"meeting notes\"").is_empty());
+    }
 }
