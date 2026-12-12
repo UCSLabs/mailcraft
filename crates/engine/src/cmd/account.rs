@@ -27,7 +27,7 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.add", "Add Account", "File › Info", add).params(ACCOUNT),
-        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
+        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "askToKeepInStep"?: bool (a Microsoft account: the window asks to keep its tasks, rules, automatic replies and categories in step with Outlook when its sign-in doesn't cover them; on unless the owner said no, which is kept; File › Info's Ask again asks whatever this says), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
         CommandSpec::new("account.forgetEwsCertificate", "Forget Trusted Certificate", "File › Info", forget_ews_certificate)
             .params(r#"{"id": number} — an Exchange server account stops trusting the one certificate it was told to trust although the system doesn't: its fingerprint is forgotten, so the server's certificate is judged by the system alone and the owner is asked again if it isn't trusted. Answers {"id": id, "forgotten": bool}"#),
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
@@ -602,6 +602,12 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         Some(Value::Bool(ask)) => a.skip_conversation_question = !ask,
         Some(_) => return Err(bad("`askBeforeDeletingConversation` is true or false")),
     }
+    // Whether the window asks to keep it in step with Outlook (#1129).
+    match v.get("askToKeepInStep") {
+        None => {}
+        Some(Value::Bool(ask)) => a.skip_sync_question = !ask,
+        Some(_) => return Err(bad("`askToKeepInStep` is true or false")),
+    }
     // The account's colour (#893), or none.
     match v.get("color") {
         None => {}
@@ -908,6 +914,7 @@ fn check_address(a: &Account, before: Option<&Account>) -> Result<(), CmdError> 
             && *a
                 == Account {
                     skip_conversation_question: a.skip_conversation_question,
+                    skip_sync_question: a.skip_sync_question,
                     hide_gmail_categories: a.hide_gmail_categories,
                     mute_desktop_mail: a.mute_desktop_mail,
                     alert_primary_only: a.alert_primary_only,
@@ -1217,6 +1224,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         if v.get("askBeforeDeletingConversation").is_some() {
             return Err(fail("a shared mailbox asks before deleting a conversation as the account it is opened through does: change that account's"));
         }
+        if v.get("askToKeepInStep").is_some() {
+            return Err(fail("a shared mailbox is kept in step as the account it is opened through is: change that account's"));
+        }
         if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) {
             return Err(fail("a shared mailbox's address can't be changed: remove it and add the other one"));
         }
@@ -1521,7 +1531,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "askToKeepInStep": !a.skip_sync_question, "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))

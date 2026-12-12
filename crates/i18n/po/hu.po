@@ -2473,6 +2473,12 @@ msgstr "Olvasási visszaigazolás kérése"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Értesítés kérése, amikor az üzenet megérkezik a címzett postaládájába. A JMAP-fiók ezt még nem kéri"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Rákérdezés a feladatok, szabályok és beállítások Outlookkal való szinkronban tartására"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -12801,6 +12807,12 @@ msgid "No window shows a message file"
 msgstr "Nincs ablak, ami üzenetfájlt mutat"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nem, ne kérdezzen többet"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12907,6 +12919,12 @@ msgstr "Normál fontosság"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Nem levélszemét"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Most nem"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -14389,6 +14407,12 @@ msgstr "Kimenő jelszó"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Kimenő felhasználónév"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outlook"
+msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -24864,6 +24888,12 @@ msgid "When opened"
 msgstr "Megnyitáskor"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Ha a fiók bejelentkezése nem rendelkezik az engedéllyel, a MailCraft elkéri azt. Kapcsolja ki, hogy ne kérdezzen többet; a Fájl › Információ › Kérdezzen újra ettől függetlenül kérdez."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26046,6 +26076,11 @@ msgstr "megosztott postafiókból nem nyitható meg másik megosztott postafiók
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "egy megosztott postafiókban nincs Snoozed mappa"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

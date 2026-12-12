@@ -670,6 +670,12 @@ pub struct Account {
     /// shared mailbox follows its owner's ([`Mailbox::asks_before_deleting_conversation`]).
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub skip_conversation_question: bool,
+    /// The owner said no to the window's question of keeping this Microsoft account's tasks, rules,
+    /// automatic replies and categories in step with Outlook (#1129): it isn't put again by
+    /// itself, only by File › Info's Ask again; the switch in Account Settings turns it back on.
+    /// Off for a new account and in a file from before there was one: the question is asked.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sync_question: bool,
     /// The account's colour (#893): a dot beside its name in the folder pane, and a stripe on
     /// its mail where the list holds mail of more than one account, so that whose mail is whose
     /// is seen at a glance. A new account is given one ([`Mailbox::unused_account_color`]);

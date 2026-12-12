@@ -62,7 +62,8 @@ impl MailApp {
     /// doesn't cover it. Not again by itself once it went away unanswered in this session (the
     /// one that asked takes that as a no). Returns whether it asked.
     pub(crate) fn ask_sync(&mut self, account: Id) -> bool {
-        if self.sync_declined.contains(&account) {
+        // (A no the owner gave is kept with the account, #1129; a not now, for this run.)
+        if self.sync_declined.contains(&account) || self.session.mailbox.account(account).is_some_and(|a| a.skip_sync_question) {
             self.sync_not_now(account);
             return false;
         }
@@ -192,9 +193,9 @@ impl MailApp {
             text,
             action: tl!("Continue").to_string(),
             with: Value::Null,
-            more: Vec::new(),
+            more: vec![(tl!("No, Don't Ask Again").to_string(), json!({"confirmed": true, "decline": true}))],
             note: None,
-            cancel: None,
+            cancel: Some(tl!("Not Now").to_string()),
             tick: None,
             focus_action: false,
             calendar: None,
@@ -204,6 +205,15 @@ impl MailApp {
         self.sync_mark_asking(account);
         self.set_dialog(Some(Dialog::Confirm { command: "ui.allowSync".to_string(), params: json!({"account": account}), ask: Box::new(ask) }));
         true
+    }
+
+    /// The owner said no, and no again: kept with the account, so that the question isn't put at
+    /// the next start (#1129). Account Settings has the switch, File › Info Ask again asks.
+    pub(crate) fn decline_sync(&mut self, account: Id) -> Result<Value, String> {
+        let owner = self.session.mailbox.owner_of(account).map_or(account, |o| o.id);
+        self.execute("account.edit", json!({"id": owner, "askToKeepInStep": false}))?;
+        self.sync_not_now(owner);
+        Ok(json!({"declined": true, "account": owner}))
     }
 
     /// What waits for the owner is being asked.
@@ -249,6 +259,10 @@ impl MailApp {
         self.sync_next = false;
         begun?;
         self.sync_declined.remove(&account);
+        // (Going ahead is a yes: the question is asked again when it is needed, #1129.)
+        if owner.skip_sync_question {
+            self.execute("account.edit", json!({"id": owner.id, "askToKeepInStep": true}))?;
+        }
         self.sync_mark_asking(account);
         self.session.sync_status =
             tl!("Allow MailCraft to keep this mailbox in step with Outlook on the page that opened in your browser…").to_string();

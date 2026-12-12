@@ -2474,6 +2474,12 @@ msgstr "შეტყობინების მოთხოვნა, როც
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "შეტყობინების მოთხოვნა, როცა წერილი მიმღების საფოსტო ყუთში მივა. JMAP ანგარიში ამას ჯერ არ ითხოვს"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "ვკითხო, სინქრონიზებული იყოს თუ არა ამოცანები, წესები და პარამეტრები Outlook-თან"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -12824,6 +12830,12 @@ msgid "No window shows a message file"
 msgstr "არცერთი ფანჯარა არ აჩვენებს წერილის ფაილს"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "არა, აღარ მკითხო"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12930,6 +12942,12 @@ msgstr "ჩვეულებრივი პრიორიტეტი"
 #, fuzzy
 msgid "Not Junk"
 msgstr "არ არის არასასურველი"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "ახლა არა"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -14412,6 +14430,12 @@ msgstr "გამავალი პაროლი"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "გამავალი მომხმარებლის სახელი"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outlook"
+msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -24900,6 +24924,12 @@ msgid "When opened"
 msgstr "გახსნისას"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "თუ ამ ანგარიშის შესვლას ნებართვა არ აქვს, MailCraft მოითხოვს მას. გამორთეთ, რომ აღარ გკითხოთ; ფაილი › ინფორმაცია › კვლავ კითხვა მაინც იკითხავს."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26086,6 +26116,11 @@ msgstr "საერთო საფოსტო ყუთი სხვას �
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "საერთო საფოსტო ყუთს გადადებულების საქაღალდე არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

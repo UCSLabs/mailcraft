@@ -2402,6 +2402,12 @@ msgstr "Laten weten wanneer het bericht is gelezen"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Laten weten wanneer het bericht de postbus van de ontvanger bereikt. Een JMAP-account vraagt dat nog niet"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Vragen of taken, regels en instellingen gelijk gehouden worden met Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -12424,6 +12430,12 @@ msgid "No window shows a message file"
 msgstr "Geen venster toont een berichtbestand"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nee, niet meer vragen"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12529,6 +12541,12 @@ msgstr "Normaal belang"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
 msgstr "Geen ongewenste e-mail"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Niet nu"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -13991,6 +14009,12 @@ msgstr "Uitgaand wachtwoord"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Uitgaande gebruikersnaam"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outlook"
+msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -24264,6 +24288,12 @@ msgid "When opened"
 msgstr "Bij openen"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Als de aanmelding van dit account de machtiging mist, vraagt MailCraft erom. Zet uit om niet meer te worden gevraagd; Bestand › Info › Opnieuw vragen vraagt het toch."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -25430,6 +25460,11 @@ msgstr "een gedeeld postvak kan geen ander openen: noem het account waarmee het 
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "een gedeelde postbus heeft geen map Uitgesteld"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

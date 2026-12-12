@@ -2200,6 +2200,12 @@ msgstr "Demander à être prévenu quand le message est lu"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Demander à être prévenu quand le message arrive dans la boîte du destinataire. Un compte JMAP ne le demande pas encore"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Demander à garder les tâches, règles et paramètres synchronisés avec Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -12317,6 +12323,12 @@ msgid "No window shows a message file"
 msgstr "Aucune fenêtre n'affiche un fichier de message"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Non, ne plus demander"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12421,6 +12433,12 @@ msgstr "Importance normale"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
 msgstr "Courrier légitime"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Pas maintenant"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -13897,6 +13915,12 @@ msgstr "Mot de passe sortant"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Nom d'utilisateur sortant"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Outlook"
+msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -24264,6 +24288,12 @@ msgid "When opened"
 msgstr "À l'ouverture"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Quand la connexion de ce compte n'a pas l'autorisation, MailCraft la demande. Désactivez pour ne plus être sollicité ; Fichier › Informations › Redemander la demande quand même."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -25425,6 +25455,11 @@ msgstr "une boîte aux lettres partagée ne peut pas en ouvrir une autre : ind
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "une boîte aux lettres partagée n'a pas de dossier Reportés"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

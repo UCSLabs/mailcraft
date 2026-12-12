@@ -325,3 +325,39 @@ fn the_line_is_partly_on_when_the_parts_differ() {
     app.category_sync.perm.insert(owner, Permission::Given);
     assert_eq!(line(&app).0, "Sync with Outlook: on");
 }
+
+#[test]
+fn a_no_is_kept_with_the_account_and_a_new_start_does_not_ask() {
+    let (mut app, owner, sign_ins, _) = window();
+    both_need_it(&mut app, owner);
+    // The question has Not Now and No, Don't Ask Again.
+    let Some(Dialog::Confirm { command, params, ask }) = app.dialog.take() else { panic!("no question") };
+    assert_eq!(ask.cancel.as_deref(), Some("Not Now"));
+    assert_eq!(ask.more.len(), 1);
+    let with = crate::dialogs::answered(&params, &ask.more[0].1, None);
+    app.dialog = None;
+    app.run(&command, with).unwrap();
+    assert!(app.session.mailbox.account(owner).is_some_and(|a| a.skip_sync_question));
+    assert!(sign_ins.lock().unwrap().is_empty());
+    // The no survives a save and a load, and a fresh window doesn't ask.
+    let saved = serde_json::to_string(&app.session.mailbox).unwrap();
+    let (mut again, owner2, _, _) = window();
+    again.session.mailbox = serde_json::from_str(&saved).unwrap();
+    assert!(again.session.mailbox.account(owner2).is_some_and(|a| a.skip_sync_question));
+    assert!(!again.ask_sync(owner2));
+    assert!(again.dialog.is_none());
+    // Ask again still asks; going ahead turns the question back on.
+    assert!(again.ask_sync_again(owner2));
+    again.dialog = None;
+    again.run("ui.allowSync", json!({"account": owner2, "confirmed": true})).unwrap();
+    assert!(again.session.mailbox.account(owner2).is_some_and(|a| !a.skip_sync_question));
+}
+
+#[test]
+fn not_now_and_a_closed_question_are_not_kept() {
+    let (mut app, owner, _, _) = window();
+    both_need_it(&mut app, owner);
+    app.dialog = None;
+    app.tasks_tick_at(4.0);
+    assert!(app.session.mailbox.account(owner).is_some_and(|a| !a.skip_sync_question));
+}
