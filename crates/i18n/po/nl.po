@@ -22342,8 +22342,8 @@ msgstr "Deze map"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Deze map bevat alleen mappen van andere mensen: e-mail en nieuwe mappen horen in de mappen erin"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Deze map groepeert alleen andere mappen. Plaats e-mail en nieuwe mappen in een van de submappen."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -31817,6 +31817,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Deze map bevat alleen mappen van andere mensen: e-mail en nieuwe mappen horen in de mappen erin"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

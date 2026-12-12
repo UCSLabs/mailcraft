@@ -889,13 +889,11 @@ fn planned<'a>(mailboxes: &'a [Mailbox], tied: &[(&str, FolderKind)], microsoft:
 /// (#991), the first of a name being the one: searching them all for each folder would be a
 /// hundred million comparisons at 10,000 folders.
 ///
-/// A folder of `others` (another user's, or one everyone shares) keeps the server's tree even
-/// where the folders above it can't be opened, or aren't listed at all (Dovecot's `shared` and
-/// `shared/alice` above `shared/alice/INBOX`): those come too, before it, as folders that only
-/// hold others, so that another's `INBOX` is not one more `INBOX` at the top of the account.
-/// Those folders find the folder above them by the server's exact path, spaces and all, so that
-/// `shared/u/Team /x` lies in `shared/u/Team ` and never in a listed `shared/u/Team` beside it.
-fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_model::sync::ListedFolder> {
+/// Shared folders and Gmail's custom labels keep their hierarchy even when a parent cannot be
+/// opened or isn't listed at all. The missing levels go before their children as folders that
+/// only hold other folders. These folders use the server's exact parent path, spaces and all:
+/// `shared/u/Team /x` lies in `shared/u/Team ` even when `shared/u/Team` is also listed.
+fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others, gmail: bool) -> Vec<mailcraft_model::sync::ListedFolder> {
     let read = plan.get(..plan.len().min(MAX_FOLDERS)).unwrap_or_default();
     // Where each name first comes, trimmed and as the server spells it, and where the first
     // Inbox under any spelling does.
@@ -911,7 +909,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
         }
     }
     let mut out = Vec::with_capacity(read.len());
-    // The folders made to hold others' folders, by path.
+    // The folders made to hold other folders, by path.
     let mut holders: HashSet<String> = HashSet::new();
     for (mailbox, kind) in read {
         let remote = kinds::remote_name(mailbox);
@@ -920,18 +918,18 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
         }
         let name = mailbox.name.trim();
         // The path above is the server's own, spaces and all: it is what a folder made to hold
-        // this one is called on the server. Another's folder looks it up as it is; the
-        // account's own looks it up trimmed, as the names in `by_name` are.
+        // this one is called on the server.
         let (path, leaf) = mailbox.delimiter.and_then(|d| mailbox.name.rsplit_once(d)).unwrap_or(("", name));
         let above = path.trim();
-        let theirs = others.has(mailbox);
+        // A special-use mailbox can be shown as Custom when another mailbox already has its job.
+        let keep_hierarchy = others.has(mailbox) || (gmail && *kind == FolderKind::Custom && kinds::kind_from_flags(mailbox).is_none());
         // The folder it lies in, when that is one of those read too (the Inbox under any
         // spelling: the first so spelt comes no later than one named exactly as `above`).
         let at = if above.is_empty() {
             None
         } else if above.eq_ignore_ascii_case("inbox") {
             first_inbox
-        } else if theirs {
+        } else if keep_hierarchy {
             by_path.get(path).copied()
         } else {
             by_name.get(above).copied()
@@ -940,7 +938,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
         if parent.is_empty()
             && !above.is_empty()
             && let Some(delimiter) = mailbox.delimiter
-            && theirs
+            && keep_hierarchy
         {
             // The holders count against the folders a listing may have, so that none read is
             // left out for them: past that, the folder's parent is a path nothing here has, and
@@ -956,7 +954,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
         if parent.is_empty() && !above.is_empty() {
             parent = if above.eq_ignore_ascii_case("inbox") {
                 "INBOX".to_string()
-            } else if theirs {
+            } else if keep_hierarchy {
                 path.to_string()
             } else {
                 above.to_string()
@@ -968,7 +966,7 @@ fn listed(plan: &[(&Mailbox, FolderKind)], others: &Others) -> Vec<mailcraft_mod
     out
 }
 
-/// The folders above one of others' folders, from `path` up, that are not read themselves: each
+/// The folders above `path` that are not read themselves: each
 /// one that isn't in `out` yet goes there, highest first, as an ordinary folder named by the last
 /// part of its path. No more than [`MAX_HOLDER_LEVELS`] of them: of a path deeper than that, the
 /// highest made is at the top of the account. None at all when more would be needed than `room`;
@@ -1117,7 +1115,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
     };
     // The whole tree first: the folders are there to see before their mail is.
-    run.out.listed = listed(&plan, &others);
+    run.out.listed = listed(&plan, &others, host.gmail);
     run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {

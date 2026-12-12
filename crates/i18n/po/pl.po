@@ -22995,8 +22995,8 @@ msgstr "Ten folder"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Ten folder zawiera tylko foldery innych osób: poczta i nowe foldery trafiają do folderów w jego wnętrzu"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Ten folder służy tylko do grupowania innych folderów. Umieszczaj pocztę i nowe foldery w jednym z jego podfolderów."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -32693,6 +32693,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Ten folder zawiera tylko foldery innych osób: poczta i nowe foldery trafiają do folderów w jego wnętrzu"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

@@ -19029,7 +19029,7 @@ msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
 msgstr ""
 
 #. interface
