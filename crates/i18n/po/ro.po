@@ -26172,8 +26172,9 @@ msgstr "o cutie poștală partajată nu are folder Amânate"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "o căsuță partajată este sincronizată ca și contul prin care se deschide: schimbați setarea acelui cont"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

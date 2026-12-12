@@ -25458,8 +25458,9 @@ msgstr "une boîte aux lettres partagée n'a pas de dossier Reportés"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "une boîte partagée est synchronisée comme le compte par lequel elle est ouverte : modifiez le réglage de ce compte"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

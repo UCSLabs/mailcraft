@@ -26085,8 +26085,9 @@ msgstr "un buzón compartido no tiene carpeta de pospuestos"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "un buzón compartido se mantiene sincronizado como la cuenta a través de la que se abre: cambie el ajuste de esa cuenta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

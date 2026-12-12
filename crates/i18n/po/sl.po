@@ -26237,8 +26237,9 @@ msgstr "skupni poštni predal nima mape Odloženo"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "skupni nabiralnik se usklajuje kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

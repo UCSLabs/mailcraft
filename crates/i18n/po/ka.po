@@ -26119,8 +26119,9 @@ msgstr "საერთო საფოსტო ყუთს გადადე
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "გაზიარებული საფოსტო ყუთი ისევე სინქრონიზდება, როგორც ანგარიში, რომლითაც იხსნება: შეცვალეთ იმ ანგარიშის პარამეტრი"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

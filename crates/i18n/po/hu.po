@@ -26079,8 +26079,9 @@ msgstr "egy megosztott postafiókban nincs Snoozed mappa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "a megosztott postafiók úgy marad szinkronban, mint a fiók, amelyen keresztül megnyitották: annak a fióknak a beállítását módosítsa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

@@ -26051,8 +26051,9 @@ msgstr "共享邮箱没有“已暂缓”文件夹"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "共享邮箱的同步方式与打开它的账户相同：请更改该账户的设置"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

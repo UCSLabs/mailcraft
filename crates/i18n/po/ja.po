@@ -26057,8 +26057,9 @@ msgstr "共有メールボックスには「再通知」フォルダーがあり
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "共有メールボックスは、それを開いているアカウントと同じように同期されます。そのアカウントの設定を変更してください"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

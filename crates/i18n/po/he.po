@@ -26120,8 +26120,9 @@ msgstr "לתיבת דואר משותפת אין תיקיית הודעות שנד
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "תיבת דואר משותפת מסונכרנת כמו החשבון שדרכו היא נפתחת: שנו את ההגדרה של אותו חשבון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

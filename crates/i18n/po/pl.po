@@ -26178,8 +26178,9 @@ msgstr "udostępniona skrzynka pocztowa nie ma folderu Uśpione"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "udostępniona skrzynka jest synchronizowana tak jak konto, przez które jest otwierana: zmień ustawienie tego konta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

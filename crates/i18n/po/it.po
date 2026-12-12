@@ -26060,8 +26060,9 @@ msgstr "una cassetta postale condivisa non ha una cartella Posticipati"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "una casella condivisa è allineata come l'account attraverso cui è aperta: modifica l'impostazione di quell'account"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

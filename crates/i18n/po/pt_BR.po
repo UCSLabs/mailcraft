@@ -26117,8 +26117,9 @@ msgstr "uma caixa compartilhada não tem pasta Adiados"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr ""
+msgstr "uma caixa compartilhada é mantida em sincronia como a conta pela qual é aberta: altere a configuração dessa conta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
