@@ -56,14 +56,19 @@ pub fn clean_name(name: &str) -> String {
 
 /// Whether `data` may join `kept`: a picture of a kind that is sent, within every cap.
 fn check(kept: &[Picture], data: &[u8]) -> Result<&'static str, ModelError> {
+    check_among(kept.iter(), data)
+}
+
+/// [`check`], with `data` joining the pictures `kept` gives.
+fn check_among<'a>(kept: impl Iterator<Item = &'a Picture>, data: &[u8]) -> Result<&'static str, ModelError> {
     let mime = picture_mime(data).ok_or_else(|| ModelError::Invalid("a picture in a message is a PNG, JPEG, GIF or WebP file".into()))?;
     if data.len() > MAX_PICTURE_BYTES {
         return Err(ModelError::Invalid(format!("a picture in a message is at most {} MB", MAX_PICTURE_BYTES >> 20)));
     }
-    if kept.len() >= MAX_PICTURES {
+    let (count, total) = kept.fold((0usize, data.len()), |(n, total), p| (n.saturating_add(1), total.saturating_add(p.data.len())));
+    if count >= MAX_PICTURES {
         return Err(ModelError::Invalid(format!("a message holds at most {MAX_PICTURES} pictures")));
     }
-    let total = kept.iter().map(|p| p.data.len()).fold(data.len(), usize::saturating_add);
     if total > MAX_PICTURES_BYTES {
         return Err(ModelError::Invalid(format!("a message's pictures are at most {} MB together", MAX_PICTURES_BYTES >> 20)));
     }
@@ -71,8 +76,9 @@ fn check(kept: &[Picture], data: &[u8]) -> Result<&'static str, ModelError> {
 }
 
 /// Add a picture to `pictures`; `held` is the ids the text holds now. Pictures the text no longer
-/// holds are kept (undo can bring them back) until they stand in the way of a cap. `seq` counts
-/// the ids given out, so that an id is never given twice. The new picture's id.
+/// holds are kept (undo can bring them back) until they stand in the way of a cap, and letting go
+/// of them makes room. `seq` counts the ids given out, so that an id is never given twice. The new
+/// picture's id.
 pub fn add(
     pictures: &mut Vec<Picture>,
     seq: &mut u32,
@@ -82,7 +88,9 @@ pub fn add(
     alt: Option<&str>,
     width: Option<u16>,
 ) -> Result<u32, ModelError> {
+    // (Let go of only when that makes room: else undo could no longer bring them back.)
     if check(pictures, &data).is_err() {
+        check_among(pictures.iter().filter(|p| held.contains(&p.id)), &data)?;
         pictures.retain(|p| held.contains(&p.id));
     }
     let mime = check(pictures, &data)?;
@@ -111,10 +119,12 @@ pub fn replace(pictures: &mut Vec<Picture>, held: &HashSet<u32>, id: u32, name: 
     }
     let total = |pictures: &[Picture]| pictures.iter().filter(|p| p.id != id).map(|p| p.data.len()).fold(data.len(), usize::saturating_add);
     if total(pictures) > MAX_PICTURES_BYTES {
-        pictures.retain(|p| p.id == id || held.contains(&p.id));
-        if total(pictures) > MAX_PICTURES_BYTES {
+        // (Let go of only when that makes room, as in `add`.)
+        let after = pictures.iter().filter(|p| p.id != id && held.contains(&p.id)).map(|p| p.data.len()).fold(data.len(), usize::saturating_add);
+        if after > MAX_PICTURES_BYTES {
             return Err(ModelError::Invalid(format!("a message's pictures are at most {} MB together", MAX_PICTURES_BYTES >> 20)));
         }
+        pictures.retain(|p| p.id == id || held.contains(&p.id));
     }
     let picture = pictures.iter_mut().find(|p| p.id == id).ok_or_else(|| ModelError::Invalid(format!("no picture {id} was put in this message")))?;
     picture.name = clean_name(name);
