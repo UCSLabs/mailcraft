@@ -171,7 +171,12 @@ fn a_manual_break_beside_a_picture_comes_back_with_a_draft() {
         vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain("after")],
         vec![Run::plain("before"), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
         vec![Run::plain(format!("before{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain(format!("{LINE_BREAK}after"))],
-        vec![Run::plain(format!("one{LINE_BREAK}")), Run::picture(7, Style::default()), Run::plain(LINE_BREAK.to_string()), Run::picture(7, Style::default())],
+        vec![
+            Run::plain(format!("one{LINE_BREAK}")),
+            Run::picture(7, Style::default()),
+            Run::plain(LINE_BREAK.to_string()),
+            Run::picture(7, Style::default()),
+        ],
     ] {
         let t = RichText::from_paragraphs(vec![Paragraph::new(runs, ListKind::None)]);
         let html = to_html_with(&t, &|id| (id == 7).then(|| Img { content_id: "p7".into(), width: None, alt: "P".into() }));

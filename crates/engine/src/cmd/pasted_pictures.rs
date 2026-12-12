@@ -66,7 +66,9 @@ impl<'a> Keeper<'a> {
     /// The id the picture `bytes` stands by in the text, kept with its description and width;
     /// `None` when it doesn't fit, or isn't a picture.
     pub(super) fn keep(&mut self, bytes: &Arc<Vec<u8>>, alt: &str, width: Option<u16>) -> Option<u32> {
-        if let Some((.., id)) = self.kept.iter().find(|(b, w, a, _)| b.as_slice() == bytes.as_slice() && *w == width && a == alt) {
+        // (The look first, then the same bytes: by their allocation, else compared.)
+        let same = |b: &Arc<Vec<u8>>| Arc::ptr_eq(b, bytes) || b.as_slice() == bytes.as_slice();
+        if let Some((.., id)) = self.kept.iter().find(|(b, w, a, _)| *w == width && a == alt && same(b)) {
             return Some(*id);
         }
         // A signature holding as many pictures as it may takes none, and nothing is decoded for it.
@@ -75,7 +77,6 @@ impl<'a> Keeper<'a> {
         {
             return None;
         }
-        let same = |b: &Arc<Vec<u8>>| Arc::ptr_eq(b, bytes) || b.as_slice() == bytes.as_slice();
         let data = match self.fitted.iter().find(|(b, _)| same(b)) {
             Some((_, done)) => Arc::clone(done.as_ref()?),
             None => {

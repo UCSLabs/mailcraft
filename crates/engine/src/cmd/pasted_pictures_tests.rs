@@ -244,16 +244,18 @@ fn a_picture_written_into_a_paste_where_the_pane_hides_it_is_never_shown_by_nami
         let mut s = session();
         run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
         run(&mut s, "compose.set", json!({"format": "html"}));
-        let _ = s.run("edit.paste", &json!({"html": html}));
+        run(&mut s, "edit.paste", json!({"html": html}));
         let c = s.compose.as_ref().unwrap();
         assert!(c.body.text().pictures().is_empty(), "{html}: {:?}", c.body.text().pictures());
+        assert!(c.body.text().text().contains("ab"), "{html}: the text around it is pasted");
         assert!(c.pictures.iter().all(|p| p.data.as_slice() != hidden_bytes.as_slice()), "{html}");
         let mut s = session();
         run(&mut s, "signature.set", json!({"name": "Work", "text": ""}));
         run(&mut s, "signature.open", json!({"name": "Work"}));
-        let _ = s.run("edit.paste", &json!({"html": html}));
+        run(&mut s, "edit.paste", json!({"html": html}));
         let e = s.signature_edit.as_ref().unwrap();
         assert!(e.body.text().pictures().is_empty() && e.signature.pictures().is_empty(), "{html}");
+        assert!(e.body.text().text().contains("ab"), "{html}: the text around it is pasted");
     }
 }
 
