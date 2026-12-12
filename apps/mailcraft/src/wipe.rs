@@ -222,7 +222,7 @@ fn area_of(root: &Root, tier: u8, path: &Path) -> Area {
         1 => Area::Content,
         _ => match name {
             "logs" => Area::Logs,
-            "pictures" => Area::Pictures,
+            crate::picture_cache::FOLDER => Area::Pictures,
             "updates" => Area::Updates,
             _ => Area::Settings,
         },

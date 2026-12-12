@@ -18830,7 +18830,7 @@ msgstr "შესვლა გაუქმდა"
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "Sign-ins in the system's credential store"
-msgstr "სისტემის სერთიფიკატების საცავში არსებული შესვლები"
+msgstr "შესვლები სისტემის ავტორიზაციის მონაცემების საცავში"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs

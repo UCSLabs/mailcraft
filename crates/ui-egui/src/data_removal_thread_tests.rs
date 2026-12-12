@@ -405,3 +405,132 @@ fn a_report_brings_the_window_forward_by_hand_and_a_script_leaves_it_be() {
         assert_eq!(commands.contains(&egui::ViewportCommand::Minimized(false)), by_hand, "{commands:?}");
     }
 }
+
+#[test]
+fn without_a_thread_it_is_the_call_that_waits_and_nothing_was_touched_before() {
+    let (host, store) = (Host::default(), Store::default());
+    host.answer.lock().unwrap().removed = 7;
+    let mut a = app(&host, &store);
+    a.session.path = Some(std::path::PathBuf::from("/somewhere/mailbox.mailcraft"));
+    super::NO_THREAD.with(|n| n.set(true));
+    let answered = a.run("ui.removeAllData", json!({"confirmed": true}));
+    super::NO_THREAD.with(|n| n.set(false));
+    assert!(answered.is_ok(), "{answered:?}");
+    assert_eq!(answered.unwrap()["removed"], 7);
+    assert!(a.data_removal.is_none() && a.data_removed);
+    assert_eq!(host.asked.lock().unwrap().as_slice(), [Some(std::path::PathBuf::from("/somewhere/mailbox.mailcraft"))]);
+    a.data_removal_tick();
+    assert!(a.quit_requested);
+    // And the refusals are still before anything is touched, with no thread either.
+    let (host, store) = (Host::default(), Store::default());
+    let mut a = app(&host, &store);
+    a.services.saver = Some(Box::new(super::tests::Busy));
+    super::NO_THREAD.with(|n| n.set(true));
+    let refused = a.run("ui.removeAllData", json!({"confirmed": true}));
+    super::NO_THREAD.with(|n| n.set(false));
+    assert!(refused.is_err() && !a.data_removed && host.asked.lock().unwrap().is_empty());
+}
+
+/// A store that is locked once, after its delete: the thread that asks it is told only when
+/// the window has had its frames.
+struct Troubled {
+    asked: Arc<Latch>,
+    go: Arc<Latch>,
+    flagged: Arc<Latch>,
+    frames_done: Arc<Latch>,
+    locked: std::sync::atomic::AtomicBool,
+    window: std::thread::ThreadId,
+}
+
+impl SecretStore for Troubled {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+        Ok(())
+    }
+    fn delete(&self, _: &str) {
+        self.asked.open();
+        assert!(self.go.wait(Duration::from_secs(10)), "never let go");
+        self.locked.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.flagged.open();
+    }
+    fn take_trouble(&self) -> Option<crate::StoreTrouble> {
+        if std::thread::current().id() != self.window {
+            assert!(self.frames_done.wait(Duration::from_secs(10)), "the window never had its frames");
+        }
+        self.locked.swap(false, std::sync::atomic::Ordering::SeqCst).then_some(crate::StoreTrouble::Locked)
+    }
+}
+
+#[test]
+fn a_store_that_says_it_is_locked_while_the_thread_asks_is_heard_in_the_report_and_not_by_the_window() {
+    let (slow, store) = (Slow::default(), Store::default());
+    let mut a = started(&slow, &store);
+    let latch = || Arc::new(Latch::default());
+    let (asked, go, flagged, frames_done) = (latch(), latch(), latch(), latch());
+    a.services.secrets = Some(Arc::new(Troubled {
+        asked: asked.clone(),
+        go: go.clone(),
+        flagged: flagged.clone(),
+        frames_done: frames_done.clone(),
+        locked: Default::default(),
+        window: std::thread::current().id(),
+    }));
+    a.ui.remembered_keys = vec!["password:avery@mail.example".into()];
+    slow.release.open();
+    a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
+    assert!(asked.wait(Duration::from_secs(10)));
+    go.open();
+    // The store is locked now, and the thread has not asked what it says yet: the window's frames
+    // run, and none of them may take it.
+    assert!(flagged.wait(Duration::from_secs(10)));
+    frames(&mut a, 5);
+    frames_done.open();
+    finish(&mut a);
+    let Some(Dialog::Report { lines, .. }) = &a.dialog else { panic!("it quit with nothing said") };
+    assert!(lines.join("\n").contains("The system's credential store"), "{lines:?}");
+    a.data_removal_tick();
+    assert!(!a.quit_requested, "quit before the report was read");
+}
+
+#[test]
+fn a_dead_thread_has_its_sign_ins_taken_out_on_a_thread_and_the_removal_stays_under_way_until_then() {
+    let store = Store::default();
+    let mut a = app(&Host::default(), &store);
+    a.services.data_wipe = Some(Box::new(Dies));
+    let (asked, go) = (Arc::new(Latch::default()), Arc::new(Latch::default()));
+    let threads: Arc<Mutex<Vec<std::thread::ThreadId>>> = Arc::default();
+    struct Watched(Arc<Latch>, Arc<Latch>, Arc<Mutex<Vec<std::thread::ThreadId>>>);
+    impl SecretStore for Watched {
+        fn get(&self, _: &str) -> Option<String> {
+            None
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) {
+            self.2.lock().unwrap().push(std::thread::current().id());
+            self.0.open();
+            assert!(self.1.wait(Duration::from_secs(10)), "never let go");
+        }
+    }
+    a.services.secrets = Some(Arc::new(Watched(asked.clone(), go.clone(), threads.clone())));
+    a.ui.remembered_keys = vec!["password:avery@mail.example".into()];
+    a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
+    // The first thread dies; the window finds out, and the recovery asks the store.
+    let waited = std::time::Instant::now();
+    while !asked.wait(Duration::from_millis(5)) {
+        assert!(waited.elapsed() < Duration::from_secs(10), "the sign-ins were never asked for");
+        a.poll_data_removal();
+    }
+    // Under way still: shown, and the window can't close, while the store is being asked.
+    a.poll_data_removal();
+    assert!(a.removing_data() && !a.close_requested());
+    assert!(a.dialog.is_none());
+    go.open();
+    finish(&mut a);
+    let threads = threads.lock().unwrap();
+    assert!(!threads.is_empty() && threads.iter().all(|t| *t != std::thread::current().id()), "the window's thread asked the store");
+    assert!(matches!(a.dialog, Some(Dialog::Report { .. })));
+}

@@ -195,21 +195,87 @@ impl WipeProgress {
 /// [`WipeProgress`] until the thread has taken the files and then the sign-ins out.
 pub(crate) struct Removal {
     pub(crate) progress: std::sync::Arc<WipeProgress>,
-    pub(crate) done: std::sync::mpsc::Receiver<Finished>,
+    done: std::sync::mpsc::Receiver<Finished>,
     /// The names the thread is to take out of the credential store, kept here too: a thread that
-    /// dies on the files leaves them to the window.
+    /// dies on the files leaves them to a thread of recovery.
     imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
+    /// The thread that answers is the recovery one: if it dies too, the names are only listed.
+    recovering: bool,
 }
 
 /// What the thread of a removal hands back.
 pub(crate) struct Finished {
     report: WipeReport,
-    host: Box<dyn DataWipe>,
+    /// The host, back to be kept (none from a recovery).
+    host: Option<Box<dyn DataWipe>>,
     /// The imported keys whose entry in the credential store is still there.
     imported_left: Vec<crate::own_keys::ImportedKey>,
     /// The other entries still there.
     keys_left: Vec<String>,
+    /// What the store said of itself while it was asked, taken on the thread that asked it (the
+    /// window leaves the store's say to the thread meanwhile).
+    trouble: Option<crate::StoreTrouble>,
+}
+
+/// A thread started and waiting for its work, so that whether a thread can be had is known before
+/// anything is touched.
+struct Parked<T> {
+    job: std::sync::mpsc::Sender<Box<dyn FnOnce() -> T + Send>>,
+    done: std::sync::mpsc::Receiver<T>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: no thread can be had.
+    pub(crate) static NO_THREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl<T: Send + 'static> Parked<T> {
+    fn spawn(name: &str) -> Option<Parked<T>> {
+        #[cfg(test)]
+        if NO_THREAD.with(|n| n.get()) {
+            return None;
+        }
+        let (job, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() -> T + Send>>();
+        let (answer, done) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name(name.to_string())
+            .spawn(move || {
+                if let Ok(work) = jobs.recv() {
+                    let _ = answer.send(work());
+                }
+            })
+            .ok()?;
+        Some(Parked { job, done })
+    }
+
+    /// Hand the work over; its answer comes on the receiver.
+    fn start(self, work: impl FnOnce() -> T + Send + 'static) -> std::sync::mpsc::Receiver<T> {
+        let _ = self.job.send(Box::new(work));
+        self.done
+    }
+}
+
+/// The sign-ins taken out of the credential store: what is still there, and what the store said
+/// of itself meanwhile.
+fn forget_in_store(
+    store: Option<&dyn crate::SecretStore>,
+    imported: Vec<crate::own_keys::ImportedKey>,
+    keys: Vec<String>,
+) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>, Option<crate::StoreTrouble>) {
+    let Some(store) = store else { return (Vec::new(), Vec::new(), None) };
+    let imported_left = crate::security::forget_imported_keys(store, imported);
+    let keys_left = crate::delete_and_check(store, keys);
+    (imported_left, keys_left, store.take_trouble())
+}
+
+/// What a removal whose thread died says.
+fn died() -> WipeReport {
+    WipeReport {
+        failed: vec![(tl!("MailCraft's data").to_string(), Why::Io(tl!("the removal stopped before it was done").to_string()))],
+        ..Default::default()
+    }
 }
 
 /// The folder MailCraft keeps its settings (and, unless the owner keeps it elsewhere, the
@@ -275,7 +341,8 @@ impl MailApp {
         // (The private keys imported in File › Options › Security too, #30.)
         let mut left = crate::security::forget_imported(self);
         left.extend(self.forget_every_secret());
-        Ok(self.report_removal(report, left, false))
+        let trouble = self.services.secrets.as_ref().and_then(|store| store.take_trouble());
+        Ok(self.report_removal(report, left, trouble, false))
     }
 
     /// By hand, once the owner said yes: the same removal, with the same refusals and with
@@ -283,6 +350,8 @@ impl MailApp {
     /// after them, while the window shows what is going ([`MailApp::show_data_removal`]) and
     /// answers once it is done ([`MailApp::poll_data_removal`]). Answers `{"pending": "removing"}`.
     pub(crate) fn start_data_removal(&mut self) -> Result<Value, String> {
+        // A thread is had before anything is touched; without one it is the call that waits.
+        let Some(parked) = Parked::spawn("data removal") else { return self.remove_all_data() };
         let mailbox = self.stop_writing()?;
         let Some(host) = self.services.data_wipe.take() else { return Err(String::new()) };
         // What the window keeps about the entries is settled here; the store itself is asked on
@@ -294,21 +363,18 @@ impl MailApp {
         let progress = std::sync::Arc::new(WipeProgress::default());
         let shared = progress.clone();
         let (kept_imported, kept_keys) = (imported.clone(), keys.clone());
-        let done = crate::printing::background("data removal", move || {
+        let done = parked.start(move || {
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
-            let (imported_left, keys_left) = match &store {
-                Some(store) => (crate::security::forget_imported_keys(store.as_ref(), imported), crate::delete_and_check(store.as_ref(), keys)),
-                None => (Vec::new(), Vec::new()),
-            };
+            let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
             if let Some(ctx) = &ctx {
                 ctx.request_repaint();
             }
-            Finished { report, host, imported_left, keys_left }
+            Finished { report, host: Some(host), imported_left, keys_left, trouble }
         });
-        self.data_removal = Some(Removal { progress, done, imported: kept_imported, keys: kept_keys });
+        self.data_removal = Some(Removal { progress, done, imported: kept_imported, keys: kept_keys, recovering: false });
         Ok(json!({"pending": "removing"}))
     }
 
@@ -354,7 +420,7 @@ impl MailApp {
 
     /// The files and the entries are gone: what could not be removed, in the report the owner
     /// reads, and the answer. `left` names the credential-store entries still there.
-    fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, bring_forward: bool) -> Value {
+    fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, trouble: Option<crate::StoreTrouble>, bring_forward: bool) -> Value {
         for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
@@ -366,7 +432,7 @@ impl MailApp {
         self.subscribed.forget_addresses();
         self.tokens.clear();
         self.graph_tokens.clear();
-        if let Some(trouble) = self.services.secrets.as_ref().and_then(|store| store.take_trouble()) {
+        if let Some(trouble) = trouble {
             report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
@@ -389,40 +455,56 @@ impl MailApp {
     pub(crate) fn poll_data_removal(&mut self) {
         use std::sync::mpsc::TryRecvError;
         let Some(removal) = &self.data_removal else { return };
-        let finished = match removal.done.try_recv() {
-            Ok(done) => done,
+        match removal.done.try_recv() {
+            Ok(finished) => self.finish_removal(finished),
             Err(TryRecvError::Empty) => {
                 // (The thread asks for a frame just before it answers: a frame that finds nothing
                 // yet is followed by this one, and it is also what finds a thread that died.)
                 if let Some(ctx) = &self.ctx {
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
                 }
-                return;
             }
-            // The thread died without an answer, on the files: nothing more is coming. The
-            // sign-ins it was to take out are taken out here, the files that stayed are said.
+            // The thread died without an answer, on the files: nothing more is coming from it.
+            // The sign-ins it was to take out go on a thread of recovery (the removal stays under
+            // way, shown and holding the window, until that answers), and the files are said.
             Err(TryRecvError::Disconnected) => {
                 let Some(removal) = self.data_removal.take() else { return };
-                let (imported_left, keys_left) = match self.services.secrets.clone() {
-                    Some(store) => (
-                        crate::security::forget_imported_keys(store.as_ref(), removal.imported),
-                        crate::delete_and_check(store.as_ref(), removal.keys),
-                    ),
-                    None => (Vec::new(), Vec::new()),
+                let (parked, store) = (Parked::spawn("data removal recovery"), self.services.secrets.clone());
+                let (imported, keys) = (removal.imported.clone(), removal.keys.clone());
+                if removal.recovering {
+                    // (Dead again: what was to go is listed as still there.)
+                    let left = self.sign_ins_left(imported, keys);
+                    self.report_removal(died(), left, None, true);
+                    return;
+                }
+                let Some(parked) = parked else {
+                    // No thread to be had: the window takes them out itself, the last resort.
+                    let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
+                    self.finish_removal(Finished { report: died(), host: None, imported_left, keys_left, trouble });
+                    return;
                 };
-                let left = self.sign_ins_left(imported_left, keys_left);
-                let report = WipeReport {
-                    failed: vec![(tl!("MailCraft's data").to_string(), Why::Io(tl!("the removal stopped before it was done").to_string()))],
-                    ..Default::default()
-                };
-                self.report_removal(report, left, true);
-                return;
+                let (ctx, shared) = (self.ctx.clone(), removal.progress.clone());
+                let done = parked.start(move || {
+                    shared.enter(Area::SignIns);
+                    let (imported_left, keys_left, trouble) = forget_in_store(store.as_deref(), imported, keys);
+                    if let Some(ctx) = &ctx {
+                        ctx.request_repaint();
+                    }
+                    Finished { report: died(), host: None, imported_left, keys_left, trouble }
+                });
+                self.data_removal = Some(Removal { done, recovering: true, ..removal });
             }
-        };
+        }
+    }
+
+    /// The thread has answered: the host is kept again, what stayed is noted, the report follows.
+    fn finish_removal(&mut self, finished: Finished) {
         self.data_removal = None;
-        self.services.data_wipe = Some(finished.host);
+        if let Some(host) = finished.host {
+            self.services.data_wipe = Some(host);
+        }
         let left = self.sign_ins_left(finished.imported_left, finished.keys_left);
-        self.report_removal(finished.report, left, true);
+        self.report_removal(finished.report, left, finished.trouble, true);
     }
 
     /// Note which entries of the credential store stayed, and name them for the report.

@@ -94,7 +94,7 @@ pub struct Host {
 
 /// `work` done on a thread of its own, its answer to be picked up from the receiver; in the
 /// browser, which has no threads, and when no thread can be had, done at once.
-pub(crate) fn background<T: Send + 'static>(name: &str, work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+fn background<T: Send + 'static>(name: &str, work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     #[cfg(not(target_arch = "wasm32"))]
     {

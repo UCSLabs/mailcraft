@@ -4413,6 +4413,11 @@ impl MailApp {
     /// Tell the owner, once a session, when the system's credential store can't be used, so that
     /// being asked again at the next start is no surprise.
     pub(crate) fn check_secret_store(&mut self) {
+        // While MailCraft's data is removed the thread that asks the store hears what it says of itself
+        // (it goes in the report); taking it here would let the removal end with nothing said.
+        if self.data_removal.is_some() {
+            return;
+        }
         if let Some(trouble) = self.services.secrets.as_ref().and_then(|store| store.take_trouble()) {
             self.note_secret_trouble(trouble);
         }

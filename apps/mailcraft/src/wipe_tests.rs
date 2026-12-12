@@ -329,7 +329,7 @@ fn each_part_of_the_settings_folder_is_named() {
     assert_eq!(area(1, "mailbox.mailcraft.blobs"), Area::Content);
     assert_eq!(area(1, "mailbox.mailcraft.words"), Area::WordIndex);
     assert_eq!(area(2, "logs"), Area::Logs);
-    assert_eq!(area(2, "pictures"), Area::Pictures);
+    assert_eq!(area(2, crate::picture_cache::FOLDER), Area::Pictures);
     assert_eq!(area(2, "updates"), Area::Updates);
     assert_eq!(area(2, "ui.json"), Area::Settings);
 }
