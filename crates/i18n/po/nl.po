@@ -2619,6 +2619,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Bijlagen kunnen hier niet worden geopend: sla de bijlage in plaats daarvan op met Opslaan als."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Bijlagen, agenda's en contacten"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5802,10 +5808,22 @@ msgid "Downloaded automatically"
 msgstr "Automatisch gedownload"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Gedownloade afbeeldingen"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Gedownloade afbeeldingen en geopende bijlagen kunnen niet per account uit elkaar worden gehouden: Bestand › Info › Gegevens van MailCraft van deze computer verwijderen wist ze."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Gedownloade updates"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7457,7 +7475,7 @@ msgid "Get Task"
 msgstr "Taak ophalen"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Voorbereiden…"
@@ -9791,6 +9809,12 @@ msgid "Location"
 msgstr "Locatie"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Logboeken"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10464,6 +10488,12 @@ msgstr "De registratie van MailCraft als Google-bureaubladtoepassing is nog niet
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "De gegevens van MailCraft"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "De gegevens van MailCraft zijn al verwijderd"
 
@@ -10472,6 +10502,12 @@ msgstr "De gegevens van MailCraft zijn al verwijderd"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "De gegevens van MailCraft zijn verwijderd: er wordt niets verzonden of ontvangen"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "De gegevens van MailCraft worden verwijderd"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -13842,6 +13878,12 @@ msgstr "{name} openen? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "OpenPGP-sleutel"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Geopende bijlagen"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -17484,6 +17526,12 @@ msgstr "Het instellen van het account is onverwacht gestopt"
 msgid "Settings"
 msgstr "Instellingen"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Instellingen en andere bestanden"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18209,6 +18257,12 @@ msgstr "Aanmeldadres"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Aanmelding geannuleerd"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Aanmeldingen in de referentieopslag van het systeem"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -20485,6 +20539,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "De e-mail, contactpersonen, agenda, taken en notities van een .pst-bestand, naar deze computer"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "De mailbox"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21025,6 +21085,12 @@ msgstr "Het zoeken naar uw Exchange-server is doorgestuurd naar {host}, dat niet
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "De zoekopdracht vond {host} in uw maildomein. Dat is niet uw mailserver en kan een website zijn in plaats van een agendaserver. Wachtwoord daarheen sturen?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "De zoekindex"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22286,6 +22352,12 @@ msgstr "Deze agenda is een kopie van een agenda op het web. Zeg het abonnement o
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Deze agenda is nog niet verbonden met uw account. Wat elders verandert, wordt hier niet weergegeven, en wat u hier wijzigt, blijft op deze computer."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Dit kan niet worden gestopt. Als het klaar is, meldt MailCraft wat niet kon worden verwijderd, als dat zo is, en sluit af."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -28384,6 +28456,12 @@ msgid "the reminder time must be in the future"
 msgstr "de tijd van de herinnering moet in de toekomst liggen"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "het verwijderen stopte voordat het klaar was"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -30826,6 +30904,14 @@ msgid "{n} file or folder is left out: not a mailbox file, a link, or over a lim
 msgid_plural "{n} files or folders are left out: not mailbox files, links, or over a limit"
 msgstr[0] "{n} bestand of map wordt weggelaten: geen postvakbestand, een koppeling, of boven een limiet"
 msgstr[1] "{n} bestanden of mappen worden weggelaten: geen postvakbestanden, koppelingen, of boven een limiet"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} bestand of map verwijderd"
+msgstr[1] "{n} bestanden en mappen verwijderd"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

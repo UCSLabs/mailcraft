@@ -985,6 +985,18 @@ impl Delivered {
 
 pub use mailcraft_host::{SecretError, SecretStore, StoreTrouble};
 
+/// Delete each of `keys` from the credential store and say which are still there afterwards.
+pub(crate) fn delete_and_check(store: &dyn SecretStore, keys: Vec<String>) -> Vec<String> {
+    let mut left = Vec::new();
+    for key in keys {
+        store.delete(&key);
+        if store.get(&key).is_some() {
+            left.push(key);
+        }
+    }
+    left
+}
+
 /// What the owner is told when the system's credential store couldn't keep or give back a
 /// sign-in: in the status bar once, and under the switch in File › Options.
 pub fn store_trouble_notice(trouble: StoreTrouble) -> String {
@@ -2338,6 +2350,9 @@ pub struct MailApp {
     /// MailCraft's data was removed from this computer ([`data_removal`]): nothing is written
     /// or remembered from here on, and the window goes when its report is read.
     pub data_removed: bool,
+    /// The files are being removed on a thread of its own ([`data_removal::Removal`]): the window
+    /// shows how far it has got and doesn't close until it is done.
+    pub(crate) data_removal: Option<data_removal::Removal>,
     /// Save the mailbox by itself a moment after each change (on by default).
     pub autosave: bool,
     /// Open account setup when the app starts on a mailbox nobody has set up yet (the host turns
@@ -2673,6 +2688,7 @@ impl MailApp {
             quit_requested: false,
             window_hidden: false,
             data_removed: false,
+            data_removal: None,
             autosave: true,
             offer_setup: false,
             offer_graph_switch: false,
@@ -2864,8 +2880,9 @@ impl MailApp {
 
     /// Whether a command exists and is enabled.
     pub fn enabled(&self, id: &str) -> bool {
-        // Nothing runs while the mailbox the window starts with is read.
-        if self.opening.is_some() {
+        // Nothing runs while the mailbox the window starts with is read, or MailCraft's data is
+        // being removed.
+        if self.opening.is_some() || self.data_removal.is_some() {
             return false;
         }
         match self.session.registry.get(id) {
@@ -2950,6 +2967,13 @@ impl MailApp {
         self.last_error = None;
         if self.opening.is_some() {
             return Err(opening::STILL_OPENING.into());
+        }
+        // MailCraft's data is being removed (#1876): nothing is asked or opened meanwhile, and the
+        // status bar says why (a box of its own would hold the quit after it).
+        if self.data_removal.is_some() {
+            let said = tl!("MailCraft's data is being removed").to_string();
+            self.status(said.clone());
+            return Err(said);
         }
         // Another window's mailbox is refused before anything is asked or read (#517).
         if let Some(e) = opening::claim_refused(self, id, &params) {
@@ -3135,6 +3159,10 @@ impl MailApp {
             // paste asks and keeping the cut with the question. The way in by `execute` is the
             // other one, and never asks.
             "ui.calendarPaste" => calendar_view::paste_owner(self, &params),
+            // By hand the files and the sign-ins go on a thread of their own, the window showing
+            // what is going (#1876); a script's `execute` waits for the report. (Its refusals are
+            // said below like any other.)
+            "ui.removeAllData" if !cfg!(target_arch = "wasm32") => self.start_data_removal(),
             _ => {
                 self.windows.place = place;
                 let r = self.execute(id, params);
@@ -3275,6 +3303,10 @@ impl MailApp {
         // A refusal belongs to the command running now. One left by an earlier command must not
         // be shown for this one, in a dialog or in the status bar.
         self.last_error = None;
+        // The files and sign-ins are going on their thread: nothing else runs until they are gone.
+        if self.data_removal.is_some() {
+            return Err(tl!("MailCraft's data is being removed").to_string());
+        }
         if self.opening.is_some() {
             return Err(opening::STILL_OPENING.into());
         }
@@ -4342,6 +4374,16 @@ impl MailApp {
     /// (whichever mailbox they were for), those of this mailbox's accounts, and the old names.
     /// Gives the names of the ones that are still there afterwards.
     pub(crate) fn forget_every_secret(&mut self) -> Vec<String> {
+        let keys = self.secret_keys_to_forget();
+        let Some(store) = &self.services.secrets else { return Vec::new() };
+        let left = delete_and_check(store.as_ref(), keys);
+        self.secrets_forgotten(left.clone());
+        left
+    }
+
+    /// The names [`Self::forget_every_secret`] deletes, with what the window keeps about them
+    /// taken (the work on the store itself is [`delete_and_check`], which may go on another thread).
+    pub(crate) fn secret_keys_to_forget(&mut self) -> Vec<String> {
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
         for a in &self.session.mailbox.accounts {
             for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
@@ -4356,20 +4398,16 @@ impl MailApp {
         if self.dav.secrets.is_reading() {
             self.dav.secrets.forgotten.extend(keys.iter().cloned());
         }
-        let Some(store) = &self.services.secrets else { return Vec::new() };
-        let mut left = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_some() {
-                left.push(key);
-            }
-        }
-        self.ui.remembered_keys = left.clone();
+        keys
+    }
+
+    /// What is left to note once the entries were deleted: the names still there.
+    pub(crate) fn secrets_forgotten(&mut self, left: Vec<String>) {
+        self.ui.remembered_keys = left;
         // The addresses of subscribed calendars already read stay in memory for the session (the
         // owner turned remembering off, not the calendars): they are off the store, not off the window.
         self.keep_read_subscription_addresses();
         self.secret_cache.clear();
-        left
     }
 
     /// Tell the owner, once a session, when the system's credential store can't be used, so that
@@ -6412,6 +6450,11 @@ impl MailApp {
     /// (filed nowhere until the owner says so: Move to Folder, #515), a calendar or contact file is imported only
     /// once the owner says so, and a mailbox or a folder of mail as [`open_path`](Self::open_path).
     pub fn open_from_system(&mut self, what: &str) {
+        // Nothing is opened while MailCraft's data is being removed.
+        if self.data_removal.is_some() {
+            self.status(tl!("MailCraft's data is being removed"));
+            return;
+        }
         // Handed over while the mailbox opens: opened once it is.
         if opening::queue(self, what) {
             return;
@@ -6689,6 +6732,7 @@ impl MailApp {
             ctx.request_repaint();
         }
         security::tick(self, ctx.input(|i| i.viewport().focused.unwrap_or(true)));
+        self.poll_data_removal();
         self.data_removal_tick();
         if !self.data_removed {
             // Whether a new version is out, when the owner wants that known ([`updates`]).
@@ -7250,6 +7294,7 @@ impl MailApp {
         if !std::mem::take(&mut self.windows.dialog_shown) {
             dialogs::show(self, &ctx);
         }
+        self.show_data_removal(&ctx);
         close_to_tray::show(&ctx, self);
         reminders::show(self, &ctx);
         // What was chosen in a text's menu, once everything that has one is drawn.
@@ -7273,12 +7318,22 @@ impl MailApp {
         text_menu::finish(&ctx, menus);
     }
 
+    /// MailCraft's files and sign-ins are being removed on their thread ([`data_removal`]): the
+    /// window neither hides nor closes until it is done.
+    pub fn removing_data(&self) -> bool {
+        self.data_removal.is_some()
+    }
+
     /// The window's close button. MailCraft saves by itself, so closing only waits for a message
     /// being written: `false` keeps the window open and asks about it.
     pub fn close_requested(&mut self) -> bool {
         // What closing waited for being written lets this one close request through, and no
         // later one: held below by a question, the close the owner asks for next waits again for
         // whatever the saver is at by then.
+        // MailCraft's files are going: closing now would leave half of them. It quits when done.
+        if self.data_removal.is_some() {
+            return false;
+        }
         let (ready, anyway) = (std::mem::take(&mut self.close_ready), std::mem::take(&mut self.close_anyway));
         // Still opening: nothing to wait for or write.
         if self.opening.is_some() {

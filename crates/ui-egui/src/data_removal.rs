@@ -88,12 +88,128 @@ fn line((path, why): &(String, Why)) -> String {
 }
 
 /// The host's way of removing what MailCraft keeps on this computer ([`Services::data_wipe`]).
-pub trait DataWipe {
+///
+/// By hand the window calls it on a thread of its own (#1876), so a host is `Send`.
+pub trait DataWipe: Send {
     /// Remove the settings folder (the mailbox and its content, the preferences, the logs, the
     /// downloaded pictures) and the folder opened attachments are written to, and nothing else.
     /// `mailbox` is the file the window had open, if any: the host removes it only when it is
     /// in its own settings folder, and otherwise says that it was left.
     fn erase(&self, mailbox: Option<&std::path::Path>) -> WipeReport;
+
+    /// [`DataWipe::erase`], telling `progress` what it is at and how much is gone, for the window
+    /// to show while it works. A host that has nothing to tell removes without it.
+    fn erase_reporting(&self, mailbox: Option<&std::path::Path>, progress: &WipeProgress) -> WipeReport {
+        let _ = progress;
+        self.erase(mailbox)
+    }
+}
+
+/// What a removal is busy with ([`WipeProgress::area`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Area {
+    /// Not begun on anything yet.
+    Starting,
+    /// The mailbox file.
+    Mailbox,
+    /// The mailbox's content folders (attachments, calendars and contacts).
+    Content,
+    /// The mailbox's word index.
+    WordIndex,
+    /// The attachments opened from messages.
+    Opened,
+    Logs,
+    /// The downloaded pictures.
+    Pictures,
+    /// The update's downloads.
+    Updates,
+    /// The preferences and whatever else is in the settings folder.
+    Settings,
+    /// The entries in the system's credential store, once the files are gone.
+    SignIns,
+}
+
+impl Area {
+    const ALL: [Area; 10] = [
+        Area::Starting,
+        Area::Mailbox,
+        Area::Content,
+        Area::WordIndex,
+        Area::Opened,
+        Area::Logs,
+        Area::Pictures,
+        Area::Updates,
+        Area::Settings,
+        Area::SignIns,
+    ];
+
+    /// What the window says is being removed.
+    pub fn text(self) -> String {
+        match self {
+            Area::Starting => tl!("Getting ready…"),
+            Area::Mailbox => tl!("The mailbox"),
+            Area::Content => tl!("Attachments, calendars and contacts"),
+            Area::WordIndex => tl!("The search index"),
+            Area::Opened => tl!("Opened attachments"),
+            Area::Logs => tl!("Logs"),
+            Area::Pictures => tl!("Downloaded pictures"),
+            Area::Updates => tl!("Downloaded updates"),
+            Area::Settings => tl!("Settings and other files"),
+            Area::SignIns => tl!("Sign-ins in the system's credential store"),
+        }
+        .to_string()
+    }
+}
+
+/// How far a removal has got: written by the host's thread, read by the window each frame.
+#[derive(Debug, Default)]
+pub struct WipeProgress {
+    removed: std::sync::atomic::AtomicUsize,
+    area: std::sync::atomic::AtomicUsize,
+}
+
+impl WipeProgress {
+    /// Files and folders gone so far.
+    pub fn removed(&self) -> usize {
+        self.removed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// One more file or folder is gone.
+    pub fn counted(&self) {
+        self.removed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// What is being removed now.
+    pub fn area(&self) -> Area {
+        Area::ALL.get(self.area.load(std::sync::atomic::Ordering::Relaxed)).copied().unwrap_or(Area::Starting)
+    }
+
+    /// Say what is being removed now.
+    pub fn enter(&self, area: Area) {
+        let at = Area::ALL.iter().position(|a| *a == area).unwrap_or(0);
+        self.area.store(at, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// A removal under way on a thread of its own ([`MailApp::start_data_removal`]): the window shows
+/// [`WipeProgress`] until the thread has taken the files and then the sign-ins out.
+pub(crate) struct Removal {
+    pub(crate) progress: std::sync::Arc<WipeProgress>,
+    pub(crate) done: std::sync::mpsc::Receiver<Finished>,
+    /// The names the thread is to take out of the credential store, kept here too: a thread that
+    /// dies on the files leaves them to the window.
+    imported: Vec<crate::own_keys::ImportedKey>,
+    keys: Vec<String>,
+}
+
+/// What the thread of a removal hands back.
+pub(crate) struct Finished {
+    report: WipeReport,
+    host: Box<dyn DataWipe>,
+    /// The imported keys whose entry in the credential store is still there.
+    imported_left: Vec<crate::own_keys::ImportedKey>,
+    /// The other entries still there.
+    keys_left: Vec<String>,
 }
 
 /// The folder MailCraft keeps its settings (and, unless the owner keeps it elsewhere, the
@@ -146,8 +262,62 @@ impl Shown {
 const IDLE_WAIT: std::time::Duration = if cfg!(test) { std::time::Duration::from_millis(100) } else { std::time::Duration::from_secs(5) };
 
 impl MailApp {
-    /// `ui.removeAllData`: remove all of MailCraft's data from this computer, then quit.
+    /// `ui.removeAllData`: remove all of MailCraft's data from this computer, then quit. This is
+    /// the call that waits for it and answers the report: a script and the control channel run it
+    /// while the window answers them, and the browser can't spawn a thread. By hand
+    /// [`MailApp::start_data_removal`] does the same on a thread of its own.
     pub(crate) fn remove_all_data(&mut self) -> Result<Value, String> {
+        let mailbox = self.stop_writing()?;
+        let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
+        let report = host.erase(mailbox.as_deref());
+        // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
+        // whichever mailbox it was for, and those of the accounts here. What stays is listed.
+        // (The private keys imported in File › Options › Security too, #30.)
+        let mut left = crate::security::forget_imported(self);
+        left.extend(self.forget_every_secret());
+        Ok(self.report_removal(report, left, false))
+    }
+
+    /// By hand, once the owner said yes: the same removal, with the same refusals and with
+    /// nothing written from here on, but the files go on a thread of their own, and the sign-ins
+    /// after them, while the window shows what is going ([`MailApp::show_data_removal`]) and
+    /// answers once it is done ([`MailApp::poll_data_removal`]). Answers `{"pending": "removing"}`.
+    pub(crate) fn start_data_removal(&mut self) -> Result<Value, String> {
+        let mailbox = self.stop_writing()?;
+        let Some(host) = self.services.data_wipe.take() else { return Err(String::new()) };
+        // What the window keeps about the entries is settled here; the store itself is asked on
+        // the thread, after the files.
+        let imported = crate::security::take_imported(self);
+        let keys = self.secret_keys_to_forget();
+        let store = self.services.secrets.clone();
+        let ctx = self.ctx.clone();
+        let progress = std::sync::Arc::new(WipeProgress::default());
+        let shared = progress.clone();
+        let (kept_imported, kept_keys) = (imported.clone(), keys.clone());
+        let done = crate::printing::background("data removal", move || {
+            let report = host.erase_reporting(mailbox.as_deref(), &shared);
+            shared.enter(Area::SignIns);
+            let (imported_left, keys_left) = match &store {
+                Some(store) => (crate::security::forget_imported_keys(store.as_ref(), imported), crate::delete_and_check(store.as_ref(), keys)),
+                None => (Vec::new(), Vec::new()),
+            };
+            // (The window may be asleep, minimised or behind another. This asks before the answer
+            // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
+            if let Some(ctx) = &ctx {
+                ctx.request_repaint();
+            }
+            Finished { report, host, imported_left, keys_left }
+        });
+        self.data_removal = Some(Removal { progress, done, imported: kept_imported, keys: kept_keys });
+        Ok(json!({"pending": "removing"}))
+    }
+
+    /// The checks, all of them before anything is touched, and then everything that writes stopped.
+    /// The mailbox the window had open is handed back.
+    fn stop_writing(&mut self) -> Result<Option<std::path::PathBuf>, String> {
+        if self.data_removal.is_some() {
+            return Err(tl!("MailCraft's data is being removed").to_string());
+        }
         if self.data_removed {
             return Err(tl!("MailCraft's data has been removed already").to_string());
         }
@@ -156,6 +326,7 @@ impl MailApp {
         }
         // A save still running would write the mailbox back after (or while) it is removed: the
         // saver is waited for, and when it is not idle by then nothing has been touched.
+        // (That wait, up to five seconds, is still on the window's thread, before any progress.)
         if let Some(saver) = &self.services.saver {
             saver.flush();
             let waited = mailcraft_time::Stopwatch::start();
@@ -178,13 +349,13 @@ impl MailApp {
         let mailbox = self.session.path.take();
         self.autosave = false;
         self.session.close_all_composing();
-        let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
-        let mut report = host.erase(mailbox.as_deref());
-        // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
-        // whichever mailbox it was for, and those of the accounts here. What stays is listed.
-        // (The private keys imported in File › Options › Security too, #30.)
-        let keys = crate::security::forget_imported(self);
-        for key in keys.into_iter().chain(self.forget_every_secret()) {
+        Ok(mailbox)
+    }
+
+    /// The files and the entries are gone: what could not be removed, in the report the owner
+    /// reads, and the answer. `left` names the credential-store entries still there.
+    fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, bring_forward: bool) -> Value {
+        for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
                 Why::Io(tl!("it could not be removed").to_string()),
@@ -200,9 +371,91 @@ impl MailApp {
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
             self.set_dialog(Some(Dialog::Report { name: "dataRemoval", title: tl!("Remove MailCraft's Data").to_string(), lines: lines(&report) }));
+            // By hand the owner reads it, wherever the window is (minimised, or behind another).
+            if let (true, Some(ctx)) = (bring_forward, &self.ctx) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                }
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
         }
         let said = |list: &[(String, Why)]| list.iter().map(line).collect::<Vec<_>>();
-        Ok(json!({"removed": report.removed, "failed": said(&report.failed), "left": said(&report.left)}))
+        json!({"removed": report.removed, "failed": said(&report.failed), "left": said(&report.left)})
+    }
+
+    /// Each frame while the files and sign-ins are being removed: when the thread is done, the
+    /// host is given back, what stayed is noted and the report follows, or the quit.
+    pub(crate) fn poll_data_removal(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(removal) = &self.data_removal else { return };
+        let finished = match removal.done.try_recv() {
+            Ok(done) => done,
+            Err(TryRecvError::Empty) => {
+                // (The thread asks for a frame just before it answers: a frame that finds nothing
+                // yet is followed by this one, and it is also what finds a thread that died.)
+                if let Some(ctx) = &self.ctx {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                }
+                return;
+            }
+            // The thread died without an answer, on the files: nothing more is coming. The
+            // sign-ins it was to take out are taken out here, the files that stayed are said.
+            Err(TryRecvError::Disconnected) => {
+                let Some(removal) = self.data_removal.take() else { return };
+                let (imported_left, keys_left) = match self.services.secrets.clone() {
+                    Some(store) => (
+                        crate::security::forget_imported_keys(store.as_ref(), removal.imported),
+                        crate::delete_and_check(store.as_ref(), removal.keys),
+                    ),
+                    None => (Vec::new(), Vec::new()),
+                };
+                let left = self.sign_ins_left(imported_left, keys_left);
+                let report = WipeReport {
+                    failed: vec![(tl!("MailCraft's data").to_string(), Why::Io(tl!("the removal stopped before it was done").to_string()))],
+                    ..Default::default()
+                };
+                self.report_removal(report, left, true);
+                return;
+            }
+        };
+        self.data_removal = None;
+        self.services.data_wipe = Some(finished.host);
+        let left = self.sign_ins_left(finished.imported_left, finished.keys_left);
+        self.report_removal(finished.report, left, true);
+    }
+
+    /// Note which entries of the credential store stayed, and name them for the report.
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
+        let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
+        self.ui.imported_keys = imported_left;
+        left.extend(keys_left.iter().cloned());
+        self.secrets_forgotten(keys_left);
+        left
+    }
+
+    /// While the files are being removed: what is going and how many are gone, over everything,
+    /// with no way to stop it (it is past asking once files go).
+    pub(crate) fn show_data_removal(&self, ctx: &egui::Context) {
+        let Some(removal) = &self.data_removal else { return };
+        crate::software::repaint_after(ctx, std::time::Duration::from_millis(100));
+        let t = Tokens::get(ctx);
+        let id = egui::Id::unique("data_removal");
+        crate::dialogs::scrim(ctx, &t, egui::LayerId::new(egui::Order::Middle, egui::Id::unique("data_removal_scrim")));
+        crate::dialogs::window_in(ctx, id, false, tl!("Remove MailCraft's Data"), 420.0, |ui| {
+            ui.horizontal(|ui| {
+                crate::software::spinner(ui, ui.spacing().interact_size.y, None);
+                ui.label(removal.progress.area().text());
+            });
+            ui.label(tln!(removal.progress.removed() as u64, "{n} file or folder removed", "{n} files and folders removed"));
+            ui.label(
+                egui::RichText::new(tl!("This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."))
+                    .color(t.text_dim),
+            );
+        });
+        let layer = egui::LayerId::new(egui::Order::Middle, id);
+        ctx.memory_mut(|m| m.set_modal_layer(layer));
+        ctx.move_to_top(layer);
     }
 
     /// The folder Open MailCraft's data folder shows now: the open mailbox's own folder when it
@@ -252,7 +505,7 @@ impl MailApp {
 
     /// Once the data is gone and nothing is left to read, MailCraft goes.
     pub(crate) fn data_removal_tick(&mut self) {
-        if self.data_removed && self.dialog.is_none() {
+        if self.data_removed && self.dialog.is_none() && self.data_removal.is_none() {
             self.quit_requested = true;
         }
     }
@@ -341,3 +594,7 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 #[cfg(test)]
 #[path = "data_removal_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "data_removal_thread_tests.rs"]
+mod thread_tests;

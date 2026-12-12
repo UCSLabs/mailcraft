@@ -16,7 +16,7 @@ const NOW: i64 = 1_791_993_600;
 
 /// The system's store, in memory.
 #[derive(Clone, Default)]
-struct Store(Arc<Mutex<HashMap<String, String>>>);
+pub(super) struct Store(pub(super) Arc<Mutex<HashMap<String, String>>>);
 
 impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
@@ -33,9 +33,9 @@ impl SecretStore for Store {
 
 /// A host that removes nothing and says what it was asked, and answers what it is told.
 #[derive(Clone, Default)]
-struct Host {
-    asked: Arc<Mutex<Vec<Option<PathBuf>>>>,
-    answer: Arc<Mutex<WipeReport>>,
+pub(super) struct Host {
+    pub(super) asked: Arc<Mutex<Vec<Option<PathBuf>>>>,
+    pub(super) answer: Arc<Mutex<WipeReport>>,
 }
 
 impl DataWipe for Host {
@@ -45,7 +45,17 @@ impl DataWipe for Host {
     }
 }
 
-fn app(host: &Host, store: &Store) -> MailApp {
+/// Frames until the files are gone (by hand they go on a thread of their own).
+pub(super) fn finish(a: &mut MailApp) {
+    let waited = std::time::Instant::now();
+    while a.data_removal.is_some() {
+        assert!(waited.elapsed() < std::time::Duration::from_secs(10), "the removal never finished");
+        a.poll_data_removal();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+pub(super) fn app(host: &Host, store: &Store) -> MailApp {
     let mut a = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     a.autosave = false;
     a.services.data_wipe = Some(Box::new(host.clone()));
@@ -75,6 +85,7 @@ fn by_hand_it_asks_first_and_a_script_is_never_asked() {
     a.dialog = None;
     a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
     assert!(a.data_removed);
+    finish(&mut a);
     assert_eq!(host.asked.lock().unwrap().len(), 1);
 }
 
@@ -248,7 +259,7 @@ fn removing_the_only_account_forgets_its_sign_in_and_leaves_an_empty_mailbox() {
 // ---- the review of #294 ----
 
 /// A saver that is never idle: a save that is still running when the wait is over.
-struct Busy;
+pub(super) struct Busy;
 
 impl mailcraft_engine::io::BackgroundSave for Busy {
     fn follow(&self, _: &Path) {}
@@ -610,5 +621,6 @@ fn the_addresses_of_subscribed_calendars_in_memory_go_too() {
     a.execute("calendar.subscribe", json!({"address": "https://cal.example.org/private/T0KEN/basic.ics"})).unwrap();
     assert!(!a.subscribed.addresses_are_empty());
     a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
+    finish(&mut a);
     assert!(a.subscribed.addresses_are_empty());
 }

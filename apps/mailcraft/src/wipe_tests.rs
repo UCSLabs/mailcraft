@@ -307,3 +307,29 @@ fn a_removal_stops_the_pictures_from_writing_and_marks_the_data_as_removed() {
     pictures.flush();
     assert!(!scratch.join("config/mailcraft").exists());
 }
+
+#[test]
+fn the_progress_counts_what_goes_and_names_the_part_it_is_at() {
+    let scratch = Scratch::new("progress");
+    fill(&scratch);
+    let progress = WipeProgress::default();
+    assert_eq!((progress.removed(), progress.area()), (0, Area::Starting));
+    let report = erase_reporting(&roots(&scratch), None, &progress);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(progress.removed(), report.removed);
+    // The opened attachments are the last root.
+    assert_eq!(progress.area(), Area::Opened);
+}
+
+#[test]
+fn each_part_of_the_settings_folder_is_named() {
+    let root = Root { path: PathBuf::from("/s/mailcraft"), name: "mailcraft", itself: true };
+    let area = |tier, name: &str| area_of(&root, tier, &root.path.join(name));
+    assert_eq!(area(0, "mailbox.mailcraft"), Area::Mailbox);
+    assert_eq!(area(1, "mailbox.mailcraft.blobs"), Area::Content);
+    assert_eq!(area(1, "mailbox.mailcraft.words"), Area::WordIndex);
+    assert_eq!(area(2, "logs"), Area::Logs);
+    assert_eq!(area(2, "pictures"), Area::Pictures);
+    assert_eq!(area(2, "updates"), Area::Updates);
+    assert_eq!(area(2, "ui.json"), Area::Settings);
+}

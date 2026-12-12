@@ -2394,27 +2394,42 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+/// The shade over the whole window, in `layer`, taking every click.
+pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
+    let screen = ctx.content_rect();
+    egui::Area::new(layer.id).order(layer.order).fixed_pos(screen.min).show(ctx, |ui| {
+        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
+        ui.painter().rect_filled(screen, 0.0, t.scrim);
+        resp
+    });
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_in(ctx, egui::Id::unique("dialog"), true, title, width, add)
+}
+
+/// [`window`] under an id of its own, with or without the close button (without it the answer is
+/// always `true`).
+pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
-    let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
-    egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+    let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
-        .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
         .default_width(width)
         .min_width(width)
-        .max_width(width)
-        .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            add(ui);
-        });
+        .max_width(width);
+    let window = if closable { window.open(&mut open) } else { window };
+    window.show(ctx, |ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        add(ui);
+    });
     open
 }
 
@@ -2492,12 +2507,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let enter = crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
-    let screen = ctx.content_rect();
-    egui::Area::new(scrim_layer().id).order(scrim_layer().order).fixed_pos(screen.min).show(ctx, |ui| {
-        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
-        ui.painter().rect_filled(screen, 0.0, t.scrim);
-        resp
-    });
+    scrim(ctx, &t, scrim_layer());
     let mut close = escape;
     let mut reopen: Option<Dialog> = None;
     // What Senders runs once it has closed, so that the question or dialog it leads to is shown.
