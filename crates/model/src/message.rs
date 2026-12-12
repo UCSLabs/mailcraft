@@ -652,6 +652,11 @@ pub struct Message {
     /// server says it is gone from a folder other than Sent Items. False for every other message.
     #[serde(skip_serializing_if = "is_false")]
     pub sent_here: bool,
+    /// A message sent here whose copy Sent Items has yet to list (#1175): a listing that starts
+    /// afresh without it is no deletion of it, and a removal from another folder does not give up
+    /// on it either. Cleared once Sent Items lists it, after which it is a message as any other.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_pending: bool,
     /// An Exchange server account's message that the run it was handed to sends neither Signed nor
     /// Encrypted, as decided when the run was asked for (#2211): only such a message is kept here
     /// as what was sent once it has gone, whatever its account's settings are by the time the

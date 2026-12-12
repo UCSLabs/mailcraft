@@ -192,7 +192,12 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         mb.messages.values().filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.clone())).collect();
     if page.afresh {
         for m in mb.messages.values_mut() {
+            // A message sent here is no deletion for a listing that does not have it yet: Exchange
+            // files the copy of a draft sent as its draft under the id of its own, a while after
+            // the send, and a listing afresh may be of a time before it. Only while Sent Items has
+            // yet to list it: once it has, a listing without it is the server's word (#1175).
             if m.account == account
+                && !m.sent_pending
                 && m.server.as_ref().is_some_and(|s| s.folder == page.folder && !s.gone)
                 && let Some(s) = std::sync::Arc::make_mut(m).server.as_mut()
             {
@@ -223,8 +228,15 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         };
         if let Ok(m) = mb.message_mut(m) {
             // A draft sent here, gone from Drafts there: Exchange has filed it, and a listing of it
-            // as a draft outside Sent Items is no longer one from before that (#1160).
+            // as a draft outside Sent Items is no longer one from before that (#1160). One the
+            // server has nowhere else yet (its Sent Items folder had no server id when it was
+            // sent) is kept as the message sent: the draft's removal is no deletion of it, and a
+            // Sent Items listing that has it files it (#1175).
             if m.sent_here && !in_sent {
+                let unfiled = m.server.as_ref().is_some_and(|s| s.folder == page.folder);
+                if unfiled {
+                    continue;
+                }
                 m.sent_here = false;
             }
             if let Some(s) = m.server.as_mut().filter(|s| s.folder == page.folder && !s.gone) {
@@ -304,6 +316,21 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             // the owner's, though the message has gone since.
             None if mb.refused_copy(account, &there.server.id).is_some() => {}
             None => {
+                // A message sent here whose draft the server has taken: it files the copy in Sent
+                // Items under an id of its own (#1160), which this mailbox has never seen, and the
+                // message sent is that copy, not a second one beside it.
+                if sent_items && let Some(sent) = awaiting_copy(mb, account, folder, there) {
+                    let changed = update(mb, account, sent, folder, &page.folder, there, answers);
+                    if let Ok(m) = mb.message_mut(sent) {
+                        m.sent_here = false;
+                        m.message_id = there.message_id.trim().trim_start_matches('<').trim_end_matches('>').to_string();
+                    }
+                    index.note(mb, account, &there.server.id, sent);
+                    if changed {
+                        down.changed += 1;
+                    }
+                    continue;
+                }
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a
@@ -488,6 +515,33 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
     }
 }
 
+/// The message sent here that a Sent Items listing is the copy of: one the server files under an
+/// id of its own (#1160), still waiting for Sent Items to list it, and the same message as the
+/// listing says — its subject and the people it goes to. The first such, so that two sent alike
+/// are paired with their copies in the order they were sent.
+fn awaiting_copy(mb: &Mailbox, account: Id, sent: Id, there: &GraphMessage) -> Option<Id> {
+    // Join the local pending send with its Sent Items copy only on the server's
+    // `internetMessageId`, which a draft keeps when it is sent. Subject and recipients are not
+    // identities: another client's message can share both, and joining it would rebind the local
+    // message to the wrong server item. Without a non-empty id on both sides they stay distinct.
+    let same_message_id = |ours: &str, theirs: &str| {
+        let normalize = |id: &str| id.trim().trim_start_matches('<').trim_end_matches('>').to_owned();
+        let (ours, theirs) = (normalize(ours), normalize(theirs));
+        !ours.is_empty() && ours.eq_ignore_ascii_case(&theirs)
+    };
+    mb.messages
+        .values()
+        .filter(|m| {
+            m.account == account
+                && m.folder == sent
+                && (m.sent_pending || m.sent_here)
+                && m.server.as_ref().is_some_and(|s| !s.gone && s.id != there.server.id)
+                && same_message_id(&m.message_id, &there.message_id)
+        })
+        .map(|m| m.id)
+        .min()
+}
+
 /// Bring a message this mailbox has in step with what the server says of it now. Whether
 /// anything changed.
 fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str, there: &GraphMessage, answers: bool) -> bool {
@@ -512,12 +566,17 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // Where the server last had it, as this mailbox has that folder: a message still there here
     // follows the server; one moved here since stays where it was put (that move goes up, R3.3).
     let was_here = mb.folder_by_server(account, &last.folder);
-    // A draft sent here, listed as a draft outside Sent Items: Exchange hasn't filed it yet, or
-    // this listing was made before it did (#1160). It is the message sent, in Sent Items here: it
-    // doesn't follow, and once the server has listed it in Sent Items such a listing says nothing.
     let in_sent = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Sent);
-    let unfiled = m.sent_here && !in_sent && there.draft == Some(true);
-    if unfiled && !last.gone && was_here.and_then(|was| mb.folder(was)).is_some_and(|was| was.kind == FolderKind::Sent) {
+    // A message sent here, listed as a draft outside Sent Items: Exchange hasn't filed it yet, or
+    // this listing was made before it did (#1160). Nothing of it is taken — not its fields, and
+    // not its folder, which is where the send left it — until Sent Items lists it; the removal of
+    // the draft from Drafts is no deletion of it either (#1175). While `sent_pending`, the copy
+    // Sent Items has yet to list, a draft listing is no more word of the message sent: `sent_here`
+    // may have been cleared by the draft's removal, and the removal that follows must not lose it.
+    let unfiled = (m.sent_here || m.sent_pending) && !in_sent && there.draft == Some(true);
+    if unfiled {
+        // Still a draft there: a listing that has not got it yet is no deletion of it, and an
+        // explicit removal from Sent Items is kept, not cleared here (#1175).
         return false;
     }
     // A message queued here (held, being sent, or a draft saved from here that was sent) stays in
@@ -593,7 +652,9 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     if m.unfetched {
         m.headers_cut |= there.cut;
     }
-    if follows && m.folder != folder {
+    // A listing in Drafts of a message sent here, before Sent Items has listed it, is no word of
+    // where the message is: the send left it in Sent Items, and it stays there (#1175).
+    if follows && m.folder != folder && !(m.sent_pending && in_drafts) {
         m.folder = folder;
         // Moved on another device before it is here whole, and back too: the rules that waited on
         // it let it alone, as after a move here ([`Mailbox::move_message`], #566).
@@ -657,6 +718,14 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         if now.thread.is_empty() { (last.thread.clone(), last.thread_asked, last.thread_tries) } else { (now.thread.clone(), false, 0) };
     let read = now.read.or(last.read);
     m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, read, ..now.clone() });
+    // The server has listed it where it went: Sent Items, or a folder the owner moved it to. From
+    // here on a listing without it is its deletion, and a removal from another folder needs no
+    // keeping of it (#1175). A listing in Drafts, even one that leaves `isDraft` out, is no such
+    // word: the copy Sent Items has yet to list may still be on its way, and a removal from Drafts
+    // after it must not lose the message.
+    if in_sent || !in_drafts {
+        m.sent_pending = false;
+    }
     *m != before
 }
 
