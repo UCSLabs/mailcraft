@@ -21282,6 +21282,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Mesajul pe care îl scriați a fost salvat în Ciorne; un link a deschis unul nou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Mesajul pe care îl scrieți, semnătura sa și originalul de sub un răspuns sunt afișate pe o pagină albă, în timp ce restul ferestrei rămâne întunecat. Ce se trimite nu se schimbă."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25339,8 +25345,20 @@ msgstr "Scrie o notă împreună cu răspunsul…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Scrie mesajele pe fundal deschis în tema întunecată"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Scrie mesajele noi din acest cont când niciun alt cont nu este afișat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Scrie pe fundal deschis"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

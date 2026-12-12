@@ -21205,6 +21205,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "您正在撰写的邮件已保存到“草稿”；链接打开了一封新邮件"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "你正在撰写的邮件、其签名以及回复下方的原始邮件会显示在白色页面上，而窗口的其余部分保持深色。发送的内容不会改变。"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25218,8 +25224,20 @@ msgstr "随回复写一条备注…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "在深色主题中于浅色背景上撰写邮件"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "未显示其他帐户时，从此帐户撰写新邮件"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "在浅色背景上撰写"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

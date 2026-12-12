@@ -336,7 +336,14 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     }
 
     // The body takes what is left: the owner's text, and under it the original of a reply or
-    // forward in HTML, as the reading pane shows it.
+    // forward in HTML, as the reading pane shows it; on a light page when the owner asked for one
+    // (#2172), as the original under it is.
+    let page = crate::reading::page(app, crate::reading::Place::Quote, ui);
+    page.show(ui, |ui| body_area(app, ui, &c, fresh, focus_to));
+}
+
+/// The scrolling body of the message being written: its text, its signature and the original.
+fn body_area(app: &mut MailApp, ui: &mut Ui, c: &Shown, fresh: bool, focus_to: bool) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 16 }).show(ui, |ui| {
             let below = c.quote || editor::unedited_html_signature(app).is_some();

@@ -213,8 +213,16 @@ fn a_picture_in_a_list_item_fits_the_room_after_its_indent() {
 
 /// The body's layout, kept between frames, synchronised with `paragraphs` at `width`.
 fn synced(ctx: &egui::Context, layout: &mut Layout, paragraphs: &[Paragraph], pictures: &[Picture], width: f32) {
-    let key =
-        LayoutKey { width: width as u32, dark: false, scale: 1f32.to_bits(), plain: false, pictures: pictures_key(pictures), marks: false, fonts: 0 };
+    let key = LayoutKey {
+        width: width as u32,
+        dark: false,
+        scale: 1f32.to_bits(),
+        plain: false,
+        pictures: pictures_key(pictures),
+        marks: false,
+        fonts: 0,
+        ink: 0,
+    };
     ctx.run_ui(egui::RawInput::default(), |ui| {
         layout.sync(ui.ctx(), paragraphs, pictures, key, &Tokens::light(), width);
     })

@@ -20653,6 +20653,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Het bericht dat u schreef is opgeslagen in Concepten; een koppeling heeft een nieuw bericht geopend"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Het bericht dat u schrijft, de handtekening en het origineel onder een antwoord worden op een witte pagina getoond, terwijl de rest van het venster donker blijft. Wat wordt verzonden, verandert niet."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -24638,8 +24644,20 @@ msgstr "Een notitie schrijven bij het antwoord…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Berichten schrijven op een lichte achtergrond in het donkere thema"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Nieuwe berichten vanuit dit account schrijven als er geen ander account wordt weergegeven"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Schrijven op een lichte achtergrond"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

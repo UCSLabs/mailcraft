@@ -517,6 +517,13 @@ impl Tokens {
         palette.tokens(dark)
     }
 
+    /// The light half of the palette in force, whichever theme the window is on: the light page a
+    /// message is written on in the dark theme (#2172), in the owner's accent and with High
+    /// Contrast when it is on.
+    pub fn light_of(ctx: &egui::Context) -> Tokens {
+        ctx.data(|d| d.get_temp::<Palette>(Palette::slot())).unwrap_or_else(Palette::builtin).tokens(false)
+    }
+
     /// The tokens for what is drawn on a band filled with `fill` (the status bar, with
     /// [`Tokens::status_band`]): the words, icons and lines in the ink that reads on it, the
     /// pointer's shade a step away from that ink (so the words keep their contrast on it), and the

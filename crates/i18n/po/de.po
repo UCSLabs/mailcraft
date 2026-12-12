@@ -20155,6 +20155,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Die Nachricht, die Sie verfasst haben, wurde in den Entwürfen gespeichert. Der Link hat eine neue Nachricht geöffnet"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Die Nachricht, die Sie schreiben, ihre Signatur und das Original unter einer Antwort werden auf einer weißen Seite angezeigt, während der Rest des Fensters dunkel bleibt. Was gesendet wird, ändert sich nicht."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -24007,8 +24013,20 @@ msgstr "Eine Notiz zur Antwort schreiben…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Nachrichten im dunklen Design auf hellem Hintergrund schreiben"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Neue Nachrichten von diesem Konto schreiben, wenn kein anderes Konto angezeigt wird"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Auf hellem Hintergrund schreiben"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

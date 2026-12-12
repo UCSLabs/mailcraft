@@ -5211,3 +5211,63 @@ fn a_stand_in_writes_even_a_narrow_word() {
         }
     });
 }
+
+/// With the message being written on a light page (#2172) and High Contrast on, the original under
+/// a reply is laid out in High Contrast's light ink, as the text being typed above it is, not the
+/// ordinary light theme's.
+#[test]
+fn the_original_under_a_reply_on_the_light_page_keeps_high_contrast() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0), Services::default());
+    app.autosave = false;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.highContrast", json!({"on": true})).unwrap();
+    app.execute("ui.lightCompose", json!({"value": true})).unwrap();
+    let id = app.session.mailbox.messages.values().find(|m| m.subject.starts_with("Five new arrivals")).map(|m| m.id).unwrap();
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    app.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    harness.run_steps(4);
+    let quote = super::view::kept_at(&harness.ctx, Place::Quote, id, |laid, _| {
+        let inks = laid.items.iter().filter_map(|item| match &item.kind {
+            ItemKind::Text(text) => Some(text.job.sections.iter().map(|s| s.format.color)),
+            _ => None,
+        });
+        inks.flatten().collect::<std::collections::HashSet<_>>()
+    })
+    .expect("the original is laid out");
+    let strong = Tokens::light().high_contrast().text;
+    assert_ne!(strong, Tokens::light().text);
+    assert!(quote.contains(&strong) && !quote.contains(&Tokens::light().text), "{quote:?}");
+}
+
+#[test]
+fn a_new_accent_reaches_the_links_already_laid_out() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(1_791_993_600, 0), 1_791_993_600, 0), Services::default());
+    app.autosave = false;
+    app.execute("ui.theme", json!({"value": "dark"})).unwrap();
+    app.execute("ui.accent", json!({"accent": "blue"})).unwrap();
+    app.execute("ui.lightCompose", json!({"value": true})).unwrap();
+    let id = app.session.mailbox.messages.values().find(|m| m.subject.starts_with("Five new arrivals")).map(|m| m.id).unwrap();
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    app.execute("mail.reply", json!({"id": id})).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    harness.run_steps(4);
+    let inks = |ctx: &egui::Context| {
+        super::view::kept_at(ctx, Place::Quote, id, |laid, _| {
+            let inks = laid.items.iter().filter_map(|item| match &item.kind {
+                ItemKind::Text(text) => Some(text.job.sections.iter().map(|s| s.format.color)),
+                _ => None,
+            });
+            inks.flatten().collect::<std::collections::HashSet<_>>()
+        })
+        .expect("the original is laid out")
+    };
+    let blue = Tokens::light_of(&harness.ctx).accent_text;
+    assert!(inks(&harness.ctx).contains(&blue), "the original has a link in the accent");
+    harness.state_mut().execute("ui.accent", json!({"accent": "teal"})).unwrap();
+    harness.run_steps(4);
+    let teal = Tokens::light_of(&harness.ctx).accent_text;
+    assert_ne!(teal, blue);
+    let after = inks(&harness.ctx);
+    assert!(after.contains(&teal) && !after.contains(&blue), "{after:?}");
+}

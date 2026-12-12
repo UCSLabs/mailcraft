@@ -21255,6 +21255,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Yazmakta olduğunuz ileti Taslaklar'a kaydedildi; bir bağlantı yeni bir ileti açtı"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Yazdığınız ileti, imzası ve bir yanıtın altındaki özgün ileti beyaz bir sayfada gösterilir; pencerenin geri kalanı koyu kalır. Gönderilen değişmez."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25288,8 +25294,20 @@ msgstr "Yanıtla Birlikte Not Yaz…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Koyu temada iletileri açık arka planda yaz"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Başka bir hesap görüntülenmediğinde yeni iletileri bu hesaptan yaz"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Açık arka planda yaz"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

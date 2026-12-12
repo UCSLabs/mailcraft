@@ -224,6 +224,9 @@ struct LayoutKey {
     /// Which message and document fonts egui has: a family read for a font arrives a frame after
     /// it was asked for, and what is drawn in it is laid out again ([`crate::fonts::generation`]).
     fonts: u64,
+    /// The palette's colours the text and pasted tables are laid out in ([`ink_key`]): turning High
+    /// Contrast on or off, or another accent, lays every paragraph out again in the new ones (#2172).
+    ink: u64,
 }
 
 /// A picture in a paragraph, laid out: where it stands in the paragraph's text and where it is
@@ -831,6 +834,15 @@ fn pictures_key(pictures: &[Picture]) -> u64 {
     h.finish()
 }
 
+/// A key for the colours of `t` that a paragraph's laid-out text keeps ([`text_format`] and the
+/// pasted tables'), so a layout made in other colours isn't drawn on.
+fn ink_key(t: &Tokens) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (t.dark, t.high_contrast, t.text, t.accent_text, t.surface, t.border).hash(&mut h);
+    h.finish()
+}
+
 /// The layout of the body, kept from frame to frame.
 fn store(ctx: &egui::Context, id: egui::Id) -> Arc<Mutex<Layout>> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Layout>>>(id.with("layout")).clone())
@@ -1059,7 +1071,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     // Once a frame, as the reading pane does: what the threads brought in is taken in and given
     // to egui, so a font chosen here is drawn in a frame or two.
     crate::fonts::tick(&ctx);
-    let t = Tokens::get(&ctx);
+    // On a light page, in the light theme's colours, when the owner asked for one (#2172).
+    let t = if crate::reading::on_light_page(app, crate::reading::Place::Quote) { Tokens::light_of(&ctx) } else { Tokens::get(&ctx) };
     let id = which.id(app);
     ctx.data_mut(|d| d.insert_temp(id.with(BODY), true));
     let width = ui.available_width().max(40.0);
@@ -1074,6 +1087,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         pictures: pictures_key(&shown),
         marks: app.ui.show_formatting_marks,
         fonts: crate::fonts::generation(&ctx),
+        ink: ink_key(&t),
     };
     let store = store(&ctx, id);
     let mut layout = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1972,6 +1986,10 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "light_page_tests.rs"]
+mod light_page_tests;
 
 /// The HTML is one picture and nothing else that reads (a browser's Copy Image, #1217). A table
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one

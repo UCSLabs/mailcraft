@@ -21323,6 +21323,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Sporočilo, ki ste ga pisali, je bilo shranjeno v Osnutke; povezava je odprla novo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Sporočilo, ki ga pišete, njegov podpis in izvirnik pod odgovorom so prikazani na beli strani, preostanek okna pa ostane temen. Kar se pošlje, se ne spremeni."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25404,8 +25410,20 @@ msgstr "Napiši opombo z odgovorom…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Pisanje sporočil na svetlem ozadju v temni temi"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Piši nova sporočila iz tega računa, kadar ni prikazan noben drug račun"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Pisanje na svetlem ozadju"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

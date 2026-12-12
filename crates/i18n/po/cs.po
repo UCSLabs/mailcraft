@@ -21284,6 +21284,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Zpráva, kterou jste psali, byla uložena do Konceptů; odkaz otevřel novou"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Zpráva, kterou píšete, její podpis a původní zpráva pod odpovědí se zobrazí na bílé stránce, zatímco zbytek okna zůstane tmavý. To, co se odešle, se nezmění."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25343,8 +25349,20 @@ msgstr "Napsat k odpovědi poznámku…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Psát zprávy na světlém pozadí v tmavém motivu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Psát nové zprávy z tohoto účtu, když není zobrazen žádný jiný účet"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Psát na světlém pozadí"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

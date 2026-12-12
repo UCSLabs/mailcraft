@@ -21218,6 +21218,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "Az üzenet, amit írtál, a Drafts-re mentett; egy link újat nyitott."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "Az írt üzenet, az aláírása és a válasz alatti eredeti üzenet fehér lapon jelenik meg, miközben az ablak többi része sötét marad. Az elküldött tartalom nem változik."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25246,8 +25252,20 @@ msgstr "Jegyzet írása a válaszhoz…"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "Üzenetek írása világos háttéren a sötét témában"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "Új levelek írása ebből a fiókból, ha nincs más fiók megjelenítve"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "Írás világos háttéren"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

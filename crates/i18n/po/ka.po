@@ -21251,6 +21251,12 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr "წერილი, რომელსაც წერდით, მონახაზებში შეინახა; ბმულმა ახალი გახსნა"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr "თქვენ მიერ დაწერილი შეტყობინება, მისი ხელმოწერა და პასუხის ქვეშ მყოფი ორიგინალი ნაჩვენებია თეთრ გვერდზე, ხოლო ფანჯრის დანარჩენი ნაწილი მუქი რჩება. გაგზავნილი არ იცვლება."
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "The messages couldn't be laid out for printing."
@@ -25286,8 +25292,20 @@ msgstr "პასუხთან შენიშვნის დაწერა�
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Write messages on a light background in the dark theme"
+msgstr "შეტყობინებების წერა ღია ფონზე მუქ თემაში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Write new mail from this account when no other account is in view"
 msgstr "ახალი წერილის ამ ანგარიშიდან დაწერა, როცა სხვა ანგარიში არ ჩანს"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Write on a Light Background"
+msgstr "წერა ღია ფონზე"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

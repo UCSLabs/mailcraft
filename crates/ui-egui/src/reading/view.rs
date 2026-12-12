@@ -217,6 +217,9 @@ struct Key {
     /// High contrast, which the colours of the text are worked out for and which leaves out the
     /// pictures behind boxes ([`super::backdrop::tint`]): turning it on or off lays out again.
     high_contrast: bool,
+    /// The colour of a link that names none ([`super::colors`]): it follows the accent, so
+    /// choosing another accent lays out again.
+    link: egui::Color32,
     /// Whether kanji are drawn in their Japanese shapes ([`crate::theme::japanese_preferred`],
     /// #1870): the faces change but not their generation, so turning it on or off lays out again.
     japanese: bool,
@@ -462,7 +465,8 @@ pub fn doc_shown(ctx: &egui::Context, message: &Arc<Message>, place: Place, can_
 pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place, access: Access) {
     let ctx = ui.ctx().clone();
     let light = on_light_page(app, place);
-    let t = if light { Tokens::light() } else { Tokens::get(&ctx) };
+    // The light half of the palette in force: High Contrast's when it is on.
+    let t = if light { Tokens::light_of(&ctx) } else { Tokens::get(&ctx) };
     // In steps of a few points, so that dragging the pane's edge does not lay a long message out
     // again for every pixel.
     let width = ((ui.available_width().min(super::MAX_TEXT_WIDTH) / WIDTH_STEP).floor() * WIDTH_STEP).max(1.0);
@@ -516,6 +520,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         dark: t.dark,
         light: light && Tokens::get(&ctx).dark,
         high_contrast: t.high_contrast,
+        link: t.accent_text,
         japanese: crate::theme::japanese_preferred(&ctx),
         scale: ctx.pixels_per_point().to_bits(),
         line: ctx.fonts_mut(|f| f.row_height(&regular(super::layout::BASE_SIZE))).to_bits(),
@@ -618,10 +623,13 @@ fn wheel_zoom(app: &mut MailApp, ui: &Ui) {
 }
 
 /// Whether a message's body is shown on a light page in the light theme's colours, whatever the
-/// window's theme: the owner asked for it, and it is a message being read (not the original
-/// under a reply being written, nor File › Signatures' sample).
+/// window's theme: the owner asked for it for the messages being read, or for what is being
+/// written (#2172), which the original under a reply and File › Signatures' sample are part of.
 pub fn on_light_page(app: &MailApp, place: Place) -> bool {
-    app.ui.light_messages && matches!(place, Place::Pane | Place::Window(_))
+    match place {
+        Place::Pane | Place::Window(_) => app.ui.light_messages,
+        Place::Quote | Place::Preview => app.ui.light_compose,
+    }
 }
 
 /// What the body scrolls on: the light theme's page when [`on_light_page`] (the edges of the

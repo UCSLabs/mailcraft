@@ -17613,6 +17613,11 @@ msgid "The message you were writing was saved to Drafts; a link opened a new one
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 msgid "The messages couldn't be laid out for printing."
 msgstr ""
@@ -20960,7 +20965,17 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Write messages on a light background in the dark theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Write new mail from this account when no other account is in view"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Write on a Light Background"
 msgstr ""
 
 #. ribbon
