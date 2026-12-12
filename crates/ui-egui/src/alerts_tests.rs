@@ -596,3 +596,190 @@ fn a_rule_alert_comes_once_from_the_download_of_the_message_the_owner_opened() {
     frame(&mut app, &ctx, false);
     assert_eq!(told(&recorder).len(), 1, "once");
 }
+
+// ---- mail whose rules still wait ----
+
+/// A Send/Receive that brings a message whose rules wait for a later turn to read its text
+/// (`partly`: it isn't here whole), `invoice` in its body; returns its id.
+fn run_waiting(app: &mut MailApp, ctx: &egui::Context, account: Id, inbox: Id, partly: bool) -> Id {
+    run_waiting_with(app, ctx, account, inbox, partly, |_| {})
+}
+
+/// As [`run_waiting`], with `before_end` done just before the run is over.
+fn run_waiting_with(app: &mut MailApp, ctx: &egui::Context, account: Id, inbox: Id, partly: bool, before_end: impl FnOnce(&mut MailApp)) -> Id {
+    frame(app, ctx, false);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame(app, ctx, false);
+    deliver(app, account, inbox, &[(2, "Rowan Pike", "Invoice")]);
+    let id = app.session.mailbox.messages.values().find(|m| m.uid == 2).unwrap().id;
+    let m = std::sync::Arc::make_mut(app.session.mailbox.messages.get_mut(&id).unwrap());
+    m.body.text = "The invoice for May.".into();
+    m.unfetched = partly;
+    m.rules_waiting = Some(Box::new(mailcraft_model::RulesWaiting { folder: inbox, deferred: true, ..Default::default() }));
+    before_end(app);
+    app.sync_rx = None;
+    frame(app, ctx, false);
+    id
+}
+
+/// What the window does at a frame for rules that waited: they run, and a rule's alert is told of.
+fn rules_turn(app: &mut MailApp, ctx: &egui::Context) {
+    app.session.rule_period = std::time::Duration::ZERO;
+    let alerted = app.session.rules_tick();
+    if !alerted.is_empty() {
+        downloaded(app, &json!({ "alerts": alerted }));
+    }
+    frame(app, ctx, false);
+}
+
+fn shown_subjects(recorder: &Recorder) -> Vec<String> {
+    recorder.shown.lock().unwrap().iter().map(|a| a.body.clone()).collect()
+}
+
+#[test]
+fn new_mail_whose_rules_wait_is_told_of_once_they_have_run() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    app.session
+        .run(
+            "rules.add",
+            &json!({"name": "Flag", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": [{"type": "flag"}]}),
+        )
+        .unwrap();
+    let id = run_waiting(&mut app, &ctx, account, inbox, false);
+    assert!(app.session.mailbox.message(id).unwrap().rules_waiting.is_some());
+    assert!(shown_subjects(&recorder).is_empty(), "held while its rules wait");
+    frame(&mut app, &ctx, false);
+    assert!(shown_subjects(&recorder).is_empty());
+    rules_turn(&mut app, &ctx);
+    assert_eq!(shown_subjects(&recorder), ["Invoice"]);
+    rules_turn(&mut app, &ctx);
+    assert_eq!(shown_subjects(&recorder).len(), 1, "once");
+}
+
+#[test]
+fn mail_a_rule_alerts_for_is_told_of_once_after_its_rules_ran() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    app.session
+        .run(
+            "rules.add",
+            &json!({"name": "Invoices", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": [], "alert": true}),
+        )
+        .unwrap();
+    run_waiting(&mut app, &ctx, account, inbox, false);
+    assert!(shown_subjects(&recorder).is_empty());
+    rules_turn(&mut app, &ctx);
+    rules_turn(&mut app, &ctx);
+    assert_eq!(shown_subjects(&recorder), ["Invoice"], "one alert, not two");
+}
+
+#[test]
+fn new_mail_a_rule_moves_away_is_not_told_of() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    let archive = app.session.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+    app.session.run("rules.add", &json!({"name": "File", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": [{"type": "moveTo", "value": archive}]})).unwrap();
+    run_waiting(&mut app, &ctx, account, inbox, false);
+    rules_turn(&mut app, &ctx);
+    rules_turn(&mut app, &ctx);
+    assert!(shown_subjects(&recorder).is_empty());
+}
+
+#[test]
+fn new_mail_that_is_not_here_whole_is_told_of_at_once_and_one_with_no_rules_too() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run_waiting(&mut app, &ctx, account, inbox, true);
+    assert_eq!(shown_subjects(&recorder), ["Invoice"], "its rules may wait for good: not held");
+    run(&mut app, &ctx, false, account, inbox, &[(3, "Noor", "No rules here")]);
+    assert_eq!(shown_subjects(&recorder), ["Invoice", "No rules here"]);
+}
+
+/// A Send/Receive under way, as the window sees it.
+fn start_run(app: &mut MailApp) {
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+}
+
+#[test]
+fn held_mail_is_told_of_as_its_rules_run_even_while_another_run_is_under_way() {
+    for alerting in [false, true] {
+        let (mut app, recorder, account, inbox) = window();
+        let ctx = egui::Context::default();
+        let rule = json!({"name": "R", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": if alerting { json!([]) } else { json!([{"type": "flag"}]) }, "alert": alerting});
+        app.session.run("rules.add", &rule).unwrap();
+        run_waiting(&mut app, &ctx, account, inbox, false);
+        start_run(&mut app);
+        frame(&mut app, &ctx, false);
+        assert!(shown_subjects(&recorder).is_empty());
+        rules_turn(&mut app, &ctx);
+        assert_eq!(shown_subjects(&recorder), ["Invoice"], "told while the run is under way");
+        app.sync_rx = None;
+        frame(&mut app, &ctx, false);
+        rules_turn(&mut app, &ctx);
+        assert_eq!(shown_subjects(&recorder).len(), 1, "once, alerting: {alerting}");
+    }
+}
+
+#[test]
+fn held_mail_is_told_of_when_its_hold_runs_out_though_its_rules_haven_not_run() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run_waiting(&mut app, &ctx, account, inbox, false);
+    frame(&mut app, &ctx, false);
+    assert!(shown_subjects(&recorder).is_empty(), "held for the time it is");
+    app.alerts.held_for = Some(std::time::Duration::ZERO);
+    frame(&mut app, &ctx, false);
+    assert_eq!(shown_subjects(&recorder), ["Invoice"]);
+    frame(&mut app, &ctx, false);
+    assert_eq!(shown_subjects(&recorder).len(), 1);
+}
+
+#[test]
+fn a_rules_alert_for_held_mail_opens_the_folder_the_rule_chose_even_while_a_run_is_under_way() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    let archive = app.session.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+    let rule = json!({"name": "R", "server": false, "conditions": [{"type": "bodyContains", "value": "invoice"}], "actions": [{"type": "moveTo", "value": archive}], "alert": true});
+    app.session.run("rules.add", &rule).unwrap();
+    let id = run_waiting(&mut app, &ctx, account, inbox, false);
+    start_run(&mut app);
+    frame(&mut app, &ctx, false);
+    rules_turn(&mut app, &ctx);
+    let shown = recorder.shown.lock().unwrap().clone();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].opens, Opens::Message { message: id, folder: archive });
+    drop(shown);
+    app.sync_rx = None;
+    frame(&mut app, &ctx, false);
+    rules_turn(&mut app, &ctx);
+    assert_eq!(recorder.shown.lock().unwrap().len(), 1, "once");
+}
+
+#[test]
+fn mail_that_does_not_fit_the_hold_is_told_of_at_once() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run_waiting_with(&mut app, &ctx, account, inbox, false, |app| {
+        let since = mailcraft_time::Stopwatch::start();
+        app.alerts.held = Some((app.session.openings(), (0..arrivals::MOST as u64).map(|n| (1_000_000 + n, since)).collect()));
+    });
+    assert_eq!(shown_subjects(&recorder), ["Invoice"]);
+}
+
+#[test]
+fn held_mail_is_let_go_of_when_another_mailbox_is_opened() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run_waiting(&mut app, &ctx, account, inbox, false);
+    assert!(app.alerts.held.is_some());
+    if let Some(held) = app.alerts.held.as_mut() {
+        held.0 = held.0.wrapping_add(1);
+    }
+    app.alerts.held_for = Some(std::time::Duration::ZERO);
+    frame(&mut app, &ctx, false);
+    assert!(app.alerts.held.is_none());
+    assert!(shown_subjects(&recorder).is_empty());
+}

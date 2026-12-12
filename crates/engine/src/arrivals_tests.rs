@@ -390,3 +390,62 @@ fn a_rules_alert_is_not_cut_by_another_accounts_flood() {
     assert_eq!(shown, ["Urgent: call me"]);
     assert_eq!(found.last().map(|a| a.subject.as_str()), Some("Urgent: call me"), "oldest first");
 }
+
+fn wait(s: &mut Session, id: Id, inbox: Id) {
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap());
+    m.rules_waiting = Some(Box::new(mailcraft_model::RulesWaiting { folder: inbox, deferred: true, ..Default::default() }));
+}
+
+#[test]
+fn mail_whose_rules_wait_is_held_until_they_have_run() {
+    let (mut s, account, inbox) = read_once();
+    let before = mark(&s.mailbox);
+    apply(&mut s, account, vec![inbox_delta(inbox, vec![message(2, "A", "Waits"), message(3, "B", "Free")])]);
+    let waits = s.mailbox.messages.values().find(|m| m.uid == 2).unwrap().id;
+    wait(&mut s, waits, inbox);
+    assert_eq!(subjects(&arrivals(&s.mailbox, &before)), ["Waits", "Free"], "as before for a caller that doesn't hold");
+    let (found, held) = arrivals_holding(&s.mailbox, &before);
+    assert_eq!((subjects(&found), held.clone()), (vec!["Free"], vec![waits]));
+    let (ready, still) = released(&s.mailbox, &held, |_| false);
+    assert_eq!(ready, vec![]);
+    assert_eq!(still, vec![waits]);
+    // Its rules have run: it is new mail still.
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&waits).unwrap()).rules_waiting = None;
+    let (ready, still) = released(&s.mailbox, &held, |_| false);
+    assert_eq!((subjects(&ready), still), (vec!["Waits"], vec![]));
+    // Read by a rule: not told of.
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&waits).unwrap()).read = true;
+    assert!(released(&s.mailbox, &held, |_| false).0.is_empty());
+}
+
+#[test]
+fn held_mail_is_told_of_when_its_hold_expires_and_when_its_text_is_not_here() {
+    let (mut s, account, inbox) = read_once();
+    let before = mark(&s.mailbox);
+    apply(&mut s, account, vec![inbox_delta(inbox, vec![message(2, "A", "Stuck"), message(3, "B", "Partial")])]);
+    let stuck = s.mailbox.messages.values().find(|m| m.uid == 2).unwrap().id;
+    let partial = s.mailbox.messages.values().find(|m| m.uid == 3).unwrap().id;
+    wait(&mut s, stuck, inbox);
+    wait(&mut s, partial, inbox);
+    std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&partial).unwrap()).unfetched = true;
+    let (found, held) = arrivals_holding(&s.mailbox, &before);
+    assert_eq!((subjects(&found), held.clone()), (vec!["Partial"], vec![stuck]), "one that waits for good isn't held");
+    let (ready, still) = released(&s.mailbox, &held, |id| id == stuck);
+    assert_eq!((subjects(&ready), still), (vec!["Stuck"], vec![]));
+}
+
+#[test]
+fn mail_over_the_hold_is_told_of_at_once_not_dropped() {
+    let (mut s, account, inbox) = read_once();
+    let before = mark(&s.mailbox);
+    let many: Vec<Message> = (2..(MOST as u32 + 50)).map(|uid| message(uid, "Bulk", "Same")).collect();
+    let total = many.len();
+    apply(&mut s, account, vec![inbox_delta(inbox, many)]);
+    let ids: Vec<Id> = s.mailbox.messages.values().filter(|m| m.uid >= 2).map(|m| m.id).collect();
+    for id in ids {
+        wait(&mut s, id, inbox);
+    }
+    let (found, held) = arrivals_holding(&s.mailbox, &before);
+    assert_eq!(held.len(), MOST);
+    assert_eq!(found.len() + held.len(), total, "none is dropped");
+}

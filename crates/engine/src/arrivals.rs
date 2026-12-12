@@ -4,9 +4,10 @@
 //! brought that is worth telling the owner of while they are elsewhere.
 //!
 //! The window marks the mailbox before a run ([`mark`]) and asks, once the run is over, what
-//! arrived since ([`arrivals`]). Only a message that is in an Inbox of one of the owner's own
-//! accounts when the run is over, unread, and was not in the mailbox before counts. So these
-//! never do:
+//! arrived since ([`arrivals`], or [`arrivals_holding`], which leaves out new mail whose rules
+//! still wait to run: [`released`] says when it is told of, #2144). Only a message that is in an
+//! Inbox of one of the owner's own accounts when the run is over (held mail: when it is
+//! released), unread, and was not in the mailbox before counts. So these never do:
 //!
 //! - an account's first download (its Inbox had never been read from its server when the run
 //!   began: no UID seen, or for a Microsoft account no round of the folder ever ended; a run that
@@ -89,7 +90,51 @@ fn own(mailbox: &Mailbox, account: Id) -> bool {
 /// mail a rule shows an alert for kept before other new mail, which another account can bring a
 /// flood of while alerts for new mail are off.
 pub fn arrivals(mailbox: &Mailbox, before: &InboxMark) -> Vec<Arrival> {
-    let Some(from) = before.last_id.checked_add(1) else { return Vec::new() };
+    collect(mailbox, before, false).0
+}
+
+/// As [`arrivals`], but new mail whose rules still wait to run ([`waits`]) isn't told of yet: its
+/// ids come back second (at most [`MOST`]; the rest is in the first, within its own cap), for [`released`] to say when.
+/// A rule may move it out of the Inbox or mark it read, which the alert should not have told of
+/// (#2144).
+pub fn arrivals_holding(mailbox: &Mailbox, before: &InboxMark) -> (Vec<Arrival>, Vec<Id>) {
+    collect(mailbox, before, true)
+}
+
+/// Whether the rules of `m` wait for a later turn, to read what its body shows, with the message
+/// here whole: they will run. (Those of a message not here whole wait for it to be, or for good,
+/// [`mailcraft_model::Message::partly_here`]; such mail is told of at once.)
+fn waits(m: &mailcraft_model::Message) -> bool {
+    m.rules_waiting.is_some() && !m.partly_here()
+}
+
+/// Of the messages `held` ([`arrivals_holding`]), those whose turn has come, and those that still
+/// wait. A message whose rules have run counts as new mail if it is still unread in an Inbox, or
+/// as a rule's alert if one acted ([`Arrival::rule`]; the window tells of those once, whichever
+/// way they come). One `expired` is told of though its rules haven't run, so that none is held for
+/// good (if it is still unread in an Inbox); one gone, read, or moved out of the Inbox by its
+/// rules is let go of.
+pub fn released(mailbox: &Mailbox, held: &[Id], expired: impl Fn(Id) -> bool) -> (Vec<Arrival>, Vec<Id>) {
+    let (mut ready, mut waiting) = (Vec::new(), Vec::new());
+    for id in held.iter().take(MOST) {
+        let Some(m) = mailbox.message(*id).filter(|m| !m.draft && own(mailbox, m.account)) else { continue };
+        if waits(m) && !expired(*id) {
+            waiting.push(*id);
+        } else if m.rule_alert || (unread_in_inbox(mailbox, m) && alerts_for(mailbox, m)) {
+            ready.push(arrival(m));
+        }
+    }
+    ready.sort_by_key(|a| a.message);
+    (ready, waiting)
+}
+
+/// Whether `m` is unread, in an Inbox.
+fn unread_in_inbox(mailbox: &Mailbox, m: &mailcraft_model::Message) -> bool {
+    !m.read && mailbox.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Inbox)
+}
+
+fn collect(mailbox: &Mailbox, before: &InboxMark, hold: bool) -> (Vec<Arrival>, Vec<Id>) {
+    let Some(from) = before.last_id.checked_add(1) else { return (Vec::new(), Vec::new()) };
     // An Inbox that was read from its server before, and that the server didn't number anew.
     let watched = |folder: Id| -> bool {
         let Some((_, validity)) = before.inboxes.iter().find(|(id, _)| *id == folder) else { return false };
@@ -97,21 +142,25 @@ pub fn arrivals(mailbox: &Mailbox, before: &InboxMark) -> Vec<Arrival> {
     };
     // An account whose Inbox was read before: a rule's alert for its mail is told of.
     let known = |account: Id| before.inboxes.iter().any(|(id, _)| mailbox.folder(*id).is_some_and(|f| f.account == account));
-    let (mut ruled, mut new) = (Vec::new(), Vec::new());
+    let (mut ruled, mut new, mut held) = (Vec::new(), Vec::new(), Vec::new());
     for m in mailbox.messages.range(from..).map(|(_, m)| &**m).filter(|m| !m.draft && own(mailbox, m.account)) {
         if m.rule_alert && known(m.account) {
             ruled.push(m);
             if ruled.len() == MOST {
                 break;
             }
-        } else if new.len() < MOST && !m.read && watched(m.folder) && alerts_for(mailbox, m) {
-            new.push(m);
+        } else if new.len() < MOST && unread_in_inbox(mailbox, m) && watched(m.folder) && alerts_for(mailbox, m) {
+            if hold && waits(m) && held.len() < MOST {
+                held.push(m.id);
+            } else {
+                new.push(m);
+            }
         }
     }
     new.truncate(MOST - ruled.len());
     let mut all: Vec<&mailcraft_model::Message> = ruled.into_iter().chain(new).collect();
     all.sort_by_key(|m| m.id);
-    all.into_iter().map(arrival).collect()
+    (all.into_iter().map(arrival).collect(), held)
 }
 
 /// Of `ids`, the messages a rule shows a desktop alert for that are still here, in the owner's
