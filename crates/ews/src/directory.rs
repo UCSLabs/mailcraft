@@ -177,7 +177,7 @@ impl FindItems {
                 }
             }
         }
-        page.last = includes_last(root);
+        page.last = crate::reply::includes_last(root.attribute("IncludesLastItemInRange"));
         Ok(page)
     }
 }
@@ -331,17 +331,6 @@ impl std::fmt::Debug for FindContacts {
     }
 }
 
-/// Whether the page the server listed reaches the end: `IncludesLastItemInRange` is an
-/// `xs:boolean`, so only "true" and "1" say it does. Not said, or said otherwise, is not taken
-/// for the end: a listing that might go on is paged on or kept as not whole — never read as
-/// done, which would let a merge drop what the unread pages hold.
-fn includes_last(root: &Node) -> bool {
-    root.attribute("IncludesLastItemInRange").is_some_and(|last| {
-        let last = last.trim();
-        last.eq_ignore_ascii_case("true") || last == "1"
-    })
-}
-
 impl FindContacts {
     /// Reads `max` contacts of `folder` (its server id; empty: the account's default contacts
     /// folder) from `offset`.
@@ -388,7 +377,7 @@ impl FindContacts {
                 }
             }
         }
-        page.last = includes_last(root);
+        page.last = crate::reply::includes_last(root.attribute("IncludesLastItemInRange"));
         Ok(page)
     }
 }
