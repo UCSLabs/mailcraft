@@ -36,6 +36,7 @@ fn lang() -> &'static Lang {
         Lang::PortugueseBrazil => &Lang::PortugueseBrazil,
         Lang::PortuguesePortugal => &Lang::PortuguesePortugal,
         Lang::Turkish => &Lang::Turkish,
+        Lang::Catalan => &Lang::Catalan,
         Lang::Pseudo => &Lang::Pseudo,
     }
 }

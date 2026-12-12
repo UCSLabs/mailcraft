@@ -320,6 +320,7 @@ fn a_draft_quoted_in_any_shipped_language_reopens_with_its_quote() {
         (Lang::PortugueseBrazil, "-----Mensagem original-----", "De: "),
         (Lang::PortuguesePortugal, "-----Mensagem original-----", "De: "),
         (Lang::Turkish, "-----Özgün İleti-----", "Kimden: "),
+        (Lang::Catalan, "-----Missatge original-----", "De: "),
     ];
     for (lang, marker, from) in markers {
         let mut s = session();
