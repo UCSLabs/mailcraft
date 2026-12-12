@@ -42,7 +42,10 @@ use crate::{CalendarCheckRequest, CalendarCheckResult, MailApp, now_ms};
 // after a job that came to nothing, the stretch asked for and what is remembered between looks are
 // the engine's ([`mailcraft_engine::sync_driver::calendar`]); this keeps the jobs on the host.
 pub(crate) use mailcraft_engine::sync_driver::consent_wait;
-use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, CalendarPlan, CalendarTaken, Start};
+use mailcraft_engine::sync_driver::{AroundRefused, CalendarCame, CalendarFacts, CalendarPlan, CalendarTaken, Pacing, Start, calendar_every_ms};
+
+/// The stretch of each account's calendar a window last asked for, and when (milliseconds).
+pub(crate) type DaysAsked = std::collections::HashMap<Id, ((mailcraft_time::Timestamp, mailcraft_time::Timestamp), f64)>;
 
 /// The calendar's jobs on the host, in the window: the handles only. What is remembered of
 /// keeping the calendar current is in the session ([`mailcraft_engine::Session::driver`]).
@@ -162,6 +165,36 @@ impl MailApp {
         } else {
             Err(tl!("This account's calendar can't be asked yet: Send/Receive signs it in first.").to_string())
         }
+    }
+
+    /// The days a calendar in a window of its own shows (#287), with its view in the session's
+    /// place: asked for when they come into view, and as often as those of a calendar in front
+    /// after that. [`calendar_tick`](Self::calendar_tick) asks for the main window's. `asked`: what
+    /// this window last asked of each account, and when. Whether a job was started.
+    pub(crate) fn calendar_window_tick_at(&mut self, asked: &mut DaysAsked, now: f64) -> bool {
+        if self.services.graph.is_none() || !self.session.driver.auto_sync() || self.offline() {
+            return false;
+        }
+        let window = self.session.calendar_window();
+        let every = calendar_every_ms(false, true);
+        for account in self.session.calendar_accounts() {
+            if asked.get(&account).is_some_and(|(days, at)| *days == window && now - at < every)
+                || !self.session.driver.calendar.book.patient(&Pacing::CALENDAR, account, now)
+                || self.session.shared_calendars_blocked(account)
+            {
+                continue;
+            }
+            let signer = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+            if self.job_busy().blocks(Start::CalendarAround, signer) {
+                continue;
+            }
+            let Ok(plan) = self.session.calendar_stretch(account, window, false) else { continue };
+            if self.calendar_job(&plan, now) {
+                asked.insert(account, (window, now));
+                return true;
+            }
+        }
+        false
     }
 
     /// Hand the host the calendar job `plan` says: its changes when it carries any, then the days

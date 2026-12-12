@@ -261,3 +261,95 @@ fn there_is_a_bound() {
     }
     assert!(h.state_mut().execute("view.newWindow", json!({})).is_err());
 }
+
+fn type_text(h: &mut Harness, text: &str) {
+    h.event(egui::Event::Text(text.into()));
+    h.run_steps(3);
+}
+
+/// Escape in People's own search box ends that search, and not the main window's of the mail.
+#[test]
+fn escape_in_its_search_leaves_the_mails() {
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    run(&mut h, "view.search", json!({"query": "invoice"}));
+    let w = open(&mut h, "people");
+    let at = rect(&h, w, "searchBox", 0).expect("its search box").center();
+    click(&mut h, at);
+    type_text(&mut h, "an");
+    let searched = |h: &mut Harness| h.state_mut().windows.module(w).expect("the window").view.people_search.clone();
+    assert_eq!(searched(&mut h), "an");
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert_eq!((searched(&mut h).as_str(), h.state().session.view.search.as_str()), ("", "invoice"));
+}
+
+/// The days a calendar in a window of its own goes to are asked of a Microsoft account's server,
+/// though the main window shows others: once, not over and over.
+#[test]
+fn its_days_are_asked_of_the_server() {
+    let mut h = window();
+    let server = crate::calendar_sync::testing::serve(h.state_mut());
+    let account = crate::calendar_sync::testing::microsoft_account(h.state_mut());
+    h.state_mut().session.driver.calendar.checked.insert(account, f64::MAX);
+    let w = open(&mut h, "calendar");
+    h.state_mut().session.driver.set_auto_sync(true);
+    h.run_steps(6);
+    let day = mailcraft_time::Date::new(2030, 1, 16).unwrap();
+    h.state_mut().windows.module(w).expect("the window").view.date = day;
+    h.run_steps(8);
+    let at = mailcraft_time::DateTime::at_midnight(day).to_timestamp(0);
+    let asked = || server.lock().unwrap().jobs.iter().filter(|job| job.calendar.is_some_and(|(from, to)| from <= at && at < to)).count();
+    assert_eq!(asked(), 1, "{:?}", server.lock().unwrap().jobs);
+    h.run_steps(8);
+    assert_eq!(asked(), 1);
+    assert_ne!(h.state().session.view.date, day, "the main window stays on its own days");
+}
+
+/// An agent that closes the window is held to the owner's yes when a form open in it has changes
+/// that aren't saved; the yes closes both.
+#[test]
+fn an_agent_asks_before_it_closes_a_form_with_changes() {
+    use crate::control::{ControlRequest, Outcome};
+    let agent = |h: &mut Harness, w: u64| {
+        let (req, _rx) = ControlRequest::new("engine.execute", json!({"command": "ui.closeWindow", "params": {"window": w}}));
+        let asks = matches!(
+            crate::control::handle(h.state_mut(), &egui::Context::default(), &req.from_agent(mailcraft_engine::agent::Class::ALL.to_vec())),
+            Outcome::Pending
+        );
+        h.run_steps(3);
+        asks
+    };
+    let form = |h: &mut Harness, w: u64, typed: bool| {
+        let dialog = crate::dialogs::open_dialog(h.state_mut(), "contact", &json!({})).expect("the form");
+        h.state_mut().set_dialog(Some(dialog));
+        h.state_mut().windows.claim_dialog(DialogOwner::Module(w));
+        h.run_steps(4);
+        if typed {
+            type_text(h, "Nadia");
+        }
+        let Some(Dialog::Form(form)) = &h.state().dialog else { panic!("no form") };
+        assert_eq!(form.changed(), typed);
+    };
+    let mut h = window();
+    run(&mut h, "ui.dismissReminder", json!({"all": true}));
+    // Nothing typed: nothing to ask about.
+    let w = open(&mut h, "people");
+    form(&mut h, w, false);
+    assert!(!agent(&mut h, w));
+    assert!(h.state().windows.is_empty() && h.state().dialog.is_none());
+    for yes in [false, true] {
+        let w = open(&mut h, "people");
+        form(&mut h, w, true);
+        assert!(agent(&mut h, w), "the owner is asked");
+        assert!(h.state().dialog.is_some() && h.state().windows.len() == 1, "nothing closed meanwhile");
+        crate::agent_gate::answer(h.state_mut(), yes);
+        h.run_steps(3);
+        assert_eq!((h.state().windows.is_empty(), h.state().dialog.is_none()), (yes, yes));
+        if !yes {
+            assert_eq!(crate::windows::dialog_owner(h.state()), Some(DialogOwner::Module(w)), "the form is still its window's");
+            h.state_mut().set_dialog(None);
+            run(&mut h, "ui.closeWindow", json!({"window": w}));
+        }
+    }
+}

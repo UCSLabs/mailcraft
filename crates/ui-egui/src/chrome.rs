@@ -232,7 +232,10 @@ pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let pressed = focused && free && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
     if pressed {
         app.search_text.clear();
-        let _ = app.execute("view.clearSearch", json!({}));
+        // (The search of the mail is the main window's: one of People's own leaves it, #287.)
+        if crate::module_window::here() == 0 {
+            let _ = app.execute("view.clearSearch", json!({}));
+        }
         let _ = app.execute("people.search", json!({"query": ""}));
         resp.surrender_focus();
     }

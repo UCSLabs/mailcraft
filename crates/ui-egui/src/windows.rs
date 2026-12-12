@@ -301,6 +301,15 @@ impl Windows {
         Ok(self.add(What::File { message, bytes }))
     }
 
+    /// What the module's window (#287) numbered `id` holds.
+    #[cfg(test)]
+    pub(crate) fn module(&mut self, id: u64) -> Option<&mut ModuleWindow> {
+        self.open.iter_mut().find(|w| w.id == id).and_then(|w| match &mut w.what {
+            What::Module(module) => Some(module.as_mut()),
+            _ => None,
+        })
+    }
+
     /// Open a window for a module ([`module_window::open`]); `Err` at the bound.
     pub(crate) fn add_module(&mut self, module: ModuleWindow) -> Result<u64, String> {
         if self.full() {
@@ -600,12 +609,23 @@ pub(crate) fn closing_unsaved(app: &MailApp, p: &Value) -> Option<Value> {
     // appointments' windows closed with them: one question names the first and counts the rest.
     let mut lost = if p.get("discard").and_then(Value::as_bool) == Some(true) { compose_window::discarding(app, &closing) } else { Vec::new() };
     lost.extend(app.windows.open.iter().filter(|w| closing.contains(&w.id)).filter_map(|w| w.what.form().and_then(Form::unsaved)));
+    // The form a module's window has open goes with it (#287).
+    if closes_dialog(app, p)
+        && let Some(crate::dialogs::Dialog::Form(form)) = &app.dialog
+    {
+        lost.extend(form.unsaved());
+    }
     let more = lost.len().saturating_sub(1);
     let mut first = lost.into_iter().next()?;
     if more > 0 {
         first["more"] = json!(more);
     }
     Some(first)
+}
+
+/// Whether `ui.closeWindow` with `p` closes the module's window (#287) that has the dialog open.
+pub(crate) fn closes_dialog(app: &MailApp, p: &Value) -> bool {
+    matches!(dialog_owner(app), Some(DialogOwner::Module(id)) if closing(&app.windows.open, p).is_ok_and(|closing| closing.contains(&id)))
 }
 
 /// What another mailbox in view would lose (#494): the windows of appointments of this one close

@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.reminders", "Reminders Window", "View › Window", reminders)
             .pure()
             .params("{} — answers the reminders that are due now: events inside their reminder time, or that ended less than a day ago"),
-        CommandSpec::new("view.newWindow", "Open in New Window", "View › Window", new_window).pure().params(
+        CommandSpec::new("view.newWindow", "Open in New Window", "View › Window", new_window).reads().params(
             r#"{"module"?: "calendar"|"people" (default: People when it is in view, else the calendar)} — a window of its own with that module, beside what the main window shows: it goes to other days, views and contacts by itself. Answers {"module", "window"}; without a window to open one from (the CLI, headless MCP), {"module"}"#,
         ),
         CommandSpec::new("view.mail", "Mail", "Navigation", mail).reads().key("Mod+1"),

@@ -73,6 +73,8 @@ pub(crate) struct ModuleWindow {
     address_book: Option<crate::address_book::AddressBook>,
     /// The mailbox it was opened on ([`mailcraft_engine::Session::openings`]).
     pub(crate) opening: u64,
+    /// The days it last asked the accounts' servers for.
+    asked: crate::calendar_sync::DaysAsked,
     /// The mailbox's revision its selection was last put right for.
     rev: u64,
 }
@@ -95,6 +97,7 @@ impl ModuleWindow {
             after_search: None,
             address_book: None,
             opening: app.session.openings(),
+            asked: Default::default(),
             rev: app.session.rev(),
         }
     }
@@ -222,10 +225,14 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
     let scope = app.hit.scope(window);
     let layer = embedded.then(|| ui.layer_id());
     let (shown, mut tab) = (module.module, module.tab);
+    let mut asked = std::mem::take(&mut module.asked);
     inside(app, &ctx, window, layer, module, |app| {
         // What the main window's logic does each frame for the module it shows.
         app.poll_address_book(&ctx);
         app.ews_calendar_tick(&ctx);
+        if shown == Module::Calendar {
+            app.calendar_window_tick_at(&mut asked, crate::now_ms());
+        }
         if keys {
             crate::calendar_view::after_search(app, &ctx);
             crate::keys::global_shortcuts(app, &ctx);
@@ -254,7 +261,7 @@ pub(crate) fn contents(app: &mut MailApp, ui: &mut Ui, window: u64, module: &mut
             });
         }
     });
-    module.tab = tab;
+    (module.tab, module.asked) = (tab, asked);
     app.hit.scope(scope);
     // A dialog that came up for what was done here is this window's, and acts on what it shows.
     if app.dialog.is_some() && (!dialog || app.windows.dialog_gen != dialog_gen) {

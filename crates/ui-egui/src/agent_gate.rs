@@ -310,7 +310,7 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         return err(e);
     }
     let said_yes = params.get("unsaved").is_some_and(|v| !v.is_null());
-    let asked = matches!(id, "ui.closeDialog" | "ui.dialog") && said_yes;
+    let asked = said_yes && (matches!(id, "ui.closeDialog" | "ui.dialog") || id == "ui.closeWindow" && crate::windows::closes_dialog(app, &params));
     let owners = match &app.dialog {
         Some(crate::dialogs::Dialog::Form(form)) if form.changed() && !asked => app.dialog.take(),
         _ => None,
