@@ -5,14 +5,14 @@
 //! §4.3.1), and nothing else. The session key's protection is ML-KEM-1024's: the X448 half of the
 //! composite is counted as worth nothing.
 
-use std::io::Read;
+use std::io::{BufRead, Read};
 
 use bytes::Bytes;
 
-use pgp::composed::{Message, MessageBuilder};
+use pgp::composed::{Esk, Message, MessageBuilder};
 use pgp::crypto::aead::{AeadAlgorithm, ChunkSize};
 use pgp::crypto::sym::SymmetricKeyAlgorithm;
-use pgp::types::Password;
+use pgp::types::{DecryptionKey, EskType, Password};
 use rand_core::{CryptoRng, RngCore};
 use zeroize::Zeroizing;
 
@@ -28,6 +28,10 @@ pub const MAX_RECIPIENTS: usize = 64;
 /// What [`decrypt`] allows a message besides its literal data: room for [`MAX_RECIPIENTS`] session
 /// key packets (about 1.7 KB each) and the framing.
 const OVERHEAD: usize = 128 * 1024;
+/// A v6 PKESK by ML-KEM-1024+X448 (RFC 9580 §5.1.2, RFC 9980 §4.3.1): version, recipient size, key
+/// version, fingerprint and algorithm; the X448 share and the ML-KEM-1024 ciphertext; then the
+/// wrapped session key and its length.
+const PKESK: usize = 3 + 32 + 1 + 56 + 1568 + 1 + 40;
 /// The least of a SEIPD v2 packet (RFC 9580 §5.13.2): version, cipher, AEAD mode and chunk size (an
 /// octet each), a 32-octet salt and the final 16-octet authentication tag.
 const MIN_SEIPD: usize = 4 + 32 + 16;
@@ -80,6 +84,9 @@ pub fn check_message_headers(bytes: &[u8], subkeys: &[Fingerprint]) -> Result<()
 /// real limit, not `usize::MAX`. A message split into very small partial-length segments can pass
 /// that bound on framing alone, and is refused too.
 ///
+/// Inside the encryption the literal data packet comes first, in the OpenPGP format: anything before
+/// it (a signature, compression, padding) is refused as [`Error::NotLiteral`].
+///
 /// Besides the message and `max_len`, rPGP takes a buffer of two encryption chunks at once, whatever
 /// the message's length: about 8 MiB for the largest chunk size allowed (4 MiB).
 pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
@@ -91,8 +98,26 @@ pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizin
         return Err(MessageRefusal::UnknownRecipient.into());
     }
     let out = guard(|| -> Result<Zeroizing<Vec<u8>>, Error> {
-        let message = Message::from_bytes(bytes).map_err(|_| Error::Decrypt)?;
-        let mut message = message.decrypt(&Password::empty(), &key.key).map_err(|_| Error::Decrypt)?;
+        let read = || Message::from_bytes(bytes).map_err(|_| Error::Decrypt);
+        let Message::Encrypted { esk, mut edata, .. } = read()? else { return Err(Error::Decrypt) };
+        let subkey = &key.key.secret_subkeys.first().ok_or(Error::Decrypt)?.key;
+        let session_key = esk.iter().find_map(|esk| match esk {
+            Esk::PublicKeyEncryptedSessionKey(p) if p.match_identity(subkey.public_key()) => {
+                subkey.decrypt(&Password::empty(), p.values().ok()?, EskType::V6).ok()?.ok()
+            }
+            _ => None,
+        });
+        let session_key = session_key.ok_or(Error::Decrypt)?;
+        // The first packet inside must be the literal data, and that is looked at before rPGP
+        // parses any of them: it keeps every signature packet ahead of the data in memory, at
+        // many times its size, so a sender could exhaust ours. Only the first chunk is read here.
+        edata.decrypt(&session_key).map_err(|_| Error::Decrypt)?;
+        let header = edata.fill_buf().map_err(|_| Error::Decrypt)?.first().copied();
+        if header != Some(0xc0 | tag::LITERAL) {
+            return Err(Error::NotLiteral);
+        }
+        drop(edata);
+        let mut message = read()?.decrypt_with_session_key(session_key).map_err(|_| Error::Decrypt)?;
         if !message.is_literal() {
             return Err(Error::NotLiteral);
         }
@@ -188,6 +213,9 @@ fn pkesk(body: &[u8], subkeys: Option<&[Fingerprint]>) -> Result<Fingerprint, Me
     }
     if subkeys.is_some_and(|s| !s.contains(&fingerprint)) {
         return Err(MessageRefusal::UnknownRecipient);
+    }
+    if body.len() != PKESK {
+        return Err(MessageRefusal::Framing("a session key packet of the wrong length"));
     }
     Ok(fingerprint)
 }

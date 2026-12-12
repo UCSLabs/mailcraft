@@ -15,26 +15,23 @@
 //!    4 + n   message: its length, then an OpenPGP message (v6 PKESK to the recipient's
 //!            subkey, SEIPD v2) holding the locked transferable secret key
 //!    2 + n   signature: its length, then one v6 OpenPGP signature packet: type 0x00 (binary),
-//!            SLH-DSA-SHAKE-256s (34) over SHA3-512 (14), with one Signature Creation Time and the
-//!            signer's fingerprint as one Issuer Fingerprint, both hashed, no Issuer Key ID,
-//!            and no unhashed subpackets
+//!            SLH-DSA-SHAKE-256s (34) over SHA3-512 (14), whose subpackets are exactly a Signature
+//!            Creation Time, then the signer's fingerprint as an Issuer Fingerprint, both
+//!            hashed and neither critical
 //! ```
 //!
 //! The signature is over the bound fields: `"MailCraft public-key lock v1\0"`, then everything
 //! above from the version to the recipient, then the SHA3-512 hash of the message (the same Keccak
 //! family as the signature). Writer and reader use the one hash; a reader refuses any other.
 //! Opening verifies the signature, against a signer the caller accepts (its roster), before the
-//! message is read at all. The issuer is taken from the hashed subpackets only, and a signature
-//! with any unhashed subpacket is refused, so the form is canonical: nothing added to the
-//! signature's unhashed area can change which key is asked for, and anything added there makes the
-//! lock refused (`LockSignature`).
+//! message is read at all. A signature with any other subpacket, hashed or not, or anything
+//! else in its packet, is refused (`LockSignature`), so the form is canonical.
 //!
 //! The whole lock is at most its profile's [`Limits::lock_bytes`](crate::Limits) (128 KiB for
 //! `p1`), and its signature packet at most [`Limits::signature_bytes`](crate::Limits) (32 KiB).
 
 use pgp::composed::{Deserializable, DetachedSignature, SubpacketConfig};
 use pgp::packet::{SignatureType, Subpacket, SubpacketData};
-use pgp::types::Fingerprint as PgpFingerprint;
 use pgp::types::{KeyDetails, Password, Timestamp};
 use rand_core::{CryptoRng, RngCore};
 use sha3::{Digest, Sha3_512};
@@ -204,14 +201,11 @@ pub fn open<R: RngCore + CryptoRng>(
         Some((6, 0x00, ids::SLH_DSA_SHAKE256S, ids::SHA3_512)) => {}
         _ => return Err(Error::LockSignature),
     }
-    if packets::v6_unhashed_len(packet.content) != Some(0) {
-        return Err(Error::LockSignature);
-    }
     let signature = guard(|| DetachedSignature::from_bytes(parts.signature)).ok_or(Error::LockSignature)?.map_err(|_| Error::LockSignature)?;
     if signature.signature.typ() != Some(SignatureType::Binary) {
         return Err(Error::LockSignature);
     }
-    let issuer = hashed_issuer(&signature.signature).ok_or(Error::LockSignature)?;
+    let issuer = signed_issuer(&signature.signature).ok_or(Error::LockSignature)?;
     let signer_key = signer(&issuer).ok_or(Error::LockSigner)?;
     if signer_key.fingerprint() != issuer {
         return Err(Error::LockSigner);
@@ -232,28 +226,18 @@ pub fn open<R: RngCore + CryptoRng>(
     Ok(Opened { key, generation: f.generation, signer: issuer })
 }
 
-/// The one issuer of a lock signature, from its hashed subpackets: exactly one Issuer Fingerprint
-/// there, with exactly one creation time (RFC 9580 §5.2.3.11) and no Issuer Key ID (forbidden for a
-/// v6 key, §5.2.3.12), neither of which rPGP checks. No unhashed subpacket at all (an unhashed area
-/// isn't signed, so anyone could add to it).
-fn hashed_issuer(signature: &pgp::packet::Signature) -> Option<Fingerprint> {
+/// The issuer of a lock signature, if its subpackets are exactly the two that [`seal`] writes.
+fn signed_issuer(signature: &pgp::packet::Signature) -> Option<Fingerprint> {
     let config = signature.config()?;
-    if !config.unhashed_subpackets.is_empty() {
+    let ([created, issuer], []) = (config.hashed_subpackets.as_slice(), config.unhashed_subpackets.as_slice()) else {
         return None;
-    }
-    let count = |is: fn(&SubpacketData) -> bool| config.hashed_subpackets.iter().filter(|p| is(&p.data)).count();
-    if count(|d| matches!(d, SubpacketData::SignatureCreationTime(_))) != 1 || count(|d| matches!(d, SubpacketData::IssuerKeyId(_))) != 0 {
-        return None;
-    }
-    let mut issuers = config.hashed_subpackets.iter().filter_map(|p| match &p.data {
-        SubpacketData::IssuerFingerprint(fp) => Some(fp),
+    };
+    match (&created.data, &issuer.data) {
+        (SubpacketData::SignatureCreationTime(_), SubpacketData::IssuerFingerprint(fp)) if !created.is_critical && !issuer.is_critical => {
+            Fingerprint::from_pgp(fp)
+        }
         _ => None,
-    });
-    let issuer: &PgpFingerprint = issuers.next()?;
-    if issuers.next().is_some() {
-        return None;
     }
-    Fingerprint::from_pgp(issuer)
 }
 
 struct Parts<'a> {

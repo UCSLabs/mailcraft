@@ -13,6 +13,8 @@
 //!   wrong key to `LockMismatch`) run only for the seed lock as it is. `decrypt` and
 //!   `check_secret_key` are fuzzed on their own above; the glue between them is covered by the
 //!   crate's unit tests only.
+//! - A mutated message fails its authentication, so what is inside the encryption is the seeds' only.
+//!   The unit tests (`only_literal_data_may_come_first_inside`) craft hostile insides.
 //! - `symmetric::open` isn't called: each call runs Argon2id with at least 19 MiB, too slow for a
 //!   fuzzer. Only `symmetric::inspect`, the header reader a server runs, is fuzzed; the decryption
 //!   and the key check after it are covered by the unit tests.

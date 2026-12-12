@@ -210,7 +210,8 @@ fn the_signature_is_verified_before_the_message_is_read() {
 
 /// The issuer comes from the hashed subpackets only, and a signature with anything unhashed is
 /// refused: an issuer (another's, or the signer's own again), or any other subpacket. So is a
-/// signature with no hashed issuer, or two; with no creation time, or two; or with an Issuer Key ID.
+/// signature with no hashed issuer, or two; with no creation time, or two; or with
+/// anything else. So is a signature packet with more in it.
 #[test]
 fn only_a_canonical_signature_opens() {
     let t = three(335);
@@ -235,12 +236,23 @@ fn only_a_canonical_signature_opens() {
         (vec![ours.clone()], vec![]),
         (vec![created(), created(), ours.clone()], vec![]),
         (vec![created(), ours.clone(), key_id], vec![]),
+        (vec![ours.clone(), created()], vec![]),
+        (vec![created(), ours.clone(), SubpacketData::SignatureExpirationTime(pgp::types::Duration::from_secs(1))], vec![]),
+        (vec![created(), ours.clone(), SubpacketData::Experimental(100, vec![0].into())], vec![]),
     ] {
         let lock = signed_with(&t, head, message, hashed.clone(), unhashed.clone());
         assert_eq!(open(&lock, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap_err(), Error::LockSignature, "{hashed:?} {unhashed:?}");
     }
-    // An unhashed issuer appended to the stored lock's own signature, by hand: refused by header.
+    // The stored lock's own signature with an octet more in its packet, which nobody signs.
     let at = head.len() + 4 + message_len;
+    let (_, mut body, _) = crate::tests::split(&lock[at + 2..])[0].clone();
+    body.push(0);
+    let longer = crate::tests::packet(crate::packets::tag::SIGNATURE, &body);
+    let mut rewritten = lock[..at].to_vec();
+    rewritten.extend_from_slice(&(longer.len() as u16).to_be_bytes());
+    rewritten.extend_from_slice(&longer);
+    assert_eq!(open(&rewritten, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap_err(), Error::LockSignature);
+    // An unhashed issuer appended to that signature, by hand.
     let mut sig = pgp::composed::DetachedSignature::from_bytes(&lock[at + 2..]).unwrap();
     sig.signature.unhashed_subpacket_push(Subpacket::regular(theirs).unwrap()).unwrap();
     let sig = pgp::ser::Serialize::to_bytes(&sig).unwrap();

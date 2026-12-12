@@ -33,20 +33,16 @@ pub enum KeyRefusal {
     UserAttribute,
     #[error("the key could not be read")]
     Unreadable,
-    #[error("a signature on the key has no creation time")]
-    NoCreationTime,
+    #[error("a signature on the key does not say exactly what a p1 key's says")]
+    SignatureContent,
     #[error("a self-signature or the subkey binding does not verify")]
     BadSignature,
-    #[error("the key has no direct-key self-signature")]
-    NoDirectSignature,
+    #[error("the key must have exactly one direct-key self-signature and one subkey binding")]
+    SignatureCount,
     #[error("the key or its subkey expires; a p1 key never does")]
     Expires,
     #[error("the key, a User ID or the subkey is revoked")]
     Revoked,
-    #[error("the subkey is not bound for encryption")]
-    NotForEncryption,
-    #[error("the primary key is not marked for certifying and signing")]
-    NotForSigning,
     #[error("the key's fingerprint is not the one expected")]
     WrongFingerprint,
     #[error("a trial encryption to the subkey failed")]

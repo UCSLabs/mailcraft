@@ -10,9 +10,9 @@
 //!    is verified before this passes;
 //! 2. rPGP parses it, and writing it back must give the same bytes, so that nothing it skipped
 //!    or mended goes unnoticed;
-//! 3. no revocation, no expiry, a creation time in every signature and nothing in its unhashed
-//!    area (which no signature covers), the key flags, then the self-signatures and the subkey binding
-//!    verify;
+//! 3. no revocation, no expiry, exactly one direct-key signature and one subkey binding, each saying
+//!    exactly what [`make_key`] writes there and nothing in its unhashed area (which no signature
+//!    covers); then both verify. So a key has one form: nobody can change its bytes and keep it valid;
 //! 4. the fingerprint the caller expects, and a trial encryption to the subkey. For a secret key,
 //!    the trial message is decrypted again with it, and the primary key's SLH-DSA public key is
 //!    derived again from its secret seeds (FIPS 205 `slh_keygen_internal`) and compared: rPGP
@@ -136,7 +136,6 @@ pub(crate) struct Shape {
     pub revoke_key: bool,
     pub revoke_subkey: bool,
     /// The subkey binding also says the subkey signs (with no back-signature).
-    pub subkey_signs: bool,
     /// Signatures of this type have no creation time.
     pub undated: Option<SignatureType>,
 }
@@ -152,7 +151,6 @@ impl Shape {
             user_id: None,
             revoke_key: false,
             revoke_subkey: false,
-            subkey_signs: false,
             undated: None,
         }
     }
@@ -188,31 +186,17 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
     let regular = |d: SubpacketData| Subpacket::regular(d).map_err(w);
     let config = |rng: &mut R, typ: SignatureType, hashed: Vec<SubpacketData>| -> Result<SignatureConfig, Error> {
         let mut c = SignatureConfig::v6(&mut *rng, typ, primary.algorithm(), shape.hash).map_err(w)?;
-        let mut all = vec![regular(SubpacketData::IssuerFingerprint(primary.fingerprint()))?];
-        if shape.undated != Some(typ) {
-            all.insert(0, regular(SubpacketData::SignatureCreationTime(at))?);
+        let mut all = p1_subpackets(typ, at, primary.fingerprint());
+        if shape.undated == Some(typ) {
+            all.remove(0);
         }
-        for d in hashed {
-            all.push(regular(d)?);
-        }
-        c.hashed_subpackets = all;
+        all.extend(hashed);
+        c.hashed_subpackets = all.into_iter().map(regular).collect::<Result<_, Error>>()?;
         Ok(c)
     };
 
-    let mut flags = KeyFlags::default();
-    flags.set_certify(true);
-    flags.set_sign(true);
-    let mut features = pgp::packet::Features::default();
-    features.set_seipd_v2(true);
-    let mut hashed = vec![
-        SubpacketData::KeyFlags(flags),
-        SubpacketData::Features(features),
-        SubpacketData::PreferredSymmetricAlgorithms(vec![SymmetricKeyAlgorithm::AES256].into()),
-        SubpacketData::PreferredHashAlgorithms(vec![HashAlgorithm::Sha3_512].into()),
-        SubpacketData::PreferredAeadAlgorithms(vec![(SymmetricKeyAlgorithm::AES256, AeadAlgorithm::Ocb)].into()),
-    ];
-    hashed.extend(shape.direct_extra.iter().cloned());
-    let direct = config(rng, SignatureType::Key, hashed)?.sign_key(&primary, &Password::empty(), primary.public_key()).map_err(w)?;
+    let direct =
+        config(rng, SignatureType::Key, shape.direct_extra.clone())?.sign_key(&primary, &Password::empty(), primary.public_key()).map_err(w)?;
     let mut revocations = vec![];
     if shape.revoke_key {
         revocations.push(config(rng, SignatureType::KeyRevocation, vec![])?.sign_key(&primary, &Password::empty(), primary.public_key()).map_err(w)?);
@@ -228,14 +212,8 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
 
     let mut subkeys = vec![];
     for sub in made_subkeys {
-        let mut sub_flags = KeyFlags::default();
-        sub_flags.set_encrypt_comms(true);
-        sub_flags.set_encrypt_storage(true);
-        sub_flags.set_sign(shape.subkey_signs);
-        let mut hashed = vec![SubpacketData::KeyFlags(sub_flags)];
-        hashed.extend(shape.binding_extra.iter().cloned());
         let mut sigs = vec![
-            config(rng, SignatureType::SubkeyBinding, hashed)?
+            config(rng, SignatureType::SubkeyBinding, shape.binding_extra.clone())?
                 .sign_subkey_binding(&primary, primary.public_key(), &Password::empty(), sub.public_key())
                 .map_err(w)?,
         ];
@@ -252,6 +230,35 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
     Ok(SignedSecretKey::new(primary, details, vec![], subkeys))
 }
 
+/// What each signature of a `p1` key made at `at` says, in order: the one definition of it, for the
+/// writer and the check. Every one is hashed and not marked critical.
+fn p1_subpackets(typ: SignatureType, at: Timestamp, primary: pgp::types::Fingerprint) -> Vec<SubpacketData> {
+    let mut all = vec![SubpacketData::SignatureCreationTime(at), SubpacketData::IssuerFingerprint(primary)];
+    let mut flags = KeyFlags::default();
+    match typ {
+        SignatureType::Key => {
+            flags.set_certify(true);
+            flags.set_sign(true);
+            let mut features = pgp::packet::Features::default();
+            features.set_seipd_v2(true);
+            all.extend([
+                SubpacketData::KeyFlags(flags),
+                SubpacketData::Features(features),
+                SubpacketData::PreferredSymmetricAlgorithms(vec![SymmetricKeyAlgorithm::AES256].into()),
+                SubpacketData::PreferredHashAlgorithms(vec![HashAlgorithm::Sha3_512].into()),
+                SubpacketData::PreferredAeadAlgorithms(vec![(SymmetricKeyAlgorithm::AES256, AeadAlgorithm::Ocb)].into()),
+            ]);
+        }
+        SignatureType::SubkeyBinding => {
+            flags.set_encrypt_comms(true);
+            flags.set_encrypt_storage(true);
+            all.push(SubpacketData::KeyFlags(flags));
+        }
+        _ => {}
+    }
+    all
+}
+
 /// Checks that `bytes` is exactly a `p1` public key (a transferable public key, unarmoured) and,
 /// when `expected` is given, that it has that fingerprint. A User ID or User Attribute is refused (a
 /// `p1` key names no one), and so is anything else a `p1` key doesn't have. `rng` is for the trial encryption.
@@ -261,7 +268,7 @@ pub fn check_public_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
         let key = SignedPublicKey::from_bytes(bytes).map_err(|_| KeyRefusal::Unreadable)?;
         same_bytes(&key, bytes)?;
         let subkey = key.public_subkeys.first().ok_or(KeyRefusal::SubkeyCount)?;
-        check_details(&key.details, &subkey.signatures)?;
+        check_details(&key.details, &subkey.signatures, key.primary_key.created_at(), key.primary_key.fingerprint())?;
         key.verify_bindings().map_err(|_| KeyRefusal::BadSignature)?;
         let public = PublicKey::from_signed(key)?;
         if expected.is_some_and(|e| *e != public.fingerprint) {
@@ -283,7 +290,7 @@ pub fn check_secret_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
         let key = SignedSecretKey::from_bytes(bytes).map_err(|_| KeyRefusal::Unreadable)?;
         same_bytes(&key, bytes)?;
         let subkey = key.secret_subkeys.first().ok_or(KeyRefusal::SubkeyCount)?;
-        check_details(&key.details, &subkey.signatures)?;
+        check_details(&key.details, &subkey.signatures, key.primary_key.created_at(), key.primary_key.fingerprint())?;
         // The public half's bindings, exactly as `check_public_key` verifies them (rPGP checks a
         // signing-capable subkey's back-signature only there), so a secret key passes only if its
         // public half would.
@@ -354,13 +361,8 @@ fn prescan(bytes: &[u8], kind: Kind) -> Result<(), KeyRefusal> {
     let mut reader = Reader::new(bytes, |_| false);
     let mut first = true;
     let mut subkeys = 0usize;
-    let mut packets = 0usize;
     while let Some(packet) = reader.next_packet() {
         let packet = packet.map_err(KeyRefusal::Framing)?;
-        packets = packets.saturating_add(1);
-        if packets > 64 {
-            return Err(KeyRefusal::UnexpectedPacket);
-        }
         if first {
             first = false;
             if packet.tag == other_primary {
@@ -437,73 +439,32 @@ fn same_bytes(key: &impl Serialize, bytes: &[u8]) -> Result<(), KeyRefusal> {
     }
 }
 
-/// Step 3, before any signature is verified: revocations, expiry, subpackets and key flags.
-fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) -> Result<(), KeyRefusal> {
-    if !details.revocation_signatures.is_empty() {
+/// Step 3, before any signature is verified: revocations, expiry, and that the key has one direct-key
+/// signature and one subkey binding that say what [`p1_subpackets`] does, and nothing else. Other
+/// implementations judge what an unexpected subpacket means in their own ways (Sequoia refuses keys
+/// rPGP takes), so none is allowed.
+fn check_details(details: &SignedKeyDetails, bindings: &[Signature], created: Timestamp, primary: pgp::types::Fingerprint) -> Result<(), KeyRefusal> {
+    if !details.revocation_signatures.is_empty() || bindings.iter().any(|s| s.typ() == Some(SignatureType::SubkeyRevocation)) {
         return Err(KeyRefusal::Revoked);
     }
-    if !details.user_attributes.is_empty() {
+    // The prescan refuses both by their packet type already.
+    if !details.users.is_empty() || !details.user_attributes.is_empty() {
         return Err(KeyRefusal::UnexpectedPacket);
     }
-    if details.direct_signatures.is_empty() {
-        return Err(KeyRefusal::NoDirectSignature);
-    }
-    for sig in &details.direct_signatures {
-        if sig.typ() != Some(SignatureType::Key) {
+    let ([direct], [binding]) = (details.direct_signatures.as_slice(), bindings) else {
+        return Err(KeyRefusal::SignatureCount);
+    };
+    for (sig, typ) in [(direct, SignatureType::Key), (binding, SignatureType::SubkeyBinding)] {
+        if sig.typ() != Some(typ) {
             return Err(KeyRefusal::UnexpectedPacket);
         }
         no_expiry(sig)?;
-        strict_subpackets(sig)?;
-        let flags = sig.key_flags();
-        if !(flags.certify() && flags.sign()) {
-            return Err(KeyRefusal::NotForSigning);
+        let config = sig.config().ok_or(KeyRefusal::Unreadable)?;
+        let expected = p1_subpackets(typ, created, primary.clone()).into_iter().map(Subpacket::regular);
+        let expected = expected.collect::<Result<Vec<_>, _>>().map_err(|_| KeyRefusal::Unreadable)?;
+        if !config.unhashed_subpackets.is_empty() || config.hashed_subpackets != expected {
+            return Err(KeyRefusal::SignatureContent);
         }
-    }
-    for user in &details.users {
-        for sig in &user.signatures {
-            match sig.typ() {
-                Some(SignatureType::CertRevocation) => return Err(KeyRefusal::Revoked),
-                Some(SignatureType::CertGeneric | SignatureType::CertPersona | SignatureType::CertCasual | SignatureType::CertPositive) => {
-                    no_expiry(sig)?;
-                    strict_subpackets(sig)?
-                }
-                _ => return Err(KeyRefusal::UnexpectedPacket),
-            }
-        }
-    }
-    if subkey_signatures.is_empty() {
-        return Err(KeyRefusal::BadSignature);
-    }
-    for sig in subkey_signatures {
-        match sig.typ() {
-            Some(SignatureType::SubkeyRevocation) => return Err(KeyRefusal::Revoked),
-            Some(SignatureType::SubkeyBinding) => {}
-            _ => return Err(KeyRefusal::UnexpectedPacket),
-        }
-        no_expiry(sig)?;
-        strict_subpackets(sig)?;
-        let flags = sig.key_flags();
-        if !(flags.encrypt_comms() || flags.encrypt_storage()) {
-            return Err(KeyRefusal::NotForEncryption);
-        }
-    }
-    Ok(())
-}
-
-/// Nothing in the unhashed area, which the signature doesn't cover, so anyone could add to it; no
-/// embedded signature, as a `p1` key has no signing subkey and needs none; no Issuer Key ID, which
-/// RFC 9580 §5.2.3.12 forbids for a v6 key; and a creation time, which §5.2.3.11 requires in the
-/// hashed area.
-fn strict_subpackets(sig: &Signature) -> Result<(), KeyRefusal> {
-    let config = sig.config().ok_or(KeyRefusal::Unreadable)?;
-    if !config.unhashed_subpackets.is_empty()
-        || config.hashed_subpackets().any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_) | SubpacketData::IssuerKeyId(_)))
-    {
-        return Err(KeyRefusal::UnexpectedPacket);
-    }
-    // For a v6 signature rPGP reads it from the hashed subpackets only.
-    if config.created().is_none() {
-        return Err(KeyRefusal::NoCreationTime);
     }
     Ok(())
 }

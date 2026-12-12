@@ -14,6 +14,7 @@ pub(crate) mod tag {
     pub const PUBLIC_KEY: u8 = 6;
     pub const SECRET_SUBKEY: u8 = 7;
     pub const MARKER: u8 = 10;
+    pub const LITERAL: u8 = 11;
     pub const USER_ID: u8 = 13;
     pub const PUBLIC_SUBKEY: u8 = 14;
     pub const USER_ATTRIBUTE: u8 = 17;
@@ -149,13 +150,4 @@ pub(crate) fn key_version_and_algorithm(body: &[u8]) -> Option<(u8, u8)> {
 /// algorithm, hash algorithm.
 pub(crate) fn signature_header(body: &[u8]) -> Option<(u8, u8, u8, u8)> {
     Some((*body.first()?, *body.get(1)?, *body.get(2)?, *body.get(3)?))
-}
-
-/// The length of a v6 signature's unhashed subpacket area (RFC 9580 §5.2.3): after the four
-/// header octets come a four-octet length and the hashed area, then a four-octet length and the
-/// unhashed one.
-pub(crate) fn v6_unhashed_len(body: &[u8]) -> Option<u32> {
-    let hashed = u32::from_be_bytes(*body.get(4..)?.first_chunk::<4>()?);
-    let at = usize::try_from(hashed).ok()?.checked_add(8)?;
-    Some(u32::from_be_bytes(*body.get(at..)?.first_chunk::<4>()?))
 }

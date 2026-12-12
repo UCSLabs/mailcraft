@@ -3,9 +3,9 @@
 
 use pgp::composed::{EncryptionCaps, KeyType, SecretKeyParamsBuilder, SignedSecretKey, SubkeyParamsBuilder};
 use pgp::crypto::hash::HashAlgorithm;
-use pgp::packet::{SignatureType, SubpacketData};
+use pgp::packet::{KeyFlags, SignatureType, SubpacketData};
 use pgp::ser::Serialize;
-use pgp::types::{Duration, KeyVersion};
+use pgp::types::{Duration, KeyDetails, KeyVersion, Timestamp};
 
 use crate::key::{Shape, build};
 use crate::packets::tag;
@@ -331,15 +331,6 @@ fn hostile_bytes_never_panic() {
     }
 }
 
-#[test]
-fn a_secret_key_passes_only_if_its_public_half_would() {
-    // A subkey binding that says the subkey signs, with no back-signature: the public check
-    // refuses it, and so must the secret one.
-    let key = shaped(40, |s| s.subkey_signs = true);
-    assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(41)).unwrap_err(), KeyRefusal::BadSignature);
-    assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(42)).unwrap_err(), KeyRefusal::BadSignature);
-}
-
 /// `public` with `subpacket` (length octet, type octet, body) added to the unhashed area of its
 /// `nth` signature, every length set right: the key still reads back byte for byte and every
 /// signature still verifies.
@@ -368,33 +359,53 @@ fn anything_in_a_signature_s_unhashed_area_is_refused() {
     for nth in [0, 1] {
         for subpacket in [&unknown[..], &embedded[..]] {
             let changed = with_unhashed(&public, nth, subpacket);
-            assert_eq!(check_public_key(&changed, None, &mut rng(62)).unwrap_err(), KeyRefusal::UnexpectedPacket, "{nth}");
+            assert_eq!(check_public_key(&changed, None, &mut rng(62)).unwrap_err(), KeyRefusal::SignatureContent, "{nth}");
         }
     }
 }
 
+/// Each signature must say exactly what `make_key` writes: anything more, less or in another order is
+/// refused, whatever it means. Other implementations refuse some of these keys (checked with
+/// Sequoia), so accepting one here would give a mailbox key nobody else can encrypt to.
 #[test]
-fn a_hashed_embedded_signature_is_refused() {
-    // Subpacket type 32, the same small signature, read back as an embedded one.
-    let key = shaped(63, |s| s.binding_extra = vec![SubpacketData::Other(32, EMBEDDED.to_vec().into())]);
-    assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(64)).unwrap_err(), KeyRefusal::UnexpectedPacket);
-}
-
-/// RFC 9580 §5.2.3.11: every signature has its creation time in the hashed area.
-#[test]
-fn a_signature_without_a_creation_time_is_refused() {
+fn a_signature_that_says_anything_else_is_refused() {
+    let extras = [
+        SubpacketData::Other(32, EMBEDDED.to_vec().into()), // read back as an embedded signature
+        SubpacketData::IssuerKeyId([7; 8].into()),
+        SubpacketData::IssuerFingerprint(key(0).key.primary_key.fingerprint()),
+        SubpacketData::SignatureCreationTime(Timestamp::from_secs(CREATED)),
+        SubpacketData::KeyFlags(KeyFlags::default()),
+        SubpacketData::Experimental(100, vec![0].into()),
+    ];
+    let mut keys = vec![];
+    for (i, extra) in extras.into_iter().enumerate() {
+        let i = i as u64;
+        keys.push((format!("direct {extra:?}"), shaped(400 + i, |s| s.direct_extra = vec![extra.clone()])));
+        keys.push((format!("binding {extra:?}"), shaped(420 + i, |s| s.binding_extra = vec![extra.clone()])));
+    }
     for typ in [SignatureType::Key, SignatureType::SubkeyBinding] {
-        let key = shaped(65, |s| s.undated = Some(typ));
-        assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(66)).unwrap_err(), KeyRefusal::NoCreationTime, "{typ:?}");
-        assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(66)).unwrap_err(), KeyRefusal::NoCreationTime, "{typ:?}");
+        keys.push((format!("undated {typ:?}"), shaped(440, |s| s.undated = Some(typ))));
+    }
+    for (what, key) in keys {
+        assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(62)).unwrap_err(), KeyRefusal::SignatureContent, "{what}");
+        assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(62)).unwrap_err(), KeyRefusal::SignatureContent, "{what}");
     }
 }
 
-/// RFC 9580 §5.2.3.12: no Issuer Key ID in a v6 key's signatures, the direct-key one or the binding.
+/// Nobody can change a key's bytes and keep it valid: not by repeating a signature, nor by writing
+/// a packet's length another way.
 #[test]
-fn an_issuer_key_id_is_refused() {
-    let id = SubpacketData::IssuerKeyId([7; 8].into());
-    for key in [shaped(71, |s| s.direct_extra = vec![id.clone()]), shaped(72, |s| s.binding_extra = vec![id.clone()])] {
-        assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(73)).unwrap_err(), KeyRefusal::UnexpectedPacket);
+fn a_key_has_one_form() {
+    let public = key(0).public().to_bytes().unwrap();
+    // The primary key's packet: the others are long enough that a five-octet length is the only one.
+    let (_, body, range) = split(&public)[0].clone();
+    let longer = [&crate::tests::packet(tag::PUBLIC_KEY, &body), &public[range.end..]].concat();
+    assert_ne!(longer, public);
+    assert_eq!(check_public_key(&longer, None, &mut rng(63)).unwrap_err(), KeyRefusal::Unreadable);
+    for (_, _, range) in split(&public).into_iter().filter(|p| p.0 == tag::SIGNATURE) {
+        let twice = [&public[..range.end], &public[range.start..]].concat();
+        assert_eq!(check_public_key(&twice, None, &mut rng(64)).unwrap_err(), KeyRefusal::SignatureCount);
+        let none = [&public[..range.start], &public[range.end..]].concat();
+        assert!(matches!(check_public_key(&none, None, &mut rng(65)).unwrap_err(), KeyRefusal::SignatureCount | KeyRefusal::Unreadable));
     }
 }

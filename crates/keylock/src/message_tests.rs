@@ -115,6 +115,12 @@ fn every_refusal_in_the_header_check() {
         assert_eq!(check(&with_pkesk(&message, &range, &other)), Err(MessageRefusal::PkeskAlgorithm), "{alg}");
     }
 
+    // No wrapped key at all, and bytes after it.
+    let long = [&body[..], &[0; 40]].concat();
+    for wrong in [&body[..36], &body[..body.len() - 1], &long] {
+        assert_eq!(check(&with_pkesk(&message, &range, wrong)), Err(MessageRefusal::Framing("a session key packet of the wrong length")));
+    }
+
     let mut skesk = packet(tag::SKESK, &[6, 0, 9, 2]);
     skesk.extend_from_slice(&message);
     assert_eq!(check(&skesk), Err(MessageRefusal::Skesk));
@@ -234,4 +240,44 @@ fn hostile_bytes_never_panic() {
         let _ = check_message_headers(&changed, &sub);
         let _ = decrypt(&key, &changed, 1024);
     }
+}
+
+/// A message to `key` with `inner` as the decrypted packets, whatever they are: what a hostile
+/// sender can make.
+fn holding(key: &crate::SecretKey, inner: &[u8]) -> Vec<u8> {
+    use pgp::crypto::{aead, sym::SymmetricKeyAlgorithm};
+    use pgp::packet::{PacketTrait, PublicKeyEncryptedSessionKey, SymEncryptedProtectedData};
+    let mut r = rng(120);
+    let session_key = [9u8; 32];
+    let subkey = &key.public().key.public_subkeys[0].key;
+    let mut out = vec![];
+    PublicKeyEncryptedSessionKey::from_session_key_v6(&mut r, &session_key[..].into(), subkey).unwrap().to_writer_with_header(&mut out).unwrap();
+    SymEncryptedProtectedData::encrypt_seipdv2(
+        &mut r,
+        SymmetricKeyAlgorithm::AES256,
+        aead::AeadAlgorithm::Ocb,
+        aead::ChunkSize::default(),
+        &session_key,
+        inner,
+    )
+    .unwrap()
+    .to_writer_with_header(&mut out)
+    .unwrap();
+    out
+}
+
+/// rPGP would keep every signature packet ahead of the data, at many times its size: they are
+/// refused by the first packet's type, before it parses any. The bodies here are one zero octet,
+/// which rPGP can't parse, so any other refusal would mean it had been asked to.
+#[test]
+fn only_literal_data_may_come_first_inside() {
+    let key = key(0);
+    let literal = packet(tag::LITERAL, b"b\0\0\0\0\0hi");
+    assert_eq!(decrypt(&key, &holding(&key, &literal), 10).unwrap().as_slice(), b"hi");
+    // A signature, a one-pass signature, compressed data, a marker, padding, another encryption.
+    for first in [tag::SIGNATURE, 4, 8, tag::MARKER, tag::PADDING, tag::SEIPD] {
+        let inner = [packet(first, &[0]), literal.clone()].concat();
+        assert_eq!(decrypt(&key, &holding(&key, &inner), 10), Err(Error::NotLiteral), "{first}");
+    }
+    assert_eq!(decrypt(&key, &holding(&key, &[]), 10), Err(Error::NotLiteral));
 }

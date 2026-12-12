@@ -62,6 +62,8 @@ impl std::fmt::Debug for Verifier {
 }
 
 /// FIPS 205's three seeds, `SK.seed`, `SK.prf` and `PK.seed`, from `seed` (at least 32 bytes).
+/// lean: HKDF's own state, which gives these seeds, isn't wiped, here or in [`DummyVerifiers::new`]:
+/// `hkdf` 0.12 has no `zeroize`. Upgrade path: a version that does.
 pub(crate) fn seeds(seed: &[u8]) -> Result<[Zeroizing<[u8; 32]>; 3], Error> {
     if seed.len() < MIN_SEED {
         return Err(Error::VerifierFormat);
