@@ -25,6 +25,9 @@ use crate::{MAX_INPUT_WITH_PICTURES, is_embedded, is_safe_url, truncate};
 /// `None` to leave it out.
 pub type WrittenPicture<'w> = dyn FnMut(&str, &Picture) -> Option<String> + 'w;
 
+/// The editor's policy for links in the owner's text.
+type DraftLink = fn(&str) -> Option<String>;
+
 /// Deepest elements may nest in what is written; tags opened deeper are left out, their text kept.
 const MAX_DEPTH: usize = 128;
 
@@ -211,21 +214,26 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()], None).1
+    quote(html, None, &[Env::default()], None, None).1
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs, None).1
+    quote(html, None, envs, None, None).1
 }
 
-/// Clean a whole document using its original style context, and separate the output at
-/// the given byte offset of an opening tag. Returns `None` if the visibility pass could
-/// not reach that boundary.
-pub fn quotable_split(html: &str, split_at: usize) -> Option<(String, String)> {
-    let (before, after) = quote(html, None, &[], Some(split_at));
-    before.map(|before| (before, after))
+/// Split a draft at the quote's opening tag, using its whole-document visibility rules.
+/// Keep the prefix as written when reading it by itself would carry the same content.
+/// Otherwise keep the visible prefix with the editor's links and table markers. The quote
+/// always uses the received-mail rules. Returns `None` if the pass cannot reach the split.
+pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
+    let (visible_prefix, quoted) = quote(html, None, &[], Some(split_at), Some(draft_link));
+    let visible_prefix = visible_prefix?;
+    let raw_prefix = html.get(..split_at)?;
+    let (_, stand_alone) = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link));
+    let own = if stand_alone == visible_prefix { raw_prefix.to_string() } else { visible_prefix };
+    Some((own, quoted))
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -245,10 +253,16 @@ pub fn quotable_split(html: &str, split_at: usize) -> Option<(String, String)> {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs, None).1
+    quote(html, Some(written), envs, None, None).1
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], split_at: Option<usize>) -> (Option<String>, String) {
+fn quote(
+    html: &str,
+    written: Option<&mut WrittenPicture<'_>>,
+    envs: &[Env],
+    split_at: Option<usize>,
+    draft_link: Option<DraftLink>,
+) -> (Option<String>, String) {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -267,7 +281,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], spl
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q = Quoter { written, ..Quoter::default() };
+    let mut q = Quoter { written, draft_link, ..Quoter::default() };
     // The message's style sheets are read to see what the sender hid with them; they are not
     // carried.
     let mut sheet = Sheet::read_in(html, env);
@@ -287,6 +301,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], spl
         // boundary is not evidence that the reader reached it.
         if before.is_none() && cut.is_none() && split_at.is_some_and(|split_at| end > split_at) {
             before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
+            q.draft_link = None;
         }
         if !shown {
             continue;
@@ -308,6 +323,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], spl
 
 #[derive(Default)]
 struct Quoter<'a, 'w> {
+    draft_link: Option<DraftLink>,
     /// Where the pictures written into the message go, when they are carried.
     written: Option<&'a mut WrittenPicture<'w>>,
     /// The `<img>` being written was drawn by the reading pane, with the picture written into the
@@ -339,7 +355,7 @@ impl Quoter<'_, '_> {
             if !self.body {
                 // (Where the pictures go stays.)
                 let written = self.written.take();
-                *self = Quoter { body: true, written, ..Quoter::default() };
+                *self = Quoter { body: true, written, draft_link: self.draft_link, ..Quoter::default() };
             }
             return;
         }
@@ -447,6 +463,11 @@ impl Quoter<'_, '_> {
                 (Some(src), "src") => src.clone(),
                 // A picture in the message is drawn; its description is not shown.
                 (Some(src), "alt") if !web(src) => continue,
+                (_, "href") if kept == "a" && self.draft_link.is_some() => {
+                    let Some(link) = self.draft_link.and_then(|accept| accept(&value)) else { continue };
+                    link
+                }
+                (_, "data-mailcraft-grid") if kept == "table" && self.draft_link.is_some() && value == "1" => value,
                 _ if attribute_kept(kept, &attr, &value) => value,
                 _ => continue,
             };

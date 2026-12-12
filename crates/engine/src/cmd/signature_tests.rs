@@ -655,7 +655,17 @@ fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recove
         run(&mut s, "compose.close", json!({}));
         let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
         assert!(html.contains(QUOTE_MARK) && html.contains("mailcraft-draft-signature"), "{html}");
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            *html =
+                html.replacen("My reply", r#"<b><a href="sms:+12025550123">My reply</a></b> <a href="ftp://files.example.org/report">Report</a>"#, 1);
+            *html = html.replacen("Original words", r#"<a href="sms:+12025550123">Original words</a>"#, 1);
+        }
         if case == "cross-boundary styles" {
+            *html = html.replacen(
+                "<!--mailcraft-draft-signature-->",
+                r#"<table data-mailcraft-grid="1"><tr><td>Draft cell</td></tr></table><!--mailcraft-draft-signature-->"#,
+                1,
+            );
             *html = html.replacen(QUOTE_MARK, &format!("{QUOTE_MARK}<style>blockquote {{display:none}}</style>"), 1);
             *html = html.replacen("</head>", "<style>.not-carried {display:none}</style></head>", 1);
             *html = html.replacen("Original words", "<span class='not-carried'>Hidden quote text</span>Original words", 1);
@@ -693,7 +703,14 @@ fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recove
         assert_eq!(c.signature_html_shown().is_some(), case == "valid", "{case}");
         let quote = c.quote.as_ref().expect("the original is still a separate quote");
         assert!(quote.text.contains("Original words"), "{case}: {:?}", quote.text);
+        let runs = || c.body.text().paragraphs().iter().flat_map(|p| &p.runs);
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            assert!(runs().any(|r| r.text == "My reply" && r.style.bold && r.style.link.as_deref() == Some("sms:+12025550123")), "{case}");
+            assert!(runs().any(|r| r.text == "Report" && r.style.link.as_deref() == Some("ftp://files.example.org/report")), "{case}");
+            assert!(!quote.html.contains("sms:"), "{case}: {}", quote.html);
+        }
         if case == "cross-boundary styles" {
+            assert!(runs().any(|r| r.table.is_some()), "the draft's grid remains editable");
             assert!(!shown.contains("Hidden template text"));
             assert!(!quote.text.contains("Hidden quote text"));
             let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();

@@ -1362,7 +1362,10 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
     let safe_split = marked
         .zip(quote_at)
         .filter(|_| saved_signature.is_none())
-        .map(|(html, at)| mailcraft_html::quotable_split(html, at).ok_or_else(|| failed!("this draft's HTML can't be read safely enough to edit it")))
+        .map(|(html, at)| {
+            mailcraft_html::split_draft_quote(html, at, mailcraft_model::rich::safe_link)
+                .ok_or_else(|| failed!("this draft's HTML can't be read safely enough to edit it"))
+        })
         .transpose()?;
     // A draft written here with an original quoted below opens as it was: the owner's text in
     // rich text, the original as it was carried. A draft is a file anybody could have written (or
