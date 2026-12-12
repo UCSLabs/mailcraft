@@ -403,7 +403,7 @@ fn a_signature_takes_rich_text_pasted_html_and_pictures_within_the_caps() {
 fn colour_and_font_are_formats_of_the_message() {
     let mut s = session();
     run(&mut s, "mail.new", json!({}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     run(&mut s, "compose.type", json!({"text": "Hello"}));
     run(&mut s, "format.color", json!({"value": "#C00", "from": 0, "to": 5}));
     run(&mut s, "format.font", json!({"value": "georgia", "from": 0, "to": 5}));

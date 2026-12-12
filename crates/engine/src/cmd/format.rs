@@ -796,6 +796,12 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             let mut claim = |img: &ImgRef| {
                 let mut mine = || mine_of(img);
                 if plain {
+                    // One written into the HTML that a message never takes (an SVG the pane draws)
+                    // is left out, as it is in HTML: its line goes on without a description.
+                    if img.data.as_ref().is_some_and(|bytes| mailcraft_model::pictures::picture_mime(bytes).is_none()) {
+                        left_out += 1;
+                        return None;
+                    }
                     let n = u32::try_from(described.len()).ok();
                     described.push(super::compose::said(&mine().map_or_else(|| img.alt.clone(), |(_, alt)| alt)));
                     return n;

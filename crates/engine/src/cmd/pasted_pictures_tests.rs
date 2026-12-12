@@ -95,7 +95,7 @@ fn what_is_not_a_picture_or_not_decodable_is_never_taken() {
 fn a_logo_pasted_into_a_message_is_kept_in_the_message() {
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     run(&mut s, "edit.paste", json!({"html": copied(&png())}));
     let c = s.compose.as_ref().unwrap();
     assert_eq!(c.pictures.len(), 1);
@@ -130,7 +130,7 @@ fn a_logo_of_100_kb_pasted_into_a_message_is_kept() {
     let logo = picture_of(100 * 1024);
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     let out = run(&mut s, "edit.paste", json!({"html": copied(&logo)}));
     let c = s.compose.as_ref().unwrap();
     let sizes: Vec<usize> = c.pictures.iter().map(|p| p.data.len()).collect();
@@ -144,7 +144,7 @@ fn a_paste_that_comes_to_the_pictures_cap_keeps_the_pictures_it_just_added() {
     // added before it are not dropped for being not yet in the text.
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     {
         let c = s.compose.as_mut().unwrap();
         for n in 0..20 {
@@ -193,7 +193,7 @@ fn one_picture_named_ten_thousand_times_is_kept_once_and_fast() {
     let started = std::time::Instant::now();
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     let html = format!("<img src=\"{}\">{}", data_uri(&png()), "<img src=\"cid:pasted-0\">".repeat(10_000));
     run(&mut s, "edit.paste", json!({"html": html}));
     let c = s.compose.as_ref().unwrap();
@@ -211,7 +211,7 @@ fn a_picture_marker_written_as_text_in_a_paste_never_brings_back_a_kept_picture(
     for reference in ["&#65532;", "&#xFFFC;", "&#x0fffc;", "\u{fffc}"] {
         let mut s = session();
         run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-        run(&mut s, "compose.set", json!({"format": "html"}));
+        run(&mut s, "compose.formatHtml", json!({}));
         let id = {
             let c = s.compose.as_mut().unwrap();
             mailcraft_model::pictures::add(&mut c.pictures, &mut c.picture_seq, &Default::default(), "kept.png", secret.clone(), None, None).unwrap()
@@ -243,12 +243,13 @@ fn a_picture_written_into_a_paste_where_the_pane_hides_it_is_never_shown_by_nami
     ] {
         let mut s = session();
         run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-        run(&mut s, "compose.set", json!({"format": "html"}));
+        run(&mut s, "compose.formatHtml", json!({}));
         run(&mut s, "edit.paste", json!({"html": html}));
         let c = s.compose.as_ref().unwrap();
         assert!(c.body.text().pictures().is_empty(), "{html}: {:?}", c.body.text().pictures());
         assert!(c.body.text().text().contains("ab"), "{html}: the text around it is pasted");
-        assert!(c.pictures.iter().all(|p| p.data.as_slice() != hidden_bytes.as_slice()), "{html}");
+        // Nor is any picture the pane hides kept with the message, the hidden one or the many.
+        assert!(c.pictures.is_empty(), "{html}: {} kept", c.pictures.len());
         let mut s = session();
         run(&mut s, "signature.set", json!({"name": "Work", "text": ""}));
         run(&mut s, "signature.open", json!({"name": "Work"}));
@@ -294,7 +295,7 @@ fn a_picture_written_twice_into_a_paste_keeps_each_tags_width_and_description() 
     let uri = data_uri(&bytes);
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     let html = format!(
         "<img src=\"{uri}\" width=\"40\" alt=\"Small\"><img src=\"{uri}\" width=\"120\" alt=\"Large\"><img src=\"{uri}\" width=\"40\" alt=\"Small\">"
     );
@@ -377,7 +378,7 @@ fn an_svg_written_into_a_paste_is_left_out_and_its_line_goes_on() {
     let html = r#"<p>A<img alt="Logo" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%228%22%20height%3D%228%22%2F%3E">B</p>"#;
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "html"}));
+    run(&mut s, "compose.formatHtml", json!({}));
     run(&mut s, "edit.paste", json!({"html": html}));
     let c = s.compose.as_ref().unwrap();
     assert!(c.pictures.is_empty() && c.body.text().pictures().is_empty());
@@ -385,7 +386,7 @@ fn an_svg_written_into_a_paste_is_left_out_and_its_line_goes_on() {
     assert_eq!(c.body.text().text().lines().next(), Some("AB"));
     let mut s = session();
     run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "subject": "Plan"}));
-    run(&mut s, "compose.set", json!({"format": "plain"}));
+    run(&mut s, "compose.formatPlain", json!({}));
     run(&mut s, "edit.paste", json!({"html": html}));
     assert_eq!(s.compose.as_ref().unwrap().body.text().text().lines().next(), Some("AB"));
 }
