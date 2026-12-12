@@ -1692,6 +1692,70 @@ fn closing_a_book_a_file_held_twice_takes_the_contacts_of_both_rows() {
     assert!(s.mailbox.contacts.values().all(|c| c.display_name != "Front desk"), "{:?}", s.mailbox.contacts);
 }
 
+/// A damaged file can save two picked folders' calendars under one local number, and the repair
+/// leaves such a pair when the events tell the rows apart by nothing. Closing one pick takes its
+/// row; the other pick's row and what stands under the number stay — the next read of that pick
+/// refreshes it (#2754).
+#[test]
+fn closing_a_pick_leaves_the_calendar_saved_under_its_number() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let mirror = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").unwrap().clone();
+    let mut second = mirror.clone();
+    second.origin.id = "pf-meetings".into();
+    second.name = "Meetings".into();
+    s.mailbox.calendars.push(second);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-meetings".into(),
+        name: "Meetings".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox
+        .events
+        .insert(881, std::sync::Arc::new(mailcraft_model::Event { id: 881, calendar: mirror.id, title: "Shared".into(), ..Default::default() }));
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "the closed pick's row leaves: {:?}", s.mailbox.calendars);
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-meetings"), "the other pick's row stands: {:?}", s.mailbox.calendars);
+    assert!(
+        s.mailbox.events.values().any(|e| e.id == 881),
+        "what stands under the shared number may be the staying pick's: {:?}",
+        s.mailbox.events.keys().collect::<Vec<_>>()
+    );
+}
+
+/// The same for an address book saved under a number another book row shares: closing one book
+/// leaves the other row and the contacts under the number — membership alone doesn't say which
+/// book they sit in (#2754).
+#[test]
+fn closing_a_book_leaves_the_book_saved_under_its_number() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s.mailbox.contact_folders.iter().find(|f| f.remote == "pf-phones").unwrap().clone();
+    let mut second = book.clone();
+    second.remote = "pf-alumni".into();
+    second.name = "Alumni".into();
+    s.mailbox.contact_folders.push(second);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-alumni".into(),
+        name: "Alumni".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.remote != "pf-phones"), "the closed book's rows leave: {:?}", s.mailbox.contact_folders);
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-alumni"), "the other book's row stands: {:?}", s.mailbox.contact_folders);
+    assert!(
+        s.mailbox.contacts.values().any(|c| c.display_name == "Front desk"),
+        "the contacts under the shared number stay with it: {:?}",
+        s.mailbox.contacts.keys().collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn a_reload_that_makes_the_account_ineligible_drops_the_asked_for_listing() {
     let (mut s, account) = session();

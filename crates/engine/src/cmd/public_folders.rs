@@ -184,38 +184,44 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
-/// calendar and events, or its address book and contacts. How many events and contacts, and its name.
+/// calendar and events, or its address book and contacts. How many events and contacts, and its
+/// name. A row saved under a local number another row shares leaves alone with its data: what
+/// stands under that number may as well be the other row's (#2754).
 pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
     let owner = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
     // (Only calendars the server listed under the public group: an own calendar whose id happens
     // to match a public folder id of an earlier listing is not public data (#1270 review).)
-    let here: Vec<Id> = mb
-        .calendars
-        .iter()
-        .filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP)
-        .map(|c| c.id)
-        .collect();
-    let events = super::remote::forget_calendars(mb, &here);
+    let public = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+    let here: Vec<Id> = mb.calendars.iter().filter(|c| public(c)).map(|c| c.id).collect();
+    // (A damaged file can save two picked folders' calendars under one local number, and the
+    // repair leaves such a pair when the events name no account that tells the rows apart.
+    // Closing one pick then takes its row; the number and its cached events stand where another
+    // row keeps it — guessing which event belongs to which mirror would throw away the other
+    // pick's cache, and the next read of that pick refreshes it (#2754).)
+    let shared: std::collections::HashSet<Id> = mb.calendars.iter().filter(|c| here.contains(&c.id) && !public(c)).map(|c| c.id).collect();
+    let whole: Vec<Id> = here.iter().copied().filter(|n| !shared.contains(n)).collect();
+    let events = super::remote::forget_calendars(mb, &whole);
+    mb.calendars.retain(|c| !(public(c) && shared.contains(&c.id)));
     // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
-    let books: std::collections::HashSet<Id> = mb
-        .contact_folders
-        .iter()
-        .filter(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == id && f.id != 0)
-        .map(|f| f.id)
-        .collect();
+    let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
+    let books: Vec<Id> = mb.contact_folders.iter().filter(|f| book(f) && f.id != 0).map(|f| f.id).collect();
+    // (The same rule as the calendars: contacts under a number another book row keeps belong to
+    // that book as much as to this one (#2754).)
+    let shared_book: std::collections::HashSet<Id> = mb.contact_folders.iter().filter(|f| books.contains(&f.id) && !book(f)).map(|f| f.id).collect();
+    let whole_books: Vec<Id> = books.iter().copied().filter(|n| !shared_book.contains(n)).collect();
     // (Membership is the folder: a contact the file left without an origin still sits in the book
     // and leaves with it, where the origin's account alone would strand it as an
     // On-this-computer contact. Id 0 names no book — it is the local folder (#1270 review).)
-    let gone: Vec<Id> = mb.contacts.values().filter(|c| books.contains(&c.folder)).map(|c| c.id).collect();
+    let gone: Vec<Id> = mb.contacts.values().filter(|c| whole_books.contains(&c.folder)).map(|c| c.id).collect();
     let mut contacts = 0usize;
     for contact in gone {
         if mb.remove_contact(contact).is_ok() {
             contacts = contacts.saturating_add(1);
         }
     }
-    mb.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
+    mb.contact_folders.retain(|f| !book(f));
     Ok((events, contacts, name))
 }
 
