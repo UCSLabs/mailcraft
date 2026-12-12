@@ -30,6 +30,10 @@ pub struct Row {
     pub unread: usize,
     /// The group heading above this row, when it starts a group (`Today`, `Last Week`).
     pub group: Option<String>,
+    /// How that group is kept when it is collapsed ([`crate::Prefs::group_key`]): its kind and
+    /// its heading, so that two groups of the same heading are two groups (#2289).
+    #[serde(skip)]
+    pub group_key: Option<String>,
     /// Whether the heading is one of the owner's categories (to be drawn as spelt, never
     /// translated) and not a date, importance or one of the program's own (`Pinned`, no category).
     pub category: bool,
@@ -66,6 +70,7 @@ impl Row {
             others: Vec::new(),
             unread: usize::from(!m.read),
             group: None,
+            group_key: None,
             category: false,
             copy,
             under: None,
@@ -189,16 +194,27 @@ impl Heading {
             Heading::Words(w) => w.clone(),
         }
     }
+
+    /// How the group is kept when it is collapsed (#2289): the program's own Pinned group and
+    /// the date groups by their kind, the others by the arrangement that made them.
+    fn key(&self, sort: SortBy) -> String {
+        let kind = match self {
+            Heading::Date(_) => "date",
+            Heading::Pinned => "pinned",
+            Heading::Words(_) => sort.group_kind(),
+        };
+        crate::Prefs::group_key(kind, &self.label())
+    }
 }
 
-/// The heading of the group message `id` is under, as the list in view writes it, or nothing
-/// where that message is in no group (#929): arranged by subject or by size the rows after
-/// Pinned have no heading of their own, and the heading above them is another group's. This is
-/// the message's own heading; a row listed under an open conversation is shown under that
-/// conversation's instead, which is the caller's to resolve.
-pub(crate) fn heading_of(s: &Session, id: Id) -> Option<String> {
+/// The group message `id` is under, as the list in view keeps it when it is collapsed
+/// ([`crate::Prefs::group_key`]), or nothing where that message is in no group (#929): arranged
+/// by subject or by size the rows after Pinned have no heading of their own, and the heading
+/// above them is another group's. This is the message's own group; a row listed under an open
+/// conversation is shown under that conversation's instead, which is the caller's to resolve.
+pub(crate) fn group_of(s: &Session, id: Id) -> Option<String> {
     let m = s.mailbox.message(id)?;
-    heading(s, m, s.today()).as_ref().map(Heading::label)
+    heading(s, m, s.today()).map(|h| h.key(s.view.sort))
 }
 
 fn heading(s: &Session, m: &Message, today: Date) -> Option<Heading> {
@@ -562,6 +578,7 @@ pub(crate) fn listing(
             let heading = m.and_then(|m| heading(s, m, today));
             if heading != last {
                 row.group = heading.as_ref().map(Heading::label);
+                row.group_key = heading.as_ref().map(|h| h.key(s.view.sort));
                 if heading.is_none() {
                     no_heading.insert(i);
                 }
@@ -592,7 +609,7 @@ fn folded(s: &Session, rows: Vec<Row>, no_heading: &HashSet<usize>) -> Vec<Row> 
         if no_heading.contains(&i) {
             folding = false;
         }
-        if let Some(group) = &row.group {
+        if let Some(group) = &row.group_key {
             folding = s.prefs.is_collapsed(s.view.folder, group);
             if folding {
                 // A conversation's messages under it come with it (they are its members). The
@@ -793,6 +810,8 @@ fn by_category(s: &Session, shown: &[&Message], desc: bool) -> Vec<Row> {
         };
         let key = (fold(&label), category);
         if last.as_ref() != Some(&key) {
+            let kind = if m.pinned { "pinned" } else { SortBy::Categories.group_kind() };
+            row.group_key = Some(crate::Prefs::group_key(kind, &label));
             row.group = Some(label);
             row.category = category;
             last = Some(key);

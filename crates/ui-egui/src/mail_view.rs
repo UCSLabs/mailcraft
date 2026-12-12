@@ -335,10 +335,12 @@ fn group_heading(app: &mut MailApp, ui: &mut Ui, row: &Row, group: &str, gr: Rec
     ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(!folded));
     // A heading is the switch for its group and nothing else (#929): a click anywhere on it, by
     // the pointer or from the keyboard and a screen reader, turns it over. A double-click, as
-    // classic Outlook has it, turns it over once: the second press of it is left alone.
+    // classic Outlook has it, turns it over once: the second press of it is left alone. The
+    // heading names its group by its own row, not its words: the program's Pinned group and a
+    // sender called "Pinned" have the same heading (#2289).
     if resp.clicked() && !resp.double_clicked() {
         let id = if folded { "view.expandGroup" } else { "view.collapseGroup" };
-        let _ = app.run(id, json!({"group": group}));
+        let _ = app.run(id, json!({"id": row.id}));
     }
 }
 
