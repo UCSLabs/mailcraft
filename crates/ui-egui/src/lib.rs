@@ -3464,7 +3464,8 @@ impl MailApp {
                 self.ews_signed_in.remove(&before.id);
                 self.ews_certificate.remove(&before.id);
             } else if outgoing_key_changed {
-                self.forget_outgoing_secret(&before);
+                let kept = self.forget_outgoing_secret(&before);
+                self.tell_kept_back(kept);
                 self.outgoing_passwords.remove(&before.id);
             }
         }
@@ -3831,13 +3832,7 @@ impl MailApp {
                 if !on {
                     // Switched off: what was kept goes too.
                     let left = self.forget_every_secret();
-                    if !left.is_empty() {
-                        self.status(tln!(
-                            left.len(),
-                            "{n} remembered sign-in could not be removed from the credential store",
-                            "{n} remembered sign-ins could not be removed from the credential store"
-                        ));
-                    }
+                    self.tell_kept_back(Self::sign_ins_among(&left));
                 }
                 Ok(json!({"value": on}))
             }
@@ -4231,6 +4226,12 @@ impl MailApp {
                         // noted, for Remove all data.
                         let in_use = self.dav_keys_in_use();
                         self.ui.remembered_keys.retain(|key| !confirmed.contains(key) || in_use.contains(key));
+                        // One the store kept back (an earlier build's, on macOS) stays noted too,
+                        // and the owner is told.
+                        // (`started` already leaves out a name in use that wasn't refused; a refused
+                        // one is in use, and kept back is kept back.)
+                        let kept: Vec<String> = started.into_iter().filter(|key| !confirmed.contains(key)).collect();
+                        self.tell_kept_back(Self::sign_ins_among(&kept));
                     }
                 },
                 Err(std::sync::mpsc::TryRecvError::Empty) => waiting.push((receive, started)),
@@ -4311,7 +4312,13 @@ impl MailApp {
             return;
         }
         let key = Self::secret_key(kind, account);
-        let Some(store) = &self.services.secrets else { return };
+        let Some(store) = self.services.secrets.clone() else { return };
+        // Already kept, as it is: the store is not asked again. (Each sync's jobs hand back the
+        // account's refresh token; writing it each time cost a keychain question each time.)
+        if self.secret_cache.get(&key).is_some_and(|kept| kept == secret) {
+            self.index_secret_key(key);
+            return;
+        }
         match store.set(&key, secret) {
             Ok(()) => {
                 self.secret_cache.insert(key.clone(), secret.to_string());
@@ -4328,7 +4335,7 @@ impl MailApp {
     }
 
     /// Note the name of an entry put in the credential store (the name alone, in `ui.json`).
-    fn index_secret_key(&mut self, key: String) {
+    pub(crate) fn index_secret_key(&mut self, key: String) {
         // (A bound: a mailbox's accounts are few, and a file can't make this list grow.)
         if self.ui.remembered_keys.len() < 1000 && !self.ui.remembered_keys.contains(&key) {
             self.ui.remembered_keys.push(key);
@@ -4356,8 +4363,7 @@ impl MailApp {
         let Some(store) = &self.services.secrets else { return Vec::new() };
         let mut left = Vec::new();
         for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_some() {
+            if !Self::removed_from(&**store, &key) {
                 left.push(key);
             }
         }
@@ -4399,9 +4405,103 @@ impl MailApp {
         self.forget_secrets(a, false);
     }
 
+    /// Remove what the credential store keeps under `key`, and whether it all went: as the store
+    /// says of its removal (`remove`: macOS keeps, without asking, an item another build made that
+    /// this one may not remove, which a read afterwards needn't see) and as a read afterwards finds.
+    pub(crate) fn removed_from(store: &dyn SecretStore, key: &str) -> bool {
+        store.remove(key).is_ok() && matches!(store.read(key), Ok(None))
+    }
+
+    /// The sign-in a credential-store entry is for, as the owner counts them: an account's
+    /// password or refresh token is one sign-in whichever of its names it is kept under (as it is
+    /// now, from before secrets were bound to servers, without a pinned certificate); a calendar
+    /// server's password, and a subscribed calendar's address, each one of its own. (Two accounts
+    /// with one address count once: the count errs low, never high.)
+    fn sign_in_of(key: &str) -> &str {
+        let head = key.split('|').next().unwrap_or(key);
+        match head.split_once(':') {
+            // (The outgoing server's own password and an own identity provider's client secret
+            // are the same account's sign-in.)
+            Some(("password" | "refresh" | "smtp", address)) => address,
+            Some((kind, address)) if kind == mailcraft_host::secrets::OAUTH_CLIENT => address,
+            _ => key,
+        }
+    }
+
+    /// How many sign-ins the entries `keys` are for ([`Self::sign_in_of`]).
+    pub(crate) fn sign_ins_among<'a>(keys: impl IntoIterator<Item = &'a String>) -> usize {
+        keys.into_iter().map(|key| Self::sign_in_of(key)).collect::<std::collections::HashSet<_>>().len()
+    }
+
+    /// Tell the owner that the credential store kept back `sign_ins` remembered sign-ins it was
+    /// asked to remove (on macOS, one an earlier build made that this one may not remove).
+    pub(crate) fn tell_kept_back(&mut self, sign_ins: usize) {
+        if let Some(said) = Self::kept_back_said(sign_ins) {
+            self.status(said);
+        }
+    }
+
+    /// What the owner is told when the credential store kept back `sign_ins` remembered sign-ins.
+    fn kept_back_said(sign_ins: usize) -> Option<String> {
+        (sign_ins > 0).then(|| {
+            tln!(
+                sign_ins,
+                "{n} remembered sign-in could not be removed from the credential store",
+                "{n} remembered sign-ins could not be removed from the credential store"
+            )
+            .to_string()
+        })
+    }
+
+    /// `said`, followed by what [`Self::tell_kept_back`] would say: for a path that says something
+    /// of its own (a Send/Receive's summary, a sign-in's error), which the status bar would
+    /// otherwise put in place of the one or the other.
+    pub(crate) fn with_kept_back(said: impl Into<String>, sign_ins: usize) -> String {
+        let said = said.into();
+        match Self::kept_back_said(sign_ins) {
+            Some(kept) if said.is_empty() => kept,
+            Some(kept) => format!("{said} {kept}"),
+            None => said,
+        }
+    }
+
+    /// Forget what the credential store keeps under `keys`: the copies in memory, and the store's
+    /// entries, each as `remove` and a read afterwards say. A name whose entry went leaves the
+    /// settings; one the store kept back stays noted for a later removal. Gives how many sign-ins
+    /// the store kept back, for the caller to tell the owner ([`Self::tell_kept_back`], or
+    /// [`Self::with_kept_back`] beside what it says itself); none when the store couldn't be used
+    /// at all, which is told here instead.
+    #[must_use]
+    pub(crate) fn forget_keys(&mut self, keys: Vec<String>) -> usize {
+        for key in &keys {
+            self.secret_cache.remove(key);
+        }
+        let Some(store) = self.services.secrets.clone() else { return 0 };
+        let (mut gone, mut kept) = (Vec::new(), Vec::new());
+        for key in keys {
+            if Self::removed_from(&*store, &key) {
+                gone.push(key);
+            } else {
+                kept.push(key);
+            }
+        }
+        // (Taken here, the owner hears of it as `check_secret_store` would have said it.)
+        match store.take_trouble() {
+            Some(trouble) => {
+                self.note_secret_trouble(trouble);
+                0
+            }
+            None => {
+                self.ui.remembered_keys.retain(|key| !gone.contains(key));
+                Self::sign_ins_among(&kept)
+            }
+        }
+    }
+
     fn forget_secrets(&mut self, a: &mailcraft_model::Account, with_dav: bool) {
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
+        if self.services.secrets.is_none() {
+            return;
+        }
         let dav = if with_dav { Self::dav_secret_keys(a) } else { Vec::new() };
         // A read of the store under way brought these from before the forget: not taken in, as
         // `forget_dav_entries` has it (an Undo of the removal would otherwise bring them back).
@@ -4412,62 +4512,27 @@ impl MailApp {
             .into_iter()
             .flat_map(|kind| Self::secret_keys_of(kind, a))
             .chain(dav);
-        for key in named {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        for key in &gone {
-            self.secret_cache.remove(key);
-        }
-        // (Taken here, the owner hears of it as `check_secret_store` would have said it.)
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
-        }
+        let kept = self.forget_keys(named.collect());
+        self.tell_kept_back(kept);
     }
 
-    /// Forget only this account's rejected refresh grant, including the in-memory cache.
-    fn forget_account_refresh(&mut self, account: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("refresh", account);
-        for key in &keys {
-            self.secret_cache.remove(key);
-        }
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
-        }
+    /// Forget only this account's rejected refresh grant, including the in-memory cache. Part of
+    /// it the store kept back (an earlier build's, on macOS) would be read and tried again at the
+    /// next start: the owner is told.
+    /// Gives how many sign-ins the store kept back, for the caller to tell beside what it says.
+    #[must_use]
+    fn forget_account_refresh(&mut self, account: &mailcraft_model::Account) -> usize {
+        self.forget_keys(Self::secret_keys_of("refresh", account))
     }
 
     /// Forget only this account's outgoing (SMTP) password, including the in-memory cache, when
     /// the server names a different sign-in of its own (#1089). The account's own password is
     /// left alone.
-    fn forget_outgoing_secret(&mut self, a: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("smtp", a);
-        for key in &keys {
-            self.secret_cache.remove(key);
-        }
-        let Some(store) = &self.services.secrets else { return };
-        let mut gone = Vec::new();
-        for key in keys {
-            store.delete(&key);
-            if store.get(&key).is_none() {
-                gone.push(key);
-            }
-        }
-        match store.take_trouble() {
-            Some(trouble) => self.note_secret_trouble(trouble),
-            None => self.ui.remembered_keys.retain(|key| !gone.contains(key)),
-        }
+    /// Gives how many sign-ins the store kept back (on macOS, part an earlier build made), for the
+    /// caller to tell.
+    #[must_use]
+    fn forget_outgoing_secret(&mut self, a: &mailcraft_model::Account) -> usize {
+        self.forget_keys(Self::secret_keys_of("smtp", a))
     }
 
     /// The sign-in settings as the host should use them: an account that names no application id
@@ -4534,16 +4599,10 @@ impl MailApp {
     pub(crate) fn set_client_secret(&mut self, account: Id, secret: &str) {
         if secret.is_empty() {
             self.client_secrets.remove(&account);
+            // (The owner cleared it: what the store kept back of it is told, as for any removal.)
             if let Some(a) = self.session.mailbox.account(account).cloned() {
-                let keys = Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
-                for key in &keys {
-                    self.secret_cache.remove(key);
-                }
-                if let Some(store) = &self.services.secrets {
-                    for key in keys {
-                        store.delete(&key);
-                    }
-                }
+                let kept = self.forget_keys(Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a));
+                self.tell_kept_back(kept);
             }
             return;
         }
@@ -5874,7 +5933,7 @@ impl MailApp {
                 }
                 Err(e) => {
                     self.session.sync_status.clear();
-                    self.sign_in_came_to_nothing(account, &e, asked_for);
+                    self.sign_in_came_to_nothing(account, &e, asked_for, 0);
                 }
             }
             return;
@@ -5895,11 +5954,12 @@ impl MailApp {
                 // A confirmed revoked Google refresh grant is different from a closed browser,
                 // denied consent or transient network failure. Delete only this account's
                 // old key and in-memory tokens; a later owner-initiated sync opens the browser.
+                let mut kept = 0;
                 if e == approval::GOOGLE_REAUTH_REQUIRED
                     && let Some(saved) = self.session.mailbox.account(account).cloned()
                     && saved.oauth.as_ref().is_some_and(|oauth| oauth.provider == mailcraft_model::OAuthProvider::Google)
                 {
-                    self.forget_account_refresh(&saved);
+                    kept = self.forget_account_refresh(&saved);
                     self.tokens.remove(&account);
                 } else if let Some(tokens) = self.tokens.get_mut(&account) {
                     // A retry may renew the otherwise usable refresh grant. Never erase it
@@ -5910,7 +5970,8 @@ impl MailApp {
                 self.token_retried.remove(&account);
                 self.session.sync_status.clear();
                 self.note_sync_problems(account, std::slice::from_ref(&e), false);
-                self.sign_in_came_to_nothing(account, &e, asked_for);
+                // (What the store kept back of the rejected grant is said beside the error.)
+                self.sign_in_came_to_nothing(account, &e, asked_for, kept);
             }
         }
     }
@@ -5948,13 +6009,15 @@ impl MailApp {
     /// has just come back from a page of Microsoft's that said no, and is not left with a line
     /// at the foot of the window. Never for a sign-in nobody asked for, and never over another
     /// dialog.
-    fn sign_in_came_to_nothing(&mut self, account: Id, error: &str, asked_for: bool) {
+    /// `kept`: sign-ins the credential store kept back of what was forgotten on the way
+    /// ([`Self::with_kept_back`]), said after the error.
+    fn sign_in_came_to_nothing(&mut self, account: Id, error: &str, asked_for: bool, kept: usize) {
         log::warn!("sign-in, account {account}: ended without signing in ({:?})", approval::SignInEnd::of(error));
         if approval::SignInEnd::of(error) == approval::SignInEnd::Approval && asked_for && self.dialog.is_none() {
             let dialog = dialogs::Dialog::open("account", self, &json!({"id": account, "page": "approval"}));
             self.set_dialog(dialog);
         }
-        self.status(tl!(error));
+        self.status(Self::with_kept_back(tl!(error), kept));
     }
 
     /// Whether the last Send/Receive of any account had problems.
@@ -6315,6 +6378,9 @@ impl MailApp {
             // password that run used, for the sign-in it used; one saved in Account Settings while
             // it was under way is newer and is kept.
             let outgoing = totals.smtp_auth_refused == Some(true);
+            // Sign-ins the store kept back of what is forgotten here: said with the summary below,
+            // which would otherwise take the status bar's place.
+            let mut kept_back = 0;
             if outgoing {
                 let same = self
                     .sync_outgoing_password
@@ -6322,9 +6388,8 @@ impl MailApp {
                     .is_some_and(|(key, used)| smtp_key.as_ref() == Some(key) && self.outgoing_passwords.get(&account) == Some(used));
                 if same {
                     self.outgoing_passwords.remove(&account);
-                    if let (Some(store), Some(key)) = (&self.services.secrets, &smtp_key) {
-                        store.delete(key);
-                        self.secret_cache.remove(key);
+                    if let Some(key) = smtp_key.clone() {
+                        kept_back += self.forget_keys(vec![key]);
                     }
                 }
             }
@@ -6338,10 +6403,10 @@ impl MailApp {
                 // next try renews it (the refresh token stays for that).
                 if !outgoing || own_outgoing {
                     self.passwords.remove(&account);
-                    if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-                        let key = Self::secret_key("password", a);
-                        store.delete(&key);
-                        self.secret_cache.remove(&key);
+                    // (Part of it the store kept back would be read and tried again at the next
+                    // start: the owner is told, as for any removal.)
+                    if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
+                        kept_back += self.forget_keys(vec![key]);
                     }
                     // (Kept for a run called off to go on after this Send/Receive's one renewal: the
                     // run that goes on uses it rather than renewing a second time, #1844 review.)
@@ -6371,7 +6436,7 @@ impl MailApp {
                 }
             }
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
-            self.status(summary);
+            self.status(Self::with_kept_back(summary, kept_back));
             self.note_pushed(account);
             self.graph_switch_after_sync(account, totals.errors.is_empty() && !totals.stopped);
             // (Not after the owner stopped the run.)
