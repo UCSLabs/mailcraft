@@ -17903,8 +17903,8 @@ msgstr "Elemente trimise"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Trimisă așa cum este scrisă, fără nimic care rulează sau urmărește. Imaginile vin de la adresa lor web, iar programele destinatarilor decid dacă le încarcă. Un mesaj pe care îl scrieți arată o copie mai simplă a acestei semnături; dacă o editați acolo, se trimite acea copie."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Este trimisă așa cum a fost scrisă, fără conținut executabil sau de urmărire. Sunt incluse cel mult 32 de imagini PNG, JPEG, GIF sau WebP încorporate; imaginile suplimentare sau neacceptate sunt omise. Programele destinatarilor decid dacă încarcă imaginile de pe web. Editarea semnăturii ca text trimite în schimb o copie simplificată."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -32852,6 +32852,9 @@ msgstr "−Linii"
 #~ msgid "Outlook"
 #~ msgstr "Outlook"
 
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Trimisă așa cum este scrisă, fără nimic care rulează sau urmărește. Imaginile vin de la adresa lor web, iar programele destinatarilor decid dacă le încarcă. Un mesaj pe care îl scrieți arată o copie mai simplă a acestei semnături; dacă o editați acolo, se trimite acea copie."
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Acest dosar conține doar dosarele altor persoane: mesajele și dosarele noi merg în dosarele din interiorul lui"
 
@@ -32894,6 +32897,7 @@ msgstr "−Linii"
 #~ msgstr[1] "Se imprimă {n} pagini pe {printer}. Se tipăresc doar primele {n} pagini: restul este omis"
 #~ msgstr[2] "Se imprimă {n} de pagini pe {printer}. Se tipăresc doar primele {n} de pagini: restul este omis"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Mai erau și text și fișiere care nu erau criptate și pe care nu le-a semnat nimeni. Nu sunt afișate aici."
 

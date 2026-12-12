@@ -17845,8 +17845,8 @@ msgstr "送信済みアイテム"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "書いたとおりに送信され、実行されるものや追跡するものは含まれません。画像は Web アドレスから読み込まれ、読み込むかどうかは受信者のプログラムが決めます。メッセージの作成画面では、この署名の簡易版が表示されます。そこで編集すると、その版が代わりに送信されます。"
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "実行や追跡を行う内容を除き、記述したとおりに送信されます。埋め込みの PNG、JPEG、GIF、WebP 画像を最大32枚含めます。上限を超える画像や未対応の画像は省略されます。Web 上の画像を読み込むかどうかは受信者のソフトウェアが判断します。署名をテキストとして編集すると、代わりに簡略化したコピーが送信されます。"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -32440,6 +32440,9 @@ msgstr "−行"
 #~ msgid "Outlook"
 #~ msgstr "Outlook"
 
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "書いたとおりに送信され、実行されるものや追跡するものは含まれません。画像は Web アドレスから読み込まれ、読み込むかどうかは受信者のプログラムが決めます。メッセージの作成画面では、この署名の簡易版が表示されます。そこで編集すると、その版が代わりに送信されます。"
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
 
@@ -32480,6 +32483,7 @@ msgstr "−行"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
 #~ msgstr[0] "{printer} で {n} ページを印刷しています。最初の{n}ページだけが印刷されます。残りは省かれます"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "暗号化されておらず、誰も署名していないテキストとファイルもありました。ここには表示されません。"
 

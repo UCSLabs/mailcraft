@@ -17836,8 +17836,8 @@ msgstr "已发送邮件"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "按原样发送，不包含可运行内容或跟踪内容。图片来自其网络地址，由收件人的程序决定是否加载。您撰写的邮件显示此签名的简化副本；如果您在邮件中编辑该副本，发送时将使用编辑后的版本。"
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "按原样发送，不包含可执行或跟踪内容。最多包含 32 张嵌入的 PNG、JPEG、GIF 或 WebP 图片；超出数量或不支持的图片将被省略。是否加载网络图片由收件人的程序决定。将签名作为文本编辑时，会改为发送简化副本。"
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -32435,6 +32435,9 @@ msgstr "−行"
 #~ msgid "Outlook"
 #~ msgstr "Outlook"
 
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "按原样发送，不包含可运行内容或跟踪内容。图片来自其网络地址，由收件人的程序决定是否加载。您撰写的邮件显示此签名的简化副本；如果您在邮件中编辑该副本，发送时将使用编辑后的版本。"
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "此文件夹只包含其他人的文件夹：邮件和新文件夹应放入其中的文件夹"
 
@@ -32475,6 +32478,7 @@ msgstr "−行"
 #~ msgid_plural "Printing {n} pages on {printer}. Only the first {n} pages are printed: the rest is left out"
 #~ msgstr[0] "正在 {printer} 上打印 {n} 页。仅打印前 {n} 页：其余部分被省略"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "其中还有未加密且无人签名的文本和文件。此处不显示。"
 

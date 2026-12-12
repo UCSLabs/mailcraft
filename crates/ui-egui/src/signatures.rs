@@ -378,7 +378,7 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
     }
     ui.label(
         egui::RichText::new(tl!(
-            "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+            "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
         ))
         .font(regular(11.5))
         .color(t.text_dim),
@@ -562,8 +562,17 @@ fn details_form(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.data_mut(|d| d.insert_temp(key, form));
 }
 
-/// A sample reply in which the signature is shown as recipients see it, and its plain-text form
-/// (S15). It follows the window's light or dark.
+/// An HTML signature as it is sent, with embedded pictures in its own inline parts.
+pub(crate) fn html_message(html: &str) -> mailcraft_model::Message {
+    html_message_with_parts(html, &[])
+}
+
+pub(crate) fn html_message_with_parts(html: &str, parts: &[mailcraft_model::Attachment]) -> mailcraft_model::Message {
+    let (html, mut attachments) = mailcraft_engine::mime::rich::html_signature_parts(html, &|n| format!("sig-{n}.html@preview.invalid"));
+    attachments.extend_from_slice(parts);
+    mailcraft_model::Message { body: mailcraft_model::Body { text: String::new(), html: Some(html) }, attachments, ..Default::default() }
+}
+
 /// A message that is only `html`, with `pictures` as its own pictures, each at the `cid:` that
 /// `cid` names: what the reading pane draws for a signature that is not in a message yet.
 pub(crate) fn message_of(
@@ -586,6 +595,8 @@ pub(crate) fn message_of(
     }
 }
 
+/// A sample reply in which the signature is shown as recipients see it, and its plain-text form.
+/// It follows the window's light or dark.
 fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let Some(e) = app.session.signature_edit.as_ref() else { return };
     let mut sig = e.signature.clone();
@@ -620,9 +631,14 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         None => {
             let cid = |p: &mailcraft_model::signature::Picture| format!("sig-{}@preview.invalid", p.id);
             // An HTML signature as it is sent: cleaned.
-            let signature = sig.html().map_or_else(|| mailcraft_engine::mime::rich::signature_html(&sig, &cid), mailcraft_engine::html::quotable);
-            let html = format!("<p>{}</p>\r\n{signature}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
-            let m = std::sync::Arc::new(message_of(html, sig.pictures(), cid));
+            let mut message = match sig.html() {
+                Some(html) => html_message(html),
+                None => message_of(mailcraft_engine::mime::rich::signature_html(&sig, &cid), sig.pictures(), cid),
+            };
+            if let Some(html) = &mut message.body.html {
+                *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
+            }
+            let m = std::sync::Arc::new(message);
             ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone())));
             m
         }

@@ -17855,8 +17855,8 @@ msgstr "Elementos enviados"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Se envía tal como está escrita, sin nada que se ejecute ni rastree. Las imágenes vienen de su dirección web, y los programas de los destinatarios deciden si las cargan. Un mensaje que escriba muestra una copia más simple de esta firma; si la edita allí, se envía esa copia."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Se envía tal como está escrita, sin contenido que se ejecute ni rastree. Se incluyen hasta 32 imágenes PNG, JPEG, GIF o WebP incrustadas; se omiten las adicionales o no compatibles. Los programas de los destinatarios deciden si cargan imágenes de la web. Al editar la firma como texto, se envía una copia simplificada."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -32612,6 +32612,9 @@ msgstr "−Líneas"
 #~ msgid "Outlook"
 #~ msgstr "Outlook"
 
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Se envía tal como está escrita, sin nada que se ejecute ni rastree. Las imágenes vienen de su dirección web, y los programas de los destinatarios deciden si las cargan. Un mensaje que escriba muestra una copia más simple de esta firma; si la edita allí, se envía esa copia."
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Esta carpeta solo contiene carpetas de otras personas: el correo y las carpetas nuevas van en las carpetas que hay dentro"
 
@@ -32653,6 +32656,7 @@ msgstr "−Líneas"
 #~ msgstr[0] "Imprimiendo {n} página en {printer}. Solo se imprime la primera página: el resto se omite"
 #~ msgstr[1] "Imprimiendo {n} páginas en {printer}. Solo se imprimen las primeras {n} páginas: el resto se omite"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "También había texto y archivos que no estaban cifrados y que nadie firmó. No se muestran aquí."
 

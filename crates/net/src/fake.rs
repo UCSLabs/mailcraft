@@ -330,6 +330,10 @@ pub(crate) struct ImapWorld {
     pub(crate) uidplus: bool,
     /// What separates the levels of a mailbox name; `/` when not set.
     pub(crate) delimiter: Option<char>,
+    /// Give the special-use flags (RFC 6154: `\Sent`, `\Trash`, `\Junk`…) only to a LIST that
+    /// asks for them (`RETURN (SPECIAL-USE)`), as the RFC lets a server do: a plain LIST shows
+    /// the mailboxes without them.
+    pub(crate) special_use_on_request: bool,
     /// Answer NO to the download of this UID.
     pub(crate) refuse_uid: Option<u32>,
     /// Hang up instead of answering the download of this UID.
@@ -468,8 +472,9 @@ pub(crate) struct SmtpWorld {
     pub(crate) offer_starttls: bool,
     /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
     pub(crate) offer_dsn: bool,
-    /// Refuse any EHLO or HELO that names a host rather than an address literal (`550 Bad HELO`, #2632).
-    pub(crate) refuse_named_hello: bool,
+    /// What to answer any EHLO or HELO that names a host rather than an address literal, in place
+    /// of taking it (`550 Bad HELO`, #2632).
+    pub(crate) refuse_named_hello: String,
     /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
     /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
@@ -885,8 +890,15 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             _ if !signed_in => reply.extend(format!("{tag} BAD sign in first\r\n").bytes()),
             "LIST" => {
                 let delimiter = world.delimiter.unwrap_or('/');
+                let asked = args.to_ascii_uppercase().contains("RETURN (SPECIAL-USE)");
                 for mailbox in &world.mailboxes {
-                    reply.extend(format!("* LIST ({}) \"{delimiter}\" {}\r\n", mailbox.flags, quote(&mailbox.raw)).bytes());
+                    let flags = if world.special_use_on_request && !asked {
+                        let special = ["\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Trash"];
+                        mailbox.flags.split_whitespace().filter(|f| !special.iter().any(|s| f.eq_ignore_ascii_case(s))).collect::<Vec<_>>().join(" ")
+                    } else {
+                        mailbox.flags.clone()
+                    };
+                    reply.extend(format!("* LIST ({flags}) \"{delimiter}\" {}\r\n", quote(&mailbox.raw)).bytes());
                 }
                 reply.extend(format!("{tag} OK done\r\n").bytes());
             }
@@ -1296,8 +1308,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
         let mut world = shared.lock().unwrap();
         world.log.push(line.clone());
         let greeting = upper.strip_prefix("EHLO ").or_else(|| upper.strip_prefix("HELO "));
-        let reply = if world.refuse_named_hello && greeting.is_some_and(|name| !name.starts_with('[')) {
-            "550 Bad HELO - Host impersonating domain name".to_string()
+        let reply = if !world.refuse_named_hello.is_empty() && greeting.is_some_and(|name| !name.starts_with('[')) {
+            world.refuse_named_hello.clone()
         } else if upper.starts_with("EHLO") {
             let mut mechanisms: Vec<&str> = Vec::new();
             if world.auth {

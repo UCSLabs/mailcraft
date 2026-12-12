@@ -3536,3 +3536,6 @@ fn checking_an_account_uses_the_outgoing_servers_own_password() {
     assert!(said.contains("This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."), "{said}");
     assert!(!said.contains("GNOME"), "{said}");
 }
+
+#[path = "special_folders_tests.rs"]
+mod special_folders;
