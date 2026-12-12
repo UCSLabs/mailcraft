@@ -116,6 +116,41 @@ jobs:
           toolchain: 1.98.1
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
+      # The hosted Windows runner's workspace is on its ReFS build volume. Use Cargo's
+      # existing target directory there so the Rust cache still restores the same path.
+      - name: Optimize Windows test builds
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $hostTarget = 'x86_64-pc-windows-msvc'
+          $linker = Join-Path (rustc --print sysroot) "lib/rustlib/$hostTarget/bin/rust-lld.exe"
+          if (!(Test-Path -LiteralPath $linker -PathType Leaf)) {
+            throw "The Windows Rust toolchain does not contain rust-lld: $linker"
+          }
+          "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$linker" >> $env:GITHUB_ENV
+          # Faster CI builds at the cost of source line numbers in backtraces.
+          "CARGO_PROFILE_DEV_DEBUG=0" >> $env:GITHUB_ENV
+          "CARGO_PROFILE_TEST_DEBUG=0" >> $env:GITHUB_ENV
+
+          $target = Join-Path $env:GITHUB_WORKSPACE 'target'
+          $drive = (Split-Path -Qualifier $target).TrimEnd(':')
+          $volume = Get-Volume -DriveLetter $drive
+          Write-Host "Cargo target: $target ($($volume.FileSystem))"
+          # Limit the exclusion to generated build output on this ephemeral runner.
+          # A runner image may disable Defender or block local preferences.
+          try {
+            if ((Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled) {
+              Add-MpPreference -ExclusionPath $target -ErrorAction Stop
+              if ((Get-MpPreference -ErrorAction Stop).ExclusionPath -notcontains $target) {
+                throw 'The target exclusion was not applied.'
+              }
+              Write-Host 'Defender target exclusion applied.'
+            } else {
+              Write-Host 'Defender real-time protection is disabled.'
+            }
+          } catch {
+            Write-Warning "Defender target exclusion unavailable: $_"
+          }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # Pull requests read main's cache but don't write their own: a cache per PR fills the
         # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all).
