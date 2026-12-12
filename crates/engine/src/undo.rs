@@ -83,6 +83,10 @@ pub(crate) struct Touched {
     /// The events it made, changed or took away, and those whose changes waiting to go to their
     /// servers it added, changed or took away (#1674): an undo puts back only those.
     changed_events: BTreeSet<Id>,
+    /// The calendars it took away, each known by the account and the server id it came from: an
+    /// undo brings one back empty as well as with its events, and the trim that makes room for a
+    /// public calendar must not evict what the undo is restoring (#1270 review).
+    removed_calendars: HashSet<(Id, String)>,
 }
 
 /// What a change did to one account's own list of categories (#661): each category it made,
@@ -103,11 +107,26 @@ impl Touched {
         self.changed_events.contains(&id)
     }
 
+    /// Whether the step took this server's calendar away: the undo brings it back empty as well
+    /// as with its events, and it may not be the one to give up its place for another (#1270
+    /// review).
+    pub(crate) fn holds_calendar(&self, account: Id, id: &str) -> bool {
+        self.removed_calendars.contains(&(account, id.to_string()))
+    }
+
     /// A step that changed exactly these events, for tests of what an undo puts back.
     #[cfg(test)]
     pub(crate) fn with_events(events: &[Id]) -> Touched {
         let mut t = Touched::default();
         t.changed_events.extend(events.iter().copied());
+        t
+    }
+
+    /// A step that took exactly these calendars away, for the same.
+    #[cfg(test)]
+    pub(crate) fn with_calendars(calendars: &[(Id, &str)]) -> Touched {
+        let mut t = Touched::default();
+        t.removed_calendars.extend(calendars.iter().map(|(account, id)| (*account, (*id).to_string())));
         t
     }
 
@@ -325,6 +344,16 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
         let told = |id: &Id| after.events.get(id).is_some_and(|e| waiting.contains(&(*id, e.origin.id.as_str())));
         t.told_events = t.event_categories.keys().filter(|id| told(id)).copied().collect();
     }
+    // The calendars it took away, each known by the account and the server id it came from (the
+    // local number a damaged file gave twice is no identity): the undo brings each one back,
+    // empty as well as with its events, and the trim must not evict it for another's room.
+    let kept_cals: HashSet<(Id, String)> = after.calendars.iter().map(|c| (c.origin.account, c.origin.id.clone())).collect();
+    t.removed_calendars = before
+        .calendars
+        .iter()
+        .filter(|c| !kept_cals.contains(&(c.origin.account, c.origin.id.clone())))
+        .map(|c| (c.origin.account, c.origin.id.clone()))
+        .collect();
     for b in &before.folders {
         match after.folder(b.id) {
             Some(a) if a == b => {}
@@ -944,7 +973,7 @@ pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id
     // [`events_stay`] keeps the event with it (#1270 review).)
     if !touched.changed_events.contains(&id)
         && then.calendar(e.calendar).is_none()
-        && crate::cmd::public_folders::staying_calendars(then, now).iter().any(|c| c.id == e.calendar)
+        && crate::cmd::public_folders::staying_calendars(then, now, touched).iter().any(|c| c.id == e.calendar)
     {
         return false;
     }

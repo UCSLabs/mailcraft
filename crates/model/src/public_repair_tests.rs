@@ -582,6 +582,58 @@ fn an_edit_saved_on_a_public_appointment_goes_with_its_removed_mirror() {
     assert!(mb.event_changes.is_empty(), "and the phantom edit goes with it rather than ride on as an upload attempt");
 }
 
+/// Changes to a mirror that kept no server copy of the appointment — a saved forward without
+/// its base, and a queued deletion the file still holds the appointment for — are recognised by
+/// the appointment itself, so the queue is filtered while the mirror's appointments still stand.
+/// Filtered after they leave, such a change would ride on: the forward stuck forever, and the
+/// deletion past every check the removed calendar used to be (#1270 review).
+#[test]
+fn baseless_changes_are_dropped_while_the_mirrors_appointments_can_still_recognise_them() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    // (An in-range account: nothing here renumbers, so each change names its account plainly.)
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let origin = |id: &str| Origin { account: 7, id: id.into(), ..Default::default() };
+    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: 46, origin: origin("e-90"), ..Default::default() }));
+    mb.events.insert(91, std::sync::Arc::new(Event { id: 91, calendar: 46, origin: origin("e-91"), ..Default::default() }));
+    mb.events.insert(92, std::sync::Arc::new(Event { id: 92, calendar: 47, origin: origin("e-92"), ..Default::default() }));
+    mb.event_changes.push(EventChange { account: 7, kind: EventChangeKind::Create, event: 90, base: None, ..Default::default() });
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 91,
+        remote: "e-91".into(),
+        base: None,
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "e-92".into(),
+        base: None,
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendar(46).is_none(), "the unpicked mirror goes");
+    assert!(mb.event(90).is_none() && mb.event(91).is_none(), "and its cached appointments with it");
+    let left: Vec<Id> = mb.event_changes.iter().map(|c| c.event).collect();
+    assert_eq!(left, [92], "the two baseless changes were recognised while their appointments stood; the ordinary calendar's deletion waits on");
+}
+
 /// The contacts of a book that moves with its renumbered account name that account in their
 /// origin too, as the book does (#1365 review).
 #[test]
@@ -1203,7 +1255,9 @@ fn an_orphan_avoids_a_public_mirror_whose_account_is_gone() {
 /// Two picked calendars may share one local number while each stands under its own damaged
 /// account: after repair renumbers both accounts, every cached event follows its own calendar's
 /// account — the second calendar's remap must not overwrite the first's, or the first's events
-/// keep naming the abandoned number and come back as second copies (#1270 review).
+/// keep naming the abandoned number and come back as second copies. And the shared number is
+/// split between them: the engine forgets calendars by that number, so one number for both
+/// mirrors would make closing Ada's pick empty Bob's cache too (#1270 review).
 #[test]
 fn two_calendars_sharing_a_number_each_take_their_own_account_s_remap() {
     let mut mb = Mailbox::default();
@@ -1236,6 +1290,15 @@ fn two_calendars_sharing_a_number_each_take_their_own_account_s_remap() {
     assert!(bob != ALSO_OUT_OF_RANGE && bob < ALSO_OUT_OF_RANGE, "and so the second: {bob}");
     assert_eq!(mb.event(ea).expect("the first event stands").origin.account, ada, "its event follows its own account");
     assert_eq!(mb.event(eb).expect("the second event stands").origin.account, bob, "and the second's remap didn't overwrite the first");
-    assert!(mb.calendars.iter().any(|c| c.id == 40 && c.origin.account == ada), "both mirrors stand, each under its own account");
-    assert!(mb.calendars.iter().any(|c| c.id == 40 && c.origin.account == bob), "under the shared number, one number two accounts");
+    let ada_cal = mb.calendars.iter().find(|c| c.origin.account == ada).expect("the first mirror stands").id;
+    let bob_cal = mb.calendars.iter().find(|c| c.origin.account == bob).expect("the second mirror stands").id;
+    assert_ne!(ada_cal, bob_cal, "the shared number was split: forgetting one pick's calendar leaves the other's");
+    assert_eq!(mb.event(ea).expect("the first event stands").calendar, ada_cal, "and each event was filed onto its own calendar");
+    assert_eq!(mb.event(eb).expect("the second event stands").calendar, bob_cal, "under the number its own calendar now holds");
+    // (What closing a pick does: forget by the calendar's own number. With the numbers split
+    // there is one calendar and one set of cached events under each — Bob's mirror and its
+    // appointment stand when Ada's pick is closed (#1270 review).)
+    mb.calendars.retain(|c| c.id != ada_cal);
+    let live: Vec<Id> = mb.events.iter().filter(|(_, e)| mb.calendars.iter().any(|c| c.id == e.calendar)).map(|(id, _)| *id).collect();
+    assert_eq!(live, [eb], "the other mirror keeps exactly its own cache");
 }

@@ -1575,6 +1575,15 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         download.events.extend(kept);
+        // (A kind change told from the listing's read is the id's answer only while the stretch
+        // didn't bring it: a single that moved into the stretch between the two reads stands
+        // here as this download's own newer copy, and the earlier removal must not take that
+        // copy back — the merge would apply it and delete it again. One that stayed outside
+        // keeps its removal (#1270 review).)
+        if !download.gone.is_empty() {
+            let held: std::collections::HashSet<&str> = download.events.iter().map(|event| event.id.as_str()).collect();
+            download.gone.retain(|id| !held.contains(id.as_str()));
+        }
         cap_download(&mut download);
         Ok(download)
     }

@@ -4690,21 +4690,18 @@ impl Mailbox {
         let removed: HashSet<Id> = self.calendars.iter().filter(|c| is_gone(c)).map(|c| c.id).collect();
         if !removed.is_empty() {
             let surviving: HashSet<Id> = self.calendars.iter().filter(|c| !is_gone(c)).map(|c| c.id).collect();
-            let events: Vec<Id> =
-                self.events.values().filter(|e| removed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
-            for id in events {
-                let _ = self.remove_event(id);
-            }
             // (A queued change to one of these mirrors would outlive the calendar that says it
             // isn't the owner's to send: the rights check at send time finds no mirror to stop
             // it, and a saved deletion would go to the server for an appointment the mirror no
             // longer keeps. While the mirror stands is the moment its changes can still be
-            // recognised as its own — they go with it, and ordinary calendars' changes stay
-            // queued (#1270 review).)
+            // recognised as its own — the queue is filtered before the mirror's events leave, so
+            // a change naming a live event of the mirror is recognised even without its kept
+            // copy — they go with the mirror, and ordinary calendars' changes stay queued
+            // (#1270 review).)
             let before = self.event_changes.len();
             self.event_changes.retain(|change| {
                 // (Where a calendar of the same id survived, a change naming it can't be told
-                // from the survivor's own and stays — the same rule the events above follow.)
+                // from the survivor's own and stays — the same rule the events below follow.)
                 let in_mirror = |e: &crate::calendar::Event| {
                     removed.contains(&e.calendar) && !surviving.contains(&e.calendar) && e.origin.account == change.account
                 };
@@ -4713,6 +4710,11 @@ impl Mailbox {
                 !(shown || saved)
             });
             let dropped = before - self.event_changes.len();
+            let events: Vec<Id> =
+                self.events.values().filter(|e| removed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+            for id in events {
+                let _ = self.remove_event(id);
+            }
             self.calendars.retain(|c| !is_gone(c));
             fixed.push("calendars of public folders no longer shown removed".into());
             if dropped > 0 {
@@ -6788,6 +6790,73 @@ impl Mailbox {
                     }
                 }
             }
+        }
+        // (Two calendars saved under one number: the engine opens and forgets a calendar by that
+        // number, so closing one of the picks would empty both calendars and their cached events.
+        // Where the account each cached event names picks out exactly one of the calendars under
+        // the number — every event accounted for, and no two of them naming one account — the
+        // split is told: the first keeps the number and each later one moves to a free number
+        // with its events. Where an event leaves the question open the number stands: a wrong
+        // split would file appointments onto the wrong mirror (#1270 review).)
+        let mut cal_count: HashMap<Id, usize> = HashMap::new();
+        for c in &self.calendars {
+            if c.id != 0 {
+                *cal_count.entry(c.id).or_default() += 1;
+            }
+        }
+        let mut shared: Vec<Id> = cal_count.iter().filter(|(_, n)| **n > 1).map(|(number, _)| *number).collect();
+        shared.sort_unstable();
+        let mut split: HashMap<(Id, Id), Id> = HashMap::new();
+        for number in shared {
+            let cals: Vec<(usize, Id)> =
+                self.calendars.iter().enumerate().filter(|(_, c)| c.id == number).map(|(i, c)| (i, c.origin.account)).collect();
+            let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
+            let told_apart =
+                accounts.len() == cals.len() && self.events.values().filter(|e| e.calendar == number).all(|e| accounts.contains(&e.origin.account));
+            if !told_apart {
+                continue;
+            }
+            let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
+            for (place, account) in cals.iter().skip(1) {
+                while self.next_id < Id::MAX
+                    && (used.contains(&self.next_id) || bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id))
+                {
+                    self.next_id = self.next_id.saturating_add(1);
+                }
+                if self.next_id == Id::MAX {
+                    break;
+                }
+                let fresh = self.next_id;
+                self.next_id = self.next_id.saturating_add(1);
+                used.insert(fresh);
+                self.calendars[*place].id = fresh;
+                split.insert((number, *account), fresh);
+            }
+        }
+        if !split.is_empty() {
+            for e in self.events.values_mut() {
+                if let Some(new) = split.get(&(e.calendar, e.origin.account)) {
+                    Arc::make_mut(e).calendar = *new;
+                }
+            }
+            // (The copies a queued change and a deletion check keep name their calendar by the
+            // number the file saved too — the same rewrites the out-of-range calendars get
+            // above, keyed by account so each side of the split follows its own calendar.)
+            for c in &mut self.event_changes {
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = split.get(&(base.calendar, base.origin.account))
+                {
+                    base.calendar = *new;
+                }
+            }
+            for check in &mut self.event_checks {
+                if let Some(base) = check.base.as_mut()
+                    && let Some(new) = split.get(&(base.calendar, base.origin.account))
+                {
+                    base.calendar = *new;
+                }
+            }
+            fixed.push("a calendar number held by two calendars split between them".into());
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
         // password may go to (#209).

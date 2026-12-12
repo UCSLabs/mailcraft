@@ -75,5 +75,9 @@ fn a_replica_answer_only_routes_the_folder_it_names() {
     let swapped = Reply::parse(envelope(message("pf-b") + &message("pf-a")).as_bytes()).unwrap();
     assert_eq!(read_replicas(&swapped, &asked).unwrap(), [None, None], "an answer never names the folder its place would give it");
     let unknown = Reply::parse(envelope(message("pf-c") + &message("pf-b")).as_bytes()).unwrap();
-    assert_eq!(read_replicas(&unknown, &asked).unwrap(), [None, guid], "the folder that was named keeps its route, the other waits unrouted");
+    assert_eq!(read_replicas(&unknown, &asked).unwrap(), [None, guid.clone()], "the folder that was named keeps its route, the other waits unrouted");
+    // (EWS ids are case-sensitive: an answer naming the asked id in another case names some
+    // other folder, and that mailbox must not route this one (#1270 review).)
+    let other_case = Reply::parse(envelope(message("PF-A") + &message("pf-b")).as_bytes()).unwrap();
+    assert_eq!(read_replicas(&other_case, &asked).unwrap(), [None, guid], "an id differing only in case is not the id that was asked");
 }

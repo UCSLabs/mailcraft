@@ -309,6 +309,11 @@ fn recipients(v: &Value) -> Result<Vec<Address>, CmdError> {
 fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
+    // (A public folder's calendar is only read: no people make this possible, so it is said
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).)
+    if super::kept_by(s, &event).is_some() && crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+    }
     let to = recipients(v)?;
     if p::bool(v, "send") != Some(true) {
         let who = if to.len() == 1 { "1 person".to_string() } else { format!("{} people", to.len()) };
@@ -329,10 +334,6 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
             Part::One(day) => Some(day),
             Part::Series => None,
         };
-        // (A public folder's calendar is only read: the forward would wait and never be sent.)
-        if crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
-            return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
-        }
         remote::note_forward(s, &event, day, to.clone(), &note)?;
         return Ok(json!({"id": id, "to": to.len(), "onServer": true}));
     }

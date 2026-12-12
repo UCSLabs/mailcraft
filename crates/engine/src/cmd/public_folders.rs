@@ -464,11 +464,23 @@ fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
     !shown && c.origin.is_remote() && !now.calendars.iter().any(|n| n.origin.account == c.origin.account && n.origin.id == c.origin.id)
 }
 
+/// A calendar removed since whose place a returning public calendar may take: never one the
+/// step being undone itself took away — the undo brings that one back, empty as well as with
+/// its events, and evicting it would eat what the undo restores — and never one whose events
+/// the step touched: the merge restores those, and an event whose calendar was forgotten is
+/// dropped (#1270 review).
+fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched, c: &Calendar) -> bool {
+    removed_since(then, c, now)
+        && !touched.holds_calendar(c.origin.account, &c.origin.id)
+        && !then.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id))
+}
+
 /// The shown public folders' calendars of `now` that going back to `then` keeps, as far as the
-/// calendar table has room: one removed since gives up its place, and without one the public
+/// calendar table has room: one removed since gives up its place — never one the step itself
+/// removed or whose events it touched, which the undo is restoring — and without one the public
 /// calendar waits for the next run. The undo and its preview both go by this.
-pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a Calendar> {
-    let freed = then.calendars.iter().filter(|c| removed_since(then, c, now)).count();
+pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox, touched: &crate::undo::Touched) -> Vec<&'a Calendar> {
+    let freed = then.calendars.iter().filter(|c| place_free(then, now, touched, c)).count();
     let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(settled_count(then, now));
     let shown = then.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.as_str())));
     shown
@@ -486,17 +498,15 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox) -> Vec<&'a
 /// and its contacts, which it leaves as they are. Undoing the open itself stays unaffected: its
 /// snapshot shows no folder, and [`after_open_swap`] then takes the rest (#1270 review).
 pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) {
-    let adding: Vec<Calendar> = staying_calendars(out, now).into_iter().cloned().collect();
+    let adding: Vec<Calendar> = staying_calendars(out, now, touched).into_iter().cloned().collect();
     for calendar in adding {
         if settled_count(out, now) >= super::remote::MAX_CALENDARS {
-            // (A calendar a sync removed since the snapshot gives up its place — but never one
-            // the step being undone itself removed: undo is exactly what brings that calendar
-            // and its cached events back, and forgetting them here would eat what the event
-            // merge can't restore afterwards. Without a safe place to make, the public calendar
-            // waits for a later run instead (#1270 review).)
-            let untouched =
-                |c: &Calendar| removed_since(out, c, now) && !out.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id));
-            let Some(gone) = out.calendars.iter().find(|c| untouched(c)).map(|c| c.id) else { continue };
+            // (A calendar a sync removed since the snapshot gives up its place — never one the
+            // step being undone itself removed, empty ones included, and never one whose events
+            // it touched: undo is exactly what brings those back, and forgetting them here would
+            // eat what the event merge can't restore afterwards. Without a safe place to make,
+            // the public calendar waits for a later run instead (#1270 review).)
+            let Some(gone) = out.calendars.iter().find(|c| place_free(out, now, touched, c)).map(|c| c.id) else { continue };
             super::remote::forget_calendars(out, &[gone]);
         }
         out.calendars.push(calendar);

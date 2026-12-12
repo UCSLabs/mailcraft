@@ -107,12 +107,12 @@ pub(crate) fn read_replicas(reply: &Reply, asked: &[FolderId]) -> Result<Vec<Opt
 /// The replica mailbox of an answer that names `folder`: the folder id the answer carries is
 /// checked, not the answer's place alone — a server that answers the asked folders out of order
 /// would otherwise pair every mailbox with the wrong folder, and each content read after it
-/// would go by a swapped route. One that names another folder, or none, is left unrouted
-/// (#1270 review).
+/// would go by a swapped route. One that names another folder, or none, is left unrouted.
+/// EWS ids are case-sensitive, so the answer's id must match exactly (#1270 review).
 fn replica_of(message: &Node, folder: &str) -> Option<String> {
     let node = message.child_in(MESSAGES, "Folders")?.children.first()?;
     let named = node.child_in(TYPES, "FolderId")?.attribute("Id")?;
-    named.trim().eq_ignore_ascii_case(folder).then(|| replica_guid(message)).flatten()
+    (named == folder).then(|| replica_guid(message)).flatten()
 }
 
 fn replica_guid(message: &Node) -> Option<String> {

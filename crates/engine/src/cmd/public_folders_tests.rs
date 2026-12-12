@@ -1396,6 +1396,42 @@ fn a_refused_removal_keeps_the_public_listing() {
     assert!(!s.public_folders.contains_key(&account), "a removal that stands takes the listing with it");
 }
 
+/// The server-edit cleanup cuts the account's public listing, its shown folders and a pending
+/// browse just as a removal does — an account whose mail isn't here yet lets the server be
+/// changed. The post-execution refusal, an appointment of the account the owner is changing,
+/// must hand all of that back; an edit that goes through takes the listing with it as usual
+/// (#1270 review).
+#[test]
+fn a_refused_server_edit_keeps_the_public_listing() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    // (The owner is changing an appointment of the shown folder: the server-edit cleanup reaches
+    // it, and that is where it will be refused — after the listing is gone.)
+    let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
+    // (The browse asked again after the cached listing: pending, and due for the new server —
+    // or for none of this, when the edit is refused.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    s.owner_changing = vec![event];
+    s.agent = Some(crate::agent::Class::ALL.to_vec());
+    let refused = s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup.example.org/EWS/Exchange.asmx"}}));
+    s.agent = None;
+    s.owner_changing = Vec::new();
+    assert!(refused.unwrap_err().to_string().contains("the owner is changing in the window"));
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["listed"], true, "the refused edit hands the cached listing back");
+    assert_eq!(listed["folders"].as_array().map_or(0, |f| f.len()), 2, "whole: {:?}", listed["folders"]);
+    assert_eq!(listed["pending"], true, "and the browse asked for before it");
+    assert!(s.mailbox.account(account).unwrap().opened_public.iter().any(|o| o.id == "pf-holidays"), "the shown folder stands too");
+    // (The owner's own server change is another matter: it stands, and the old server's listing
+    // and browse go with it.)
+    s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup2.example.org/EWS/Exchange.asmx"}})).unwrap();
+    let after = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(after["listed"], false, "an edit that goes through invalidates the listing");
+}
+
 #[test]
 fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     let (mut s, account) = session();
@@ -1746,6 +1782,11 @@ fn an_item_of_a_public_calendar_is_not_forwarded_through_the_server() {
     let event = s.mailbox.events.values().find(|e| e.title == "Summer break").unwrap().id;
     let refused = s.run("calendar.forward", &json!({"id": event, "to": ["bo@example.org"], "send": true}));
     assert!(refused.as_ref().is_err_and(|e| e.to_string().contains("public folder")), "{refused:?}");
+    // (The form's button runs the command with the item alone — the dialog that would ask for
+    // people stays shut for a public item. The refusal must say the reason, not ask for people
+    // no people could ever satisfy (#1270 review).)
+    let bare = s.run("calendar.forward", &json!({"id": event}));
+    assert!(bare.as_ref().is_err_and(|e| e.to_string().contains("public folder")), "{bare:?}");
     assert!(s.mailbox.event_changes.is_empty());
 }
 
@@ -1881,7 +1922,7 @@ fn undoing_a_close_on_a_full_table_does_not_give_up_the_reopened_calendar_for_an
     }
     let mut now = s.mailbox.clone();
     now.calendars.push(public(5_001, "pf-b"));
-    assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
+    assert!(crate::cmd::public_folders::staying_calendars(&then, &now, &crate::undo::Touched::default()).is_empty());
     crate::cmd::public_folders::run_public_stay(&mut then, &now, &crate::undo::Touched::default());
     assert!(then.calendars.iter().any(|c| c.origin.id == "pf-a"));
 }
@@ -1930,6 +1971,86 @@ fn undo_does_not_evict_the_calendar_whose_events_it_puts_back() {
     assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "and with a safe place it comes in");
 }
 
+/// The same protection for a calendar the step took away that cached no appointments: it holds
+/// no touched event, yet the undo brings the calendar back just the same, and it may not be the
+/// one to give up its place for a mirror that comes with the undo (#1270 review).
+#[test]
+fn undo_does_not_evict_the_empty_calendar_it_puts_back() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut out = s.mailbox.clone();
+    // (The calendar the step being undone took away — a shown folder the account no longer has,
+    // cached without a single appointment.)
+    out.calendars.push(Calendar {
+        id: 5_010,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-gone".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while out.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + out.calendars.len() as u64;
+        out.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut now = s.mailbox.clone();
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    while now.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + now.calendars.len() as u64;
+        now.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let touched = crate::undo::Touched::with_calendars(&[(account, "pf-gone")]);
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &touched);
+    assert!(out.calendars.iter().any(|c| c.id == 5_010), "the empty calendar the undo puts back keeps its place");
+    assert!(out.calendars.iter().all(|c| c.origin.id != "pf-holidays"), "without a safe place the public calendar waits");
+    // (A removal the step never took gives up its place, and the mirror comes in.)
+    out.calendars[7].origin = Origin { account, id: "gone".into(), ..Default::default() };
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &touched);
+    assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "and with a safe place it comes in");
+}
+
+/// The retention prediction sees the same protection: a calendar the step removed gives up no
+/// room, so a mirror downloaded since the step is not predicted to keep its appointments when
+/// the undo leaves it no table slot. Predicting it in would have the preview say the
+/// appointments stay while the merge drops them (#1270 review).
+#[test]
+fn the_retention_prediction_gives_up_no_room_for_the_removal_being_undone() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut then = s.mailbox.clone();
+    // (The step being undone took this public calendar and its one appointment away.)
+    then.calendars.push(Calendar {
+        id: 5_010,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-gone".into(), ..Default::default() },
+        ..Default::default()
+    });
+    then.events.insert(891, std::sync::Arc::new(mailcraft_model::Event { id: 891, calendar: 5_010, ..Default::default() }));
+    while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut now = s.mailbox.clone();
+    // (A run between downloaded the shown folder's calendar, appointment included.)
+    now.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    now.events.insert(892, std::sync::Arc::new(mailcraft_model::Event { id: 892, calendar: 5_000, ..Default::default() }));
+    let touched = crate::undo::Touched::with_events(&[891]);
+    // (Counting the removal's place as free would hand the downloaded calendar the one slot the
+    // undo needs for itself — and the preview would promise its appointments stay.)
+    assert!(crate::cmd::public_folders::staying_calendars(&then, &now, &touched).is_empty());
+    // (The very step's events being restored are what makes the calendar stand; a step that
+    // touched nothing lets it give up its place, as any sync removal does.)
+    assert_eq!(crate::cmd::public_folders::staying_calendars(&then, &now, &crate::undo::Touched::default()).len(), 1);
+}
+
 /// The pick of a public folder comes back with an undo of its close even when the subscriptions
 /// that came since the step filled the calendar table: the pick costs no table slot, the cached
 /// calendar gives up its place to them, and the owner hears that the calendar came back without
@@ -1955,6 +2076,71 @@ fn undoing_a_close_over_a_full_calendar_table_lets_the_mirror_wait_and_says_so()
     assert_eq!(s.mailbox.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the cap stands");
     assert!(s.mailbox.event(event).is_none(), "and no appointment sits on a calendar that isn't there");
     assert!(s.undo_said().iter().any(|l| l.contains("came back without its appointments")), "{:?}", s.undo_said());
+}
+
+/// An appointment unchanged since the snapshot goes with a public calendar the final trim leaves
+/// without room — the per-event rule alone sees only the matching uid and would say it stays.
+/// The per-item preview reads the trim off the same merge `undo_takes` runs, so the owner is
+/// asked the undo's real question before it runs (#1270 review).
+#[test]
+fn the_preview_sees_the_trim_take_an_unchanged_appointment_with_the_calendar_left_without_room() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    // (A second pick, read whole before the step: its appointment changes with nothing below.
+    // It stands before the pick being closed, so the trim's first shown calendar is this one.)
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-paging".into(),
+        name: "Paging".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 4_500,
+        name: "Paging".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-paging".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The appointment names its folder's server as its origin: a local one sitting on a server
+    // calendar would be a stray for the settle to rehome.)
+    s.mailbox.events.insert(
+        901,
+        std::sync::Arc::new(mailcraft_model::Event {
+            id: 901,
+            calendar: 4_500,
+            title: "Duty".into(),
+            origin: Origin { account, id: "ev-duty".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (The run that brings Holidays' calendar lists Paging too — a complete list that left a
+    // shown pick out would tidy it away.)
+    let mut run = result(account, None, true);
+    run.calendars.as_mut().expect("the list comes").calendars.push(mailcraft_model::remote::RemoteCalendar {
+        id: "pf-paging".into(),
+        name: "Paging".into(),
+        group: "Public Folders".into(),
+        rights: mailcraft_model::Rights::Read,
+        ..Default::default()
+    });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    // (Subscriptions that came after the close fill the table: the restored pick makes one too
+    // many, and the trim gives up the shown calendar that stands first.)
+    while s.mailbox.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + s.mailbox.calendars.len() as u64;
+        s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+    }
+    assert!(s.undo_removes(false, 901), "the preview sees the trim take the unchanged appointment with its calendar");
+    let (_, gone) = s.undo_takes(false);
+    assert!(gone.iter().any(|g| g == "event 901"), "{gone:?}");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-holidays"), "the closed pick comes back");
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "with its calendar whole");
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-paging"), "and it is the other pick's calendar that waits");
+    assert!(s.mailbox.event(901).is_none(), "its unchanged appointment with it");
+    assert!(s.undo_said().iter().any(|l| l.contains("Paging")), "{:?}", s.undo_said());
 }
 
 #[test]
@@ -1994,11 +2180,11 @@ fn a_subscription_the_undo_keeps_is_counted_against_the_calendar_limit() {
         origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
         ..Default::default()
     });
-    assert_eq!(crate::cmd::public_folders::staying_calendars(&then, &now).len(), 1);
+    assert_eq!(crate::cmd::public_folders::staying_calendars(&then, &now, &crate::undo::Touched::default()).len(), 1);
     let subscribed = Calendar { id: 5_001, subscription: Some(Default::default()), ..Default::default() };
     assert!(subscribed.is_subscribed());
     now.calendars.push(subscribed);
-    assert!(crate::cmd::public_folders::staying_calendars(&then, &now).is_empty());
+    assert!(crate::cmd::public_folders::staying_calendars(&then, &now, &crate::undo::Touched::default()).is_empty());
 }
 
 #[test]

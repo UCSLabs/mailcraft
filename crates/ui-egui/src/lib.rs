@@ -176,6 +176,8 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+#[cfg(test)]
+mod forward_public_refusal_tests;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -3023,7 +3025,10 @@ impl MailApp {
             self.set_dialog(dialog);
             // Folder Properties asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
+            // Forward likewise: for an item of a public folder the dialog stays shut (it is only
+            // read here), and the command's own refusal is said instead of a silent nothing
+            // (#1270 review).
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting") {
                 return Ok(json!({"pending": name}));
             }
         }

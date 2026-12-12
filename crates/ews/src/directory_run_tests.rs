@@ -867,6 +867,22 @@ fn a_handed_back_contact_grows_the_rooms_spare() {
     assert!(!room.spent(), "and a contact fits the room again");
 }
 
+/// A replacement that only hands bytes back is progress for the retry rounds too: the slot
+/// count stands still and `spare` grows anyway — a loop that only watched the count would stop
+/// while a smaller copy was freeing room for a waiting book (#1270 review).
+#[test]
+fn a_smaller_replacement_grows_the_spare_without_a_slot() {
+    let contact = |notes: usize| RemoteContact { id: "c-1".into(), change_key: "k2".into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact(1_000)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    let mut room = ContactsRoom { contacts: 0, bytes: 5, ..ContactsRoom::new(0) };
+    let before = room.spare();
+    room.adopt(&mut kept, &old, vec![contact(10)], true);
+    let after = room.spare();
+    assert_eq!(after.0, before.0, "no contact slot comes back from a replacement");
+    assert!(after.1 > before.1, "the bytes the smaller copy gives back stand spare: {before:?} -> {after:?}");
+}
+
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is
 /// never taken for deleted (CodeRabbit on #2411).
 #[test]
@@ -1088,6 +1104,23 @@ fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too()
     assert!(out.is_empty());
     assert_eq!(changed, ["s-2"], "the kind change is reported though the listing named the id");
     assert!(gone.is_empty(), "and a plain gone would still not be this id's answer");
+}
+
+/// An id the listing named that the server doesn't have any more: `expected` covers it, `by_name`
+/// doesn't — the narrower rule stands on `by_name` alone, and a listed id that came back gone
+/// means the listing shifted under the read: the read isn't whole (#1270 review).
+#[test]
+fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
+    let mut room = EventsRoom::new();
+    let ids = ["s-3".to_owned()];
+    let expected = ["s-3".to_owned()];
+    let items = vec![directory::Got::Gone];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(
+        !took(&ids, items, &mut out, &mut gone, &mut changed, &mut room, &[], &expected, &|e| e.start < 2_000 && e.end >= 500),
+        "an expected id that isn't `by_name` doesn't answer with a gone of its own"
+    );
+    assert_eq!(gone, ["s-3"], "it is still told as gone — for the caller that reads a whole answer");
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.
