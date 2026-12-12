@@ -149,13 +149,15 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         }
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
+        restore_pane_width(ui, "message_list", app.ui.list_width.min(max));
         let shown = egui::Panel::left("message_list")
             .default_size(app.ui.list_width.min(max))
             .size_range(240.0..=max)
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| list(app, ui));
-        app.ui.list_width = shown.response.rect.width();
+        app.hit.add("messageList", 0, shown.response.rect);
+        keep_pane_width(ui, "message_list", &mut app.ui.list_width, shown.response.rect.width());
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
         if composing {
@@ -174,6 +176,30 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("mail.editDraft", json!({}));
         }
     }
+}
+
+/// Before a left pane is shown: if the window has squeezed it narrower than the width the owner
+/// chose (`kept`), forget egui's own memory of its width, so the pane starts again from `kept`
+/// (limited for drawing by its range and the room there is) and grows back with the window.
+pub(crate) fn restore_pane_width(ui: &Ui, panel: &'static str, kept: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let dragging = ui.ctx().read_response(id.with("__resize")).is_some_and(|r| r.dragged());
+    let drawn = ui.data(|d| d.get_temp::<f32>(id.with("__drawn")));
+    if !dragging && drawn.is_some_and(|w| (w - kept).abs() > 0.5) {
+        ui.data_mut(|d| d.remove::<egui::containers::panel::PanelState>(id));
+    }
+}
+
+/// After a left pane is shown, `drawn` wide: only the owner's resize (a drag, its last frame
+/// included, or assistive technology) changes the width kept; a window too small for it draws the
+/// pane narrower, and that isn't kept.
+pub(crate) fn keep_pane_width(ui: &Ui, panel: &'static str, kept: &mut f32, drawn: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let resize = id.with("__resize");
+    if ui.ctx().read_response(resize).is_some_and(|r| r.dragged() || r.drag_stopped()) || splitter_asked(ui, resize) {
+        *kept = drawn;
+    }
+    ui.data_mut(|d| d.insert_temp(id.with("__drawn"), drawn));
 }
 
 /// Whether assistive technology asked the splitter `id` this frame to move (AccessKit's Increment,
@@ -1768,6 +1794,8 @@ mod list_height_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod overlay_scroll_tests;
+#[cfg(test)]
+mod pane_width_tests;
 #[cfg(test)]
 mod readability_tests;
 #[cfg(test)]

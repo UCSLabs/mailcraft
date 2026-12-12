@@ -791,6 +791,42 @@ fn the_message_list_marks_meeting_mail() {
     harness.run_steps(4);
 }
 
+/// #2290: a mailbox opened again leaves calendar parts on disk. Each row wears the mark it wore
+/// before, without its part being read; one whose kind no one noted (an older file) wears the
+/// paperclip, never nothing.
+#[test]
+fn the_message_list_marks_meeting_mail_whose_part_is_on_disk() {
+    let long = |method, more: &str| Meeting { method, more: format!("{more}\nDESCRIPTION:{}", "x".repeat(2_000)), ..Default::default() }.mail();
+    let reply = |said: &str| long("REPLY", &format!("ATTENDEE;PARTSTAT={said};CN=Maya:mailto:maya@example.org"));
+    let mut with_file = long("REQUEST", "");
+    with_file.attachments.push(Attachment::new("agenda.pdf", "application/pdf", vec![1, 2, 3]));
+    let cases = [
+        (long("REQUEST", ""), (Some("meetingRequest"), false)),
+        (long("COUNTER", ""), (Some("meetingRequest"), false)),
+        (long("CANCEL", ""), (Some("meetingCancelled"), false)),
+        (reply("ACCEPTED"), (Some("meetingAccepted"), false)),
+        (reply("DECLINED"), (Some("meetingDeclined"), false)),
+        (reply("TENTATIVE"), (Some("meetingTentative"), false)),
+        (reply("DELEGATED"), (Some("meetingRequest"), false)),
+        (with_file, (Some("meetingRequest"), true)),
+        (long("PUBLISH", ""), (None, true)),
+    ];
+    let (app, _, ids) = mail_app(cases.iter().map(|(m, _)| m.clone()).collect());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mailbox.mailcraft");
+    mailcraft_engine::store::save(&path, &app.session.mailbox).unwrap();
+    let mailbox = mailcraft_engine::store::open(&path).unwrap().mailbox;
+    for (id, (_, marks)) in ids.iter().zip(&cases) {
+        let m = mailbox.message(*id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        assert_eq!(super::super::invitation::list_marks(m), *marks, "{}", m.subject);
+        let mut unnoted = m.clone();
+        let part = &mut unnoted.attachments[0];
+        *part = Attachment { kept: part.kept, ..Attachment::new("invite.ics", "text/calendar", Vec::new()) };
+        assert_eq!(super::super::invitation::list_marks(&unnoted), (None, true));
+    }
+}
+
 /// Invitations nobody should have sent.
 fn hostile() -> Vec<(&'static str, Message)> {
     let odd = |what: Meeting| what.mail();
