@@ -267,10 +267,11 @@ impl eframe::App for App {
             desktop.apply(raw);
         }
         // Under Wayland the clipboard keys come as key events, to be turned into cut, copy and
-        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217).
+        // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217);
+        // under X11 only Shift+Insert, Ctrl+Insert and Shift+Delete do (#2320).
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.0.services.clipboard_keys {
-            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref());
+            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref(), ctx.egui_wants_keyboard_input());
         }
         self.0.raw_input_hook(raw);
     }
@@ -1917,13 +1918,15 @@ fn main() -> eframe::Result {
     }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
+    // Everywhere on Linux and the BSDs the keys that are paste, copy and cut besides Ctrl+V, C and
+    // X (Shift+Insert, Ctrl+Insert, Shift+Delete) are turned into them there too (#2320).
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    let clipboard_keys = mailcraft_ui_egui::paste_keys::wayland_session(
+    let clipboard_keys = true;
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if mailcraft_ui_egui::paste_keys::wayland_session(
         std::env::var("WAYLAND_SOCKET").ok().as_deref(),
         std::env::var("WAYLAND_DISPLAY").ok().as_deref(),
-    );
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    if clipboard_keys {
+    ) {
         options.clipboard_shortcuts = false;
     }
     // Before eframe creates the wgpu instance: default Windows to DirectX 12 only, or OpenGL when

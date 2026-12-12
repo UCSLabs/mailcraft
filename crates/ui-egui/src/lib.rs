@@ -785,9 +785,11 @@ pub struct Services {
     /// and the text Paste in a text's menu takes (`text_menu`). Absent in the browser and the
     /// tests: copying and pasting are then text, and a text's menu has no Paste to offer.
     pub clipboard: Option<Box<dyn RichClipboard>>,
-    /// Desktop, under Wayland: the window layer's clipboard shortcuts are off, so Ctrl+X, Ctrl+C
-    /// and Ctrl+V arrive as key presses and are turned into cut, copy and paste here
-    /// ([`paste_keys`]), in the main window and in the windows of their own alike (#1217).
+    /// Desktop, on Linux and the BSDs: under Wayland the window layer's clipboard shortcuts are
+    /// off, so Ctrl+X, Ctrl+C and Ctrl+V arrive as key presses and are turned into cut, copy and
+    /// paste here ([`paste_keys`]), in the main window and in the windows of their own alike
+    /// (#1217); under X11 they stay on, and Shift+Insert, Ctrl+Insert and Shift+Delete are turned
+    /// into paste, copy and cut the same way (#2320).
     pub clipboard_keys: bool,
     /// Desktop: what Help › Copy Diagnostics puts on the clipboard (`ui.copyDiagnostics`): the
     /// version, the platform and the end of the logs with addresses, names, paths, hosts, links,
