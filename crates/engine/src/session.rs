@@ -1151,12 +1151,20 @@ pub struct Prefs {
     /// `view.expandGroup`): each folder opens with them as they were left. A group goes by its
     /// kind and its heading as the list names it in English (`date:Last Month`, `pinned:Pinned`,
     /// `from:` and a sender; [`Prefs::group_key`]), so that the program's own Pinned group, a
-    /// date group and a sender's group of the same name are three groups (#2289). A heading kept
-    /// alone, without its kind, was written before that, and still stands for every group of its
-    /// name. Read through [`Prefs::collapsed_in`], which keeps to the limits whatever the settings
-    /// file says.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    /// date group and a sender's group of the same name are three groups (#2289). Written as
+    /// `collapsedGroupKeys`, a field a MailCraft from before kinds doesn't read; a heading that one
+    /// kept is `any:` and the heading ([`Prefs::collapsed_before_kinds`]), which stands for every
+    /// group of its name. Read through [`Prefs::collapsed_in`], which keeps to the limits whatever
+    /// the settings file says.
+    #[serde(rename = "collapsedGroupKeys", skip_serializing_if = "BTreeMap::is_empty")]
     pub collapsed_groups: BTreeMap<Id, BTreeSet<String>>,
+    /// The groups a MailCraft from before kinds kept collapsed, by their heading alone, as its
+    /// settings file has them (`collapsedGroups`, #2289): read and never written.
+    /// [`Prefs::cap_collapsed`], which every reading of the settings runs, takes each into
+    /// [`Prefs::collapsed_groups`] as `any:` and its heading, whatever the heading looks like: a
+    /// sender who was called `date:Today` stays that sender, and is never the Today group.
+    #[serde(rename = "collapsedGroups", skip_serializing)]
+    pub collapsed_before_kinds: BTreeMap<Id, BTreeSet<String>>,
     /// Arranged by date, mail older than last month is grouped by the months of this year and
     /// then by year, not in one Older group (#929; `view.olderByMonth`).
     #[serde(skip_serializing_if = "is_false")]
@@ -1212,6 +1220,7 @@ impl Default for Prefs {
             recent_searches: Vec::new(),
             offline: false,
             collapsed_groups: BTreeMap::new(),
+            collapsed_before_kinds: BTreeMap::new(),
             older_by_month: false,
             undo_send_secs: 0,
         }
@@ -1252,8 +1261,12 @@ impl Prefs {
     pub const GROUP_CHARS: usize = 254;
 
     /// The kinds a collapsed group is kept under (#2289): the program's own Pinned group, a date
-    /// group, and each arrangement whose headings are words.
-    const GROUP_KINDS: [&'static str; 9] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag"];
+    /// group, each arrangement whose headings are words, and `any`, a heading kept by a MailCraft
+    /// from before kinds, which stands for every group of its name.
+    const GROUP_KINDS: [&'static str; 10] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "any"];
+
+    /// The kind of a heading kept by a MailCraft from before kinds (#2289).
+    pub const ANY_KIND: &'static str = "any";
 
     /// How a collapsed group is kept (#2289): its kind ([`SortBy::group_kind`], or `pinned` or
     /// `date`), then its heading.
@@ -1261,8 +1274,8 @@ impl Prefs {
         format!("{kind}:{heading}")
     }
 
-    /// The kind and heading of a group as it is kept, or no kind for a heading kept alone by a
-    /// MailCraft from before kinds (#2289).
+    /// The kind and heading of a group as it is kept, or no kind for a heading kept alone, without
+    /// one (which, like `any`, stands for every group of its name, #2289).
     pub fn split_group_key(kept: &str) -> (Option<&str>, &str) {
         match kept.split_once(':') {
             Some((kind, heading)) if Self::GROUP_KINDS.contains(&kind) => (Some(kind), heading),
@@ -1288,8 +1301,8 @@ impl Prefs {
     }
 
     /// Whether the group kept as `key` ([`Prefs::group_key`]) is collapsed in `folder` (#929):
-    /// kept as it is, or its heading kept alone from before kinds (#2289), which stands for every
-    /// group of that name as it did. Asked of every heading of the list, so it is the set's own
+    /// kept as it is, or its heading kept by a MailCraft from before kinds (#2289), which stands
+    /// for every group of that name as it did. Asked of every heading of the list, so it is the set's own
     /// lookup and not a walk: what is kept was cut to the caps when it came in
     /// ([`Prefs::cap_collapsed`]), which is what makes the two the same answer.
     pub fn is_collapsed(&self, folder: Id, key: &str) -> bool {
@@ -1299,16 +1312,22 @@ impl Prefs {
         let Some(groups) = self.collapsed_groups.get(&folder) else {
             return false;
         };
-        groups.contains(key) || Self::kept_alone(key).is_some_and(|heading| groups.contains(heading))
+        groups.contains(key) || Self::kept_before(key).iter().any(|k| groups.contains(k.as_str()))
     }
 
-    /// The heading of `key` as a MailCraft from before kinds kept it (#2289): never one that reads
-    /// as a kind and a heading itself, which would be another group's.
-    fn kept_alone(key: &str) -> Option<&str> {
-        match Self::split_group_key(key) {
-            (Some(_), heading) if Self::split_group_key(heading).0.is_none() => Some(heading),
-            _ => None,
+    /// How the group of `key` can be kept from before kinds (#2289): as `any:` and its heading,
+    /// as a settings file of a MailCraft from before kinds is read; and as its heading alone,
+    /// where that can't be read as another kind and heading.
+    fn kept_before(key: &str) -> Vec<String> {
+        let (kind, heading) = Self::split_group_key(key);
+        if kind.is_none() || kind == Some(Self::ANY_KIND) {
+            return Vec::new();
         }
+        let mut kept = vec![Self::group_key(Self::ANY_KIND, heading)];
+        if Self::split_group_key(heading).0.is_none() {
+            kept.push(heading.to_string());
+        }
+        kept
     }
 
     /// Lets the group kept as `key` go in `folder` (#929), and its heading kept alone from before
@@ -1318,8 +1337,8 @@ impl Prefs {
             return false;
         };
         let mut was = kept.remove(key);
-        if let Some(heading) = Self::kept_alone(key) {
-            was |= kept.remove(heading);
+        for before in Self::kept_before(key) {
+            was |= kept.remove(&before);
         }
         if kept.is_empty() {
             self.collapsed_groups.remove(&folder);
@@ -1339,6 +1358,11 @@ impl Prefs {
     /// memory and written back whole, and [`Prefs::is_collapsed`] would answer from more than the
     /// window can ever show.
     pub fn cap_collapsed(&mut self) {
+        // What a MailCraft from before kinds kept, each heading as it was (#2289).
+        for (folder, headings) in std::mem::take(&mut self.collapsed_before_kinds) {
+            let kept = self.collapsed_groups.entry(folder).or_default();
+            kept.extend(headings.iter().map(|heading| Self::group_key(Self::ANY_KIND, heading)));
+        }
         // A folder that keeps nothing it can keep takes no place among the folders: left in, a
         // settings file full of empty lists, or of headings too long, would crowd out the folders
         // that keep something (#1318).

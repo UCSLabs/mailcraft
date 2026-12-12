@@ -91,7 +91,8 @@ fn collapsed_groups_are_kept_for_each_folder() {
 
     let saved = serde_json::to_value(&s.prefs).unwrap();
     let key = date(&group);
-    assert_eq!(saved["collapsedGroups"][inbox_id.to_string()], json!([key]), "kept with its kind (#2289)");
+    assert_eq!(saved["collapsedGroupKeys"][inbox_id.to_string()], json!([key]), "kept with its kind (#2289)");
+    assert!(saved.get("collapsedGroups").is_none(), "where a MailCraft from before kinds reads headings, nothing is written");
     let back: Prefs = serde_json::from_value(saved).unwrap();
     assert!(back.is_collapsed(inbox_id, &key));
     // Settings from before there was any: nothing is collapsed.
@@ -1210,33 +1211,42 @@ fn a_collapsed_date_group_folds_no_sender_of_its_name() {
     assert_eq!(s.prefs.collapsed_in(s.view.folder).collect::<Vec<_>>(), vec![date(&group).as_str()]);
 }
 
-/// A heading kept alone, by a MailCraft from before groups were kept with their kind (#2289),
-/// still folds its group, and expanding the group lets it go: nothing the owner left collapsed
-/// opens on the update, and nothing stays folded that can't be opened.
+/// The settings of a MailCraft from before groups were kept with their kind (#2289), read as a
+/// settings file is: every heading it kept collapsed still folds its group, so nothing the owner
+/// left collapsed opens on the update, and expanding the group lets it go.
 #[test]
-fn a_heading_kept_alone_from_before_kinds_still_folds_its_group() {
+fn a_heading_kept_by_a_mailcraft_from_before_kinds_still_folds_its_group() {
     let (mut s, group) = inbox();
     let folder = s.view.folder;
-    let settings = json!({"collapsedGroups": {folder.to_string(): [group]}});
-    s.prefs.collapsed_groups = serde_json::from_value::<Prefs>(settings).unwrap().collapsed_groups;
+    let mut read: Prefs = serde_json::from_value(json!({"collapsedGroups": {folder.to_string(): [group]}})).unwrap();
+    read.cap_collapsed();
+    assert!(read.collapsed_before_kinds.is_empty());
+    assert_eq!(read.collapsed_groups[&folder], BTreeSet::from([Prefs::group_key("any", &group)]));
+    s.prefs.collapsed_groups = read.collapsed_groups;
     assert!(s.rows().iter().any(|r| r.folded.is_some() && r.group.as_deref() == Some(group.as_str())));
     assert!(s.prefs.is_collapsed(folder, &date(&group)));
 
     let answer = run(&mut s, "view.expandGroup", json!({"group": group}));
     assert_eq!(answer["collapsed"], json!([]), "{answer}");
-    assert!(s.prefs.collapsed_groups.is_empty(), "the heading kept alone is let go: {:?}", s.prefs.collapsed_groups);
+    assert!(s.prefs.collapsed_groups.is_empty(), "the heading kept from before is let go: {:?}", s.prefs.collapsed_groups);
     assert!(s.rows().iter().all(|r| r.folded.is_none()));
 }
 
-/// A heading that reads as a kind and a heading itself is never taken for a heading kept alone
-/// (#2289): a sender called "date:Today" is not the Today group kept with its kind.
+/// A heading a MailCraft from before kinds kept is that heading whatever it looks like (#2289,
+/// review of #2728): a sender who was called "date:Today" is still that sender's group, and never
+/// the Today group kept with its kind.
 #[test]
-fn a_heading_that_reads_as_a_kind_is_its_own_group() {
-    let mut prefs = Prefs::default();
-    prefs.collapsed_groups.insert(1, BTreeSet::from([date("Today")]));
-    assert!(prefs.is_collapsed(1, &date("Today")));
-    assert!(!prefs.is_collapsed(1, &Prefs::group_key("from", "date:Today")));
-    assert!(!prefs.is_collapsed(1, &Prefs::group_key("from", "Today")));
+fn a_heading_from_before_kinds_that_reads_as_a_kind_is_still_its_own_group() {
+    let mut read: Prefs = serde_json::from_value(json!({"collapsedGroups": {"1": ["date:Today"]}})).unwrap();
+    read.cap_collapsed();
+    assert!(read.is_collapsed(1, &Prefs::group_key("from", "date:Today")), "{:?}", read.collapsed_groups);
+    assert!(!read.is_collapsed(1, &date("Today")), "the Today group is open");
+    assert!(!read.is_collapsed(1, &Prefs::group_key("from", "Today")));
+
+    let mut kept = Prefs::default();
+    kept.collapsed_groups.insert(1, BTreeSet::from([date("Today")]));
+    assert!(kept.is_collapsed(1, &date("Today")));
+    assert!(!kept.is_collapsed(1, &Prefs::group_key("from", "date:Today")), "a sender called date:Today is not the Today group");
     assert_eq!(Prefs::split_group_key("from:date:Today"), (Some("from"), "date:Today"));
     assert_eq!(Prefs::split_group_key("Re: lunch"), (None, "Re: lunch"), "a heading alone with a colon in it");
 }

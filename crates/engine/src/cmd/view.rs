@@ -475,7 +475,7 @@ fn group_named(s: &mut Session, heading: &str) -> String {
     let here = s.view.sort.group_kind();
     let kept = s.prefs.collapsed_in(s.view.folder).find(|k| {
         let (kind, h) = crate::Prefs::split_group_key(k);
-        h == heading && kind.is_none_or(|kind| kind == here || kind == "pinned")
+        h == heading && kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND)
     });
     kept.map_or_else(|| crate::Prefs::group_key(here, heading), str::to_string)
 }
@@ -490,7 +490,7 @@ fn collapsed_now(s: &Session) -> CmdResult {
         .prefs
         .collapsed_in(folder)
         .map(crate::Prefs::split_group_key)
-        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned"))
+        .filter(|(kind, _)| kind.is_none_or(|kind| kind == here || kind == "pinned" || kind == crate::Prefs::ANY_KIND))
         .map(|(_, heading)| heading)
         .collect();
     Ok(json!({"folder": folder, "collapsed": collapsed}))
