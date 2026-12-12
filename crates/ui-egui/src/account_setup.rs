@@ -827,7 +827,9 @@ impl AccountSetup {
         if !a.is_shared() {
             w.ask_conversation = Some((!a.skip_conversation_question, !a.skip_conversation_question));
         }
-        if !a.is_shared() && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft) {
+        if !a.is_shared()
+            && (a.kind == AccountKind::Microsoft || a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft))
+        {
             w.ask_sync = Some((!a.skip_sync_question, !a.skip_sync_question));
         }
         if a.kind.has_server() && !a.is_shared() {
@@ -2810,7 +2812,7 @@ impl AccountSetup {
                     .on_hover_text(tl!("Delete on a conversation's row that takes more than one message asks first."));
             }
             if let Some((_, ask)) = self.ask_sync.as_mut() {
-                caption(ui, tl!("Outlook"), &t);
+                caption(ui, tl!("Keeping in step"), &t);
                 ui.checkbox(ask, tl!("Ask to keep tasks, rules and settings in step with Outlook"))
                     .on_hover_text(tl!("When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."));
             }

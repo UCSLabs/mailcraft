@@ -9660,6 +9660,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "שומר עותק של מה שנשלח"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "שמירה על סנכרון"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -14430,12 +14436,6 @@ msgstr "סיסמה לדואר יוצא"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "שם משתמש לדואר יוצא"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Outlook"
-msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -32520,6 +32520,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

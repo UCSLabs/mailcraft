@@ -9635,6 +9635,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "保留发送内容的副本"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "保持同步"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -14399,12 +14405,6 @@ msgstr "发件密码"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "发件用户名"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Outlook"
-msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -32303,6 +32303,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

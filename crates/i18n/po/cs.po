@@ -9680,6 +9680,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Uchovávám kopii odeslaného"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Udržování v souladu"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -14454,12 +14460,6 @@ msgstr "Heslo pro odchozí poštu"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Uživatelské jméno pro odchozí poštu"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Outlook"
-msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -32726,6 +32726,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

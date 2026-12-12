@@ -9146,6 +9146,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Kopie des Gesendeten wird gespeichert"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Abgleich"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "Kept Public key"
 msgstr "Gespeicherter öffentlicher Schlüssel"
@@ -13668,12 +13674,6 @@ msgstr "Kennwort für ausgehende Mails"
 #, fuzzy
 msgid "Outgoing user name"
 msgstr "Benutzername für ausgehende Mails"
-
-#. interface
-#: crates/ui-egui/src/account_setup.rs
-#, fuzzy
-msgid "Outlook"
-msgstr "Outlook"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -30930,6 +30930,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Automatische Antworten werden auf dem Mailserver gespeichert. MailCraft kann sie derzeit nur für Konten einrichten, bei denen die Anmeldung über Microsoft erfolgt: Für IMAP gibt es keine standardisierte Möglichkeit, sie einzurichten (Sieve-Abwesenheitsantworten könnten später hinzukommen)"

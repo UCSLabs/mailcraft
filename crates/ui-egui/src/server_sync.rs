@@ -216,6 +216,20 @@ impl MailApp {
         Ok(json!({"declined": true, "account": owner}))
     }
 
+    /// For a stand-in host (the screenshot example): the one question, put for the first Microsoft
+    /// account, or (`settings`) its Account Settings.
+    #[doc(hidden)]
+    pub fn stand_in_sync_question(&mut self, settings: bool) {
+        let owner = self.session.mailbox.accounts.iter().find(|a| a.kind == mailcraft_model::AccountKind::Microsoft && !a.is_shared()).map(|a| a.id);
+        if let Some(owner) = owner {
+            if settings {
+                let _ = self.run("account.add", json!({"id": owner}));
+            } else {
+                self.ask_sync_again(owner);
+            }
+        }
+    }
+
     /// What waits for the owner is being asked.
     fn sync_mark_asking(&mut self, account: Id) {
         self.sync_asking.insert(account);
