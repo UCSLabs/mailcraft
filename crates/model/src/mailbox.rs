@@ -645,6 +645,12 @@ pub struct Account {
     /// other account, and in a file from before there were any.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub opened_calendars: Vec<crate::OpenedCalendar>,
+    /// For an Exchange server account: the calendars and address books of its organisation's
+    /// public folders that its owner picked to be shown (#1263), read with its sign-in and never
+    /// written, kept here only, at most [`crate::MAX_PUBLIC_FOLDERS`]. Empty for every other
+    /// account, and in a file from before there were any.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub opened_public: Vec<crate::PublicFolder>,
     /// For a Microsoft account: the shared mailboxes open under it whose calendar its server lists
     /// among its own calendars as well, and whether that copy is hidden ([`crate::ListedTwice`],
     /// #70), at most [`MAX_SHARED`]. An entry says the owner was asked: MailCraft offers once.
@@ -758,6 +764,22 @@ impl Account {
             kept.push(opened);
         }
         self.opened_calendars = kept;
+        // (Only an Exchange server account's own sign-in reads public folders: a pick of any other
+        // could never be closed again, and its cache would stay (#1365 review).)
+        let owns_picks = self.kind == crate::AccountKind::Exchange && !self.is_shared() && !self.is_archive();
+        let mut public: Vec<crate::PublicFolder> = Vec::new();
+        for mut folder in std::mem::take(&mut self.opened_public).into_iter().filter(|_| owns_picks) {
+            folder.name = crate::calendar::flat_line(&folder.name, crate::MAX_PUBLIC_NAME);
+            let known = public.iter().any(|have| have.id == folder.id);
+            // (The pick rule of the storage contract, not just the id rule: an id with padding would
+            // load but could never be closed again under the id the merge keeps it by, and would
+            // sit in the account stuck (#1270 review).)
+            if !crate::sync::ews_pick_ok(&folder.id) || known || public.len() >= crate::MAX_PUBLIC_FOLDERS {
+                continue;
+            }
+            public.push(folder);
+        }
+        self.opened_public = public;
         let mut twice: Vec<crate::ListedTwice> = Vec::new();
         for mut entry in std::mem::take(&mut self.listed_twice) {
             entry.address = crate::calendar::flat_line(&entry.address, crate::calendar::MAX_OWNER_ADDRESS).replace(' ', "");
@@ -4803,6 +4825,96 @@ impl Mailbox {
         self.main_contact_folder(account).or_else(|| self.add_contact_folder(crate::contact_sync::ContactFolder::main(account)))
     }
 
+    /// What a shown public folder left cached, with its pick gone from the account: the load
+    /// clamp drops a pick that could never be closed again, and an older file may have had one
+    /// trimmed — the address book and calendar a run made of that folder go with it, and the
+    /// contacts and events a run brought. They are read-only mirrors of the server: kept on,
+    /// they would sit as local copies of what only the server owns, in a book nobody can close
+    /// (#1270 review). Picking the folder again reads it all back.
+    fn repair_public_caches(&mut self) -> Vec<String> {
+        use crate::contact_sync::FolderOwner;
+        let mut fixed = Vec::new();
+        // (A pick protects the kind of mirror it is: a pick of an address book says nothing for
+        // a calendar the file saved under the same server id, and a calendar's pick nothing for
+        // a book — the folder one server id stands for is of one kind (#1365 review).)
+        let shown_book: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Contacts).map(move |o| (a.id, o.id.clone())))
+            .collect();
+        let shown_cal: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .flat_map(|a| a.opened_public.iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |o| (a.id, o.id.clone())))
+            .collect();
+        let stale_book =
+            |f: &crate::contact_sync::ContactFolder| f.owner == FolderOwner::Public && !shown_book.contains(&(f.account, f.remote.clone()));
+        let gone: Vec<(Id, Id)> = self.contact_folders.iter().filter(|f| stale_book(f)).map(|f| (f.id, f.account)).collect();
+        if !gone.is_empty() {
+            // (Rows go by the stale-pick predicate, never by the local id: a picked book the file
+            // gave the same damaged id as a stale one stands, and keeps its contacts (#1270
+            // review).)
+            self.contact_folders.retain(|f| !stale_book(f));
+            // (An id the file gave twice — a stale public book over an own one of the same id:
+            // the row went, the id stays with the book that kept it, and its contacts with the
+            // id. Id 0 names no book at all — it is the folder of the local contacts, and no
+            // stale row may empty it (#1270 review).)
+            let kept_ids: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+            let gone_ids: HashSet<Id> = gone.iter().map(|(id, _)| *id).collect();
+            let homeless: Vec<Id> = self
+                .contacts
+                .iter()
+                .filter(|(_, c)| c.folder != 0 && gone_ids.contains(&c.folder) && !kept_ids.contains(&c.folder))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in homeless {
+                let _ = self.remove_contact(id);
+            }
+            fixed.push("address books of public folders no longer shown removed".into());
+        }
+        // (Public folders are an Exchange thing, and an Exchange calendar's group is never read
+        // from the server — so a calendar of one with the label can only be this feature's. An
+        // account of another kind can have a calendar group of its server named like the label,
+        // and that calendar is nobody's mirror to clear (#1270 review).)
+        let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+        let is_gone = |c: &Calendar| {
+            c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account) && !shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
+        };
+        // (Rows go by what each row is, never by the local id or the server id alone: an ordinary
+        // calendar the file gave a stale mirror's id stands with its events — and events leave
+        // only where no calendar of that id survives (#1270, #1365 review).)
+        let removed: HashSet<Id> = self.calendars.iter().filter(|c| is_gone(c)).map(|c| c.id).collect();
+        if !removed.is_empty() {
+            let surviving: HashSet<Id> = self.calendars.iter().filter(|c| !is_gone(c)).map(|c| c.id).collect();
+            let events: Vec<Id> =
+                self.events.values().filter(|e| removed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+            for id in events {
+                let _ = self.remove_event(id);
+            }
+            self.calendars.retain(|c| !is_gone(c));
+            fixed.push("calendars of public folders no longer shown removed".into());
+        }
+        // (A public folder is only ever read here: an Exchange mirror the file saved without its
+        // rights would report itself editable until a later download says otherwise, so the
+        // repair says it now. Calendars of other accounts are nobody's mirror and stay as they
+        // are, whatever their group is called (#1270 review).)
+        let mut made_read = 0usize;
+        for c in &mut self.calendars {
+            if c.group == crate::PUBLIC_GROUP
+                && exchange.contains(&c.origin.account)
+                && shown_cal.contains(&(c.origin.account, c.origin.id.clone()))
+                && c.rights != crate::Rights::Read
+            {
+                c.rights = crate::Rights::Read;
+                made_read += 1;
+            }
+        }
+        if made_read > 0 {
+            fixed.push("public folder calendars set to read".into());
+        }
+        fixed
+    }
+
     /// Contacts folders and their changes as a file may have them, put right (#1917): a file
     /// from before folders were kept has its accounts' contacts in each account's main folder;
     /// folders of accounts that are gone, or beyond the cap, go (their contacts are kept on
@@ -4815,6 +4927,12 @@ impl Mailbox {
         let mut seen: HashSet<Id> = HashSet::new();
         let before = std::mem::take(&mut self.contact_folders);
         let mut changed = false;
+        // (The picks still on the accounts: a public book the owner still holds but this pass
+        // drops for a damaged id loses its mirror as a whole, below (#1365 review).)
+        let shown: HashSet<(Id, String)> = self.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
+        let mut dropped_mirrors: HashSet<Id> = HashSet::new();
+        let mut dropped_ids: HashSet<Id> = HashSet::new();
+        let mut shared_ids: HashSet<Id> = HashSet::new();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -4827,13 +4945,41 @@ impl Mailbox {
                     changed |= tidy != f;
                     self.contact_folders.push(tidy);
                 }
-                _ => changed = true,
+                _ => {
+                    changed = true;
+                    if !dropped_ids.insert(id) {
+                        shared_ids.insert(id);
+                    }
+                    // (Id 0 excepted: it is the folder of the contacts kept on this computer, and
+                    // no dropped row — public or not — may empty it (#1365 review).)
+                    if id != 0 && f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
+                        dropped_mirrors.insert(id);
+                    }
+                }
             }
         }
         if changed {
             fixed.push("contacts folders tidied".to_string());
         }
         let folders: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+        // (A public mirror dropped here while its pick stands: its contacts are rows of that
+        // mirror, not orphans to keep — kept, they would sit as local copies that a refresh
+        // brings a second time and closing the book can't clear. Gone with the book, the next
+        // refresh rebuilds the mirror; ordinary books keep the fallback below, and a book whose
+        // id survives takes nothing with it (#1365 review). An id a second dropped row shares is
+        // ambiguous — it may be an ordinary book's damaged id as much as the mirror's — so its
+        // contacts go to the fallback for recovery rather than to deletion (#1270 review).)
+        if !dropped_mirrors.is_empty() {
+            let mirrored: Vec<Id> = self
+                .contacts
+                .iter()
+                .filter(|(_, c)| dropped_mirrors.contains(&c.folder) && !shared_ids.contains(&c.folder) && !folders.contains(&c.folder))
+                .map(|(id, _)| *id)
+                .collect();
+            for id in mirrored {
+                let _ = self.remove_contact(id);
+            }
+        }
         let lost: Vec<Id> = self.contacts.values().filter(|c| c.folder != 0 && !folders.contains(&c.folder)).map(|c| c.id).collect();
         let homeless: Vec<(Id, Id)> = self
             .contacts
@@ -4930,8 +5076,14 @@ impl Mailbox {
     }
 
     pub fn default_calendar(&self) -> Option<Id> {
-        // (A copy of a calendar on the web is read-only: never where an event goes unasked.)
-        self.calendars.iter().find(|c| !c.is_subscribed()).map(|c| c.id)
+        // (A copy of a calendar on the web is read-only: never where an event goes unasked. A
+        // public folder's mirror is such a copy too, and worse: closing the pick takes the
+        // calendar and everything standing on it, so an appointment repaired into one is lost
+        // with it (#1365 review). What stands aside is the mirror — a read-only calendar under
+        // that group's label — not every calendar whose server group happens to carry the
+        // label: a writable Microsoft calendar in a group named like the public folders is a
+        // perfectly good place for an appointment (#1365 review).)
+        self.calendars.iter().find(|c| !c.is_subscribed() && !(c.group == crate::PUBLIC_GROUP && c.rights != crate::Rights::Edit)).map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6364,7 +6516,30 @@ impl Mailbox {
                 change.contact = *new;
             }
         }
+        // (An appointment given a new key keeps the change waiting for it, as a contact's does:
+        // an edit left under the old key is no edit the next download finds, and deletions of
+        // events that aren't here keep the id they had (#1365 review).)
+        let ev_first = *next + self.contacts.range(MAX_ID + 1..).count() as Id;
+        let ev_moved: HashMap<Id, Id> =
+            self.events.range(MAX_ID + 1..).map(|(k, _)| *k).enumerate().map(|(n, k)| (k, ev_first.saturating_add(n as Id))).collect();
         let rehomed = big.len() + rehome(&mut self.contacts, next) + rehome(&mut self.events, next) + rehome(&mut self.tasks, next);
+        if !ev_moved.is_empty() {
+            for c in &mut self.event_changes {
+                if let Some(new) = ev_moved.get(&c.event).copied() {
+                    c.event = new;
+                }
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = ev_moved.get(&base.id).copied()
+                {
+                    base.id = new;
+                }
+            }
+            for check in &mut self.event_checks {
+                if let Some(new) = ev_moved.get(&check.event).copied() {
+                    check.event = new;
+                }
+            }
+        }
         // A change for a contact that is gone (a deletion) under a key out of range: a key of its
         // own, as the contact would have had.
         // (Only one whose contact is gone and may wait so: a deletion, or a new contact that was
@@ -6447,10 +6622,146 @@ impl Mailbox {
         }
         // Accounts and folders with duplicate, missing or out-of-range ids get new ones.
         let mut seen = std::collections::BTreeSet::new();
+        // (A bad id only one calendar carried: its events follow it to the new id, so renaming
+        // doesn't orphan them into another calendar; a bad id two calendars shared names no one
+        // and the events keep their old orphaning.)
+        let mut bad_of: HashMap<Id, usize> = HashMap::new();
+        for c in &self.calendars {
+            if c.id == 0 || !sane(&c.id) {
+                *bad_of.entry(c.id).or_default() += 1;
+            }
+        }
+        // (A number only stale public calendars shared: their events go with them here, as no
+        // later pass could tell whose they were and they would end up in the default calendar.)
+        let mut only_stale: HashMap<Id, bool> = HashMap::new();
+        // (The picks as the clamp below keeps them, under the number that stands after the
+        // remapping below: of accounts sharing a number the first keeps it, so its picks are
+        // what is shown under that number — a later one's books protect no mirrors there
+        // (#1365 review). The calendar passes look to calendar picks only: an address book's
+        // pick says nothing for a calendar saved under the same server id (#1365 review).)
+        let mut first_account_of: HashSet<Id> = HashSet::new();
+        let shown: HashSet<(Id, String)> = self
+            .accounts
+            .iter()
+            .filter(|a| first_account_of.insert(a.id))
+            .filter(|a| !a.opened_public.is_empty())
+            .flat_map(|a| {
+                let mut kept = a.clone();
+                kept.clamp_opened_calendars();
+                kept.opened_public.into_iter().filter(|o| o.kind == crate::PublicFolderKind::Calendar).map(move |o| (a.id, o.id))
+            })
+            .collect();
+        // (Of accounts that share a number, the first keeps it; the rest are renumbered below.
+        // 0 stays out of the map: it is nobody's account — data naming it lives on this computer,
+        // whatever a damaged account saved under that number may have been (#1270 review).)
+        let mut keeps: HashMap<Id, bool> = HashMap::new();
+        for a in &self.accounts {
+            if a.id != 0 {
+                keeps.entry(a.id).or_insert(a.kind == crate::AccountKind::Exchange);
+            }
+        }
+        // (How often each saved account number is saved under: a number two accounts share says
+        // whose mirrors it is for neither one (#1270 review) — and the stale-mirror purge below
+        // defers to the same rule the renumbering holds itself to (#1365 review).)
+        let mut account_count: HashMap<Id, usize> = HashMap::new();
+        for a in &self.accounts {
+            *account_count.entry(a.id).or_default() += 1;
+        }
+        for c in self.calendars.iter().filter(|c| c.id != 0 && bad_of.get(&c.id).is_some_and(|n| *n > 1)) {
+            let stale = c.group == crate::PUBLIC_GROUP
+                && keeps.get(&c.origin.account) == Some(&true)
+                // (Under a number no single account holds, ownership stays ambiguous: the
+                // renumbering below remaps neither calendar, so deleting the events here would
+                // empty two calendars that both stand. A valid number stands with the first
+                // account that saved under it (#1365 review).)
+                && (sane(&c.origin.account) || account_count.get(&c.origin.account) == Some(&1))
+                && !shown.contains(&(c.origin.account, c.origin.id.clone()));
+            *only_stale.entry(c.id).or_insert(true) &= stale;
+        }
+        let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();
+        for id in doomed {
+            let _ = self.remove_event(id);
+        }
+        // (A mirror saved with the number 0 — the number of the appointments kept on this
+        // computer: its cached events share that number with the mailbox's own and no calendar
+        // number tells them apart. Events under 0 go with an unpicked mirror of an Exchange
+        // account only when every calendar saved under that number for that account is one the
+        // repair removes: a picked mirror or an ordinary calendar of the account keeps its
+        // appointments, and under 0 nobody can tell whose they were. Appointments naming no
+        // account stay the mailbox's own — and so do those naming account 0, which is the
+        // mailbox's own until the account repair gives a saved account its number (#1365
+        // review). Whether a number is an Exchange account's is the first account saved under
+        // it — the one the account repair leaves standing with that number — to say, so this
+        // uses the same ownership rule as the purge above.)
+        let mut zero_owners: HashMap<Id, (usize, usize)> = HashMap::new();
+        for c in self.calendars.iter().filter(|c| c.id == 0) {
+            let count = zero_owners.entry(c.origin.account).or_default();
+            count.0 += 1;
+            let stale = c.group == crate::PUBLIC_GROUP
+                && keeps.get(&c.origin.account) == Some(&true)
+                // (Under a number two accounts share, ownership stays ambiguous and neither
+                // account is renumbered: the events under 0 could belong to either mirror —
+                // the same deferral the purge above holds to (#1365 review).)
+                && (sane(&c.origin.account) || account_count.get(&c.origin.account) == Some(&1))
+                && !shown.contains(&(c.origin.account, c.origin.id.clone()));
+            count.1 += usize::from(stale);
+        }
+        let going: HashSet<Id> = zero_owners.iter().filter(|(_, (all, stale))| *stale > 0 && stale == all).map(|(account, _)| *account).collect();
+        if !going.is_empty() {
+            let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && going.contains(&e.origin.account)).map(|(id, _)| *id).collect();
+            for id in gone {
+                let _ = self.remove_event(id);
+            }
+        }
+        // (Numbers an orphan appointment still names, which no calendar of the file has: a
+        // renumbered calendar must not take such a number, or a stale mirror's purge would
+        // mistake the appointment for one of the mirror's own cached events (#1365 review).)
+        let owned: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
+        let orphan_refs: HashSet<Id> = self.events.values().map(|e| e.calendar).filter(|cal| *cal != 0 && !owned.contains(cal)).collect();
+        // (One lookup per event, at its original id: a sequential rewrite would move an event
+        // twice when one renamed calendar's new id is another's old one (#1270 review).)
+        let mut renamed: HashMap<Id, Id> = HashMap::new();
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
+                let old = c.id;
+                // (Never a number two calendars shared, and never one an orphan appointment
+                // still names: events naming it would be bound to this calendar instead of
+                // being kept as orphans (#1270, #1365 review).)
+                while self.next_id < Id::MAX && (bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id)) {
+                    self.next_id = self.next_id.saturating_add(1);
+                }
                 c.id = self.next_id;
-                self.next_id += 1;
+                self.next_id = self.next_id.saturating_add(1);
+                if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
+                    renamed.insert(old, c.id);
+                }
+            }
+        }
+        if !renamed.is_empty() {
+            for e in self.events.values_mut() {
+                if let Some(new) = renamed.get(&e.calendar) {
+                    Arc::make_mut(e).calendar = *new;
+                }
+            }
+            // (The copy a queued change keeps names its calendar by the number the file saved
+            // too: the rights check at upload reads the saved copy, and one still naming the old
+            // number finds no calendar and lets the change through unchecked (#1365 review).)
+            for c in &mut self.event_changes {
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = renamed.get(&base.calendar)
+                {
+                    base.calendar = *new;
+                }
+            }
+            // (A confirmation of a deletion keeps the calendar's number in its saved copy too:
+            //  the download that finds the event gone confirms the check only under that number
+            //  (#1365 review).)
+            for check in &mut self.event_checks {
+                if let Some(base) = check.base.as_mut()
+                    && let Some(new) = renamed.get(&base.calendar)
+                {
+                    base.calendar = *new;
+                }
             }
         }
         for c in &mut self.calendars {
@@ -6458,13 +6769,36 @@ impl Mailbox {
         }
         // Before an account is given a new id, which could be the one a missing default names.
         self.repair_default_account(&mut fixed);
+        // (The ids an account is known by after this loop: calendars and contacts books name
+        // their account by the id it had in the file — without them, the public-cache repair
+        // would look for stale mirrors under an id nobody has any more (#1270 review).)
+        let mut account_renamed: HashMap<Id, Id> = HashMap::new();
+        // (Numbers a calendar still names as its account while no account of the file holds
+        // them: a renumbered account must not take one, or that calendar would become a mirror
+        // of the account it never came from — and a stale mirror's purge would take its events
+        // for cached ones (#1365 review).)
+        let held_accounts: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+        let orphan_cals: HashSet<Id> = self.calendars.iter().map(|c| c.origin.account).filter(|a| *a != 0 && !held_accounts.contains(a)).collect();
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
+                // (Never a number two accounts shared in the file, and never one an orphan
+                // calendar still names: handing either to an account again would make
+                // unplaceable mirrors look placed (#1270, #1365 review).)
+                while self.next_id < Id::MAX && (account_count.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_cals.contains(&self.next_id)) {
+                    self.next_id = self.next_id.saturating_add(1);
+                }
                 a.id = self.next_id;
                 self.next_id = self.next_id.saturating_add(1);
+                // (Only a number held by exactly one account hands its mirrors over: a number two
+                // accounts share says whose they are for neither, and 0 is nobody's — it marks
+                // data that lives on this computer, and mirrors naming it are the mailbox's own
+                // (#1270 review).)
+                if old != 0 && account_count.get(&old).is_some_and(|n| *n == 1) {
+                    account_renamed.insert(old, a.id);
+                }
                 // Its list of categories goes with it, unless the old id is another account's.
                 if !seen.contains(&old) {
                     if let Some(list) = self.account_categories.remove(&old) {
@@ -6491,6 +6825,128 @@ impl Mailbox {
                 }
                 seen.insert(a.id);
                 fixed.push("an account id corrected".into());
+            }
+        }
+        // (The mirrors of an account that got a new id go with it: a stale public calendar whose
+        // account was renumbered would otherwise keep its cached events for ever (#1270 review).)
+        if !account_renamed.is_empty() {
+            // (A calendar's cached events name its account too: the merge looks them up by it,
+            // and one left under the abandoned number would come back as a second copy and
+            // never leave again (#1270 review).)
+            let mut moved_cals: HashMap<Id, (Id, Id)> = HashMap::new();
+            for c in &mut self.calendars {
+                if let Some(new) = account_renamed.get(&c.origin.account) {
+                    moved_cals.insert(c.id, (c.origin.account, *new));
+                    c.origin.account = *new;
+                }
+            }
+            if !moved_cals.is_empty() {
+                for e in self.events.values_mut() {
+                    let e = Arc::make_mut(e);
+                    if let Some((_, new)) = moved_cals.get(&e.calendar).filter(|(old, _)| e.origin.account == *old) {
+                        e.origin.account = *new;
+                    }
+                }
+            }
+            // (A queued appointment edit is asked for by that number too: one left at the
+            // abandoned number is no edit the next download waits for, and the download then
+            // replaces the owner's edited copy with the server's. A move across accounts names
+            // its source account in the copy it keeps — the change's own number is the
+            // destination's — so the copy follows the mapping on its own. An appointment of a
+            // public calendar carries no such edit — that calendar may only be read — and only
+            // an Exchange account's calendar of that group is a mirror: an account of another
+            // kind can have a calendar group of its server named like the label (#1365 review).)
+            let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+            let public_cals: HashSet<Id> =
+                self.calendars.iter().filter(|c| c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account)).map(|c| c.id).collect();
+            for c in &mut self.event_changes {
+                let calendar = self.events.get(&c.event).map(|e| e.calendar).or_else(|| c.base.as_ref().map(|b| b.calendar));
+                if calendar.is_some_and(|cal| public_cals.contains(&cal)) {
+                    continue;
+                }
+                if let Some(new) = account_renamed.get(&c.account).copied() {
+                    c.account = new;
+                }
+                if let Some(base) = c.base.as_mut()
+                    && let Some(new) = account_renamed.get(&base.origin.account).copied()
+                {
+                    base.origin.account = new;
+                }
+                // (The destination of a move across accounts, named here for the wait on its
+                // copy; 0 says the copy is of this same account and stays.)
+                if let Some(new) = account_renamed.get(&c.copy_account).copied() {
+                    c.copy_account = new;
+                }
+            }
+            // (The record that a sent appointment was seen names its account too: a queued move
+            // waits for its copy's confirmation under that number, and a record left at the
+            // abandoned one would let the original's deletion go before the wait is over
+            // (#1365 review).)
+            for check in &mut self.event_checks {
+                if let Some(new) = account_renamed.get(&check.account).copied() {
+                    check.account = new;
+                }
+                if let Some(new) = account_renamed.get(&check.copy_account).copied() {
+                    check.copy_account = new;
+                }
+            }
+            // The books go with the account, and a moved book's contact must name the account
+            // its book now names. A book number no single book holds — one two books share,
+            // or 0, the folder of the contacts kept on this computer — hands over nothing,
+            // and a contact moves only when its own origin names the account its book came
+            // from (#1365 review).
+            let mut book_count: HashMap<Id, usize> = HashMap::new();
+            for f in &self.contact_folders {
+                *book_count.entry(f.id).or_default() += 1;
+            }
+            let mut moved_books: HashMap<(Id, Id), Id> = HashMap::new();
+            // (Of the moved books, the ones edits wait in: an ordinary book keeps its queued
+            // edits through a read-only spell — writability says whether they may go now, not
+            // whether they wait — while a public book carries none (#1365 review).)
+            let mut moved_editable: HashMap<(Id, Id), Id> = HashMap::new();
+            for f in &mut self.contact_folders {
+                if let Some(new) = account_renamed.get(&f.account) {
+                    let old = f.account;
+                    f.account = *new;
+                    if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
+                        moved_books.insert((f.id, old), *new);
+                        // (Public excepted: a file may save a public book writable, and the
+                        // folder repair below only marks it read-only afterwards — a queued
+                        // edit must not ride a book the account may not write. An ordinary
+                        // book holds its edits through a read-only spell, so its saved
+                        // writability says nothing about the edit waiting in it
+                        // (#1365 review).)
+                        if f.owner != crate::contact_sync::FolderOwner::Public {
+                            moved_editable.insert((f.id, old), *new);
+                        }
+                    }
+                }
+            }
+            if !moved_books.is_empty() {
+                for c in self.contacts.values_mut() {
+                    if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
+                        Arc::make_mut(c).origin.account = *new;
+                    }
+                }
+                // (A queued edit names its account too: the load keeps one only while its
+                // account and its book agree, so an edit waiting in a book that moved with its
+                // renumbered account would be dropped unheard, and the merge would put the
+                // server's name back over the owner's (#1365 review).)
+                for c in &mut self.contact_changes {
+                    if let Some(new) = moved_editable.get(&(c.folder, c.account)).copied() {
+                        let old = c.account;
+                        c.account = new;
+                        // (The copy the change keeps for its give-up names its account too:
+                        // one left under the abandoned number would come back over the
+                        // owner's head as a second contact the merge never clears
+                        // (#1365 review).)
+                        if let Some(base) = c.base.as_mut()
+                            && base.origin.account == old
+                        {
+                            base.origin.account = new;
+                        }
+                    }
+                }
             }
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
@@ -6763,6 +7219,10 @@ impl Mailbox {
         if dropped > 0 {
             fixed.push(format!("{dropped} change(s) waiting for the mail server dropped"));
         }
+        // (After the picks are clamped with their accounts above, and before the orphaning below:
+        // a stale public calendar's events leave with it, they are not first moved to a calendar
+        // of the mailbox's own and left there (#1270 review).)
+        fixed.extend(self.repair_public_caches());
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one
@@ -6791,7 +7251,9 @@ impl Mailbox {
         self.next_id = self.next_id.max(1);
         // Again once the accounts' ids are put right: one of them may have been taken twice.
         self.repair_default_account(&mut fixed);
-        // (After the ids are put right: a folder it makes takes a new one.)
+        // (After the picks are clamped: what a dropped pick left cached goes with it. And after
+        // the ids are put right: a folder it makes takes a new one.)
+        fixed.extend(self.repair_public_caches());
         fixed.extend(self.repair_contact_folders());
         fixed
     }

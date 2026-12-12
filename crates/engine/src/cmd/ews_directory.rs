@@ -66,6 +66,20 @@ fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &Account, &EwsSer
     Ok((a, signer, server))
 }
 
+/// The stretch a picked public calendar is read for (#1263): a few months back and a year ahead of
+/// `now`, with the stretch on screen (`from..to`) added when both together stay short enough for
+/// one calendar view. Otherwise the stretch on screen alone, so a month far away is still read
+/// when the owner looks at it and presses Send/Receive.
+pub(crate) fn public_stretch(now: i64, from: i64, to: i64) -> (i64, i64) {
+    const DAY: i64 = 86_400;
+    let wide = (
+        now.saturating_sub(mailcraft_model::PUBLIC_DAYS_BEHIND.saturating_mul(DAY)),
+        now.saturating_add(mailcraft_model::PUBLIC_DAYS_AHEAD.saturating_mul(DAY)),
+    );
+    let both = (from.min(wide.0), to.max(wide.1));
+    if both.1.saturating_sub(both.0) <= mailcraft_model::MAX_PUBLIC_STRETCH_DAYS.saturating_mul(DAY) { both } else { (from, to) }
+}
+
 /// Whether `result` was read from the server `account` has now (a result that doesn't say is
 /// taken for it), signed in as who it signs in as now: its user name, or else its address, on
 /// both sides (a result that says no address is this account's, as everywhere). A read of the server or the user the account had before it was changed is
@@ -136,21 +150,56 @@ pub fn ews_directory_request(
         // category and UpdateItem each, as Graph's sweep does.
         mailcraft_model::remote::EventsUpload { rename: None, ..upload }
     });
+    // The address books ride the same run: they are read whole, and what waits in the queue of
+    // contact changes goes first (the days on screen read calendars alone).
+    // The public folders' calendars and books the owner picked, and their listing when asked (#1263).
+    // A read of the calendar alone takes their calendars and nothing else (#1274).
+    let (public, browse_public) = if a.is_shared() {
+        (Vec::new(), false)
+    } else {
+        let public = a
+            .opened_public
+            .iter()
+            .filter(|picked| whole || picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+            .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+            .cloned()
+            .collect();
+        (public, whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked))
+    };
+    // A picked public calendar: wide at a Send/Receive (#1263), the days asked for alone when
+    // the calendar is read by itself as the owner moves (#1274).
+    let (public_from, public_to) = match (public.is_empty(), whole) {
+        (true, _) => (0, 0),
+        (false, true) => public_stretch(s.now(), from, to),
+        (false, false) => (from, to),
+    };
     // The series expected in the stretch, by calendar: one the read doesn't bring is asked about.
-    let series = s
+    // (A picked public calendar keeps its place in the ask whatever the part says: a
+    // calendar-only read is the one that reads their series alone (#1365 review).)
+    let is_pick = |id: &str| public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
+    let mut series: Vec<mailcraft_model::remote::CalendarAsk> = s
         .mailbox
         .calendars
         .iter()
         .filter(|calendar| calendar.origin.account == account)
-        .map(|calendar| mailcraft_model::remote::CalendarAsk {
-            calendar: calendar.origin.id.clone(),
-            series: super::remote::expected_series(s, account, &calendar.origin.id, from, to),
+        .map(|calendar| {
+            // (A picked public calendar is read for its own, wider stretch — a series only that
+            // stretch expects must be asked about against it too, or a deleted one of its far
+            // days would go unmissed (#1365 review).)
+            let (cfrom, cto) = if is_pick(&calendar.origin.id) { (public_from, public_to) } else { (from, to) };
+            mailcraft_model::remote::CalendarAsk {
+                calendar: calendar.origin.id.clone(),
+                series: super::remote::expected_series(s, account, &calendar.origin.id, cfrom, cto),
+            }
         })
         .filter(|ask| !ask.series.is_empty())
-        .take(mailcraft_model::remote::MAX_REMOTE_CALENDARS)
         .collect();
-    // The address books ride the same run: they are read whole, and what waits in the queue of
-    // contact changes goes first (the days on screen read calendars alone).
+    // (The picked public calendars take their places first: the cache can hold more calendars
+    // than one run asks about — an own calendar a read left out of its list keeps its place —
+    // and such an own calendar must not use up the room a picked calendar asks with, or a
+    // series deleted there would go unmissed (#1270 review).)
+    series.sort_by_key(|ask| !is_pick(&ask.calendar));
+    series.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     Ok(EwsDirectoryRequest {
         account,
@@ -165,6 +214,10 @@ pub fn ews_directory_request(
         contacts: whole && a.keeps_contacts(),
         from,
         to,
+        public,
+        browse_public,
+        public_from,
+        public_to,
         changes,
         contact_changes,
         read_at: s.now(),
@@ -208,6 +261,19 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         return Err(failed!("this directory was read from another server or user than {name}'s", name = a.name));
     }
     let account = result.account;
+    // (A public folder the owner closed while this run was on its way must not come back with it:
+    // its calendar, its events and its address book are passed over, and what `close` removed of
+    // them stays removed. The account's own parts, and the folders still shown, are applied.)
+    let opened: Vec<String> = a.opened_public.iter().map(|o| o.id.clone()).collect();
+    let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;
+    let stale_public = |id: &str| !opened.iter().any(|o| o == id);
+    let closed_public: Vec<String> = result
+        .calendars
+        .iter()
+        .flat_map(|list| list.calendars.iter())
+        .filter(|c| is_public(c) && stale_public(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
     let mut uploaded = false;
@@ -234,7 +300,20 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     // (Whether the calendar list was taken in: one with no main calendar takes nothing in.)
     let mut list_taken = false;
+    let before: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account).map(|c| c.id).collect();
     if let Some(list) = &result.calendars {
+        // (The calendars of folders closed meanwhile are left out: they aren't on the server's
+        // list for this account any more, and what was there of them is already removed.)
+        let kept;
+        let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(&c.id)) {
+            kept = mailcraft_model::remote::CalendarsDownload {
+                calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(&c.id))).cloned().collect(),
+                ..list.clone()
+            };
+            &kept
+        } else {
+            list
+        };
         let applied = super::remote::apply_calendars(s, list)?;
         counts["calendars"] = applied.get("added").cloned().unwrap_or_else(|| json!(0));
         // (Nor one with a calendar the mailbox had no room for.)
@@ -245,6 +324,21 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The calendars' own are counted apart too: an address book refused is no calendar not taken.)
     let mut refused = 0usize;
     for download in &result.events {
+        // (A public folder's events come only for a folder that is still shown, whether or not
+        // this result lists calendars: a late one would make the removed calendar again (#1365
+        // review).)
+        if closed_public.contains(&download.calendar) || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar)) {
+            continue;
+        }
+        // (A public folder's events come into its calendar only once its read-only descriptor was
+        // taken in above: a list that named no main calendar is refused whole, and making the
+        // calendar on the way would give it the default edit rights a public folder must never
+        // have (#1365 review).)
+        if opened.contains(&download.calendar) && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == download.calendar)
+        {
+            refused = refused.saturating_add(1);
+            continue;
+        }
         events = events.saturating_add(download.events.len());
         match super::remote::take_in_events(s, download) {
             Ok(merged) => {
@@ -261,6 +355,10 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // (A public book closed meanwhile is passed over, like its calendar.)
+        if download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && stale_public(&f.id)) {
+            continue;
+        }
         contacts = contacts.saturating_add(download.contacts.len());
         if let Err(e) = super::remote::apply_contacts(s, download) {
             refused = refused.saturating_add(1);
@@ -276,6 +374,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         books_gone = dropped;
         said.extend(kept);
     }
+    super::public_folders::after_run(s, result, &before);
     if uploaded || contacts_sent || books_gone || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
         s.mailbox_changed();
     }

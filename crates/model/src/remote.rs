@@ -430,6 +430,10 @@ pub struct EventsDownload {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the server lists the calendar under — a public folder download says so, so a
+    /// calendar made from one is known as public from its first moment (#1270 review).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The stretch that was asked for (Unix seconds, UTC): from `from` up to, not including, `to`.
     pub from: Timestamp,
     pub to: Timestamp,
@@ -438,9 +442,17 @@ pub struct EventsDownload {
     /// nothing is removed from the mailbox for not being here.
     pub complete: bool,
     pub events: Vec<RemoteEvent>,
-    /// Series the server was asked for by name and no longer has: they go here too.
+    /// Series the whole read found the server no longer has as they are here: asked by name and
+    /// answered "no such item", or read as something the calendar holds differently now (a
+    /// series that turned into a single outside the stretch). They go here too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gone: Vec<String>,
+    /// The ids this read came to settle — the expected ones and the deletions carried across
+    /// it — that it saw on the server: listed whatever they turned out to be, viewed, or read
+    /// whole, kept or not. Never sent: the reader's own note, so a merge within its run carries
+    /// an earlier deletion no further than the last sighting (#1365 review).
+    #[serde(skip)]
+    pub sighted: Vec<String>,
     /// The events say what categories they have. When not (a server that couldn't be asked for
     /// them), an event's categories stay as they are here.
     #[serde(skip_serializing_if = "is_false")]
@@ -1783,7 +1795,7 @@ fn mark(text: &str) -> String {
 }
 
 /// An id or a change key from outside: as it came, or nothing when it couldn't be one.
-pub(crate) fn key(text: &str) -> String {
+pub fn key(text: &str) -> String {
     let text = text.trim();
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }

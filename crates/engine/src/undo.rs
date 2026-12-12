@@ -558,6 +558,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     out.gone_with_folders = parked;
     returned(&mut out, now);
+    // (A run's calendar of a public folder still shown here came after the step's snapshot: it
+    // stays, and its events with it — undoing an unrelated edit must not leave the open folder
+    // without its calendar (#1270 review).)
+    crate::cmd::public_folders::run_public_stay(&mut out, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
@@ -800,7 +804,13 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     if out.zone != now.zone {
-        return;
+        // (A mailbox whose clock had not been set yet has no times of its own to keep apart:
+        // what the run between brought comes over with the clock they were stamped in — the one
+        // way of keeping them without times by two clocks (#1270 review).)
+        if !(out.zone.is_empty() && out.events.is_empty()) {
+            return;
+        }
+        out.zone.clone_from(&now.zone);
     }
     let mine = |id: &Id| touched.changed_events.contains(id);
     // (One walk of both maps, as `touched` makes: an event the two share is as now already.)
@@ -864,15 +874,33 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// one back from `now`. This says nothing of its times: after a move of the clock, the settle that
 /// follows the undo moves them again (#1709). Of the others, an event a download brought, changed
 /// or took away since the change is as now; one the change touched, or one in a calendar that
-/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it. For
-/// the question asked of an agent's undo (#494): what it would take away.
+/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it —
+/// except where the undo merge keeps it: with `then`'s clock never set, and with a shown public
+/// folder's calendar `then` never had (#1270 review). For the question asked of an agent's undo
+/// (#494): what it would take away.
 pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id: Id) -> bool {
     let Some(e) = now.event(id) else { return true };
     let subscribed = |m: &Mailbox| m.calendar(e.calendar).map(Calendar::is_subscribed);
     if subscribed(now) == Some(true) {
         return false;
     }
-    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
+    // (The clock rule of #1674, with the one case that can't mix clocks: a `then` whose clock was
+    // never set has no times of its own, and [`events_stay`] brings the event over together with
+    // the clock it came in on (#1270 review).)
+    let clock_open = then.zone.is_empty() && then.events.is_empty();
+    if then.zone != now.zone && !clock_open {
+        return true;
+    }
+    // (What a shown public folder brought stays with it: `then` shows the folder too — the undo
+    // doesn't close it — and `run_public_stay` restores its calendar when `then` never had it, so
+    // [`events_stay`] keeps the event with it (#1270 review).)
+    if !touched.changed_events.contains(&id)
+        && then.calendar(e.calendar).is_none()
+        && crate::cmd::public_folders::staying_calendars(then, now).iter().any(|c| c.id == e.calendar)
+    {
+        return false;
+    }
+    touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
 }
 
 /// `list` by the event each is about, in its order.

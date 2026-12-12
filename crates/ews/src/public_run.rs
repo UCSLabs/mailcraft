@@ -1,0 +1,774 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The public folders of an Exchange server account's organisation (#1263): the calendars and
+//! address books in them, listed for the owner to pick from, and the ones picked, read.
+//!
+//! Both go with the owner's own sign-in to the account's own server, as the rest of a run does:
+//! the server answers only what the owner may see. Nothing is written: a public calendar or
+//! address book is read-only here, whatever the server would let the owner do.
+//!
+//! **The listing** walks the tree from `publicfoldersroot` one level at a time (`FindFolder`,
+//! `Shallow`: a server need not allow a deep search of the public folders), within caps on the
+//! folders looked at, the depth and the requests, and keeps the calendars and the address books
+//! with the names of the folders they lie in. It is made only when the owner asks for it.
+//!
+//! **A folder picked** is read as one of the account's own is: its events in the stretch asked
+//! for, or its contacts whole, beside the account's own, so that it is kept and removed with them.
+//!
+//! Where discovery gave a route for the public folders (Autodiscover's `PublicFolderInformation`,
+//! or the address of the folder itself), the requests carry it as routing headers
+//! (`X-AnchorMailbox`, `X-PublicFolderMailbox`); where none was found they carry none, and an
+//! organisation's own Exchange Server sends such a request on to the public folder mailbox that
+//! has the folder.
+
+use std::collections::VecDeque;
+
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{ContactsDownload, EventsDownload, RemoteCalendar};
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
+use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
+
+use crate::directory;
+use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom};
+use crate::error::ResponseCode;
+use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
+use crate::http::HttpExchange;
+use crate::run::{Asked, Run};
+
+/// Most folders a listing looks at, how deep it goes, and how many requests it makes.
+const MAX_LOOKED_AT: usize = 2_000;
+const MAX_DEPTH: usize = 8;
+/// (What this counts is one `FindFolder` asked of the transport — a resend the transport makes of
+/// that same body while it re-signs itself (NTLM with `Persistent-Auth: false`) is that one call
+/// going through, not a new one; the walk's own re-asks of another folder are.)
+const MAX_REQUESTS: usize = 200;
+/// Folders asked for in one page.
+const PAGE: u32 = 200;
+/// What a calendar or an address book is called whose folder has no name.
+const UNNAMED: &str = "Public folder";
+/// The group public calendars are listed in.
+const GROUP: &str = mailcraft_model::PUBLIC_GROUP;
+/// How many pages of one folder's items are followed.
+const MAX_PAGES: usize = 200;
+/// How many times the leftover-room rounds are run over the books the room cut short. A round
+/// that brings nothing new stops them; this only bounds the asking when a server keeps changing
+/// what it lists.
+const MAX_RETRY_ROUNDS: usize = 8;
+
+/// What a folder of `class` is, when it is one a listing keeps.
+pub(crate) fn kind_of(class: &str) -> Option<PublicFolderKind> {
+    let class = class.trim();
+    let is = |base: &str| {
+        class.len() >= base.len()
+            && class.get(..base.len()).is_some_and(|start| start.eq_ignore_ascii_case(base))
+            && class.get(base.len()..).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    if is("IPF.Appointment") {
+        Some(PublicFolderKind::Calendar)
+    } else if is("IPF.Contact") {
+        Some(PublicFolderKind::Contacts)
+    } else {
+        None
+    }
+}
+
+/// A folder's name with the names of the folders it lies in: one line, capped. The name of the
+/// folder itself is what the owner picks by, so it is the last thing the cap takes away: two
+/// calendars in long-winded folders otherwise get the same cut-off label (#1365 review).
+pub(crate) fn path_name(path: &str, name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let cleaned = cleaned.trim();
+    let name = if cleaned.is_empty() { UNNAMED } else { cleaned };
+    if path.is_empty() {
+        return name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    }
+    let whole = format!("{path} / {name}");
+    if whole.chars().count() <= MAX_PUBLIC_NAME {
+        return whole;
+    }
+    let leaf: String = name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
+    let room = MAX_PUBLIC_NAME.saturating_sub(leaf.chars().count().saturating_add(3));
+    // (The folders nearest the leaf are what tell two of one name apart — two "Holidays" under one
+    // long ancestor read as the same calendar when the cap keeps the ancestor and drops the
+    // parents. So the cap drops whole folders from the far end, the nearest first kept
+    // (#1365 review).)
+    let mut head = String::new();
+    for seg in path.split('/').rev() {
+        let seg = seg.trim();
+        let need = seg.chars().count().saturating_add(if head.is_empty() { 0 } else { 3 });
+        if head.chars().count().saturating_add(need) > room {
+            break;
+        }
+        head = if head.is_empty() { seg.to_owned() } else { format!("{seg} / {head}") };
+    }
+    if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
+}
+
+impl<E: HttpExchange> Run<'_, E> {
+    /// The public folders' part of a directory run: the ones picked are read, then the listing is
+    /// made when it was asked for.
+    pub(crate) async fn public_folders(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+        events: &mut EventsRoom,
+        unlisted_own: &[String],
+    ) -> Result<bool, Asked> {
+        // (Where requests about the public folders go, when the server says.)
+        let hierarchy = if request.browse_public || !request.public.is_empty() { self.hierarchy_route(request).await? } else { None };
+        // (The listing the owner asked for comes first: a picked folder that keeps ending the run
+        // would otherwise leave it asked for and never made.)
+        if request.browse_public {
+            out.public_browsed = true;
+            self.route.clone_from(&hierarchy);
+            let listed = self.list_public().await;
+            self.route = None;
+            match listed {
+                Ok((listing, cut)) => {
+                    out.public_partial = cut;
+                    out.public_listing = Some(listing);
+                }
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
+            }
+        }
+        self.content_routes(request, hierarchy).await?;
+        // (The picked books share the run's contact room with the account's own books.)
+        let read = self.read_public(request, out, room, events, unlisted_own).await;
+        self.route = None;
+        self.routes.clear();
+        read
+    }
+
+    /// The calendars and address books in the public folders, as far as the caps go, and whether
+    /// the caps cut the walk short with folders still unlooked at.
+    pub(crate) async fn list_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
+        self.send_cap = self.sends.saturating_add(MAX_REQUESTS);
+        let walked = self.walk_public().await;
+        self.send_cap = usize::MAX;
+        walked
+    }
+
+    async fn walk_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
+        let mut found: Vec<PublicFolder> = Vec::new();
+        let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
+        let (mut looked_at, mut cut) = (0usize, false);
+        while let Some((parent, path, depth)) = queue.pop_front() {
+            let mut offset = 0u32;
+            loop {
+                // (Before every one request, the paging of one folder included: a server of pages
+                // that list nothing to look at spends neither budget and would ask without end.)
+                // (Counted by what was sent: a page asked again of a busy server counts again.)
+                if self.sends >= self.send_cap || looked_at >= MAX_LOOKED_AT {
+                    // (Work is still queued or a page is still open: what comes next waits for a
+                    // later listing, and this one says so — an empty answer would otherwise read
+                    // as a public-folder tree with nothing in it (#1365 review).)
+                    return Ok((found, true));
+                }
+                let find = match &parent {
+                    None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
+                    Some(id) => FindFolder::below(id, offset, PAGE),
+                };
+                let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
+                    Ok(page) => page,
+                    // (The last request allowed brought no page: what was found stands.)
+                    Err(Asked::Bad | Asked::Code(_)) if self.sends >= self.send_cap => return Ok((found, true)),
+                    // (A folder below the top that the owner may not look into is passed over.
+                    // One that answered some pages and stops mid-way leaves what the pages after
+                    // would have brought unseen: the listing isn't the whole tree, and says so
+                    // (#1365 review).)
+                    Err(Asked::Code(ResponseCode::AccessDenied | ResponseCode::FolderNotFound)) if parent.is_some() => {
+                        if offset > 0 {
+                            cut = true;
+                        }
+                        break;
+                    }
+                    Err(other) => return Err(other),
+                };
+                // (What the server listed, entries it wouldn't take included: that is what its
+                // offset moves by, and whether the page moved at all — the kept ones can be none
+                // of a page that went on.)
+                let moved = page.listed;
+                // (Entries the server put in the page that couldn't be read as folders: the walk
+                // moves past them by `moved`, but a listing that didn't see everything it was
+                // told is not the whole tree (#1270 review).)
+                if page.folders.len() < moved {
+                    cut = true;
+                }
+                for folder in page.folders {
+                    if looked_at >= MAX_LOOKED_AT {
+                        // (The page held more entries than the budget took: what they were stays
+                        // unseen, so this listing says it is not the whole tree.)
+                        cut = true;
+                        break;
+                    }
+                    looked_at = looked_at.saturating_add(1);
+                    let name = path_name(&path, &folder.display_name);
+                    if let Some(kind) = kind_of(&folder.class)
+                        && !found.iter().any(|have| have.id == folder.id.as_str())
+                    {
+                        // (An id that could never be kept as a pick takes no place in the
+                        // listing from one that can (#1270 review).)
+                        if found.len() < MAX_PUBLIC_LISTING && mailcraft_model::sync::ews_pick_ok(folder.id.as_str()) {
+                            found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
+                        } else {
+                            // (A calendar or book the result cap won't take: the tree holds more
+                            // than the listing shows, and says so (#1365 review).)
+                            cut = true;
+                        }
+                    }
+                    // (A server that doesn't say how many folders lie in one is asked.)
+                    let has_more = folder.child_folder_count.is_none_or(|count| count > 0);
+                    if has_more {
+                        if depth.saturating_add(1) >= MAX_DEPTH {
+                            // (Children the depth cap won't let the walk reach: an empty listing
+                            // would otherwise read as a tree with nothing in it (#1365 review).)
+                            cut = true;
+                        } else if looked_at < MAX_LOOKED_AT {
+                            queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
+                        } else {
+                            // (Its children wait for a later listing even when this folder was the
+                            // last in the queue — the walk was cut, whatever follows it here.)
+                            cut = true;
+                        }
+                    }
+                }
+                if page.ended || moved == 0 {
+                    // (A page that listed nothing while the server doesn't report the end: the
+                    // walk can't move past it, and what waits beyond stays unseen — the listing
+                    // isn't the whole tree (#1270 review).)
+                    if moved == 0 && !page.ended {
+                        cut = true;
+                    }
+                    break;
+                }
+                if looked_at >= MAX_LOOKED_AT {
+                    // (The folder's pages go on and the budget won't have them.)
+                    cut = true;
+                    break;
+                }
+                offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+            }
+        }
+        Ok((found, cut))
+    }
+
+    /// The public calendars and address books the owner picked, beside the account's own: one
+    /// whose own list couldn't be read this time waits for the next run, as there is no list to
+    /// keep it in.
+    async fn read_public(
+        &mut self,
+        request: &EwsDirectoryRequest,
+        out: &mut EwsDirectoryResult,
+        room: &mut ContactsRoom,
+        events: &mut EventsRoom,
+        // The account's own calendars the capped list left out, by their ids (#1270 review).
+        unlisted_own: &[String],
+    ) -> Result<bool, Asked> {
+        // (Whether the calendars of the picked folders were left short here: said apart from the
+        // books' troubles, which say nothing about the calendar inventory (#1365 review).)
+        let mut cal_said = false;
+        // (How many picked books still wait for their contacts: each gets a share of the run's
+        // contact room, so a large one can't leave the later picks empty (#1270 review).)
+        let mut books_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts).count();
+        // (Books the room cut short: rounds over just those, so capacity the other picks left
+        // unused reaches them (#1270 review).)
+        let mut filled: Vec<PublicFolder> = Vec::new();
+        // (Books whose read failed outright: they are said as such, and must not also be
+        // counted among the ones the room left short (#1270 review).)
+        let mut unread: Vec<String> = Vec::new();
+        let mut late_cals = 0usize;
+        // (Each picked calendar gets a share of the events left, so a full one can't leave the
+        // later picks unread for good; what the others leave goes to those cut short.)
+        let mut calendars_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Calendar).count();
+        let mut cut_calendars: Vec<CutCalendar> = Vec::new();
+        for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
+            self.route = self.routes.get(&picked.id).cloned();
+            let Some(id) = FolderId::new(&picked.id) else { continue };
+            let name = path_name("", &picked.name);
+            let folder = FolderInfo {
+                id,
+                change_key: None,
+                display_name: name.clone(),
+                total_count: None,
+                unread_count: None,
+                child_folder_count: None,
+                class: String::new(),
+                rights: Rights::Read,
+            };
+            match picked.kind {
+                PublicFolderKind::Calendar => {
+                    // (The owner picked this calendar: its read-only descriptor doesn't wait for
+                    // the account's own list to come — a list of public calendars alone says what
+                    // it holds and never claims to be the account's whole (#1270 review).)
+                    if out.calendars.is_none() {
+                        out.calendars = Some(mailcraft_model::remote::CalendarsDownload {
+                            account: request.account,
+                            email: request.email.clone(),
+                            ..Default::default()
+                        });
+                    }
+                    let Some(list) = out.calendars.as_mut() else { continue };
+                    // (One account's calendar list is capped; a public calendar past the last
+                    // place in it waits for the next run. The list then says it isn't whole, so
+                    // the one left out isn't taken for one the server removed — and its events,
+                    // which would come without a calendar to keep them read-only, aren't asked
+                    // for at all.)
+                    if list.calendars.len() >= mailcraft_model::remote::MAX_REMOTE_CALENDARS {
+                        list.complete = false;
+                        // (The owner picked it and sees nothing without this: the skip is said,
+                        // as a failed read is (#1365 review).)
+                        out.errors.push(
+                            "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
+                        );
+                        cal_said = true;
+                        continue;
+                    }
+                    // (A server that hands out one folder id twice - this pick's id standing for
+                    // one of the account's own calendars too, including one the capped list left
+                    // out: taking the pick would put a second descriptor under the own one's id,
+                    // and the engine, which keeps the own descriptor, would take the public
+                    // download for that calendar's - turning the owner's own calendar read-only
+                    // and dropping the appointments a public download of that id doesn't hold.
+                    // The pick is refused, the list says it isn't whole, and the calendar
+                    // inventory stays held (#1365 review, #1270 review).)
+                    if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) || unlisted_own.iter().any(|own| own == &picked.id)
+                    {
+                        list.complete = false;
+                        out.errors
+                            .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
+                        cal_said = true;
+                        continue;
+                    }
+                    list.calendars.push(RemoteCalendar {
+                        id: picked.id.clone(),
+                        name,
+                        group: GROUP.to_owned(),
+                        rights: Rights::Read,
+                        ..Default::default()
+                    });
+                    // (A stretch of their own, around today: `public_from..public_to`.)
+                    // (Not said is (0, 0): the epoch and days before it are days like any other.)
+                    let (from, to) =
+                        if request.public_to > request.public_from { (request.public_from, request.public_to) } else { (request.from, request.to) };
+                    let to = to.max(from.saturating_add(1));
+                    // (The series expected in the stretch, as the account's own calendars are read:
+                    // a series the listing no longer holds is then asked about by id and, gone on
+                    // the server, taken away here — a complete window alone would keep its
+                    // occurrences turning up.)
+                    let known: &[String] =
+                        request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
+                    if events.spent() {
+                        // (The run holds as many events as one run may, and the account's own
+                        // calendars came first: this one waits for the next run. The list says it
+                        // isn't whole, and no download takes anything for gone (#1270 review).)
+                        list.complete = false;
+                        late_cals = late_cals.saturating_add(1);
+                        continue;
+                    }
+                    let mut share = events.share(calendars_left);
+                    calendars_left = calendars_left.saturating_sub(1);
+                    let short =
+                        || CutCalendar { folder: folder.clone(), calendar: picked.id.clone(), group: GROUP.to_owned(), from, to, plain: true };
+                    if share.spent() {
+                        cut_calendars.push(short());
+                        continue;
+                    }
+                    match self.read_events(&folder, &picked.id, from, to, true, known, &[], &mut Vec::new(), &mut Vec::new(), &mut share).await {
+                        Ok(download) => {
+                            events.take(&download.events);
+                            if !download.complete && share.spent() {
+                                cut_calendars.push(short());
+                            }
+                            out.events.push(EventsDownload {
+                                account: request.account,
+                                email: request.email.clone(),
+                                group: GROUP.to_owned(),
+                                ..download
+                            });
+                        }
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        // (Its events stay as they were: there is no download to say otherwise.
+                        // And the list isn't whole: one of the calendars it describes couldn't be
+                        // read this time (#1365 review).)
+                        Err(_) => {
+                            list.complete = false;
+                            out.errors
+                                .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
+                            cal_said = true;
+                        }
+                    }
+                }
+                PublicFolderKind::Contacts => {
+                    if !request.contacts {
+                        continue;
+                    }
+                    // (One account's lists of folders are capped; a public book past the last
+                    // place in them waits for the next run, as the account's own would. The
+                    // owner picked it and sees nothing without this: the skip is said, as the
+                    // calendar list cap says its own (#1270 review).)
+                    if out.contacts.iter().filter(|d| d.account == request.account).count() >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
+                        out.errors.push(
+                            "Couldn't read an address book in the public folders: the account already has as many folders as one run reads"
+                                .to_owned(),
+                        );
+                        continue;
+                    }
+                    // (Even when its contacts can't be read, the book itself is told: the
+                    // folder keeps its name, and an empty list that isn't complete takes
+                    // nothing away.)
+                    let left = books_left;
+                    books_left = books_left.saturating_sub(1);
+                    let (contacts, complete, retry, _listing, _changed) =
+                        match self.read_public_contacts(&folder, room, left, &std::collections::HashMap::new()).await {
+                            Ok(read) => read,
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            Err(_) => {
+                                out.errors.push(
+                                    "Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned(),
+                                );
+                                unread.push(picked.id.clone());
+                                (Vec::new(), false, false, None, Vec::new())
+                            }
+                        };
+                    if retry {
+                        // (Cut short by its share of the room: what the other picks leave unused
+                        // goes to it at the run's end, over the contacts this read didn't keep
+                        // (#1270 review).)
+                        filled.push(picked.clone());
+                    }
+                    out.contacts.push(ContactsDownload {
+                        account: request.account,
+                        email: request.email.clone(),
+                        complete,
+                        contacts,
+                        folder: Some(RemoteContactFolder {
+                            id: picked.id.clone(),
+                            name,
+                            owner: FolderOwner::Public,
+                            writable: false,
+                            ..Default::default()
+                        }),
+                        read_at: request.read_at,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        // (The owner picked them and sees nothing without this: calendars the event room left
+        // for the next run are said, as a failed read is (#1270 review).)
+        self.read_calendars_again(request, out, events, &cut_calendars).await?;
+        // (One that got no read at all, or still only part of one, waits too.)
+        let unread_cals =
+            cut_calendars.iter().filter(|c| !out.events.iter().any(|d| d.group == GROUP && d.calendar == c.calendar && d.complete)).count();
+        // (A download the reader left incomplete without hitting a limit — an item that came back
+        // under another id, say — is no capacity wait and gets no retry: the list still isn't
+        // whole, and the owner hears what the reader said rather than a limit that wasn't hit
+        // (#1270 review).)
+        let stalled_cals =
+            out.events.iter().filter(|d| d.group == GROUP && !d.complete && !cut_calendars.iter().any(|c| c.calendar == d.calendar)).count();
+        if let Some(list) = &mut out.calendars
+            && (unread_cals > 0 || stalled_cals > 0)
+        {
+            list.complete = false;
+        }
+        late_cals = late_cals.saturating_add(unread_cals);
+        if late_cals > 0 {
+            out.errors.push(format!(
+                "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
+            ));
+            cal_said = true;
+        }
+        if stalled_cals > 0 {
+            out.errors.push(format!(
+                "Couldn't read {stalled_cals} calendar(s) in the public folders all the way: what stands here may be only part of them, and a later send and receive reads them again"
+            ));
+            cal_said = true;
+        }
+        // (Rounds over the books whose share of the room ran out: capacity the other picks left
+        // unused reaches them, each round listing its book again and keeping the contacts earlier
+        // reads didn't bring — by who they are, since a server needn't list the same order twice.
+        // A round shares what's left only among the books still waiting, and a book that comes
+        // whole out of one frees its measure for the rest in the next; rounds end with the room,
+        // when nobody waits, or when one brings nothing new to anybody and the waiting list
+        // doesn't shrink — a book that came whole is progress even when it read nothing more,
+        // since the next round shares what was its measure among the books that stay, and a
+        // share of zero for one book is no reason to stop the others from taking theirs
+        // (#1270 review).)
+        let mut waiting = filled;
+        let mut last_chance = false;
+        for _round in 0..MAX_RETRY_ROUNDS {
+            if waiting.is_empty() || room.spent() {
+                break;
+            }
+            let waiting_before = waiting.len();
+            let mut again = waiting.len();
+            let mut still = Vec::new();
+            let mut brought = false;
+            for picked in waiting {
+                if room.spent() {
+                    still.push(picked);
+                    continue;
+                }
+                // (The book reads its share of what's left over just the books still waiting for
+                // theirs — itself among them, so one truncated book can't take the whole of it
+                // away from the next (#1270 review). In the last round every waiting book may
+                // reach for the whole room: a share split among several can be smaller than one
+                // contact, and a book that needs more than its share but less than the room
+                // would then wait while the room stood by (#1270 review).)
+                let left = if last_chance { 1 } else { again };
+                again = again.saturating_sub(1);
+                let Some(id) = FolderId::new(&picked.id) else { continue };
+                let folder = FolderInfo {
+                    id,
+                    change_key: None,
+                    display_name: path_name("", &picked.name),
+                    total_count: None,
+                    unread_count: None,
+                    child_folder_count: None,
+                    class: String::new(),
+                    rights: Rights::Read,
+                };
+                // (Who the book has already: contacts every earlier read of this run kept, so no
+                // round asks for anybody twice however the server orders its listing.)
+                let seen: std::collections::HashMap<String, String> = out
+                    .contacts
+                    .iter()
+                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
+                    .map(|d| d.contacts.iter().map(|c| (c.id.clone(), c.change_key.clone())).collect())
+                    .unwrap_or_default();
+                self.route = self.routes.get(&picked.id).cloned();
+                let more = match self.read_public_contacts(&folder, room, left, &seen).await {
+                    Ok(read) => read,
+                    Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                    // (The earlier reads' contacts stand as they were; the book isn't whole.)
+                    Err(_) => continue,
+                };
+                let (contacts, complete, retry, listing, changed) = more;
+                if let Some(book) = out
+                    .contacts
+                    .iter_mut()
+                    .find(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && f.id == picked.id))
+                {
+                    // (A listing that reached its end says what the book holds now: a contact
+                    // deleted between the reads is gone from it, and mustn't survive inside a
+                    // download that calls itself whole (#1270 review).)
+                    if let Some(listing) = &listing {
+                        book.contacts.retain(|c| {
+                            let stays = listing.contains(c.id.as_str());
+                            if !stays {
+                                room.free(c);
+                            }
+                            stays
+                        });
+                    }
+                    // (A contact an earlier read kept comes again only when it has changed
+                    // since, and then in place of the old one.)
+                    // (Only contacts not here before are progress: reading one again is none.)
+                    brought |= !contacts.is_empty();
+                    book.contacts.extend(contacts);
+                    let (again, reread_cut) = match self.reread_contacts(&mut book.contacts, &changed, room).await {
+                        Ok(answer) => answer,
+                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                        Err(_) => (false, false),
+                    };
+                    book.complete |= complete && again;
+                    // (Only a read the room cut short is worth another round — the listing's
+                    // own or a re-read's: a held contact that outgrew its place fits once
+                    // another book hands its bytes back. One the server left a hole in — an
+                    // entry without a usable id, an unreadable contact, an unverified boundary
+                    // — would meet the same hole again (#1365 review, #1270 review).)
+                    if !book.complete && (retry || reread_cut) {
+                        still.push(picked);
+                    }
+                }
+            }
+            waiting = still;
+            if !brought && waiting.len() == waiting_before {
+                if last_chance {
+                    // (Nothing new even with the whole room to reach for: the next round would
+                    // ask the same of the same server. A book that came whole without reading
+                    // anything more is progress — its measure is shared among the books that
+                    // stay (#1270 review).)
+                    break;
+                }
+                // (Shares split among the waiting books may have been smaller than any one
+                // contact they hold back: one round left, and each book gets the whole room
+                // for itself (#1270 review).)
+                last_chance = true;
+                continue;
+            }
+        }
+        // (A picked book the run couldn't finish shows only part of itself, and the owner must
+        // know it's a part: nothing of it is taken for gone, and the next run reads on. Only
+        // what still waits is said — a retry that finished the book says nothing (#1270 review).)
+        let partial = out
+            .contacts
+            .iter()
+            .filter(|d| {
+                d.account == request.account
+                    && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public && !unread.contains(&f.id))
+                    && !d.complete
+            })
+            .count();
+        if partial > 0 {
+            out.errors.push(format!(
+                "Couldn't read all of {partial} address book(s) in the public folders: only part of them is here, and nothing of the rest is taken for gone"
+            ));
+        }
+        Ok(cal_said)
+    }
+
+    /// The contacts of one public address book, and whether they are all of them: the ids are
+    /// listed as the account's own are, and each comes whole with [`directory::GetContactItems`].
+    /// `seen`: contacts of this book an earlier read of this run already kept — the listing
+    /// steps over those, so a second pass brings whatever the first one left no matter what
+    /// order the server lists in. The third answer says a second pass is worth it: the read was
+    /// cut by the room, and neither the listing nor a read came back with a hole. The fourth is
+    /// the whole listing as it stands now — every id the book listed, `seen` included — but only
+    /// when the walk reached its end over a listing without junk; the merge of a second pass
+    /// drops what a complete listing no longer holds (#1270 review).
+    async fn read_public_contacts(
+        &mut self,
+        folder: &FolderInfo,
+        room: &mut ContactsRoom,
+        books_left: usize,
+        seen: &std::collections::HashMap<String, String>,
+    ) -> Result<(Vec<mailcraft_model::remote::RemoteContact>, bool, bool, Option<std::collections::HashSet<String>>, Vec<(String, String)>), Asked>
+    {
+        // (This book's share of what the run may still keep: a book that fills its share is read
+        // again at the run's end, over just the books that filled theirs, so capacity the other
+        // picks left unused reaches it. Contacts beyond the run's whole room stay unread until
+        // the owner picks fewer books — the book keeps saying it isn't whole (#1270 review).)
+        let (cap_contacts, cap_bytes) = room.share(books_left);
+        let mut changed: Vec<(String, String)> = Vec::new();
+        let mut ids: Vec<(String, String)> = Vec::new();
+        // (Every id the book listed, `seen` and share-cut ones included: what the listing holds
+        // at its end is what the book holds now, which is what a second pass merges against.)
+        let mut all_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut listed = false;
+        // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
+        // book isn't whole and none of its contacts may be taken for gone.)
+        let mut junk = false;
+        // (The listing held more contacts than this book's share of the run's room may keep.)
+        let mut over = false;
+        let mut offset = 0u32;
+        // (The entry a page ended with: each later page is asked for one entry back from where
+        // the page before ended, so it must lead with exactly that entry. Leading with another
+        // one — or with none — means the server's listing shifted between the two requests: an
+        // item was deleted while the book was read and whoever moved up would be stepped over.
+        // That rides `junk`: the book isn't whole and none of its contacts may be taken for
+        // gone (#1270 review).)
+        let mut back_to = Option::<String>::None;
+        // (Whether the walk stopped at something it could get past next time — the room, the
+        // book's share, the server ending the listing — rather than running out of pages.)
+        let mut stopped_early = false;
+        // (Where each entry this listing holds stands: false for `ids`, true for `changed`. One
+        // lookup says whether an id is already held, however far the listing shifted, instead
+        // of walking both lists for every entry (#1270 review).)
+        let mut at: std::collections::HashMap<String, (bool, usize)> = std::collections::HashMap::new();
+        for _ in 0..MAX_PAGES {
+            if room.spent() {
+                // (The run holds as many contacts as one run may: the rest of the list isn't asked for.)
+                stopped_early = true;
+                break;
+            }
+            let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
+            let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            let moved = page.listed;
+            junk |= page.contacts > page.ids.len();
+            // (Against the raw first and last of each page: a distribution list ends one now
+            // and then, and the step back re-lists it — the page after leads with it, not with
+            // a contact, and only the raw ids tell a steady listing from a shifted one
+            // (#1270 review).)
+            junk |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
+            back_to = page.last_listed.clone();
+            // (A list longer than one book read keeps is not retained to its end: what doesn't fit
+            // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
+            for id in page.ids {
+                all_ids.insert(id.0.clone());
+                // (An entry this listing already holds - the one the page before ended with,
+                // which the step back asks for again, or one a shifted listing names from further
+                // back: one entry per id, and the newer version's key stands, in its own place
+                // and not in a slot a new contact could use (#1365 review).)
+                if let Some(&(in_changed, place)) = at.get(id.0.as_str()) {
+                    if let Some(prior) = if in_changed { changed.get_mut(place) } else { ids.get_mut(place) } {
+                        prior.1.clone_from(&id.1);
+                    }
+                    continue;
+                }
+                if let Some(held) = seen.get(id.0.as_str()) {
+                    // (Held already: read again only when it isn't known to be in this version,
+                    // and in its own place, not in one a new contact needs.)
+                    if (held.is_empty() || *held != id.1) && changed.len() < seen.len() {
+                        at.insert(id.0.clone(), (true, changed.len()));
+                        changed.push(id);
+                    }
+                    continue;
+                }
+                if ids.len() < mailcraft_model::remote::MAX_CONTACTS.min(cap_contacts) {
+                    at.insert(id.0.clone(), (false, ids.len()));
+                    ids.push(id);
+                } else {
+                    over = true;
+                    break;
+                }
+            }
+            if over {
+                // (Past this book's share: the rest of the listing isn't asked for either.)
+                stopped_early = true;
+                break;
+            }
+            if page.last || moved == 0 {
+                // (A page that lists nothing and doesn't end the listing: the walk can't
+                // advance, and the server hasn't said the book is empty - a hole in the
+                // listing. Relisting this run would meet the same page, so the book isn't
+                // worth another round; an empty page that says it is the last stays whole
+                // (#1365 review).)
+                junk |= moved == 0 && !page.last;
+                listed = page.last;
+                stopped_early = true;
+                break;
+            }
+            // (One entry back: the next page leads with this one's last, which is how a shift
+            // between the two requests shows. A page of a single entry can't step one back
+            // without standing still — it steps whole, and then the next page leads with its
+            // neighbour, so there is nothing to check there (#1270 review).)
+            let step = if moved <= 1 { moved } else { moved.saturating_sub(1) };
+            if moved <= 1 {
+                // (A page of a single entry steps whole: the page after it starts after that
+                // entry with nothing to check it against — if the server deleted the entry
+                // between the two requests, its neighbour moves up and the step ahead goes
+                // over it. That boundary is unverified: the book isn't whole and none of its
+                // contacts may be taken for gone (#1270 review).)
+                back_to = None;
+                junk = true;
+            } else {
+                // (An id-less group can end a page too: the step back asks for that entry, but
+                // when the next page leads with it there is no id to recognise it by. That
+                // boundary is as unverified as the one-entry page's (#1270 review).)
+                junk |= page.last_listed.is_none();
+            }
+            offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
+        }
+        let (contacts, whole, out_of_room, hole) = self.read_contacts_whole(&ids, room, false, false, cap_contacts, cap_bytes).await?;
+        let complete = listed && whole && !junk;
+        // (Anything short of whole that the server didn't leave a hole in was the room cutting
+        // this book short — at its share, at the run's whole room, or between two batches: the
+        // book is worth reading again when a later pick leaves its share unused, and the fetch
+        // running out of room says so even when the listing ran to the page cap on a stable
+        // walk (#1270 review). A listing or a read with a hole isn't — a second pass wouldn't
+        // close that hole; nor a walk that ran out of pages and fetched every id it listed —
+        // relisting now would walk the same pages again and find only ids it holds.)
+        let retry = !complete && !junk && !hole && (stopped_early || out_of_room);
+        // (The listing only says what the book holds when the walk saw it to the end and the
+        // server left no unreadable entry in it — the same ground `complete` stands on.)
+        let listing = (listed && !junk).then_some(all_ids);
+        Ok((contacts, complete, retry, listing, changed))
+    }
+}
+
+#[cfg(test)]
+#[path = "public_run_tests.rs"]
+mod tests;

@@ -181,6 +181,14 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// How many more items a batch `GetItem` failed for may be asked for one at a time this
     /// run (none once a batch's every item failed so too).
     pub(crate) one_at_a_time: u32,
+    /// How often a request was sent, those sent again for a busy server included.
+    pub(crate) sends: usize,
+    /// No request is sent again once [`Run::sends`] has reached this.
+    pub(crate) send_cap: usize,
+    /// The routing fields the next requests carry (public folders, [`crate::routing`]).
+    pub(crate) route: Option<crate::routing::Route>,
+    /// Where each picked public folder's items are, by folder id.
+    pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -216,6 +224,10 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            sends: 0,
+            send_cap: usize::MAX,
+            route: None,
+            routes: Default::default(),
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,
@@ -242,7 +254,20 @@ impl<E: HttpExchange> Run<'_, E> {
             if self.cancel.load(Ordering::Relaxed) {
                 return Err(Asked::Stop(Stop::Cancelled));
             }
-            let called = if once { self.client.call_once(self.exchange, operation).await } else { self.client.call(self.exchange, operation).await };
+            self.sends = self.sends.saturating_add(1);
+            let mut again = false;
+            let called = if once {
+                self.client.call_once(self.exchange, operation).await
+            } else if self.sends >= self.send_cap {
+                // (The last request allowed: not asked once more in an older version either.)
+                self.client.call_single(self.exchange, operation, self.route.as_ref()).await
+            } else {
+                self.client.call_routed(self.exchange, operation, self.route.as_ref(), &mut again).await
+            };
+            // (Asked once more in an older version: that was a request too.)
+            if again {
+                self.sends = self.sends.saturating_add(1);
+            }
             let outcome = match called {
                 Ok(reply) => read(&reply),
                 Err(error) => Err(error),
@@ -260,6 +285,14 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
+                    // (Nothing more may be sent of this: the caller keeps what it has. What it
+                    // asks next still waits as long as the server said.)
+                    if self.sends >= self.send_cap {
+                        if !(self.wait)(back_off_ms) {
+                            return Err(Asked::Stop(Stop::Cancelled));
+                        }
+                        return Err(Asked::Bad);
+                    }
                     if tries > BUSY_TRIES {
                         return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }

@@ -585,7 +585,8 @@ pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
 }
 
 /// The contacts folders of `account`, as a list of folders shows them: its own main folder
-/// first, its other own folders, then shared mailboxes' and people's, each by name.
+/// first, its other own folders, then shared mailboxes', people's and the public folders, each
+/// by name.
 pub(crate) fn contact_folders(mailbox: &mailcraft_model::Mailbox, account: Id) -> Vec<Id> {
     use mailcraft_model::contact_sync::FolderOwner;
     let mut folders: Vec<_> = mailbox.contact_folders.iter().filter(|f| f.account == account).collect();
@@ -593,6 +594,7 @@ pub(crate) fn contact_folders(mailbox: &mailcraft_model::Mailbox, account: Id) -
         FolderOwner::Own => 0,
         FolderOwner::Mailbox(_) => 1,
         FolderOwner::Person(_) => 2,
+        FolderOwner::Public => 3,
     };
     folders.sort_by_cached_key(|f| (rank(&f.owner), f.owner.address().map(str::to_lowercase), !f.is_main(), f.name.to_lowercase(), f.id));
     folders.into_iter().map(|f| f.id).collect()

@@ -329,6 +329,10 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
             Part::One(day) => Some(day),
             Part::Series => None,
         };
+        // (A public folder's calendar is only read: the forward would wait and never be sent.)
+        if crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
+            return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+        }
         remote::note_forward(s, &event, day, to.clone(), &note)?;
         return Ok(json!({"id": id, "to": to.len(), "onServer": true}));
     }

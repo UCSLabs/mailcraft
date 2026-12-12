@@ -83,8 +83,9 @@ use serde::{Deserialize, Serialize};
 pub use accounts::AccountRow;
 pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address};
 pub use calendar::{
-    Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, Occurrence, OnlineMeeting, OnlineProvider,
-    OpenedCalendar, Proposal, Recurrence, Response, ResponseOptions, Rights, ShowAs,
+    Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING,
+    MAX_PUBLIC_NAME, MAX_PUBLIC_STRETCH_DAYS, Occurrence, OnlineMeeting, OnlineProvider, OpenedCalendar, PUBLIC_DAYS_AHEAD, PUBLIC_DAYS_BEHIND,
+    PUBLIC_GROUP, Proposal, PublicFolder, PublicFolderKind, Recurrence, Response, ResponseOptions, Rights, ShowAs,
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
 pub use dav_down::{DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState};
@@ -257,6 +258,8 @@ mod pictures_tests;
 mod pop_tests;
 #[cfg(test)]
 mod public_keys_tests;
+#[cfg(test)]
+mod public_repair_tests;
 #[cfg(test)]
 mod recurrence_tests;
 #[cfg(test)]

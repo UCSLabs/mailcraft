@@ -1022,3 +1022,50 @@ fn a_failed_new_contact_undone_waits_for_a_later_list_and_keeps_its_categories()
     assert_eq!(note.kind, ContactChangeKind::Delete);
     assert_eq!(note.base.as_ref().map(|b| b.categories.clone()), Some(vec!["Red category".to_string()]));
 }
+
+/// A file that saved the account beyond the range a mailbox uses: loading repairs it, and the
+/// queued deletion — its give-up copy included — goes with the book. When the server then
+/// refuses the deletion for good and a later download lists the contact again, the contact put
+/// back is the one the server means: not a second copy under a number no account holds any
+/// more, which the merge would never clear (#1365 review).
+#[test]
+fn a_refused_deletion_after_a_renumbered_account_comes_back_as_the_one_copy() {
+    const OUT_OF_RANGE: Id = (1 << 53) + 7;
+    let (mut s, account) = session();
+    let cy = called(&s, "Cy");
+    run(&mut s, "people.delete", json!({"id": cy}));
+    // A file that saved everything of this account — the account itself, its book, its contacts,
+    // the queued note and the copy it kept — beyond the range a mailbox uses; a load repairs it.
+    for a in s.mailbox.accounts.iter_mut().filter(|a| a.id == account) {
+        a.id = OUT_OF_RANGE;
+    }
+    for f in s.mailbox.contact_folders.iter_mut().filter(|f| f.account == account) {
+        f.account = OUT_OF_RANGE;
+    }
+    for c in s.mailbox.contacts.values_mut() {
+        let c = std::sync::Arc::make_mut(c);
+        if c.origin.account == account {
+            c.origin.account = OUT_OF_RANGE;
+        }
+    }
+    for c in s.mailbox.contact_changes.iter_mut().filter(|c| c.account == account) {
+        c.account = OUT_OF_RANGE;
+        if let Some(base) = c.base.as_mut()
+            && base.origin.account == account
+        {
+            base.origin.account = OUT_OF_RANGE;
+        }
+    }
+    s.mailbox.repair();
+    let fresh = s.mailbox.accounts.iter().find(|a| a.email == EMAIL).expect("the account stands").id;
+    assert!(fresh != OUT_OF_RANGE && fresh < OUT_OF_RANGE, "the account got a fresh number: {fresh}");
+    let op = upload(&mut s, fresh).ops.remove(0);
+    assert_eq!((op.kind, op.remote.as_str()), (ContactChangeKind::Delete, "c-cy"));
+    // The server refuses the deletion for good: Cy comes back from the copy the note kept.
+    answer(&mut s, fresh, &op, ContactResult::Refused, "");
+    // The next download lists Cy again: one copy, not a second beside the returned one.
+    run(&mut s, "sync.applyContacts", json!({"download": download(fresh, vec![person("c-bo", "Bo"), person("c-cy", "Cy")])}));
+    let cys: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
+    assert_eq!(cys.len(), 1, "the returned contact and the listed one are the same person once");
+    assert_eq!(s.mailbox.contact(cys[0]).expect("the copy stands").origin.account, fresh, "and it names the account its book now names");
+}

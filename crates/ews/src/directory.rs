@@ -274,12 +274,16 @@ impl GetCalendarItems {
         let messages = reply.messages("GetItem")?;
         let mut out: Vec<Got> = messages
             .iter()
-            .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(self.ids.iter())
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_calendar)
+                    // (An item under another id than was asked for is not this one's answer: it
+                    // may not stand in for the asked item, and the read of the asked one isn't
+                    // whole (#1365 review).)
+                    .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
                 Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => Got::Gone,
                 Err(_) => Got::Failed,
@@ -305,6 +309,12 @@ pub struct ContactsPage {
     /// How many of them were contacts: whether the page's ids are all of its contacts. An item
     /// that isn't one — a distribution list — takes its place in the listing but is none.
     pub contacts: usize,
+    /// The id of the first item the server put in the page, contact or not.
+    pub first_listed: Option<String>,
+    /// The id of the last item the server put in the page, contact or not: the page-boundary
+    /// check of a run compares these two, since the step back re-lists the page's last item
+    /// whatever it was (#1365 review).
+    pub last_listed: Option<String>,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -380,6 +390,13 @@ impl FindContacts {
                     continue;
                 }
                 page.listed = page.listed.saturating_add(1);
+                let raw = item_id(item).map(|(id, _)| id);
+                if page.listed == 1 {
+                    // (The first item's id, or none: a later item's id must never stand in for
+                    // an id-less first one — a run checks the overlap against it (#1365 review).)
+                    page.first_listed = raw.clone();
+                }
+                page.last_listed = raw;
                 if item.is(TYPES, "Contact") {
                     page.contacts = page.contacts.saturating_add(1);
                     if let Some(id) = item_id(item) {
@@ -469,11 +486,16 @@ impl GetContactItems {
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(&self.ids)
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_contact)
+                    // (The item that came back is the one that was asked for: an answer naming
+                    // another one is no answer for this, and the merge may not replace or drop
+                    // the copy held on the strength of it (#1365 review).)
+                    .filter(|contact| contact.id == *asked)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
                 Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
                 Err(_) => GotContact::Failed,

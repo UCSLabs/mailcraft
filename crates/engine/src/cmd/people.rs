@@ -17,6 +17,8 @@ mod account_tests;
 #[cfg(test)]
 mod address_book_tests;
 #[cfg(test)]
+mod folder_choice_tests;
+#[cfg(test)]
 mod folder_tests;
 #[cfg(test)]
 mod share_tests;
@@ -32,7 +34,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("people.get", "Get Contact", "People", get).pure().params(ONE),
         CommandSpec::new("people.list", "List Contacts", "People", list)
             .pure()
-            .params(r#"{"query"?: string, "account"?: "all" | "here" | number} (default: what the list shows; 0 is "here")"#),
+            .params(r#"{"query"?: string, "account"?: "all" | "here" | number, "folder"?: number (a contacts folder people.folders lists, of that account)} (default: what the list shows, the folder it shows alone; naming an account lists all of its folders unless a folder is given; 0 is "here")"#),
+        CommandSpec::new("people.folders", "List Contacts Folders", "People", list_folders)
+            .reads()
+            .params(r#"{"account"?: "all" | "here" | number} (default: what the list shows) — the contacts folders kept there, as the accounts' servers list them: {"folders": [{"id", "name", "account", "accountName", "owner": "own" | "mailbox" | "person" | "public", "address"?: (a shared one's address), "writable": bool (false: it may be shown, never changed here), "shown": bool (view.peopleFolder shows this one alone)}]}; contacts kept on this computer belong to no folder and are not listed"#),
         CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
@@ -431,14 +436,75 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     if matches!(account, AccountChoice::Account(id) if !keeps_contacts(&s.mailbox, id)) {
         return Err(bad("that account's contacts aren't read from its server"));
     }
+    // A folder of an account, as `people.folders` names it; 0 (On this computer) is refused:
+    // those contacts go with `account: "here"`.
+    let folder = match v.get("folder") {
+        None => None,
+        Some(_) => {
+            let f = p::id(v, "folder").ok_or_else(|| bad("`folder` is a contacts folder's id"))?;
+            let AccountChoice::Account(id) = account else { return Err(bad("`folder` is one account's: name the account")) };
+            if contacts_remote::home(&s.mailbox, f).is_none_or(|h| h.account != id) {
+                return Err(bad("that account has no contacts folder with this id"));
+            }
+            Some(f)
+        }
+    };
     let row = |c: &Contact| {
         let kept_at = kept_at(&s.mailbox, &c.origin);
-        json!({"id": c.id, "name": c.name(), "email": c.primary_email(), "company": c.company, "favorite": c.favorite, "importedFrom": c.imported_from, "account": c.origin.account, "keptAt": kept_at})
+        json!({"id": c.id, "name": c.name(), "email": c.primary_email(), "company": c.company, "favorite": c.favorite, "importedFrom": c.imported_from, "account": c.origin.account, "folder": c.folder, "keptAt": kept_at})
     };
-    // Without an account, the list as People shows it, of the folder in view.
-    let ids = if v.get("account").is_some() { sorted_of(s, &query, account) } else { sorted(s, &query) };
+    // Without an account or a folder, the list as People shows it, of the folder in view.
+    let ids = match (v.get("account").is_some(), folder) {
+        (false, None) => sorted(s, &query),
+        _ => {
+            let mut ids = sorted_of(s, &query, account);
+            if let Some(f) = folder {
+                ids.retain(|id| s.mailbox.contact(*id).is_some_and(|c| c.folder == f));
+            }
+            ids
+        }
+    };
     let items: Vec<Value> = ids.into_iter().filter_map(|id| s.mailbox.contact(id)).map(row).collect();
-    Ok(json!({"account": account.code(), "contacts": items}))
+    Ok(json!({"account": account.code(), "folder": folder, "contacts": items}))
+}
+
+/// The contacts folders of what the command shows, as the accounts' servers list them (#1275):
+/// who they are, whether they may be changed here, and which one People shows alone. Contacts
+/// kept on this computer belong to no folder and are not listed.
+fn list_folders(s: &mut Session, v: &Value) -> CmdResult {
+    let account = match v.get("account") {
+        Some(a) => AccountChoice::parse(a).ok_or_else(|| bad("`account` is all, here or an account's id"))?,
+        None => shown_account(s),
+    };
+    let shown = shown_folder(s);
+    let mut folders: Vec<&mailcraft_model::contact_sync::ContactFolder> = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .filter(|f| match account {
+            AccountChoice::All => true,
+            AccountChoice::Here => false,
+            AccountChoice::Account(id) => f.account == id,
+        })
+        .collect();
+    folders.sort_by_cached_key(|f| (f.account, f.name.to_lowercase(), f.id));
+    let folders: Vec<Value> = folders
+        .into_iter()
+        .filter_map(|f| {
+            let a = s.mailbox.account(f.account)?;
+            let (owner, address) = match &f.owner {
+                mailcraft_model::contact_sync::FolderOwner::Own => ("own", None),
+                mailcraft_model::contact_sync::FolderOwner::Mailbox(address) => ("mailbox", Some(address.as_str())),
+                mailcraft_model::contact_sync::FolderOwner::Person(address) => ("person", Some(address.as_str())),
+                mailcraft_model::contact_sync::FolderOwner::Public => ("public", None),
+            };
+            Some(json!({
+                "id": f.id, "name": f.name, "account": f.account, "accountName": a.email,
+                "owner": owner, "address": address, "writable": f.writable, "shown": shown == Some(f.id),
+            }))
+        })
+        .collect();
+    Ok(json!({"folders": folders}))
 }
 
 fn search(s: &mut Session, v: &Value) -> CmdResult {

@@ -280,6 +280,7 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod public_folders;
 mod read_delay;
 pub mod reading;
 mod recent_attachments;
@@ -2509,6 +2510,10 @@ pub struct MailApp {
     /// A Send/Receive that waits for the "sending" marks of what it sends to be written to the
     /// mailbox file before it is handed to the host ([`sending`], AU3-26).
     pub(crate) send_gate: Option<sending::Waiting>,
+    /// The Public Folders dialog asked for the Send/Receive that brings its listing (#1263):
+    /// started once the dialog's frame is over ([`crate::dialogs::after_show`]), so that a
+    /// password question it opens isn't restored over by the dialog.
+    pub(crate) public_folders_sync: Option<Id>,
 }
 
 /// A Send/Receive of one account in flight, its pieces to come. A JMAP account's run takes the place
@@ -2739,6 +2744,7 @@ impl MailApp {
             reading_ahead: None,
             swapping: false,
             send_gate: None,
+            public_folders_sync: None,
         }
     }
 

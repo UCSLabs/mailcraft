@@ -36,7 +36,7 @@ pub fn folder_label(mailbox: &Mailbox, f: &ContactFolder) -> String {
     let whose = match &f.owner {
         FolderOwner::Own => mailbox.account(f.account).map(|a| a.email.as_str()).unwrap_or_default(),
         FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Person(_) | FolderOwner::Public => "",
     };
     if whose.is_empty() { f.name.clone() } else { format!("{} ({whose})", f.name) }
 }
