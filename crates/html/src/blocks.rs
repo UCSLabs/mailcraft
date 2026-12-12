@@ -610,8 +610,7 @@ fn build_with(
     }
     let dark_design = look.dark_design();
     let hidden = builder.unseen.take().unwrap_or_default();
-    let capped = builder.count >= MAX_BLOCKS;
-    let (blocks, seen) = builder.finish();
+    let (blocks, seen, capped) = builder.finish();
     Built { blocks, dark_design, hidden, seen, capped }
 }
 
@@ -1420,17 +1419,20 @@ impl Builder {
     }
 
     /// The blocks read, and what was recorded of them ([`Seen`]), once what is still open ends.
-    fn finish(mut self) -> (Vec<Block>, Option<Seen>) {
+    /// The blocks, what was seen, and whether they reached [`MAX_BLOCKS`] (the last block, which
+    /// ends with the read, counted too).
+    fn finish(mut self) -> (Vec<Block>, Option<Seen>, bool) {
         self.flush();
         while let Some(node) = self.nodes.pop() {
             self.leave(node);
         }
         self.flush();
+        let capped = self.count >= MAX_BLOCKS;
         // Every frame was closed with its element; this only guards against a slip above.
         while let Some(frame) = self.frames.pop() {
             self.root.blocks.extend(frame.blocks);
         }
-        (self.root.blocks, self.seen)
+        (self.root.blocks, self.seen, capped)
     }
 
     fn frame(&mut self) -> &mut Frame {

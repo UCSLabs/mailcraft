@@ -1090,6 +1090,10 @@ fn a_quote_is_taken_whole_or_not_at_all() {
     assert!(from_quote_with_pictures(&pictures, &mut |_| None).is_none(), "pictures left out, past the block cap");
     assert!(from_quote_with_pictures(&pictures, &mut |_| Some(1)).is_none(), "pictures taken, past the block cap");
 
+    // And one whose last block, read only as the read ends, reaches the cap.
+    let ends = format!("{}x", "<hr>".repeat(mailcraft_html::MAX_BLOCKS - 1));
+    assert!(from_quote_with_pictures(&ends, &mut |_| None).is_none(), "the last block reaching the cap");
+
     // Longer than what the read looks at. Checked before the read, so it stays cheap.
     let long = "a".repeat(mailcraft_html::MAX_INPUT + 1);
     assert!(from_quote_with_pictures(&long, &mut |_| None).is_none(), "past the input cap");

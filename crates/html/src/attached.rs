@@ -205,11 +205,11 @@ fn further(kind: &BlockKind) -> BlockKind {
 }
 
 /// What the hook is asked about the picture `block` is: its address without `cid:` when it is an
-/// attached one; the bytes the pane decoded (and no address) when it is written into the HTML.
-/// `None` for any other picture, a placeholder included.
+/// attached one; the bytes the pane decoded (and no address) when it is written into the HTML as
+/// a PNG, JPEG, GIF or WebP file. `None` for any other picture, a placeholder or an SVG included.
 fn attached_of(block: &Block) -> Option<(&str, Option<&Picture>)> {
     match &block.kind {
-        BlockKind::Image { data: Some(picture), .. } => Some(("", Some(picture))),
+        BlockKind::Image { data: Some(picture), .. } => crate::data::is_picture(picture).then_some(("", Some(picture))),
         BlockKind::Image { src, .. } => src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..)).map(|cid| (cid, None)),
         _ => None,
     }

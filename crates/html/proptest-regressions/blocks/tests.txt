@@ -19,3 +19,4 @@ cc c8290228239a882033376b5b99fe1a2ac3a22cb106a65d206ab3f15a63fbbfe6 # shrinks to
 cc ba31d074cb16c6b4a3cf8d35bb0d231025a296c649e9d47346dc0362342c3dd7 # shrinks to parts = [22, 1, 15, 2, 15, 23, 41]
 cc f207ca444b34729414dbb86610eafaf814b0fab5677fd7815fe9640f2220e401 # shrinks to parts = [10, 12, 10]
 cc 65dfc03d8ad5daa19d6e9e46563d530a6ba01790e8d2654262678cedd4553371 # shrinks to parts = [28, 0, 0, 23, 12, 11]
+cc 2cea20e09abce69bec9a4c5d536629c597bbcc549d8987b402fc0f7ccad2dbb9 # shrinks to parts = [11, 10, 12, 22]
