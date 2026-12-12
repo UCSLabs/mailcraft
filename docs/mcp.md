@@ -274,7 +274,7 @@ app's Send/Receive) delivers it.
 | `read_message` | one message in full, with `authentication` (SPF, DKIM, DMARC as its server says) |
 | `save_attachment` | one attachment's bytes, as base64 `data` (or written inside `--files` when `path` names a new file there) |
 | `send_message` | write and send a new message (`confirmed`, `moveToBcc`: past a send warning, headless only) |
-| `list_events` / `list_contacts` / `list_tasks` | the calendar between two days (`calendars` names which calendars, shown or not; an event's `uid` is text from an invitation, framed as untrusted); people and to-dos of every account, whichever one the window shows, unless `account` names one (`all`, `here` or an account's id: for people, one whose contacts are read from its server; for to-dos, one with To Do; another is refused) |
+| `list_events` / `list_contacts` / `list_tasks` | the calendar between two days (`calendars` names which calendars, shown or not; an event's `uid` is text from an invitation, framed as untrusted); people and to-dos of every account, whichever one the window shows, unless `account` names one (`all`, `here` or an account's id: for people, one whose contacts are read from its server; for to-dos, one with To Do; another is refused); `list_tasks` with `"flagged": true` is the To-Do List, the flagged messages among the to-dos (`todo.list`: a message is `{"kind": "message", …}`, its subject message text, data) |
 | `parity` | feature coverage |
 | `status` | whether the mailbox is open; while the window still opens it at launch, every other tool is answered "the mailbox is still opening" |
 | `screenshot`, `click`, `key`, `ui_inspect` | the window (with `--connect` only) |

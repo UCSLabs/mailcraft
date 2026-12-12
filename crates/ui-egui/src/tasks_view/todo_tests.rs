@@ -51,42 +51,58 @@ fn the_tick_marks_the_message_complete_and_again_flags_it() {
 }
 
 #[test]
-fn the_keys_step_over_the_messages_rows() {
-    let w = testing::window("view.tasks");
-    let ctx = w.state().ctx.clone().unwrap();
-    let l = lists(w.state(), &ctx);
-    let rows: Vec<(Id, u16)> = l.layout.rows.iter().map(|r| (r.id, r.copy)).collect();
-    let is_mail = |row: &(Id, u16)| l.mail.contains_key(&row.0);
-    // From every row, either way: the next task's row, or where it was when only messages follow.
-    for (i, at) in rows.iter().enumerate() {
-        for step in [1i64, -1] {
-            let to = task_row_from(&l, Some(*at), step).unwrap();
-            let next_task = if step > 0 { rows.iter().skip(i + 1).find(|r| !is_mail(r)) } else { rows.iter().take(i).rev().find(|r| !is_mail(r)) };
-            assert_eq!(to, *next_task.unwrap_or(at), "from {at:?} by {step}");
-        }
-    }
-    assert!(rows.iter().any(is_mail));
+fn space_marks_the_selected_message_complete_and_again_flags_it() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.run_steps(3);
+    testing::key(&mut w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Complete);
+    testing::key(&mut w, egui::Key::Space);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Flagged);
 }
 
 #[test]
-fn two_presses_go_two_tasks_whatever_lies_between() {
-    let w = testing::window("view.tasks");
+fn up_and_down_select_a_messages_row() {
+    let mut w = testing::window("view.tasks");
     let ctx = w.state().ctx.clone().unwrap();
-    let rows: Vec<(Id, u16)> = lists(w.state(), &ctx).layout.rows.iter().map(|r| (r.id, r.copy)).collect();
     let l = lists(w.state(), &ctx);
-    let tasks: Vec<(Id, u16)> = rows.iter().filter(|r| !l.mail.contains_key(&r.0)).copied().collect();
-    assert!(tasks.len() >= 3, "{rows:?}");
-    // [A, M, B, C]: a message's row between the first two tasks, by hand.
-    let message = *l.mail.keys().next().unwrap();
-    let (a, b, c) = (tasks[0], tasks[1], tasks[2]);
-    let layout = Layout::new(ROW_H, [a, (message, 0), b, c].map(|(id, _)| (id, Heading::NoCategory)));
-    let l = Lists { layout: Arc::new(layout), ..l };
-    assert_eq!(task_row_from(&l, Some(a), 1), Some(b), "one press: past the message to B");
-    assert_eq!(task_row_from(&l, Some(a), 2), Some(c), "two presses: C, not B");
-    assert_eq!(task_row_from(&l, Some(c), -2), Some(a));
-    assert_eq!(task_row_from(&l, Some(a), 5), Some(c), "no further than the last task");
-    assert_eq!(task_row_from(&l, Some(a), -1), Some(a), "nothing above A");
-    assert_eq!(task_row_from(&l, None, 2), Some(b), "from no selection: A is the first press");
+    // The row before the first message's: a task's, selected; Down then selects the message.
+    let at = l.layout.rows.iter().position(|r| l.mail.contains_key(&r.id)).unwrap();
+    assert!(at > 0, "the sample's undated messages come after its dated tasks");
+    let (before, message) = (l.layout.rows[at - 1].id, l.layout.rows[at].id);
+    w.state_mut().execute("tasks.select", json!({"id": before})).unwrap();
+    w.run_steps(3);
+    testing::key(&mut w, egui::Key::ArrowDown);
+    assert_eq!((w.state().session.sel.task, w.state().session.sel.todo_message), (None, Some(message)));
+    testing::key(&mut w, egui::Key::ArrowUp);
+    assert_eq!((w.state().session.sel.task, w.state().session.sel.todo_message), (Some(before), None));
+}
+
+#[test]
+fn two_presses_in_a_frame_go_two_rows() {
+    let mut w = testing::window("view.tasks");
+    let ctx = w.state().ctx.clone().unwrap();
+    let l = lists(w.state(), &ctx);
+    // From the task before the first message's row: the message's row is one press, the row
+    // after it the second, whether a task's or a message's.
+    let at = l.layout.rows.iter().position(|r| l.mail.contains_key(&r.id)).unwrap();
+    let (before, after) = (l.layout.rows[at - 1].id, l.layout.rows[at + 1].id);
+    w.state_mut().execute("tasks.select", json!({"id": before})).unwrap();
+    w.run_steps(3);
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            w.input_mut().events.push(egui::Event::Key {
+                key: egui::Key::ArrowDown,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    }
+    w.run_steps(2);
+    assert_eq!(selected_row(w.state()), Some(after));
 }
 
 #[test]
