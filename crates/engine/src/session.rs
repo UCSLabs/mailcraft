@@ -884,6 +884,17 @@ pub struct Compose {
     /// out its first picture, and the pictures it carries. `None` when there is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<InsertedSignature>,
+    /// The message has no signature because the account it is from has none, from the start or
+    /// since its From changed: a change of From to an account with one puts that one in.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signature_left_out: bool,
+    /// A reply or forward started with its original quoted in the text (a plain-text original,
+    /// while the owner's setting said to quote it): the From line written under that original's
+    /// opening line, which tells that opening line from one the owner wrote or pasted (an
+    /// original quoted inside it comes after it). A signature put in later goes above it. In any
+    /// other message, such a line is the owner's text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_in_text: Option<String>,
     /// The pictures put in the text with Insert › Pictures (#547): the text has a picture run for
     /// each it shows (ids from `mailcraft_model::pictures::FIRST_ID`). Those the text no longer
     /// shows stay until a cap needs the room, so that undo can bring one back; none is sent then.
