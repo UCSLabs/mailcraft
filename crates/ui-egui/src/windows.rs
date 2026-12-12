@@ -1356,6 +1356,9 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
             app.windows.dialog_shown = true;
         }
         crate::text_menu::finish(&ctx, menus);
+        if app.services.clipboard_keys {
+            crate::paste_keys::copy_output(&ctx, app.services.clipboard.as_deref());
+        }
     });
     close
 }
@@ -1436,11 +1439,8 @@ pub(crate) fn edit_keys(app: &mut MailApp, ctx: &egui::Context) {
 
 /// Where the window layer's clipboard keys are off (`Services::clipboard_keys`), the key presses
 /// of this pass become cut, copy and paste.
-pub(crate) fn clipboard_keys(app: &MailApp, ctx: &egui::Context) {
-    if app.services.clipboard_keys {
-        let board = app.services.clipboard.as_deref();
-        ctx.input_mut(|i| crate::paste_keys::translate(&mut i.events, board));
-    }
+pub(crate) fn clipboard_keys(app: &mut MailApp, ctx: &egui::Context) {
+    ctx.input_mut(|input| crate::paste_keys::handle_input(app, &mut input.events));
 }
 
 /// A movable window inside the main one; `behind`: another of them is the active one (or a

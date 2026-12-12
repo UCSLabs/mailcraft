@@ -4719,6 +4719,11 @@ msgstr "GNOME ანგარიშების წაკითხვა ვე�
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "GNOME ანგარიშების წაკითხვა ვერ მოხერხდა. შეამოწმეთ წვდომა GNOME ონლაინ ანგარიშებზე და სცადეთ ხელახლა."
 
+#. interface
+#: crates/ui-egui/src/paste_keys.rs
+msgid "Could not read the clipboard."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy

@@ -269,9 +269,7 @@ impl eframe::App for App {
         // Under Wayland the clipboard keys come as key events, to be turned into cut, copy and
         // paste here, where a picture on the clipboard can be seen (`mailcraft_ui_egui::paste_keys`, #1217).
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        if self.0.services.clipboard_keys {
-            mailcraft_ui_egui::paste_keys::translate(&mut raw.events, self.0.services.clipboard.as_deref());
-        }
+        mailcraft_ui_egui::paste_keys::handle_input(&mut self.0, &mut raw.events);
         self.0.raw_input_hook(raw);
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

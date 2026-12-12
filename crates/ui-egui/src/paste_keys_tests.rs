@@ -67,6 +67,119 @@ fn ctrl_v_with_nothing_to_paste_sends_nothing() {
 }
 
 #[test]
+fn a_failed_host_copy_is_left_for_the_window_clipboard() {
+    let board = Board { text: None, picture: false };
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.ctx().copy_text("selected text".into());
+        copy_output(ui.ctx(), Some(&board));
+    });
+    output.textures_delta.clear();
+    assert_eq!(output.platform_output.commands, vec![egui::OutputCommand::CopyText("selected text".into())]);
+}
+
+#[test]
+fn only_the_latest_copy_can_reach_the_clipboard() {
+    struct CopyBoard {
+        written: std::cell::RefCell<Vec<String>>,
+        write_works: bool,
+    }
+
+    impl RichClipboard for CopyBoard {
+        fn put(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn put_text(&self, text: &str) -> Result<(), String> {
+            self.written.borrow_mut().push(text.into());
+            if self.write_works && text == "latest" { Ok(()) } else { Err("clipboard write failed".into()) }
+        }
+
+        fn html(&self) -> Option<String> {
+            None
+        }
+    }
+
+    let older_image = OutputCommand::CopyImage(egui::ColorImage::filled([1, 1], egui::Color32::WHITE));
+    let image = OutputCommand::CopyImage(egui::ColorImage::filled([1, 1], egui::Color32::BLACK));
+    let text = OutputCommand::CopyText("latest".into());
+    let selection = OutputCommand::TextSelectionSettled("selected".into());
+    for (latest, write_works, written, fallback) in
+        [(&text, true, &["latest"][..], None), (&text, false, &["latest"][..], Some(&text)), (&image, true, &[][..], Some(&image))]
+    {
+        let board = CopyBoard { written: Default::default(), write_works };
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.ctx().output_mut(|output| {
+                output.commands.extend([OutputCommand::CopyText("older".into()), selection.clone(), older_image.clone(), latest.clone()]);
+            });
+            copy_output(ui.ctx(), Some(&board));
+        });
+        output.textures_delta.clear();
+        let expected: Vec<_> = std::iter::once(&selection).chain(fallback).cloned().collect();
+        assert_eq!(output.platform_output.commands, expected);
+        assert_eq!(*board.written.borrow(), written);
+    }
+}
+
+#[test]
+fn wayland_paste_never_requests_the_unbounded_window_reader() {
+    use crate::{MailApp, Services};
+    use mailcraft_engine::Session;
+
+    for (text, picture) in [(None, false), (Some(""), false), (Some("text"), false), (None, true)] {
+        let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(0, 0), 0, 0), Services::default());
+        app.services.clipboard_keys = true;
+        app.services.clipboard = Some(Box::new(Board { text, picture }));
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput { events: vec![press(Key::V, Modifiers::COMMAND)], ..Default::default() };
+        let mut out = ctx.run_ui(raw, |ui| crate::windows::clipboard_keys(&mut app, ui.ctx()));
+        out.textures_delta.clear();
+        let requested = out.viewport_output.values().any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::RequestPaste)));
+        assert!(!requested, "text={text:?}, picture={picture}: never bypass the bounded reader");
+        assert!(app.status_msg.is_none(), "text={text:?}, picture={picture}");
+    }
+}
+
+#[test]
+fn failed_and_oversized_transfers_report_a_status_without_retrying() {
+    use crate::{MailApp, Services};
+    use mailcraft_engine::Session;
+
+    struct Failed(std::io::ErrorKind);
+    impl RichClipboard for Failed {
+        fn put(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn html(&self) -> Option<String> {
+            None
+        }
+        fn paste_text(&self) -> std::io::Result<Option<String>> {
+            Err(self.0.into())
+        }
+        fn has_image(&self) -> bool {
+            panic!("a failed text transfer must not start another read")
+        }
+    }
+    for error in [std::io::ErrorKind::TimedOut, std::io::ErrorKind::InvalidData, std::io::ErrorKind::BrokenPipe] {
+        for key in [Key::V, Key::Paste] {
+            let services = Services { clipboard_keys: true, clipboard: Some(Box::new(Failed(error))), ..Services::default() };
+            let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(0, 0), 0, 0), services);
+            let ctx = egui::Context::default();
+            let raw = egui::RawInput { events: vec![press(key, Modifiers::COMMAND)], ..Default::default() };
+            let mut events = Vec::new();
+            let mut output = ctx.run_ui(raw, |ui| {
+                crate::windows::clipboard_keys(&mut app, ui.ctx());
+                events = ui.ctx().input(|i| i.events.clone());
+            });
+            output.textures_delta.clear();
+            assert!(events.is_empty(), "{error:?}, {key:?}");
+            assert_eq!(app.status_msg.as_ref().map(|(message, _)| message.as_str()), Some("Could not read the clipboard."));
+        }
+    }
+}
+
+#[test]
 fn cut_and_copy_become_their_events() {
     let board = Board { text: None, picture: false };
     let out = run(vec![press(Key::X, Modifiers::COMMAND), press(Key::C, Modifiers::COMMAND), press(Key::Copy, Modifiers::NONE)], &board);
@@ -105,7 +218,7 @@ fn a_window_of_its_own_turns_the_keys_into_a_paste_when_the_window_layer_does_no
         let mut seen = Vec::new();
         let mut out = ctx.run_ui(raw, |ui| {
             let ctx = ui.ctx();
-            crate::windows::clipboard_keys(&app, ctx);
+            crate::windows::clipboard_keys(&mut app, ctx);
             seen = ctx.input(|i| i.events.clone());
         });
         out.textures_delta.clear();

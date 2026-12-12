@@ -4711,6 +4711,11 @@ msgstr "无法读取 GNOME 帐户。"
 msgid "Could not read GNOME accounts. Check access to GNOME Online Accounts and try again."
 msgstr "无法读取 GNOME 帐户。检查 GNOME 在线帐户的访问权限并重试。"
 
+#. interface
+#: crates/ui-egui/src/paste_keys.rs
+msgid "Could not read the clipboard."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
