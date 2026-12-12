@@ -163,7 +163,7 @@ impl MailApp {
                     // (A guard only: the `gone` filter above has already stopped a watch whose key changed.)
                     continue;
                 }
-                let name = self.session.mailbox.account(id).map(|a| a.name.clone()).unwrap_or_default();
+                let name = self.session.mailbox.account(id).map(|a| a.shown_name(200)).unwrap_or_default();
                 let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
                 self.status(said.in_lang(crate::i18n::current()));
                 self.note_said_problems(id, vec![said], true);

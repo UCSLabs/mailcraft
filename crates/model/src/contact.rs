@@ -237,6 +237,24 @@ impl Contact {
         self.emails.first().map(|e| e.value.clone()).unwrap_or_default()
     }
 
+    /// [`Contact::name`] as a name is shown (#454): each step through [`mailcraft_names::shown`]
+    /// at most `max` characters, so that one that shows nothing gives way to the next. Empty when
+    /// none shows anything.
+    pub fn shown_name(&self, max: usize) -> String {
+        let full = [self.first.as_str(), self.middle.as_str(), self.last.as_str()]
+            .into_iter()
+            .map(|part| mailcraft_names::shown(part, max))
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let email = self.emails.first().map_or("", |e| e.value.as_str());
+        [self.display_name.as_str(), full.as_str(), self.company.as_str(), email]
+            .into_iter()
+            .map(|text| mailcraft_names::shown(text, max))
+            .find(|text| !text.is_empty())
+            .unwrap_or_default()
+    }
+
     /// `Last, First` for sorting by surname.
     pub fn file_as(&self) -> String {
         match (self.last.trim(), self.first.trim()) {

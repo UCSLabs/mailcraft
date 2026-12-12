@@ -3913,6 +3913,7 @@ name = "mailcraft-names"
 version = "0.17.1"
 dependencies = [
  "proptest",
+ "unicode-segmentation",
 ]
 
 [[package]]

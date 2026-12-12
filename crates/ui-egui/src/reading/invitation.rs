@@ -381,15 +381,25 @@ pub(crate) fn ui_command(app: &mut MailApp, id: &str, p: &Value) -> Option<Resul
 }
 
 /// A person as the bar shows them: `Name <address>`, the address always whole (it is what an
-/// answer is mailed to), the name cut to fit and free of control characters.
+/// answer is mailed to) and free of control characters, the name as names are shown (#454), so
+/// one that shows nothing, or is the address itself (the engine's name for a person without
+/// one), is left out. An address that shows nothing is none either.
 fn person_text(who: &Person) -> String {
-    let clean = |text: &str, max: usize| text.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
-    let (name, email) = (clean(who.name.trim(), 80), clean(who.email.trim(), 254));
-    match (name.is_empty(), email.is_empty()) {
+    let name = crate::forms::kit::shown(&who.name, 80);
+    let email = who.email.trim().chars().filter(|c| !c.is_control()).take(254).collect::<String>();
+    let email = if crate::forms::kit::shown(&email, 254).is_empty() { String::new() } else { email };
+    let same = who.name.trim().eq_ignore_ascii_case(who.email.trim());
+    match (name.is_empty() || same, email.is_empty()) {
         (_, true) => name,
         (true, false) => email,
         (false, false) => format!("{name} <{email}>"),
     }
+}
+
+/// A person's name as the bar shows it, as names are shown (#454): the address when the name
+/// shows nothing.
+fn shown_name(who: &Person, max: usize) -> String {
+    mailcraft_model::Address { name: who.name.clone(), email: who.email.clone() }.shown_name(max)
 }
 
 // ---- the question a plain click on an answer asks ----
@@ -575,10 +585,14 @@ fn names(people: &[Person], count: usize) -> String {
         if out.chars().count() > PEOPLE_CHARS * 6 {
             break;
         }
+        let name = shown_name(who, PEOPLE_CHARS);
+        if name.is_empty() {
+            continue;
+        }
         if !out.is_empty() {
             out.push_str("; ");
         }
-        out.push_str(if who.name.trim().is_empty() { who.email.trim() } else { who.name.trim() });
+        out.push_str(&name);
     }
     match count.saturating_sub(people.len()) {
         0 => out,
@@ -609,8 +623,7 @@ fn listed(slots: &[&Slot], twelve_hour: bool) -> String {
 fn headlines(app: &MailApp, info: &Info) -> Vec<(&'static str, String, bool)> {
     let mut lines: Vec<(&'static str, String, bool)> = Vec::new();
     let who = |person: &Option<Person>| {
-        let name = person.as_ref().map(|who| if who.name.trim().is_empty() { who.email.trim() } else { who.name.trim() }).unwrap_or("");
-        let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        let name = person.as_ref().map(|who| shown_name(who, 80)).unwrap_or_default();
         if name.is_empty() { tl!("Somebody").to_string() } else { name }
     };
     match info.kind.as_str() {

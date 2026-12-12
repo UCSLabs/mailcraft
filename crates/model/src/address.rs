@@ -87,6 +87,17 @@ impl Address {
         if self.name.is_empty() { &self.email } else { &self.name }
     }
 
+    /// [`Address::display`] as a name is shown (#454): the name cleaned and cut to at most `max`
+    /// characters ([`mailcraft_names::shown`]), or the address, so cleaned, when the name shows
+    /// nothing. Empty when neither shows anything.
+    pub fn shown_name(&self, max: usize) -> String {
+        [self.name.as_str(), self.email.as_str()]
+            .into_iter()
+            .map(|text| mailcraft_names::shown(text, max))
+            .find(|text| !text.is_empty())
+            .unwrap_or_default()
+    }
+
     /// `Name <a@b>` (the name quoted when it needs it), or just the address.
     pub fn full(&self) -> String {
         if self.name.is_empty() {
@@ -94,6 +105,13 @@ impl Address {
         }
         let plain = self.name.chars().all(|c| c.is_alphanumeric() || " .'-_".contains(c));
         if plain { format!("{} <{}>", self.name, self.email) } else { format!("\"{}\" <{}>", self.name.replace('"', "\\\""), self.email) }
+    }
+
+    /// [`Address::full`] as a name is shown (#454): the name through [`mailcraft_names::shown`]
+    /// at most `max` characters, beside the address as it is kept, or the address alone when the
+    /// name shows nothing.
+    pub fn shown_full(&self, max: usize) -> String {
+        Address { name: mailcraft_names::shown(&self.name, max), email: self.email.clone() }.full()
     }
 
     /// Up to two initials for an avatar.
@@ -157,6 +175,15 @@ pub fn format_list(list: &[Address]) -> String {
 pub fn format_list_capped(list: &[Address], max: usize) -> (String, usize) {
     let shown = list.get(..max).unwrap_or(list);
     (format_list(shown), list.len().saturating_sub(shown.len()))
+}
+
+/// [`format_list_capped`] as names are shown (#454): each person by [`Address::shown_full`], a
+/// name at most `name_chars` characters, one that shows nothing at all left out; at most `max` of
+/// them, and how many more there were.
+pub fn shown_list_capped(list: &[Address], max: usize, name_chars: usize) -> (String, usize) {
+    let shown = list.get(..max).unwrap_or(list);
+    let line = shown.iter().map(|who| who.shown_full(name_chars)).filter(|text| !text.is_empty()).collect::<Vec<_>>().join("; ");
+    (line, list.len().saturating_sub(shown.len()))
 }
 
 /// Text between quotes with each `\x` read as `x`.

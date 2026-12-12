@@ -949,7 +949,7 @@ fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
             if let Some(m) = task.message.and_then(|m| app.session.mailbox.messages.get(&m).cloned()) {
                 section(ui, tl!("Message"));
                 let subject = if m.subject.trim().is_empty() { tl!("(no subject)").to_string() } else { one_line(&m.subject, 300) };
-                let from = crate::i18n::fmt(tl!("From {name}"), &[("name", &one_line(m.from.display(), 200))]);
+                let from = crate::i18n::fmt(tl!("From {name}"), &[("name", &m.from.shown_name(200))]);
                 ui.add(egui::Label::new(RichText::new(subject).font(regular(12.5)).color(t.text)).truncate());
                 ui.add(egui::Label::new(RichText::new(from).font(regular(11.5)).color(t.text_dim)).truncate());
                 ui.add_space(4.0);

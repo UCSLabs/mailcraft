@@ -495,7 +495,8 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     // A heading too long to be kept would be stored and then skipped, and would take one of the
     // places all the same (#929). Named, it is refused, so that nobody is told a group collapsed
     // that didn't; from Collapse All it stays open and is counted with the rest that didn't fit,
-    // because one sender's name of 255 characters would otherwise refuse the whole list (#1318).
+    // rather than refusing the whole list (#1318). (A sender's heading is cut to fit a row since
+    // #454, so the list's own headings are never that long.)
     let long = |g: &String| g.chars().count() > crate::Prefs::GROUP_CHARS;
     if !trim && let Some(name) = groups.iter().find(|g| long(g)) {
         return Err(failed!("the heading \"{group}\" is longer than 254 characters", group = name.chars().take(40).collect::<String>()));

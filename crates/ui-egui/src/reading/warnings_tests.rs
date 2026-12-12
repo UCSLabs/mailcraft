@@ -225,4 +225,7 @@ fn what_the_banner_shows_never_turns_round() {
     // A right-to-left override would show `lumen.example` for `lumen.elpmaxe`.
     assert_eq!(super::warnings::short("lumen.\u{202e}elpmaxe"), "lumen.elpmaxe");
     assert_eq!(super::warnings::short("\u{2067}Maya\u{2069} \u{200f}Okafor\u{061c}"), "Maya Okafor");
+    // (#454) As names are shown: one line, without a zero-width space, cut where a letter ends.
+    assert_eq!(super::warnings::short("Maya\n\u{200b}Okafor"), "Maya Okafor");
+    assert_eq!(super::warnings::short(&"M".repeat(100)).chars().count(), 60);
 }

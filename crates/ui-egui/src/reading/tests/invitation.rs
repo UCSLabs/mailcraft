@@ -301,6 +301,28 @@ fn the_address_an_answer_goes_to_is_shown() {
 }
 
 #[test]
+fn an_organizer_without_a_name_is_named_by_address_once() {
+    // (#454) The bar named such an organizer by address twice, as the name and beside it.
+    let bare = Meeting { uid: "uid-bare".into(), organizer: "ORGANIZER:mailto:bo@example.org", ..Meeting::default() };
+    let (app, _, ids) = mail_app(vec![bare.mail()]);
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "Organizer bo@example.org"));
+    assert!(!says(&harness, "bo@example.org <bo@example.org>"));
+    // An address longer than a name is shown is still named once, and whole.
+    let long = Meeting {
+        uid: "uid-long".into(),
+        organizer: "ORGANIZER:mailto:planning.committee.of.the.riverside.public.library.and.archive.trust@meetings.example.org",
+        ..Meeting::default()
+    };
+    let (app, _, ids) = mail_app(vec![long.mail()]);
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "Organizer planning.committee.of.the.riverside.public.library.and.archive.trust@meetings.example.org"));
+    assert!(!says(&harness, "… <planning."), "not cut as a name beside itself");
+}
+
+#[test]
 fn a_click_on_an_answer_asks_before_anything_is_sent() {
     let (app, account, ids) = mail_app(vec![Meeting::default().mail()]);
     let request = ids[0];

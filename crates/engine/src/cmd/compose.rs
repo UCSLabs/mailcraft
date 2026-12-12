@@ -422,13 +422,19 @@ fn sent_on(s: &Session, m: &Message) -> String {
 /// Most names a quoted `To:` or `Cc:` line carries; a message can list thousands.
 const QUOTED_NAMES: usize = 100;
 
-/// A recipient line for the quote under a reply or forward, cut after [`QUOTED_NAMES`] with a count.
+/// Most characters of a person's name in the quote's header lines, as names are shown (#454): as
+/// many as a sender's name from Microsoft keeps.
+const QUOTED_NAME: usize = 256;
+
+/// A recipient line for the quote under a reply or forward, as names are shown (#454), cut after
+/// [`QUOTED_NAMES`] with a count; empty when nobody on it shows anything.
 fn quoted_list(list: &[Address]) -> String {
-    let (mut line, more) = mailcraft_model::format_list_capped(list, QUOTED_NAMES);
-    if more > 0 {
-        line.push_str(&format!("; … (+{more})"));
+    let (line, more) = mailcraft_model::shown_list_capped(list, QUOTED_NAMES, QUOTED_NAME);
+    match (line.is_empty(), more) {
+        (_, 0) => line,
+        (true, more) => format!("… (+{more})"),
+        (false, more) => format!("{line}; … (+{more})"),
     }
-    line
 }
 
 /// The sender address a reply to, or forward of, `m` is from (#797). The delivery headers it reads
@@ -449,13 +455,13 @@ fn reply_from(s: &Session, m: &Message) -> String {
 fn quoted(s: &Session, m: &Message) -> String {
     let [from, sent, to, cc, subject] = header_names(s);
     let mut out = format!("\n\n{}\n", s.interface_language.t(ORIGINAL));
-    out.push_str(&format!("{from} {}\n", m.from.full()));
+    out.push_str(&format!("{from} {}\n", m.from.shown_full(QUOTED_NAME)));
     out.push_str(&format!("{sent} {}\n", sent_on(s, m)));
-    if !m.to.is_empty() {
-        out.push_str(&format!("{to} {}\n", quoted_list(&m.to)));
-    }
-    if !m.cc.is_empty() {
-        out.push_str(&format!("{cc} {}\n", quoted_list(&m.cc)));
+    for (label, list) in [(&to, &m.to), (&cc, &m.cc)] {
+        let line = quoted_list(list);
+        if !line.is_empty() {
+            out.push_str(&format!("{label} {line}\n"));
+        }
     }
     out.push_str(&format!("{subject} {}\n\n", m.subject));
     out.push_str(m.body.text.trim_end());
@@ -531,13 +537,13 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     let [from, sent, to, cc, subject] = header_names(s).map(e);
     let mut out = String::from(QUOTE_MARK);
     out.push_str(QUOTE_HEADER);
-    out.push_str(&format!("<b>{from}</b> {}<br>", e(&m.from.full())));
+    out.push_str(&format!("<b>{from}</b> {}<br>", e(&m.from.shown_full(QUOTED_NAME))));
     out.push_str(&format!("<b>{sent}</b> {}<br>", e(&sent_on(s, m))));
-    if !m.to.is_empty() {
-        out.push_str(&format!("<b>{to}</b> {}<br>", e(&quoted_list(&m.to))));
-    }
-    if !m.cc.is_empty() {
-        out.push_str(&format!("<b>{cc}</b> {}<br>", e(&quoted_list(&m.cc))));
+    for (label, list) in [(&to, &m.to), (&cc, &m.cc)] {
+        let line = quoted_list(list);
+        if !line.is_empty() {
+            out.push_str(&format!("<b>{label}</b> {}<br>", e(&line)));
+        }
     }
     out.push_str(&format!("<b>{subject}</b> {}{QUOTE_HEADER_END}", e(&m.subject)));
     let mut written = Written::of(m);

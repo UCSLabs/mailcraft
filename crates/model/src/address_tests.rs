@@ -23,3 +23,33 @@ fn a_name_written_back_quoted_reads_back_the_same() {
     assert_eq!(Address::parse("\"O\\\"Brien, Pat\""), Some(Address::new("", "O\"Brien, Pat")));
     assert_eq!(Address::parse("\"a@example.org\""), Some(Address::new("", "a@example.org")));
 }
+
+#[test]
+fn a_name_shown_is_cleaned_and_one_that_shows_nothing_gives_way_to_the_address() {
+    let who = |name: &str, email: &str| Address { name: name.into(), email: email.into() };
+    // (#454) One line, without what shows nothing, cut with an ellipsis.
+    assert_eq!(who("Dana\nLevi\u{200b}", "dana@example.org").shown_name(200), "Dana Levi");
+    assert_eq!(who("Dana Levi", "dana@example.org").shown_name(5), "Dana…");
+    // A name of nothing that shows is none: the address is shown instead.
+    assert_eq!(who("\u{200b}\u{202e}\u{3164} ", "billing@pay.example").shown_name(200), "billing@pay.example");
+    assert_eq!(who("", "billing@pay.example").shown_name(200), "billing@pay.example");
+    assert_eq!(who("\u{200b}", "\u{202e}").shown_name(200), "");
+}
+
+/// A person beside an address, as names are shown (#454): the name one line, without what shows
+/// nothing, and quoted when it needs it; the address alone when the name shows nothing.
+#[test]
+fn a_name_beside_its_address_is_shown_cleaned() {
+    let who = |name: &str, email: &str| Address { name: name.into(), email: email.into() };
+    assert_eq!(who("Dana\nLevi\u{200b}", "dana@example.org").shown_full(200), "Dana Levi <dana@example.org>");
+    assert_eq!(who("Levi,\r\nDana", "dana@example.org").shown_full(200), "\"Levi, Dana\" <dana@example.org>");
+    assert_eq!(who("\u{200b}\u{202e} ", "billing@pay.example").shown_full(200), "billing@pay.example");
+    assert_eq!(who("Dana Levi", "dana@example.org").shown_full(4), "\"Dan…\" <dana@example.org>");
+    // What is written back reads back as the same person, the name as shown.
+    let line = who("Levi,\nDana\u{202e}", "dana@example.org").shown_full(200);
+    assert_eq!(Address::parse_list(&line), [Address::new("Levi, Dana", "dana@example.org")]);
+
+    let list = [who("Ann\u{200b}", "ann@example.org"), who("\u{200b}", ""), who("Bo\nRay", "bo@example.org"), who("", "cy@example.org")];
+    assert_eq!(shown_list_capped(&list, 10, 200), ("Ann <ann@example.org>; Bo Ray <bo@example.org>; cy@example.org".to_string(), 0));
+    assert_eq!(shown_list_capped(&list, 1, 200), ("Ann <ann@example.org>".to_string(), 3));
+}
