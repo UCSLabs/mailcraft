@@ -267,6 +267,86 @@ fn a_rename_meanwhile_keeps_a_waiting_copy_into_another_account() {
     }
 }
 
+/// A Microsoft account's mail that a rule moves into an Exchange server account's folder waits for
+/// the download, as a copy does: that move is made of the whole message. Into another Microsoft
+/// account it needn't (the mail comes down as it is moved), nor into one of its own folders.
+#[test]
+fn a_move_from_a_microsoft_account_waits_only_when_it_goes_into_an_exchange_account() {
+    for (into, waits) in [(AccountKind::Exchange, true), (AccountKind::Microsoft, false)] {
+        let (mut mb, inbox, _) = mailbox(vec![]);
+        let a = mb.accounts[0].id;
+        mb.account_mut(a).unwrap().kind = AccountKind::Microsoft;
+        let b = mb.add_account(Account { email: "bea@example.org".into(), kind: into, ..Default::default() });
+        let theirs = mb.add_folder(b, None, "From Ada").unwrap();
+        let rule = Rule {
+            id: 1,
+            enabled: true,
+            account: a,
+            conditions: vec![Condition::SubjectContains(words("report"))],
+            actions: vec![Action::MoveTo(theirs)],
+            ..Default::default()
+        };
+        mb.rules.push(rule);
+        let m = listed(&mut mb, inbox);
+        mb.apply_rules(m, &clock());
+        assert_eq!(mb.message(m).unwrap().rules_waiting.is_some(), waits, "into {into:?}: waits for the download");
+        if waits {
+            assert_eq!(mb.message(m).unwrap().folder, inbox, "not moved before it is here whole");
+        }
+    }
+}
+
+/// Mail found (its server had it before) is the same: a move into another Exchange account's
+/// folder waits for the download, and the rule's mark waits with it. It is not marked read alone
+/// with the move refused as "not downloaded yet" and nothing left to make it.
+#[test]
+fn found_mail_a_rule_moves_into_an_exchange_account_waits_with_its_marks_for_the_download() {
+    let (mut mb, inbox, _) = mailbox(vec![]);
+    let a = mb.accounts[0].id;
+    mb.account_mut(a).unwrap().kind = AccountKind::Exchange;
+    let b = mb.add_account(Account { email: "bea@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let theirs = mb.add_folder(b, None, "From Ada").unwrap();
+    let conditions = vec![Condition::SubjectContains(words("report"))];
+    mb.rules.push(Rule {
+        id: 1,
+        enabled: true,
+        account: a,
+        conditions,
+        actions: vec![Action::MarkRead, Action::MoveTo(theirs)],
+        ..Default::default()
+    });
+    let m = listed(&mut mb, inbox);
+    mb.apply_rules_found(m, &clock());
+    let m = mb.message(m).unwrap();
+    assert!(m.rules_waiting.is_some(), "the rule waits for the download");
+    assert!(m.rules_waiting.as_ref().is_some_and(|w| w.found), "and it waits as found mail: a copy it waits to make is not made as new");
+    assert!(!m.read && m.folder == inbox, "nothing is done to it before it is here whole");
+}
+
+/// A move that waits for the download is a barrier for the rules after it: one that would move the
+/// mail into another account (an IMAP account fetches it first) does not, ahead of the first,
+/// which may have stopped it.
+#[test]
+fn a_move_that_waits_for_the_download_keeps_later_rules_from_moving_the_mail_out_ahead_of_it() {
+    let (mut mb, inbox, _) = mailbox(vec![]);
+    let a = mb.accounts[0].id;
+    mb.account_mut(a).unwrap().kind = AccountKind::Microsoft;
+    let b = mb.add_account(Account { email: "bea@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let c = mb.add_account(Account { email: "cy@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    let into_b = mb.add_folder(b, None, "From Ada").unwrap();
+    let into_c = mb.add_folder(c, None, "From Ada").unwrap();
+    for (n, folder) in [into_b, into_c].into_iter().enumerate() {
+        let conditions = vec![Condition::SubjectContains(words("report"))];
+        mb.rules.push(Rule { id: n as Id + 1, enabled: true, account: a, conditions, actions: vec![Action::MoveTo(folder)], ..Default::default() });
+    }
+    let m = listed(&mut mb, inbox);
+    mb.message_mut(m).unwrap().server = Some(crate::sync::ServerMessage { id: "S1".into(), folder: "F1".into(), ..Default::default() });
+    mb.apply_rules(m, &clock());
+    let m = mb.message(m).unwrap();
+    assert_eq!(m.folder, inbox, "the second rule moves nothing out ahead of the first");
+    assert!(m.rules_waiting.as_ref().is_some_and(|w| w.rules.iter().any(|r| r.rule == 1)), "the first waits");
+}
+
 /// A message downloaded before whose server has another version of it says so in the file until
 /// that version is here ([`Message::stale`]); a file from before has none.
 #[test]

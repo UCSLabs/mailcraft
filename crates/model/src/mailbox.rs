@@ -3343,9 +3343,9 @@ impl Mailbox {
     }
 
     /// Whether mail moved or copied into `account` from another account is put on its server
-    /// (#451): a Microsoft account's or an IMAP account's.
+    /// (#451): a Microsoft account's, an Exchange server account's or an IMAP account's.
     pub fn puts_on_server(&self, account: Id) -> bool {
-        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Imap))
+        self.account(account).is_some_and(|a| matches!(a.kind, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Imap))
     }
 
     /// Whether mail that goes from the account `from` into the account `to` is made on `to`'s
@@ -3543,7 +3543,7 @@ impl Mailbox {
         }
         let elsewhere = self.original_elsewhere(id, waits);
         let Some(m) = self.message(id) else { return };
-        if !elsewhere || !self.is_graph(m.account) {
+        if !elsewhere || !self.keeps_changes_for_server(m.account) {
             return;
         }
         let Some(server) = m.server.as_ref().filter(|s| !s.gone && !s.id.is_empty()) else { return };
@@ -3601,6 +3601,14 @@ impl Mailbox {
         if from_account == to_account {
             return Ok(false);
         }
+        // A mailbox and its online archive are one server's: it moves mail between them by its
+        // own id, with nothing made from the whole message here (#1818). Only those two: a move
+        // out of an archive into another account, or into an archive from another account, is a
+        // move between servers like any other.
+        let archive_of = |archive: Id, owner: Id| self.account(archive).is_some_and(|a| a.archive_of == Some(owner));
+        if archive_of(from_account, to_account) || archive_of(to_account, from_account) {
+            return Ok(false);
+        }
         // Not into an Outbox that would send it, the account it came from's included; an IMAP
         // account's holds it (#607).
         if self.sends_from(folder) {
@@ -3624,7 +3632,7 @@ impl Mailbox {
             m.lies_in(folder, to_account, uid, synced);
             return Ok(true);
         }
-        if self.is_graph(to_account)
+        if self.keeps_changes_for_server(to_account)
             && let Some(out) = m.moving_out.clone().filter(|out| out.account == to_account && !out.left)
         {
             // Where the server has it isn't known here when it wasn't said: the next run moves it
@@ -3659,7 +3667,8 @@ impl Mailbox {
             // Not fetched yet out of a Microsoft account whose server has it, into an IMAP account:
             // that account's run fetches it whole before anything else, and its copy goes once it
             // is (S19). Into a Microsoft account it waits to be whole here first (#70).
-            let fetched_first = !self.is_graph(to_account) && (m.moving_out.is_some() || (self.is_graph(from_account) && source.is_some()));
+            let fetched_first =
+                !self.keeps_changes_for_server(to_account) && (m.moving_out.is_some() || (self.is_graph(from_account) && source.is_some()));
             if let Some(why) = Mailbox::not_whole(m, "moved", fetched_first) {
                 return Err(invalid(why));
             }
@@ -4310,7 +4319,11 @@ impl Mailbox {
         // New mail its server listed before it is fetched: what couldn't be told waits for it
         // to be here whole (#566). An IMAP preview is older than the offline window (#653):
         // file what can be told now and report a move it can't make.
-        let waits = ruling == Ruling::Arriving && listed && !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        let imap = self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        let waits = ruling == Ruling::Arriving && listed && !imap;
+        // A move that needs the whole message waits for it for mail found as well (its server had it
+        // before): refused as "not downloaded yet", the rule's marks would stay and the move be lost.
+        let waits_to_move = ruling != Ruling::Now && listed && !imap;
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };
@@ -4337,11 +4350,27 @@ impl Mailbox {
                 let copies_out = waits && rule.actions.iter().any(|a| matches!(a, Action::CopyTo(f) if other(f)));
                 // One that moves it out of its account while a rule before it can't tell yet
                 // waits too: in another account, on another server, it would be past that rule's
-                // reach, which may have stopped the rest.
-                let moves_out = waits && unsure && rule.actions.iter().any(|a| matches!(a, Action::MoveTo(f) if other(f)));
+                // reach, which may have stopped the rest. So does one that moves the mail of an
+                // account that isn't a Microsoft account's (an Exchange server account's, say):
+                // the move into another mailbox is made of the whole message, as a copy is, and
+                // one refused as "not downloaded yet" left the mail, read, in the Inbox for good
+                // with nothing waiting for it. Nor is a Microsoft account's mail moved as it comes
+                // down (`moving_out`) into an Exchange server account's folder: that move needs the
+                // whole message here too (an IMAP account fetches it first itself, and between two
+                // Microsoft accounts it comes down as it is moved).
+                let into_other_kind = |f: &Id| {
+                    self.folder(*f).is_some_and(|f| f.account != account && !self.is_graph(f.account) && self.keeps_changes_for_server(f.account))
+                };
+                let moves_out = waits_to_move
+                    && rule
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, Action::MoveTo(f) if other(f) && (unsure || !self.is_graph(account) || into_other_kind(f))));
                 if copies_out || moves_out {
                     waiting.push(crate::RuleWaiting { rule: rule.id, delete_only: false });
-                    unsure |= copies_out;
+                    // (A move that waits is a barrier too: the rules after it move or copy nothing into
+                    // another account before it has, or the mail would go there ahead of it.)
+                    unsure |= copies_out || moves_out;
                 } else {
                     alert |= rule.alert && ruling == Ruling::Arriving;
                     // (Copied as it first arrived, or there before: years of an Inbox aren't
@@ -4382,7 +4411,10 @@ impl Mailbox {
             m.rule_alert |= alert;
             if !waiting.is_empty() && m.unfetched {
                 let marked = Some(crate::Marks::of(m));
-                m.rules_waiting = Some(Box::new(crate::RulesWaiting { folder: m.folder, rules: waiting, marked, binned, ..Default::default() }));
+                // (Found or renumbered mail keeps that: a copy it waits to make isn't made again as new.)
+                let found = matches!(ruling, Ruling::Found | Ruling::Renumbered);
+                m.rules_waiting =
+                    Some(Box::new(crate::RulesWaiting { folder: m.folder, rules: waiting, marked, binned, found, ..Default::default() }));
             }
         }
         (ran, problems)
@@ -6234,6 +6266,40 @@ impl Mailbox {
         self.junk_accounts.retain(|_, lists| !lists.is_empty());
         if tidied {
             fixed.push("Safe and Blocked Senders tidied".to_string());
+        }
+        // A message of a server account whose server copy lies in a folder of another account's
+        // (a move between two accounts that left it so: it was asked of the wrong server by the
+        // other's id, and refused at every run) is that account's message again, where its server
+        // has it.
+        // (The server folders are indexed once, and a message is named by its key in the map: ids
+        // are repaired only after this.)
+        let server_folders: HashSet<(Id, &str)> =
+            self.folders.iter().filter_map(|f| f.server.as_ref().filter(|s| !s.id.is_empty()).map(|s| (f.account, s.id.as_str()))).collect();
+        let stranded: Vec<(Id, Id, Id)> = self
+            .messages
+            .iter()
+            .filter_map(|(key, m)| {
+                let server = m.server.as_ref().filter(|s| !s.id.is_empty() && !s.gone)?;
+                if !self.keeps_changes_for_server(m.account)
+                    || m.moving_out.is_some()
+                    || server_folders.contains(&(m.account, server.folder.as_str()))
+                {
+                    return None;
+                }
+                let home = self.folders.iter().find(|f| {
+                    f.account != m.account && self.keeps_changes_for_server(f.account) && f.server.as_ref().is_some_and(|s| s.id == server.folder)
+                })?;
+                Some((*key, home.account, home.id))
+            })
+            .collect();
+        for (id, account, folder) in &stranded {
+            if let Some(m) = self.messages.get_mut(id) {
+                let m = Arc::make_mut(m);
+                (m.account, m.folder) = (*account, *folder);
+            }
+        }
+        if !stranded.is_empty() {
+            fixed.push(format!("{} messages put back in the account whose server has them", stranded.len()));
         }
         // Ids stay within what JSON numbers hold exactly; anything above gets a new id, so the
         // counter can't run into the end of u64.

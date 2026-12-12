@@ -468,6 +468,33 @@ fn mail_moved_to_another_imap_account_waits_to_be_put_on_its_server_and_its_orig
     assert!(mb.repair().is_empty());
 }
 
+/// A mailbox and its online archive are one server's, which moves mail between them by id; mail
+/// moved out of an archive into another account is a move between two servers like any other: made
+/// on the other server, not a plain move that keeps the archive's id (#2536 review).
+#[test]
+fn a_move_out_of_an_online_archive_into_another_account_is_made_there_and_one_to_its_owner_is_not() {
+    let (mut mb, owner, _) = synced_mailbox();
+    mb.accounts[0].kind = AccountKind::Exchange;
+    let archive = mb.add_archive(owner).unwrap();
+    let old = mb.add_folder(archive, None, "2019").unwrap();
+    let other = mb.add_account(Account { email: "work@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    let other_inbox = mb.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    let a = mb.add_message(mail(old, "Budget", 7)).unwrap();
+    mb.move_message(a, other_inbox).unwrap();
+    assert_eq!(mb.message(a).map(|m| m.account), Some(other));
+    assert!(
+        mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { account: to, message, .. } if *to == other && *message == a)),
+        "it is made on the other server: {:?}",
+        mb.queued
+    );
+    // Into its owner's own mailbox it is the one server's move, by id: nothing is made there.
+    let b = mb.add_message(mail(old, "Minutes", 8)).unwrap();
+    let inbox = mb.inbox().unwrap();
+    mb.move_message(b, inbox).unwrap();
+    assert_eq!(mb.message(b).map(|m| m.account), Some(owner));
+    assert!(!mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if *message == b)), "{:?}", mb.queued);
+}
+
 #[test]
 fn removing_a_folder_or_an_account_drops_what_waited_for_it() {
     let (mut mb, account, a) = synced_mailbox();
@@ -1239,6 +1266,62 @@ fn a_switch_to_ask_before_deleting_a_conversation_this_version_cant_read_still_o
     }
     let said: Account = serde_json::from_str(r#"{"id": 3, "email": "noor@example.org", "skipConversationQuestion": true}"#).unwrap();
     assert!(said.skip_conversation_question);
+}
+
+/// Mail moved from one Exchange server account into another's folder is made on the second
+/// account's server (its own run, from the whole message), and the first server's copy goes once it
+/// is there: the message must not go on claiming the first server's id as if the second had it.
+/// Left so, the second account's run asked its own server to move an item that is not in its
+/// mailbox, and was refused with `NonExistentMailbox` at every run.
+#[test]
+fn mail_moved_between_two_exchange_accounts_is_made_on_the_second_server_and_leaves_the_first_when_safe() {
+    let (mut mb, first) = mailbox();
+    mb.accounts[0].kind = AccountKind::Exchange;
+    let inbox = mb.inbox().unwrap();
+    let server = sync::ServerMessage { id: "AAMk-first-mailbox".into(), folder: "AQMk-first-inbox".into(), ..Default::default() };
+    let a = mb.add_message(Message { server: Some(server), ..mail(inbox, "One", 1) }).unwrap();
+    let second = mb.add_account(Account { email: "work@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let second_inbox = mb.folder_of_kind(second, FolderKind::Inbox).unwrap();
+
+    let moved = mb.move_message(a, second_inbox);
+    assert!(moved.is_ok(), "{moved:?}");
+
+    let m = mb.message(a).unwrap();
+    // It lies in the second account, whose server has no copy of it yet.
+    assert_eq!((m.account, m.server.is_none()), (second, true), "server {:?}", m.server);
+    // The first server's copy is being moved out: it goes once the copy is on the second server.
+    let out = m.moving_out.as_ref().expect("the original is being moved out");
+    assert_eq!((out.account, out.id.as_str()), (first, "AAMk-first-mailbox"));
+    // And the copy waits to be made there by the second account's own run.
+    assert!(mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { account, message, .. } if *account == second && *message == a)));
+}
+
+/// What an earlier version left of a move between two server accounts: the message in the second
+/// account, with the first server's copy. It was asked of the second server by the first's id and
+/// refused at every run. Read from a file, it is put back in the account whose server has it.
+#[test]
+fn a_message_stranded_in_another_account_by_an_old_move_is_put_back_where_its_server_has_it() {
+    let (mut mb, first) = mailbox();
+    mb.accounts[0].kind = AccountKind::Exchange;
+    let first_inbox = mb.inbox().unwrap();
+    mb.folder_mut(first_inbox).unwrap().server = Some(crate::ServerFolder { id: "AQMk-first-inbox".into(), ..Default::default() });
+    let second = mb.add_account(Account { email: "work@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let second_inbox = mb.folder_of_kind(second, FolderKind::Inbox).unwrap();
+    mb.folder_mut(second_inbox).unwrap().server = Some(crate::ServerFolder { id: "AQMk-second-inbox".into(), ..Default::default() });
+    let stranded = sync::ServerMessage { id: "AAMk-first-mailbox".into(), folder: "AQMk-first-inbox".into(), ..Default::default() };
+    let own = sync::ServerMessage { id: "AAMk-second-mailbox".into(), folder: "AQMk-second-inbox".into(), ..Default::default() };
+    let a = mb.add_message(Message { server: Some(stranded), ..mail(second_inbox, "One", 1) }).unwrap();
+    let b = mb.add_message(Message { server: Some(own), ..mail(second_inbox, "Two", 2) }).unwrap();
+    assert_eq!(mb.message(a).map(|m| m.account), Some(second));
+
+    let fixed = mb.repair();
+
+    // The stranded one is the first account's again, in the folder its server has it in...
+    assert_eq!(mb.message(a).map(|m| (m.account, m.folder)), Some((first, first_inbox)));
+    assert!(fixed.iter().any(|f| f.contains("put back")), "{fixed:?}");
+    // ...and one that lies in its own account's folder is left alone.
+    assert_eq!(mb.message(b).map(|m| (m.account, m.folder)), Some((second, second_inbox)));
+    assert!(!mb.repair().iter().any(|f| f.contains("put back")));
 }
 
 fn utc_clock() -> RuleClock {
