@@ -4377,6 +4377,8 @@ impl Mailbox {
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
         // (The rules are looked at only when their parts may not fit: not when all of it does, nor
         // when the body alone doesn't.)
+        // lean: a message whose body fits but not its files has its rules looked at on every tick,
+        // uncharged; cap the messages passed over in a tick if many such ever wait at once.
         let fits = |bytes: u64| most.saturating_add(bytes) <= work.left;
         let body = m.kept_body_bytes().unwrap_or(0);
         let header = if m.header_block.is_loaded() { 0 } else { m.header_block.size() };
@@ -4392,10 +4394,10 @@ impl Mailbox {
     }
 
     /// [`Mailbox::rule_parts`] of `m` with its body in memory: of its pictures, those its HTML asks
-    /// for, as no other changes what a rule reads.
+    /// for, as no other changes what a rule reads (any, when it names too many to tell).
     pub fn rule_parts_shown(&self, m: &Message) -> crate::RuleParts {
         let shown = crate::shown::shown_ids(m.body.html.as_deref().unwrap_or(""));
-        crate::RuleParts::of(m, &self.rules_to_tell(m), Some(shown))
+        crate::RuleParts::of(m, &self.rules_to_tell(m), shown.is_whole().then_some(shown))
     }
 
     /// The rules that wait for message `m` and may turn on what is kept of it outside memory: not

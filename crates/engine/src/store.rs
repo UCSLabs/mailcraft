@@ -3035,12 +3035,9 @@ impl ContentSource for Content {
 
     fn gone(&self, mailbox: &Path, r: &ContentRef) -> bool {
         let r = Ref::from_model(r);
-        let (dir, folders) = (blob_dir(&resolve(mailbox)), Folders::new());
-        match pack::find(&dir, &r.hash) {
-            // (A header block: its pack isn't there, though the content folder is, and whole.)
-            Some(loc) => pack::is_gone(&dir, loc) && blob_path(&dir, &r.hash).is_some_and(|(sub, _)| folders.whole(&dir, &sub)),
-            None => absent_in(&dir, &r, &folders),
-        }
+        let dir = blob_dir(&resolve(mailbox));
+        // (Never what a pack holds: the pack may be put away, or written anew by another program.)
+        pack::find(&dir, &r.hash).is_none() && absent_in(&dir, &r, &Folders::new())
     }
 }
 

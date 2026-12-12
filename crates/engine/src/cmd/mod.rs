@@ -477,9 +477,9 @@ fn rules_held(s: &Session, m: &Message) -> bool {
 
 /// Bring in what the rules that wait for message `id` read of it, its body first, which says which
 /// pictures count. An error when some of it can't be read (why, for the log): the rules wait then.
-/// Not for a calendar part or a header block that is gone for good: it stays out, and the rules that
-/// read it can't tell ([`mailcraft_model::Condition::unread_in`]), while the others act. Answers
-/// what `rules::let_go_of_header` takes, once they have run.
+/// Not for a calendar part that is gone for good: it stays out, and the rules that read it can't
+/// tell ([`mailcraft_model::Condition::unread_in`]), while the others act. Answers what
+/// `rules::let_go_of_header` takes, once they have run.
 fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rules::Brought>, String> {
     // (A body comes in without hidden text that can't be read, as if it had none.)
     if words {
@@ -498,9 +498,7 @@ fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rul
     if !parts.header {
         return Ok(None);
     }
-    let brought = rules::bring_in_header(s, id);
-    let kept = s.mailbox.message(id).filter(|m| !m.header_block.is_loaded()).and_then(|m| m.header_block.kept);
-    if kept.is_some_and(|r| !s.is_gone(&r)) { Err("its header lines".into()) } else { Ok(brought) }
+    rules::bring_in_header(s, id).map(Some).ok_or_else(|| "its header lines".into())
 }
 
 /// The rules that wait for mail here whole have their say, the oldest first, while there is

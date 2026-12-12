@@ -291,7 +291,7 @@ fn parts_brought_in_for_waiting_rules_are_charged_and_counted() {
 }
 
 /// How a part of a message comes to be unreadable.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Lost {
     /// Its file isn't in the content folder, which is there.
     Gone,
@@ -396,16 +396,17 @@ fn a_missing_calendar_part_holds_only_rules_that_may_turn_on_it() {
     assert!(held("ics-flagged", &[mark, rule(vec![json!({"type": "flagged"}), meeting], vec![], "markRead", false)]));
 }
 
-/// A part that is gone for good holds no rule: those that read it can't tell, and don't act, as a
-/// condition or as an exception; the others do (#2616).
+/// A calendar part that is gone for good holds no rule: one that reads it can't tell, and doesn't
+/// act, as a condition or as an exception; the others do. A header block that can't be read always
+/// has them wait: its pack may only be put away, or rewritten by another program (#2616).
 #[test]
-fn a_part_gone_for_good_leaves_only_the_rules_that_read_it_undecided() {
+fn a_calendar_part_gone_for_good_leaves_only_the_rules_that_read_it_undecided() {
     let zoe = json!({"type": "fromContains", "value": "zoe"});
     let bin = json!({"name": "Bin", "conditions": [zoe], "actions": [{"type": "delete"}]});
     let reads = [
-        ("ics", json!({"type": "meetingRequest"})),
-        ("header", json!({"type": "headerContains", "value": "x-team-list"})),
-        ("reply", json!({"type": "automaticReply"})),
+        ("ics", json!({"type": "meetingRequest"}), true),
+        ("header", json!({"type": "headerContains", "value": "x-team-list"}), false),
+        ("reply", json!({"type": "automaticReply"}), false),
     ];
     let change = |m: &mut Message| {
         m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10)));
@@ -413,19 +414,20 @@ fn a_part_gone_for_good_leaves_only_the_rules_that_read_it_undecided() {
         m.header_block =
             HeaderBlock::of(&[line(0, "X-Filler", &"f".repeat(2 << 10)), line(1, "X-Team-List", "yes"), line(2, "Auto-Submitted", "auto-replied")]);
     };
-    for (part, condition) in reads {
+    for (part, condition, runs) in reads {
         let flag = json!({"name": "Flag", "conditions": [condition], "actions": [{"type": "flag"}], "stop": true});
         for (order, rules) in [("before", [flag.clone(), bin.clone()]), ("after", [bin.clone(), flag.clone()])] {
-            let (m, folder) = without_its_files(&format!("gone-{part}-{order}"), Lost::Gone, &rules, change);
-            assert!(m.rules_waiting.is_none(), "{part} {order}");
-            assert_eq!((folder.as_str(), m.flag), ("Deleted Items", mailcraft_model::FlagStatus::None), "{part} {order}");
-            // One that may only not be there now: they wait, or the rule would be passed over for good.
-            let (m, folder) = without_its_files(&format!("away-{part}-{order}"), Lost::Away, &rules, change);
-            assert_eq!((m.rules_waiting.is_some(), folder.as_str()), (true, "Inbox"), "{part} {order}");
+            for lost in [Lost::Gone, Lost::Away] {
+                let (m, folder) = without_its_files(&format!("{lost:?}-{part}-{order}"), lost, &rules, change);
+                let runs = runs && lost == Lost::Gone;
+                assert_eq!((m.rules_waiting.is_none(), folder == "Deleted Items"), (runs, runs), "{part} {order} {lost:?}");
+                assert_eq!(m.flag, mailcraft_model::FlagStatus::None, "{part} {order} {lost:?}");
+            }
         }
         let mut spared = bin.clone();
         spared["exceptions"] = json!([condition]);
-        assert_eq!(filed_without_its_files(&format!("gone-{part}-except"), Lost::Gone, &[spared], change).as_deref(), Some("Inbox"), "{part}");
+        let filed = filed_without_its_files(&format!("gone-{part}-except"), Lost::Gone, &[spared], change);
+        assert_eq!(filed.as_deref(), runs.then_some("Inbox"), "{part}");
     }
 }
 

@@ -176,11 +176,6 @@ pub(super) fn read_at(dir: &Path, loc: Loc, r: &Ref) -> Option<Vec<u8>> {
     read_from(&mut file, loc, r).ok().flatten()
 }
 
-/// Whether the pack `loc` is in surely isn't in `dir` (an error looking for it doesn't say so).
-pub(super) fn is_gone(dir: &Path, loc: Loc) -> bool {
-    name(loc.pack).is_some_and(|name| fs::symlink_metadata(dir.join(name)).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
-}
-
 /// A pack opened for reading, and its length: `None` when there is no plain file of that name
 /// (never a link). An error is one of reading it now (no permission, a file in use, the disk),
 /// not of its not being there.
