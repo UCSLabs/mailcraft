@@ -1090,7 +1090,7 @@ msgid ""
 msgstr "Accountinstellingen"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Account Settings"
 msgstr "Accountinstellingen"
 
@@ -2640,6 +2640,11 @@ msgstr "aug"
 #, fuzzy
 msgid "August"
 msgstr "augustus"
+
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Auto"
+msgstr ""
 
 #. interface, name
 #: crates/ui-egui/src/folder_properties.rs
@@ -4201,8 +4206,8 @@ msgstr "Gesprek samenvouwen"
 msgid "Collapse This Group"
 msgstr "Deze groep samenvouwen"
 
-#. command label
-#: crates/ui-egui/src/lib.rs
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Collapse the Ribbon"
 msgstr "Het lint samenvouwen"
 
@@ -4229,8 +4234,8 @@ msgstr "Commits"
 msgid "Communicate"
 msgstr "Communiceren"
 
-#. name
-#: crates/engine/src/cmd/view/display.rs
+#. interface, name
+#: crates/engine/src/cmd/view/display.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Compact"
 msgstr "Compact"
@@ -4449,7 +4454,7 @@ msgstr ""
 "kopiëren"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Copy Diagnostics"
 msgstr "Diagnose kopiëren"
 
@@ -8168,6 +8173,11 @@ msgid "Icons"
 msgstr "Pictogrammen"
 
 #. interface
+#: crates/ui-egui/src/ribbon.rs
+msgid "Icons only"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "Identity provider"
@@ -10693,8 +10703,8 @@ msgstr "Mechanisme"
 msgid "Meeting"
 msgstr "Vergadering"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Menu"
 msgstr "Menu"
@@ -13916,7 +13926,7 @@ msgid "Optional"
 msgstr "Optioneel"
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Options"
 msgstr "Opties"
 
@@ -15149,8 +15159,8 @@ msgstr "Rode categorie"
 msgid "Redirect port"
 msgstr "Omleidingspoort"
 
-#. command label, name
-#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Redo"
 msgstr "Opnieuw"
 
@@ -15252,8 +15262,8 @@ msgid ""
 "Window"
 msgstr "Herinneringenvenster"
 
-#. command label
-#: crates/engine/src/cmd/view.rs
+#. command label, interface
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Reminders Window"
 msgstr "Herinneringenvenster"
 
@@ -15739,7 +15749,7 @@ msgstr ""
 "melden"
 
 #. command label, interface
-#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
+#: crates/ui-egui/src/chrome.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Report a Problem"
 msgstr "Een probleem melden"
 
@@ -15960,7 +15970,7 @@ msgstr ""
 "indeling"
 
 #. command label, interface, ribbon
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Ribbon Layout"
 msgstr "Lintindeling"
 
@@ -16599,7 +16609,7 @@ msgid "Search by subject or sender"
 msgstr "Zoeken op onderwerp of afzender"
 
 #. interface
-#: crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/ribbon.rs crates/ui-egui/src/ribbon/adaptive.rs
 #, fuzzy
 msgid "Search commands"
 msgstr "Opdrachten zoeken"
@@ -17067,7 +17077,7 @@ msgstr ""
 "alle mappen"
 
 #. command label, interface
-#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs
+#: crates/engine/src/cmd/account.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs
 msgid "Send/Receive All Folders"
 msgstr "Verzenden/ontvangen alle mappen"
 
@@ -18916,6 +18926,11 @@ msgstr "zo"
 #, fuzzy
 msgid "Sunday"
 msgstr "zondag"
+
+#. interface
+#: crates/ui-egui/src/ribbon/adaptive.rs
+msgid "Support"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -23564,6 +23579,11 @@ msgstr "Typ uw e-mailadres en MailCraft zoekt de rest: Microsoft 365, Outlook.co
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "Door aan het begin van een regel * of - en een spatie te typen, begint u een lijst met opsommingstekens, met 1. of 1) een genummerde lijst. Ongedaan maken zet terug wat u typte."
 
+#. interface, name
+#: crates/ui-egui/src/ribbon.rs
+msgid "Ultra Compact"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
@@ -23576,7 +23596,7 @@ msgid "Underline"
 msgstr "Onderstrepen"
 
 #. android, command label, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/send_later.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon/adaptive.rs crates/ui-egui/src/send_later.rs
 msgid "Undo"
 msgstr "Ongedaan maken"
 
