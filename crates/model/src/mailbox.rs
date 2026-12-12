@@ -4369,13 +4369,22 @@ impl Mailbox {
 
     /// Whether what message `id`'s body shows may be worked out for the rules now: the first body
     /// of a period whatever it costs, else one whose most it can cost (its HTML read in every look
-    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk) fits
-    /// in what is left.
+    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk,
+    /// [`Mailbox::rule_parts`]) fits in what is left.
     pub fn rules_may_read(&self, id: Id) -> bool {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        work.fresh || most.saturating_add(m.kept_body_bytes().unwrap_or(0)) <= work.left
+        work.fresh || most.saturating_add(self.rule_parts(m).bytes) <= work.left
+    }
+
+    /// What the rules that wait for message `m` read of it that isn't in memory: those
+    /// [`Mailbox::run_rules_due`] runs. Of one with none waiting, its body.
+    pub fn rule_parts(&self, m: &Message) -> crate::RuleParts {
+        let waiting = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account));
+        let on = |r: &&Rule| r.server.as_ref().filter(|s| !s.id.is_empty()).map_or(r.enabled, |s| s.synced_enabled);
+        let waits = |r: &&Rule| waiting.is_some_and(|w| w.deferred || w.rules.iter().any(|one| one.rule == r.id));
+        crate::RuleParts::of(m, self.rules.iter().filter(|r| r.is_for(m.account)).filter(on).filter(waits))
     }
 
     /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:

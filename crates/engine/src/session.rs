@@ -1624,6 +1624,9 @@ pub struct Session {
     /// Mail here whole still has rules waiting for a later period ([`Session::rules_tick`]): the
     /// window comes back for them.
     pub rules_still_waiting: bool,
+    /// Messages whose rules wait for something of them that couldn't be read: not asked for again
+    /// until the mailbox is opened again, as a body that couldn't be.
+    pub(crate) rules_unread: HashSet<Id>,
     /// How long one search spends bringing bodies into memory before it goes with what it has.
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
@@ -1916,6 +1919,7 @@ impl Session {
             rule_left: mailcraft_model::RuleWork::default(),
             rule_given: None,
             rules_still_waiting: false,
+            rules_unread: HashSet::new(),
             search_time: SEARCH_TIME,
             loaded_budget: LOADED_MAX,
             resident: std::collections::VecDeque::new(),
@@ -4443,6 +4447,7 @@ impl Session {
         self.searched_for = None;
         self.saved_whole.clear();
         self.kept_for_now.clear();
+        self.rules_unread.clear();
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
         }
