@@ -107,7 +107,8 @@ impl SecretKey {
 
     /// The transferable secret key, unarmoured and unprotected (RFC 9580 §10.2): the primary and
     /// subkey secret-key packets, the direct-key signature and the subkey binding. This is what a
-    /// Key Lock holds; it never leaves the device any other way.
+    /// Key Lock holds. The caller must never store or send it unencrypted: wiping covers this buffer
+    /// only, not a copy.
     pub fn to_bytes(&self) -> Result<Zeroizing<Vec<u8>>, Error> {
         self.key.to_bytes().map(Zeroizing::new).map_err(|e| Error::Write(e.to_string()))
     }
@@ -426,6 +427,8 @@ fn key_packet(body: &[u8], kind: Kind, algorithm: u8, wrong: KeyRefusal) -> Resu
 
 /// Step 2: rPGP must have read exactly what was sent. The copy written back is wiped, as it holds
 /// a secret key's secret halves when it is one.
+/// lean: rPGP 0.21 copies the primary's secret seeds through a small array of its own on the way,
+/// here and in `SecretKey::to_bytes`, and doesn't wipe it. Upgrade path: an rPGP that does.
 fn same_bytes(key: &impl Serialize, bytes: &[u8]) -> Result<(), KeyRefusal> {
     let mut again = Zeroizing::new(Vec::with_capacity(bytes.len()));
     match key.to_writer(&mut *again) {
@@ -488,11 +491,14 @@ fn check_details(details: &SignedKeyDetails, subkey_signatures: &[Signature]) ->
 }
 
 /// Nothing in the unhashed area, which the signature doesn't cover, so anyone could add to it; no
-/// embedded signature, as a `p1` key has no signing subkey and needs none; and a creation time,
-/// which RFC 9580 §5.2.3.11 requires in the hashed area.
+/// embedded signature, as a `p1` key has no signing subkey and needs none; no Issuer Key ID, which
+/// RFC 9580 §5.2.3.12 forbids for a v6 key; and a creation time, which §5.2.3.11 requires in the
+/// hashed area.
 fn strict_subpackets(sig: &Signature) -> Result<(), KeyRefusal> {
     let config = sig.config().ok_or(KeyRefusal::Unreadable)?;
-    if !config.unhashed_subpackets.is_empty() || config.hashed_subpackets().any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_))) {
+    if !config.unhashed_subpackets.is_empty()
+        || config.hashed_subpackets().any(|p| matches!(p.data, SubpacketData::EmbeddedSignature(_) | SubpacketData::IssuerKeyId(_)))
+    {
         return Err(KeyRefusal::UnexpectedPacket);
     }
     // For a v6 signature rPGP reads it from the hashed subpackets only.

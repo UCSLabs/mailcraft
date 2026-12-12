@@ -389,3 +389,12 @@ fn a_signature_without_a_creation_time_is_refused() {
         assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(66)).unwrap_err(), KeyRefusal::NoCreationTime, "{typ:?}");
     }
 }
+
+/// RFC 9580 §5.2.3.12: no Issuer Key ID in a v6 key's signatures, the direct-key one or the binding.
+#[test]
+fn an_issuer_key_id_is_refused() {
+    let id = SubpacketData::IssuerKeyId([7; 8].into());
+    for key in [shaped(71, |s| s.direct_extra = vec![id.clone()]), shaped(72, |s| s.binding_extra = vec![id.clone()])] {
+        assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(73)).unwrap_err(), KeyRefusal::UnexpectedPacket);
+    }
+}

@@ -76,9 +76,10 @@ impl Profile {
 
     /// How large this profile's keys, locks and signatures may be.
     ///
-    /// `p1`: an SLH-DSA-SHAKE-256s signature is 29,792 bytes and a key carries two, so a key is
+    /// `p1`: an SLH-DSA-SHAKE-256s signature is 29,792 bytes and a key made here carries two, so a key is
     /// about 62 KB and a public-key lock (a locked key, its message framing and one more
-    /// signature) about 94 KB. Keys and locks are capped at 128 KiB, signature packets at 32 KiB.
+    /// signature) about 94 KB. Keys and locks are capped at 128 KiB, a lock's signature
+    /// packet at 32 KiB.
     pub const fn limits(self) -> Limits {
         match self {
             Profile::P1 => Limits { key_bytes: 128 * 1024, lock_bytes: 128 * 1024, signature_bytes: 32 * 1024 },

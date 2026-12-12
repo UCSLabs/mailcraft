@@ -31,7 +31,11 @@ fn bad_framing_is_refused_without_panicking() {
     assert!(read_all(&[0xc2, 5, 1], false).is_err()); // runs past the end
     assert!(read_all(&[0xc2], false).is_err()); // no length
     assert!(read_all(&[0xc2, 0xff, 0xff, 0xff, 0xff, 0xff], false).is_err()); // huge length
-    assert!(read_all(&[0xd2, 0xe9], false).is_err()); // partial where not allowed
+    let mut partial = vec![0xd2, 0xe9]; // a whole packet: a part of 512 bytes, then a last one of 1
+    partial.extend(std::iter::repeat_n(0, 512));
+    partial.extend_from_slice(&[1, 0]);
+    assert_eq!(read_all(&partial, true), Ok(vec![(18, 512)])); // its first part, where allowed
+    assert!(read_all(&partial, false).is_err()); // and refused where not
     assert!(read_all(&[0xd2, 0xe0, 0], true).is_err()); // a first part of 1 byte
     let mut endless = vec![0xd2, 0xe9];
     endless.extend(std::iter::repeat_n(0, 512));

@@ -34,8 +34,9 @@
 //! malleable signatures (GHSA-5x2r-hc65-25f9); no path here reaches it, because every key and
 //! signature is refused by its algorithm id (ML-DSA is 30 and 31) before anything is verified.
 //!
-//! Everything from outside is hostile: nothing here panics on any bytes, sizes are capped and work
-//! is linear in the input. A panic inside rPGP is caught and becomes a refusal where panics
+//! Everything from outside is hostile: nothing here panics on any bytes, key and lock sizes are
+//! capped and work is linear in the input. A message has no cap of the crate's own: `decrypt` takes
+//! one, and before [`check_message_headers`] the host applies its own. A panic inside rPGP is caught and becomes a refusal where panics
 //! unwind; where they abort (the browser build, wasm32) catching does nothing and such a panic
 //! ends the program, so there the fuzzing of the native build is the only defence.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -76,7 +77,8 @@ pub use key::{PublicKey, SecretKey, check_public_key, check_secret_key, make_key
 pub use message::{MAX_RECIPIENTS, check_message_headers, decrypt, encrypt};
 pub use profile::{Limits, PROFILES, Profile};
 
-/// A v6 OpenPGP fingerprint (RFC 9580 §5.5.4.3): SHA-256 over the key's packet, 32 bytes.
+/// A v6 OpenPGP fingerprint (RFC 9580 §5.5.4.3): SHA-256 over `0x9B`, the four-octet
+/// length of the public-key packet's body, and that body; 32 bytes.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Fingerprint(pub [u8; 32]);
 

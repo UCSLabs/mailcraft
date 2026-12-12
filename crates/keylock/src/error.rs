@@ -127,6 +127,6 @@ pub enum Error {
     VerifierFormat,
     #[error("the recovery signature does not verify")]
     VerifierSignature,
-    #[error("the key or message could not be written: {0}")]
+    #[error("the key, message or lock could not be made: {0}")]
     Write(String),
 }
