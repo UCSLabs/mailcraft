@@ -172,6 +172,9 @@ mod find_replace;
 mod folder_properties;
 #[cfg(test)]
 mod folder_search_tests;
+mod folder_tree;
+#[cfg(test)]
+mod folder_tree_tests;
 mod follow_up_tick;
 mod font_index;
 #[cfg(test)]

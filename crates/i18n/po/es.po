@@ -12629,7 +12629,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "No se pudo iniciar ningún administrador de archivos para mostrar la carpeta."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Ninguna carpeta coincide"
@@ -17115,7 +17115,7 @@ msgid "Search contacts"
 msgstr "Buscar contactos"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Buscar carpetas"
@@ -17169,7 +17169,7 @@ msgid "Searching the server…"
 msgstr "Buscando en el servidor…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Buscando…"
