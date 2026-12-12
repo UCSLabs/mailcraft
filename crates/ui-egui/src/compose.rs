@@ -339,7 +339,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     // forward in HTML, as the reading pane shows it.
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 16 }).show(ui, |ui| {
-            let below = c.quote || editor::unedited_html_signature(app).is_some();
+            let below = c.quote || editor::signature_below_text(app);
             // Room to write above what comes under the text; but a signature laid out in the text
             // already ends it, and the original follows it as it goes out: room there would be
             // blank lines under a short signature that the message doesn't have.
@@ -721,7 +721,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     let Some(html) = editor::unedited_html_signature(app).map(str::to_string) else { return };
     let parts = app.session.compose.as_ref().and_then(|c| c.signature.as_ref()).map(|s| s.parts.clone()).unwrap_or_default();
-    if editor::html_signature(app).is_none() {
+    if !editor::signature_below_text(app) {
         let back = ui
             .link(tl!("Show signature as it is sent"))
             .on_hover_text(tl!("Shows the signature as it was designed again, as long as its text is unchanged"));
