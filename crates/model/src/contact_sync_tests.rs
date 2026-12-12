@@ -605,3 +605,76 @@ fn ews_email_keys_follow_their_labels() {
     // the second work address takes the home key, the first unlabelled one the other key, and the
     // fourth has no key left — the (usize, key) pairs are what the writer and the clear pass use
 }
+
+/// #2302: a second number of a kind the Exchange server has a key of its own for (a second mobile,
+/// pager, fax and so on) has no place there, as Graph's rule has it for a second mobile. It isn't
+/// sent as a business number, which the server would give back labelled "business": every kind,
+/// and each spelling of it, the first number keeps the key and the second and third stay here.
+#[test]
+fn a_second_number_of_a_kind_with_its_own_ews_key_has_no_place() {
+    use crate::contact_sync::ews_places;
+    let kinds = [
+        ("mobile", "mobile", "MobilePhone"),
+        ("mobile", "cell", "MobilePhone"),
+        ("pager", "pager", "Pager"),
+        ("home fax", "homefax", "HomeFax"),
+        ("work fax", "business fax", "BusinessFax"),
+        ("office fax", "work fax", "BusinessFax"),
+        ("fax", "other fax", "OtherFax"),
+        ("assistant", "assistant", "AssistantPhone"),
+        ("company", "company main", "CompanyMainPhone"),
+        ("car", "car", "CarPhone"),
+        ("callback", "callback", "Callback"),
+        ("isdn", "isdn", "Isdn"),
+        ("primary", "primary", "PrimaryPhone"),
+        ("radio", "radio", "RadioPhone"),
+        ("telex", "telex", "Telex"),
+        ("tty", "tty/tdd", "TtyTddPhone"),
+    ];
+    for (first, second, key) in kinds {
+        let phones = [Labeled::new(first, "+1 555 0101"), Labeled::new(second, "+1 555 0102"), Labeled::new(first, "+1 555 0103")];
+        let places = ews_places(&[], &phones, &[], &[]);
+        assert_eq!(places.phones, [(0, key)], "{first}, {second}, {first}");
+        assert!(!places.has_phone(1), "a second {second} number isn't sent as a business one");
+        assert!(!places.has_phone(2), "nor a third {first} one");
+    }
+}
+
+/// #2302: a second mobile and a second pager coming before two work numbers don't take the
+/// business keys from them: those go to the work numbers, which the server reads back as business
+/// ones, and the second mobile and pager have no place, so they stay on this computer.
+#[test]
+fn a_second_mobile_or_pager_leaves_the_business_keys_to_the_work_numbers() {
+    use crate::contact_sync::ews_places;
+    let phones = vec![
+        Labeled::new("mobile", "1"),
+        Labeled::new("pager", "2"),
+        Labeled::new("mobile", "3"),
+        Labeled::new("pager", "4"),
+        Labeled::new("work", "5"),
+        Labeled::new("other", "6"),
+        Labeled::new("work", "7"),
+    ];
+    let places = ews_places(&[], &phones, &[], &[]);
+    assert_eq!(places.phones, [(0, "MobilePhone"), (1, "Pager"), (5, "OtherTelephone"), (4, "BusinessPhone"), (6, "BusinessPhone2")]);
+    assert!(!places.has_phone(2) && !places.has_phone(3), "the second mobile and the second pager stay here");
+}
+
+/// #2302: the second of two mobiles stays on this computer with its label. The server holds
+/// only the first; a download gives the second back to the contact as it was, marks it as kept
+/// here, and the server's copy holds it too, so it doesn't read as a change on every download.
+#[test]
+fn a_second_mobile_stays_here_with_its_label() {
+    use crate::AccountKind;
+    use crate::contact_sync::{LocalOnly, keep_ews_overflow, local_only};
+    let mut mb = Mailbox::default();
+    let exchange = mb.add_account(Account { email: "ex@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let folder = mb.ensure_main_contact_folder(exchange).unwrap();
+    let old = Contact { folder, phones: vec![Labeled::new("mobile", "+1 555 0101"), Labeled::new("mobile", "+1 555 0102")], ..ada() };
+    assert_eq!(local_only(&mb, &old), LocalOnly { phones: vec![1], ..Default::default() }, "the second mobile is kept here only");
+    // What the server holds after the write, read back: the first mobile alone.
+    let mut fresh = Contact { phones: vec![Labeled::new("mobile", "+1 555 0101")], ..old.clone() };
+    let base = keep_ews_overflow(&mut fresh, &old);
+    assert_eq!(fresh.phones, old.phones, "the second mobile is still here, still a mobile");
+    assert_eq!(base.phones, old.phones, "the server's copy holds it as well, so nothing reads as changed");
+}
