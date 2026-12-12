@@ -1467,15 +1467,21 @@ pub(crate) struct Applied {
     pub css: Css,
 }
 
-/// What an element's `style` attribute and its sheet's rules ask for, in the order of the
-/// cascade: the rules, the attribute's declarations, the rules marked `!important`, the
-/// attribute's marked `!important`.
+impl Applied {
+    /// Declarations ordered from lowest to highest priority, for a read without a stylesheet.
+    pub(crate) fn cascade(&self, inline: Option<&str>) -> String {
+        let (normal, important) = split_important(truncate(inline.unwrap_or(""), crate::style::MAX_STYLE));
+        format!("{};{};{};{}", self.before, normal, self.after, important)
+    }
+}
+
+/// What an element's `style` attribute and its sheet's rules ask for, in cascade order.
 pub(crate) fn css_with(applied: &Applied, inline: Option<&str>) -> Css {
-    let Some(inline) = inline else { return applied.css.clone() };
-    let inline = truncate(inline, crate::style::MAX_STYLE);
-    let (normal, important) = split_important(inline);
+    if inline.is_none() {
+        return applied.css.clone();
+    }
     Css::parse_limited(
-        &format!("{};{};{};{}", applied.before, normal, applied.after, important),
+        &applied.cascade(inline),
         2 * MAX_APPLIED + crate::style::MAX_STYLE + 16,
         2 * MAX_DECLARATIONS + crate::style::MAX_DECLARATIONS,
     )

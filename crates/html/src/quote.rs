@@ -25,6 +25,9 @@ use crate::{MAX_INPUT_WITH_PICTURES, is_embedded, is_safe_url, truncate};
 /// `None` to leave it out.
 pub type WrittenPicture<'w> = dyn FnMut(&str, &Picture) -> Option<String> + 'w;
 
+/// The editor's policy for links in the owner's text.
+type DraftLink = fn(&str) -> Option<String>;
+
 /// Deepest elements may nest in what is written; tags opened deeper are left out, their text kept.
 const MAX_DEPTH: usize = 128;
 
@@ -211,13 +214,31 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()], false)
+    quote(html, None, &[Env::default()], None, None, false).1
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs, false)
+    quote(html, None, envs, None, None, false).1
+}
+
+/// Split a draft at the quote's opening tag, using its whole-document visibility rules.
+/// Keep the prefix as written when reading it by itself would carry the same content.
+/// Otherwise keep the visible prefix with the editor's links and table markers. The quote
+/// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
+/// or if the rewritten prefix would be cut short when read back into the editor.
+pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
+    let (visible_prefix, quoted) = quote(html, None, &[], Some(split_at), Some(draft_link), false);
+    let visible_prefix = visible_prefix?;
+    let raw_prefix = html.get(..split_at)?;
+    let (_, stand_alone) = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false);
+    if stand_alone == visible_prefix {
+        return Some((raw_prefix.to_string(), quoted));
+    }
+    // Inlining stylesheet rules can make the full prefix exceed the next reader's input
+    // cap even when the stored HTML fitted. Keep the draft closed in that case.
+    (visible_prefix.len() <= crate::MAX_INPUT).then_some((visible_prefix, quoted))
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -237,17 +258,24 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs, false)
+    quote(html, Some(written), envs, None, None, false).1
 }
 
 /// Clean the owner's signature with the same bounds as quoted mail, keeping picture
 /// descriptions for its plain-text stand-in. Only pictures the reader draws are carried.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
-    quote(html, written, &[Env::default()], true)
+    quote(html, written, &[Env::default()], None, None, true).1
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], keep_picture_alt: bool) -> String {
+fn quote(
+    html: &str,
+    written: Option<&mut WrittenPicture<'_>>,
+    envs: &[Env],
+    split_at: Option<usize>,
+    draft_link: Option<DraftLink>,
+    keep_picture_alt: bool,
+) -> (Option<String>, String) {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -258,7 +286,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], kee
         // lean: a message whose looks can't all be told is not quoted at all.
         _ => match blocks::seen_everywhere(html, envs, decode) {
             Some(seen) => seen,
-            None => return String::new(),
+            None => return (None, String::new()),
         },
     };
     let env = envs.first().copied().unwrap_or_default();
@@ -266,24 +294,32 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], kee
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q = Quoter { written, keep_picture_alt, ..Quoter::default() };
+    let mut q = Quoter { written, draft_link, keep_picture_alt, draft_style_left: crate::MAX_INPUT, ..Quoter::default() };
     // The message's style sheets are read to see what the sender hid with them; they are not
     // carried.
     let mut sheet = Sheet::read_in(html, env);
     let mut opened = 0usize;
-    for (at, mut token) in Tokenizer::new(html).enumerate() {
+    let mut before = None;
+    let mut tokens = Tokenizer::new(html);
+    for (at, (end, mut token)) in std::iter::from_fn(|| tokens.next().map(|token| (tokens.pos(), token))).enumerate() {
         if let Token::Open(tag) = &mut token {
             if let Some(sheet) = &mut sheet {
                 sheet.apply(opened, tag);
             }
             opened = opened.saturating_add(1);
         }
-        match seen.shown.get(at) {
-            None => break,
-            Some(false) => continue,
-            Some(true) => {}
+        let Some(&shown) = seen.shown.get(at) else { break };
+        let cut = seen.cut.filter(|_| Some(at) == last);
+        // A hidden opening tag is still a boundary, but a token cut short before the
+        // boundary is not evidence that the reader reached it.
+        if before.is_none() && cut.is_none() && split_at.is_some_and(|split_at| end > split_at) {
+            before = Some(Quoter { out: std::mem::take(&mut q.out), open: q.open.clone(), ..Quoter::default() }.finish());
+            q.draft_link = None;
         }
-        if let (Some(cut), Token::Text(text)) = (seen.cut.filter(|_| Some(at) == last), &token) {
+        if !shown {
+            continue;
+        }
+        if let (Some(cut), Token::Text(text)) = (cut, &token) {
             q.token(Token::Text(truncate(text, cut)));
             break;
         }
@@ -295,13 +331,16 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], kee
             q.token(Token::Text(text));
         }
     }
-    q.finish()
+    (before, q.finish())
 }
 
 #[derive(Default)]
 struct Quoter<'a, 'w> {
-    /// The owner's signature retains descriptions for plain text; quoted mail does not.
+    draft_link: Option<DraftLink>,
+    /// The owner's signature keeps its picture descriptions for the plain-text part.
     keep_picture_alt: bool,
+    /// Limit the copied styles that one sheet can add to a draft prefix.
+    draft_style_left: usize,
     /// Where the pictures written into the message go, when they are carried.
     written: Option<&'a mut WrittenPicture<'w>>,
     /// The `<img>` being written was drawn by the reading pane, with the picture written into the
@@ -333,7 +372,14 @@ impl Quoter<'_, '_> {
             if !self.body {
                 // Where the pictures go and the signature's description policy stay.
                 let written = self.written.take();
-                *self = Quoter { body: true, written, keep_picture_alt: self.keep_picture_alt, ..Quoter::default() };
+                *self = Quoter {
+                    body: true,
+                    written,
+                    draft_link: self.draft_link,
+                    keep_picture_alt: self.keep_picture_alt,
+                    draft_style_left: self.draft_style_left,
+                    ..Quoter::default()
+                };
             }
             return;
         }
@@ -429,6 +475,12 @@ impl Quoter<'_, '_> {
         }
         self.out.push('<');
         self.out.push_str(kept);
+        let style = self.draft_style(tag);
+        if let Some(style) = &style {
+            self.out.push_str(" style=\"");
+            self.out.push_str(style);
+            self.out.push('"');
+        }
         let mut seen: Vec<String> = Vec::new();
         for (attr, value) in tag.attributes() {
             let attr = attr.to_ascii_lowercase();
@@ -439,8 +491,14 @@ impl Quoter<'_, '_> {
             seen.push(attr.clone());
             let value = match (&picture, attr.as_str()) {
                 (Some(src), "src") => src.clone(),
+                (_, "style") if style.is_some() => continue,
                 // A picture in the message is drawn; its description is not shown.
-                (Some(src), "alt") if !self.keep_picture_alt && !web(src) => continue,
+                (Some(src), "alt") if !self.keep_picture_alt && self.draft_link.is_none() && !web(src) => continue,
+                (_, "href") if kept == "a" && self.draft_link.is_some() => {
+                    let Some(link) = self.draft_link.and_then(|accept| accept(&value)) else { continue };
+                    link
+                }
+                (_, "data-mailcraft-grid") if kept == "table" && self.draft_link.is_some() && value == "1" => value,
                 _ if attribute_kept(kept, &attr, &value) => value,
                 _ => continue,
             };
@@ -454,6 +512,36 @@ impl Quoter<'_, '_> {
         if !void {
             self.open.push(kept);
         }
+    }
+
+    /// The draft editor sees the prefix without its sheet. Carry safe declarations at their
+    /// original priority so the visible text keeps the look it had in the whole document.
+    fn draft_style(&mut self, tag: &Tag<'_>) -> Option<String> {
+        self.draft_link?;
+        let applied = tag.sheet.as_ref()?;
+        let cascade = applied.cascade(tag.attr("style").as_deref());
+        let mut declarations: Vec<_> = crate::style::declarations(&cascade).collect();
+        let mut kept = Vec::new();
+        let mut left = crate::style::MAX_STYLE;
+        // With too many declarations, keep the end of the cascade as the sheet reader does.
+        while let Some((property, value)) = declarations.pop() {
+            if risky_style(property) || risky_style(value) {
+                continue;
+            }
+            let len = property.len() + value.len() + 2;
+            if len > left || kept.len() == crate::style::MAX_DECLARATIONS {
+                break;
+            }
+            left -= len;
+            kept.push(format!("{property}:{value}"));
+        }
+        kept.reverse();
+        let style = escape(&kept.join(";"));
+        if style.is_empty() || style.len() > self.draft_style_left {
+            return None;
+        }
+        self.draft_style_left -= style.len();
+        Some(style)
     }
 
     /// A picture's address as it is carried, when it is carried at all: only one the reading pane

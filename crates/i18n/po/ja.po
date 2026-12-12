@@ -29882,6 +29882,12 @@ msgid "this draft isn't downloaded yet: open it once you're online, then edit it
 msgstr "この下書きはまだダウンロードされていません。オンラインのときに一度開いてから編集してください"
 
 #. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "this draft's HTML can't be read safely enough to edit it"
+msgstr "この下書きの HTML を安全に読み取れないため、編集できません"
+
+#. what a command says
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
 msgid "this file holds a private key, which isn't imported as a Public key: import your own keys in File › Options › Security"
