@@ -110,6 +110,7 @@ impl<S: Read + Write> Smtp<S> {
 
     /// EHLO (falling back to HELO); remembers and returns what the server offers.
     pub fn hello(&mut self, client_name: &str) -> Result<Extensions, ProtoError> {
+        self.refusal = None;
         // A name that could break the command line is not sent.
         let name = if is_word(client_name) { client_name } else { "localhost" };
         let reply = self.command(&format!("EHLO {name}"))?;
@@ -118,11 +119,13 @@ impl<S: Read + Write> Smtp<S> {
             return Ok(self.ext.clone());
         }
         if reply.class() != 5 {
+            self.refusal = Some(reply.code);
             return Err(self.refused(&reply));
         }
         // A server from before 1995 (or one hiding its extensions).
         let reply = self.command(&format!("HELO {name}"))?;
         if reply.code != 250 {
+            self.refusal = Some(reply.code);
             return Err(self.refused(&reply));
         }
         self.ext = Extensions::default();
@@ -340,8 +343,8 @@ impl<S: Read + Write> Smtp<S> {
         Ok(asked)
     }
 
-    /// Whether the server refused the last [`send`](Self::send) for good: a 5xx reply to MAIL,
-    /// RCPT, DATA or the message itself (RFC 5321 §4.2.1), which the same message sent again
+    /// Whether the server refused the last [`hello`](Self::hello) or [`send`](Self::send) for good:
+    /// a 5xx reply to the greeting, MAIL, RCPT, DATA or the message itself (RFC 5321 §4.2.1), which the same message sent again
     /// gets again. Not a 4xx (try again later), nor a 530 (RFC 4954 §6: a sign-in is wanted,
     /// the account's to put right, not the message's), nor a send cut off without a refusal.
     pub fn refused_for_good(&self) -> bool {

@@ -17855,8 +17855,8 @@ msgstr "Gönderilen Öğeler"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Yazıldığı gibi, çalışan veya izleme yapan hiçbir öğe olmadan gönderilir. Resimler web adreslerinden alınır ve bunların yüklenip yüklenmeyeceğine alıcıların programları karar verir. Yazdığınız bir iletide bu imzanın daha sade bir kopyası görünür; imzayı orada düzenlerseniz bunun yerine o kopya gönderilir."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Çalıştırılabilir veya izleme yapan içerik olmadan, yazıldığı biçimde gönderilir. En fazla 32 gömülü PNG, JPEG, GIF veya WebP resmi eklenir; ek veya desteklenmeyen resimler atlanır. Web’deki resimlerin yüklenip yüklenmeyeceğine alıcıların programları karar verir. İmzayı metin olarak düzenlemek, bunun yerine basitleştirilmiş bir kopya gönderir."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -32613,6 +32613,9 @@ msgid "−Lines"
 msgstr "−Satır"
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Yazıldığı gibi, çalışan veya izleme yapan hiçbir öğe olmadan gönderilir. Resimler web adreslerinden alınır ve bunların yüklenip yüklenmeyeceğine alıcıların programları karar verir. Yazdığınız bir iletide bu imzanın daha sade bir kopyası görünür; imzayı orada düzenlerseniz bunun yerine o kopya gönderilir."
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Bu klasör yalnızca başkalarının klasörlerini barındırır: posta ve yeni klasörler içindeki klasörlere gider"
 
@@ -32654,6 +32657,7 @@ msgstr "−Satır"
 #~ msgstr[0] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
 #~ msgstr[1] "{printer} yazıcısında {n} sayfa yazdırılıyor. Yalnızca ilk {n} sayfa yazdırılır: geri kalanı dışarıda bırakılır"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Şifrelenmemiş metin ve dosyalar da vardı ve kimse onları imzalamadı. Burada gösterilmezler."
 

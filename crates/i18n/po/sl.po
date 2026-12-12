@@ -17917,8 +17917,8 @@ msgstr "Poslano"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Pošlje se, kot je napisano, brez vsega, kar se zažene ali sledi. Slike pridejo s svojega spletnega naslova, programi prejemnikov pa odločijo, ali jih naložijo. Sporočilo, ki ga pišete, pokaže preprostejšo kopijo tega podpisa; če jo tam uredite, se namesto tega pošlje ta kopija."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Poslano tako, kot je napisano, brez vsebine, ki se izvaja ali sledi uporabnikom. Vključenih je največ 32 vdelanih slik PNG, JPEG, GIF ali WebP; dodatne ali nepodprte slike so izpuščene. Programi prejemnikov odločijo, ali bodo naložili slike s spleta. Urejanje podpisa kot besedila namesto tega pošlje poenostavljeno kopijo."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -33028,6 +33028,9 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Pošlje se, kot je napisano, brez vsega, kar se zažene ali sledi. Slike pridejo s svojega spletnega naslova, programi prejemnikov pa odločijo, ali jih naložijo. Sporočilo, ki ga pišete, pokaže preprostejšo kopijo tega podpisa; če jo tam uredite, se namesto tega pošlje ta kopija."
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Ta mapa vsebuje samo mape drugih oseb: pošta in nove mape gredo v mape v njej"
 
@@ -33071,6 +33074,7 @@ msgstr "−Vrstice"
 #~ msgstr[2] "Tiskanje {n} strani na {printer}. Natisnjene so samo prve {n} strani: ostalo je izpuščeno"
 #~ msgstr[3] "Tiskanje {n} strani na {printer}. Natisnjenih je samo prvih {n} strani: ostalo je izpuščeno"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Bilo je tudi besedilo in datoteke, ki niso bili šifrirani in jih ni nihče podpisal. Tu niso prikazani."
 

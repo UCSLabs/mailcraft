@@ -17307,8 +17307,8 @@ msgstr "Verzonden items"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Verzonden zoals geschreven, zonder iets dat wordt uitgevoerd of u volgt. Afbeeldingen komen van hun webadres, en de programma's van de ontvangers bepalen of ze worden geladen. Een bericht dat u schrijft, toont een eenvoudigere kopie van deze handtekening; als u die daar bewerkt, wordt die kopie in plaats daarvan verzonden."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Wordt verzonden zoals geschreven, zonder uitvoerbare inhoud of tracking. Er worden maximaal 32 ingesloten PNG-, JPEG-, GIF- of WebP-afbeeldingen opgenomen; extra of niet-ondersteunde afbeeldingen worden weggelaten. De programma’s van ontvangers bepalen of afbeeldingen van het web worden geladen. Als u de handtekening als tekst bewerkt, wordt in plaats daarvan een vereenvoudigde kopie verzonden."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -31943,6 +31943,9 @@ msgid "−Lines"
 msgstr "−Regels"
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Verzonden zoals geschreven, zonder iets dat wordt uitgevoerd of u volgt. Afbeeldingen komen van hun webadres, en de programma's van de ontvangers bepalen of ze worden geladen. Een bericht dat u schrijft, toont een eenvoudigere kopie van deze handtekening; als u die daar bewerkt, wordt die kopie in plaats daarvan verzonden."
+
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Deze map bevat alleen mappen van andere mensen: e-mail en nieuwe mappen horen in de mappen erin"
 
@@ -31984,6 +31987,7 @@ msgstr "−Regels"
 #~ msgstr[0] "{n} pagina afdrukken op {printer}. Alleen de eerste pagina wordt afgedrukt: de rest blijft weg"
 #~ msgstr[1] "{n} pagina's afdrukken op {printer}. Alleen de eerste {n} pagina's worden afgedrukt: de rest blijft weg"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Er stonden ook tekst en bestanden in die niet versleuteld waren en die niemand heeft ondertekend. Ze worden hier niet getoond."
 

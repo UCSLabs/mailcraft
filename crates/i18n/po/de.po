@@ -16926,8 +16926,9 @@ msgstr "Gesendete Elemente"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
+#, fuzzy
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Wird wie geschrieben gesendet, ohne ausführbare oder nachverfolgende Inhalte. Bis zu 32 eingebettete PNG-, JPEG-, GIF- oder WebP-Bilder werden eingefügt; weitere oder nicht unterstützte Bilder werden weggelassen. Die Programme der Empfänger entscheiden, ob Bilder aus dem Web geladen werden. Wird die Signatur als Text bearbeitet, wird stattdessen eine vereinfachte Kopie gesendet."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -31022,7 +31023,10 @@ msgstr "−Bin"
 msgid "−Lines"
 msgstr "−Zeilen"
 
-#, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
+
+#, fuzzy, fuzzy
 #~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
 #~ msgstr "Dieser Ordner enthält nur Ordner anderer Personen: E-Mails und neue Ordner kommen in die Ordner darin"
 

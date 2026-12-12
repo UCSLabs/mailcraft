@@ -851,6 +851,9 @@ fn a_file_mailbox_keeps_its_calendar_paperclips_when_attachment_bytes_are_releas
     assert!(session.load_message(other).unwrap());
     assert!(cases.iter().all(|id| !session.mailbox.message(*id).unwrap().attachments[0].is_loaded()));
     assert_eq!(clips(&session.mailbox), [false, true, true]);
+    let kinds = cases.map(|id| crate::columns::meeting_mail(&session.mailbox.message(id).unwrap().attachments[0]));
+    let request = Some(mailcraft_model::MeetingMail::Request);
+    assert_eq!(kinds, [request, None, request], "let go of, the row keeps its mark");
 }
 
 /// A mailbox whose index names an oversized invitation on disk without classifying it.

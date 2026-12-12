@@ -463,6 +463,11 @@ pub struct ServerMessage {
     /// never will isn't asked at every run.
     #[serde(skip_serializing_if = "is_zero")]
     pub thread_tries: u32,
+    /// The folder here a move into was refused by the server, when the message couldn't be put
+    /// back (its folder there isn't one of the account's here): while it lies there the move isn't
+    /// asked again; moved anywhere else, it goes up as any move (#1928).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refused_move: Option<Id>,
 }
 
 /// Most runs a message's server may refuse to say its conversation before it isn't asked again.

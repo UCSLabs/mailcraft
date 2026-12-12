@@ -928,6 +928,24 @@ pub(crate) enum Saving {
     Unasked,
 }
 
+/// Whether an HTML signature carries embedded pictures. Asked on every redraw of a plain-text
+/// draft, so the answer for the last signature is kept rather than decoding it each time.
+// lean: one entry; a cache per window if several drafts with different signatures thrash it.
+fn html_signature_has_pictures(html: &str) -> bool {
+    static LAST: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().ok();
+    if let Some((of, answer)) = last.as_ref().and_then(|l| l.as_ref())
+        && of == html
+    {
+        return *answer;
+    }
+    let answer = !mailcraft_mime_model::rich::html_signature_parts(html, &|n| format!("sig-{n}@draft.invalid")).1.is_empty();
+    if let Some(last) = last.as_mut() {
+        **last = Some((html.to_string(), answer));
+    }
+    answer
+}
+
 impl Compose {
     /// Pictures still referenced by the text, including signature and quoted pictures; deleted pictures
     /// retained only for Undo do not count.
@@ -936,6 +954,9 @@ impl Compose {
         self.quote.as_ref().is_some_and(|q| !q.pictures.is_empty())
             || self.pictures.iter().any(|p| held.contains(&p.id))
             || self.signature.as_ref().is_some_and(|s| s.pictures.iter().any(|p| held.contains(&p.id)))
+            || self
+                .signature_html()
+                .is_some_and(|html| self.signature.as_ref().is_some_and(|s| !s.parts.is_empty()) || html_signature_has_pictures(html))
     }
 
     /// Whether the signature in the message is still the one that went in.
@@ -990,6 +1011,10 @@ pub struct InsertedSignature {
     pub name: String,
     pub layout: mailcraft_model::signature::Layout,
     pub pictures: Vec<mailcraft_model::signature::Picture>,
+    /// Inline parts of an unchanged HTML signature restored from a draft. Kept apart from
+    /// editable body pictures so its layout, dimensions and accepted image count survive.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Attachment>,
     /// Its text as it went in.
     pub text: mailcraft_model::RichText,
     /// The owner's own HTML, for an HTML signature: what goes out while the text is unedited.
@@ -3035,17 +3060,17 @@ impl Session {
         let bytes = self.content(id, Part::Attachment(index))?;
         if let Some(old) = self.mailbox.messages.get(&id)
             && let Some(reference) =
-                old.attachments.get(index).filter(|a| !a.is_loaded() && !a.meeting_when_kept && a.is_calendar()).and_then(|a| a.kept)
-            && crate::columns::is_meeting_mail(&bytes)
+                old.attachments.get(index).filter(|a| !a.is_loaded() && a.kept_meeting.is_none() && a.is_calendar()).and_then(|a| a.kept)
+            && let Some(meeting) = crate::columns::read_meeting(&bytes)
         {
-            let matches = |a: &Attachment| a.kept == Some(reference) && !a.is_loaded() && !a.meeting_when_kept && a.is_calendar();
+            let matches = |a: &Attachment| a.kept == Some(reference) && !a.is_loaded() && a.kept_meeting.is_none() && a.is_calendar();
             let remember = |m: &Message| {
                 if !m.attachments.iter().any(matches) {
                     return None;
                 }
                 let mut copy = m.clone();
                 for a in copy.attachments.iter_mut().filter(|a| matches(a)) {
-                    a.meeting_when_kept = true;
+                    a.kept_meeting = Some(meeting);
                 }
                 Some(copy)
             };
@@ -5716,7 +5741,7 @@ fn loaded_into(m: &mut Message, fetch: impl Fn(Part) -> Result<Arc<Vec<u8>>, Cmd
         if let Some(a) = m.attachments.get_mut(i) {
             a.data = bytes;
             a.kept = None;
-            a.meeting_when_kept = false;
+            a.kept_meeting = None;
         }
     }
     Ok(())
