@@ -416,3 +416,26 @@ fn a_message_opened_says_low_importance_as_its_row_does() {
         assert_eq!(view.important, row.important);
     }
 }
+
+/// The phone shows the message the owner opens and marks it read by its own setting: the one the
+/// session selects once that message is deleted, from the message or a notification's button,
+/// is shown nowhere and stays unread (#2004).
+#[test]
+fn the_message_a_removal_selects_on_the_phone_stays_unread() {
+    let core = sample_core();
+    let folder = inbox(&core);
+    exec(&core, "folder.select", json!({"id": folder})).unwrap();
+    let rows: Vec<u64> = block_on(core.call(|s| Ok(s.rows().iter().map(|r| r.id).collect()))).unwrap();
+    assert!(rows.len() >= 4, "the sample's Inbox has rows to delete");
+    exec(&core, "mail.markUnread", json!({"ids": rows})).unwrap();
+    let read = |id: u64| block_on(core.call(move |s| Ok(s.mailbox.message(id).is_some_and(|m| m.read)))).unwrap();
+    let selected = || block_on(core.call(|s| Ok(s.sel.messages.clone()))).unwrap();
+    assert_eq!(block_on(core.open_message(rows[1])).unwrap(), crate::OpenState::Here);
+    exec(&core, "mail.delete", json!({"ids": [rows[1]]})).unwrap();
+    assert_eq!(selected(), [rows[2]], "the session goes to the next row, as on a computer");
+    assert!(!read(rows[2]), "which the phone doesn't show");
+    assert_eq!(block_on(core.open_message(rows[2])).unwrap(), crate::OpenState::Here);
+    assert!(block_on(core.notice_command(rows[2], folder, "mail.archive".into())).unwrap());
+    assert_eq!(selected(), [rows[3]]);
+    assert!(!read(rows[3]));
+}
