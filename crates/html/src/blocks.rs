@@ -1611,6 +1611,15 @@ impl Builder {
         }
     }
 
+    /// Room that adds to the room already asked for above the next block: a spacer row is as tall
+    /// as its padding, and two of them are as tall as both.
+    fn add_gap(&mut self, px: u8) {
+        if self.hidden == 0 && px > 0 {
+            let frame = self.frame();
+            frame.gap = frame.gap.saturating_add(px).min(MAX_BOX_PX);
+        }
+    }
+
     /// One more blank line above the next block.
     fn add_space(&mut self) {
         if self.hidden == 0 {
@@ -1730,7 +1739,7 @@ impl Builder {
         let pad = padding.unwrap_or_default();
         let inset = self.inset_now();
         if blocks.is_empty() {
-            self.want_gap(pad.top.max(pad.bottom));
+            self.add_gap(pad.top.saturating_add(pad.bottom));
             return;
         }
         let frame = self.frame();

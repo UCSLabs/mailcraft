@@ -81,6 +81,20 @@ fn a_spacer_row_in_a_column_of_one_keeps_its_room() {
 }
 
 #[test]
+fn a_spacer_row_in_a_column_of_one_is_as_tall_as_its_padding_and_spacers_add_up() {
+    let picture_gap = |spacers: &str| {
+        let html = format!(
+            r#"<table><tr><td>Example Ltd</td></tr>{spacers}<tr><td><img src="cid:a@quillon.example" width="44" height="44"></td></tr></table>"#
+        );
+        let blocks = parse(&html);
+        blocks.iter().find(|b| matches!(b.kind, BlockKind::Image { .. })).map(|b| b.gap).expect("the picture")
+    };
+    let spacer = |padding: &str| format!(r#"<tr><td style="padding:{padding};font-size:1px;line-height:1px">&nbsp;</td></tr>"#);
+    assert!(picture_gap(&spacer("10px 0 20px")) >= 30);
+    assert!(picture_gap(&format!("{}{}", spacer("10px 0 0"), spacer("10px 0 0"))) >= 20);
+}
+
+#[test]
 fn every_read_keeps_the_same_spacers() {
     for html in [
         r#"<table><tr><td>A</td><td>B</td></tr><tr><td colspan="2" style="padding:20px;font-size:0">X</td></tr></table>"#,
