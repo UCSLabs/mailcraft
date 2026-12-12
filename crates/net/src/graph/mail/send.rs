@@ -157,7 +157,7 @@ fn one(graph: &Graph<'_>, send: &SendUp, done: &mut SendDone) -> Result<(), NetE
                         SEND_TIMEOUT,
                         MAX_PAGE,
                     );
-                    settle(graph, asked, done)?;
+                    settle(graph, asked, body, done)?;
                 } else {
                     send_unfiled(graph, body, &part.message_id, message.delivery_receipt, done)?;
                 }
@@ -192,7 +192,7 @@ fn one(graph: &Graph<'_>, send: &SendUp, done: &mut SendDone) -> Result<(), NetE
         (None, None) => return Ok(()),
     };
     let asked = graph.call(Kind::Once, &url, "POST", &[("Content-Type", "application/json")], Some("{}"), SEND_TIMEOUT, MAX_PAGE);
-    settle(graph, asked, done)
+    settle(graph, asked, "{}", done)
 }
 
 pub(in crate::graph) fn send_with_receipt(
@@ -239,7 +239,7 @@ pub(in crate::graph) fn send_with_receipt(
     };
     let url = graph.url(&graph.mail_path(&format!("/messages/{id}/send")));
     let asked = graph.call(Kind::Once, &url, "POST", &[("Content-Type", "application/json")], Some("{}"), SEND_TIMEOUT, MAX_PAGE);
-    settle(graph, asked, done)
+    settle(graph, asked, "{}", done)
 }
 
 /// The marker written on the draft a delivery receipt makes, so the next try of this send finds
@@ -284,7 +284,7 @@ fn forget_draft(graph: &Graph<'_>, id: &str, done: &mut SendDone) -> Result<bool
         200..=299 | 404 => Ok(true),
         401 | 429 | 503 => Err(graph.refusal(Doing::Sending, &reply, "")),
         400 | 403 | 413 | 415 => {
-            hold_refused_reply(graph, &reply, done, "an earlier draft could not be removed");
+            hold_refused_reply(graph, &reply, "", done, "an earlier draft could not be removed");
             Ok(false)
         }
         // Nothing has been sent. A timeout or a 5xx is not a send: `refusal` of one while
@@ -292,7 +292,7 @@ fn forget_draft(graph: &Graph<'_>, id: &str, done: &mut SendDone) -> Result<bool
         408 | 500..=599 => Err(flag_not_set_yet()),
         // Another answer is a refusal. The old copy is not sent, and this one was not either.
         _ => {
-            hold_refused_reply(graph, &reply, done, "an earlier draft could not be removed");
+            hold_refused_reply(graph, &reply, "", done, "an earlier draft could not be removed");
             Ok(false)
         }
     }
@@ -332,9 +332,9 @@ fn make_mime_draft(graph: &Graph<'_>, body: &str, done: &mut SendDone) -> Result
                 }
             }
         }
-        401 | 429 | 503 => Err(graph.refusal(Doing::Sending, &reply, "")),
+        401 | 429 | 503 => Err(graph.refusal(Doing::Sending, &reply, body)),
         400 | 403 | 404 | 413 | 415 => {
-            hold_refused_reply(graph, &reply, done, "a draft for a delivery receipt was refused");
+            hold_refused_reply(graph, &reply, body, done, "a draft for a delivery receipt was refused");
             Ok(None)
         }
         // Not a send. An answer that doesn't say a draft was made leaves the message to be tried
@@ -375,13 +375,13 @@ fn stamp_receipt(graph: &Graph<'_>, id: &str, marker: &str, done: &mut SendDone)
     super::refusing(graph, &reply)?;
     match reply.status {
         200..=299 => Ok(true),
-        401 | 429 | 503 => Err(graph.refusal(Doing::Sending, &reply, "")),
+        401 | 429 | 503 => Err(graph.refusal(Doing::Sending, &reply, &body)),
         // A timeout or a 5xx is not a send. `refusal` of a 500 is `Rejected`, which the
         // Outbox reads as "it may have gone". Nothing was sent: the message waits.
         408 | 500..=599 => Err(flag_not_set_yet()),
         // Another answer, a 4xx included, is a refusal. The message is held with the reason.
         _ => {
-            hold_refused_reply(graph, &reply, done, "a delivery receipt could not be set");
+            hold_refused_reply(graph, &reply, &body, done, "a delivery receipt could not be set");
             Ok(false)
         }
     }
@@ -453,7 +453,7 @@ pub(in crate::graph) fn send_unfiled(graph: &Graph<'_>, body: &str, message_id: 
             return Ok(());
         }
         // Refused or not understood: what a send says of it.
-        return settle(graph, Ok(reply), done);
+        return settle(graph, Ok(reply), body, done);
     };
     let result = send_made(graph, &id, receipt, done);
     // Whatever became of it but being sent, the draft made for it doesn't stay (it holds a message
@@ -495,12 +495,12 @@ fn send_made(graph: &Graph<'_>, id: &str, receipt: bool, done: &mut SendDone) ->
                     Ok(())
                 }
                 Err(e) => Err(e),
-                Ok(reply) if matches!(reply.status, 401 | 429 | 503) => Err(graph.refusal(Doing::Sending, &reply, "")),
+                Ok(reply) if matches!(reply.status, 401 | 429 | 503) => Err(graph.refusal(Doing::Sending, &reply, &mark)),
                 // A timeout or a 5xx on this mark is not a send. Retry it. Do not hold the
                 // message as refused, and do not say it may have gone.
                 Ok(reply) if reply.status == 408 || (500..600).contains(&reply.status) => Err(flag_not_set_yet()),
                 Ok(reply) => {
-                    hold_refused_reply(graph, &reply, done, "a delivery receipt could not be set");
+                    hold_refused_reply(graph, &reply, &mark, done, "a delivery receipt could not be set");
                     Ok(())
                 }
             };
@@ -509,11 +509,11 @@ fn send_made(graph: &Graph<'_>, id: &str, receipt: bool, done: &mut SendDone) ->
     }
     let url = graph.url(&graph.mail_path(&format!("/messages/{id}/send")));
     let asked = graph.call(Kind::Once, &url, "POST", &[("Content-Type", "application/json")], Some("{}"), SEND_TIMEOUT, MAX_PAGE);
-    settle(graph, asked, done)
+    settle(graph, asked, "{}", done)
 }
 
 /// What the answer to a send means: sent, held, or the error that stops the run (it wasn't taken).
-fn settle(graph: &Graph<'_>, asked: Result<Reply, NetError>, done: &mut SendDone) -> Result<(), NetError> {
+fn settle(graph: &Graph<'_>, asked: Result<Reply, NetError>, sent: &str, done: &mut SendDone) -> Result<(), NetError> {
     let reply = match asked {
         Ok(reply) => reply,
         Err(e) if e.is_unreachable() => {
@@ -529,8 +529,8 @@ fn settle(graph: &Graph<'_>, asked: Result<Reply, NetError>, done: &mut SendDone
     match reply.status {
         200..=299 => done.outcome = SendOutcome::Sent,
         // Not taken: it goes next run.
-        401 | 429 | 503 => return Err(graph.refusal(Doing::Sending, &reply, "")),
-        400 | 403 | 404 | 413 | 415 => hold_refused_reply(graph, &reply, done, "a message was refused"),
+        401 | 429 | 503 => return Err(graph.refusal(Doing::Sending, &reply, sent)),
+        400 | 403 | 404 | 413 | 415 => hold_refused_reply(graph, &reply, sent, done, "a message was refused"),
         // An answer that doesn't say whether it went.
         status => {
             log::info!("graph sending: a send was answered with status {status}; the message is held");
@@ -541,8 +541,8 @@ fn settle(graph: &Graph<'_>, asked: Result<Reply, NetError>, done: &mut SendDone
 }
 
 /// The server refused `reply`. The message is held, with why in plain words.
-fn hold_refused_reply(graph: &Graph<'_>, reply: &Reply, done: &mut SendDone, refused: &str) {
-    let code = code_of(&reply.body, &[graph.token]);
+fn hold_refused_reply(graph: &Graph<'_>, reply: &Reply, sent: &str, done: &mut SendDone, refused: &str) {
+    let code = code_of(&reply.body, &[graph.token, sent]);
     log::info!("graph sending: {refused} (status {}{code})", reply.status);
     let json = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
     done.outcome = held_refused(reply.status, text(json.get("error").unwrap_or(&Value::Null), "code"), graph.shared());
