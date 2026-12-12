@@ -180,6 +180,8 @@ pub mod signature_files;
 
 #[cfg(test)]
 mod compose_signing_tests;
+#[cfg(test)]
+mod dates_numeric_tests;
 /// The fonts of this computer that text is drawn in: what a message asks for and what the
 /// composer offers, the index of what is installed and the faces read for it.
 pub(crate) mod fonts;

@@ -20218,11 +20218,6 @@ msgid "Use Voting Buttons"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-msgid "Use YYYY-MM-DD"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr ""
@@ -20290,6 +20285,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use {address}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Use {format}"
 msgstr ""
 
 #. interface
@@ -20873,11 +20873,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
 msgid "Write your signature"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "YYYY-MM-DD"
 msgstr ""
 
 #. name

@@ -24443,12 +24443,6 @@ msgid "Use Voting Buttons"
 msgstr "Použít hlasovací tlačítka"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Použijte RRRR-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -24531,6 +24525,11 @@ msgstr "Použít místo toho vlastního zprostředkovatele identity…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Použít {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Use {format}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25237,12 +25236,6 @@ msgstr "Napište zprávu"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Napište podpis"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "RRRR-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32691,6 +32684,14 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Použijte RRRR-MM-DD"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "RRRR-MM-DD"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

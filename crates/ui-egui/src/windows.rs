@@ -3120,7 +3120,9 @@ mod tests {
         // The window shows that day, and has no Recurrence of its own.
         let typed =
             |harness: &Harness, text: &str| harness.query_all_by_role(egui::accesskit::Role::TextInput).any(|n| n.value().as_deref() == Some(text));
-        assert!(typed(&harness, "2026-10-16") && says(&harness, "One of a series") && bar_rect(&harness, w, "recurrence").is_none());
+        // (A date field shows a day as the window writes numeric dates, #2517.)
+        let friday = crate::dates::numeric(mailcraft_time::Date::new(2026, 10, 16).unwrap());
+        assert!(typed(&harness, &friday) && says(&harness, "One of a series") && bar_rect(&harness, w, "recurrence").is_none());
         // Something other than its title is changed, and something else is selected meanwhile.
         bar(&mut harness, w, "private");
         run(&mut harness, "calendar.select", json!({"id": null}));
@@ -3140,7 +3142,7 @@ mod tests {
         harness.run_steps(3);
         click_label(&mut harness, "The Entire Series");
         let w = harness.state().windows.of_event(standup).expect("its window opened");
-        assert!(typed(&harness, &series.start.date.iso()) && bar_rect(&harness, w, "recurrence").is_some());
+        assert!(typed(&harness, &crate::dates::numeric(series.start.date)) && bar_rect(&harness, w, "recurrence").is_some());
         bar(&mut harness, w, "private");
         run(&mut harness, "calendar.select", json!({"id": null}));
         bar(&mut harness, w, "save");

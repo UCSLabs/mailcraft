@@ -24318,12 +24318,6 @@ msgid "Use Voting Buttons"
 msgstr "使用投票按钮"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "使用 YYYY-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -24406,6 +24400,11 @@ msgstr "改用你自己的身份提供程序…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "使用 {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Use {format}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25112,12 +25111,6 @@ msgstr "输入您的邮件"
 #, fuzzy
 msgid "Write your signature"
 msgstr "输入您的签名"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32268,6 +32261,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "使用 YYYY-MM-DD"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

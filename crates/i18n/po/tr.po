@@ -24390,12 +24390,6 @@ msgid "Use Voting Buttons"
 msgstr "Oylama Düğmelerini Kullan"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "YYYY-AA-GG kullan"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -24478,6 +24472,12 @@ msgstr "Bunun yerine kendi kimlik sağlayıcınızı kullanın…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "{address} adresini kullan"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "{format} biçimini kullan"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -25182,12 +25182,6 @@ msgstr "İletinizi yazın"
 #, fuzzy
 msgid "Write your signature"
 msgstr "İmzanızı yazın"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-AA-GG"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -32485,6 +32479,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "YYYY-AA-GG kullan"
+
+#, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-AA-GG"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

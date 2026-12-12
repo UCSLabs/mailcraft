@@ -23763,12 +23763,6 @@ msgid "Use Voting Buttons"
 msgstr "Utiliser les boutons de vote"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Utilisez AAAA-MM-JJ"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr "Utilisez un mot de passe d'application Google, pas le mot de passe habituel de votre compte."
@@ -23848,6 +23842,11 @@ msgstr "Utiliser plutôt votre propre fournisseur d'identité…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Utiliser {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Use {format}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -24533,11 +24532,6 @@ msgstr "Rédigez votre message"
 #: crates/ui-egui/src/compose/editor.rs
 msgid "Write your signature"
 msgstr "Rédigez votre signature"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-JJ"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -31801,6 +31795,13 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Utilisez AAAA-MM-JJ"
+
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "AAAA-MM-JJ"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

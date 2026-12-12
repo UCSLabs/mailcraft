@@ -519,16 +519,30 @@ pub(crate) mod kit {
             resp
         }
 
-        /// A date typed as `YYYY-MM-DD`, outlined in red while the text isn't a date. An empty
+        /// A date typed in the order the window writes numeric dates in (`30.12.2026`, `12/30/2026`,
+        /// #2517), or as `YYYY-MM-DD`, outlined in red while the text isn't a date. `text` always
+        /// holds `YYYY-MM-DD` once the field says a day: what the field shows is its own. An empty
         /// field is wrong only when `required`.
         pub fn date_text(&mut self, ui: &mut Ui, key: impl Hash + Debug, text: &mut String, required: bool) -> Response {
+            let id = field_id(key);
+            let memory = id.with("typed");
+            // What was typed, while `text` is still what it made: another way of changing `text`
+            // (the day buttons, the calendar) shows its own day in the regional order again.
+            let typed = ui.data_mut(|d| d.get_temp::<(String, String)>(memory)).filter(|(_, made)| made == text).map(|(typed, _)| typed);
+            let mut shown = typed.unwrap_or_else(|| Date::parse_iso(text.trim()).map_or_else(|| text.clone(), crate::dates::numeric));
             let resp = ui.add(
-                egui::TextEdit::singleline(text)
-                    .id(field_id(key))
+                egui::TextEdit::singleline(&mut shown)
+                    .id(id)
                     .desired_width(100.0)
-                    .char_limit(10)
-                    .hint_text(egui::RichText::new(tl!("YYYY-MM-DD")).size(10.5)),
+                    .char_limit(12)
+                    .hint_text(egui::RichText::new(crate::dates::numeric_hint()).size(10.5)),
             );
+            if resp.changed() {
+                *text = crate::dates::parse_numeric(&shown).map_or_else(|| shown.clone(), |d| d.iso());
+                ui.data_mut(|d| d.insert_temp(memory, (shown, text.clone())));
+            } else if resp.lost_focus() {
+                ui.data_mut(|d| d.remove_temp::<(String, String)>(memory));
+            }
             let resp = crate::text_menu::field(resp);
             self.field(&resp);
             if !date_ok(text, required) {
@@ -643,7 +657,7 @@ pub(crate) mod kit {
     pub fn date_hint(ui: &mut Ui, text: &str, required: bool) {
         if !date_ok(text, required) {
             let t = Tokens::get(ui.ctx());
-            ui.label(egui::RichText::new(tl!("Use YYYY-MM-DD")).color(t.red));
+            ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Use {format}"), &[("format", &crate::dates::numeric_hint())])).color(t.red));
         }
     }
 
