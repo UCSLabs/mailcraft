@@ -229,7 +229,7 @@ msgid "(no recipients)"
 msgstr "(受信者なし)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(件名なし)"
@@ -2432,6 +2432,12 @@ msgstr "To Do のリストとタスクを読み取り・変更するための許
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "共有メールボックスの読み取りと送信、および共有されている予定表の読み取りのための許可を求めます。Microsoft のページがブラウザーで開きます。許可しない場合、それらの読み取りも送信も行われません。"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "このアカウントのメールを Outlook.com のメールサーバー経由で送信する許可を求める: Microsoft のページがブラウザーで開きます。許可がない間、メールは送信トレイで待機します。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4750,6 +4756,18 @@ msgstr "確認できませんでした"
 msgid "Couldn't check for new mail"
 msgstr "新着メールを確認できませんでした"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "サーバーに「{subject}」のコピーがあることを確認できませんでした。再試行はしません。メッセージはここに残ります。"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "サーバーが「{subject}」のコピーを送信済みアイテムに保存したことを確認できませんでした。保存されていれば、そこに表示されます。再試行はしません。"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4781,7 +4799,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "新しいバージョンがあるかどうかを確認できませんでした: {why}。"
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "「{subject}」のコピーをサーバーに保存できませんでした: {error}"
@@ -4941,6 +4959,12 @@ msgstr "メールを送信できませんでした"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "メールを送信できませんでした: アカウントに送信サーバーがありません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "Outlook.com のメールサーバー経由で送信できませんでした"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10364,6 +10388,36 @@ msgstr "オフラインで保持するメール"
 msgid "Mail to keep offline:"
 msgstr "オフラインで保持するメール:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "メールは当面、送信トレイで待機します: {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "メールは送信トレイで待機中: 送信にはあなたの許可が必要です。ファイル › 情報 › アクセス許可を求める"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "メールは送信待ち: サーバー上の下書きが見つかりませんでした"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "メールは送信待ち: 今回は Outlook.com のメールサーバー経由で送信する許可がありません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "メールは配信確認なしで送信されました: Outlook.com のメールサーバーは配信確認を提供していません"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -11209,6 +11263,18 @@ msgstr "Microsoft アプリケーション ID"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft からこのアカウントの有効なメール認可が返されませんでした"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft は MailCraft にこのアカウントのメールの送信を許可しませんでした: 送信トレイで待機しています"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft は MailCraft がこのメールボックスを Outlook と同期することを許可していません"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17310,6 +17376,12 @@ msgstr "後で送信…"
 msgid "Send Local Tasks to To Do"
 msgstr "ローカル タスクを To Do に送信"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "メールの送信"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17684,6 +17756,18 @@ msgstr "共有メールボックスからの送信"
 #, fuzzy
 msgid "Sending in {n} s"
 msgstr "{n} 秒後に送信"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "メールの送信: 許可を求めています…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "メールの送信: 許可を待っています"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -21483,6 +21567,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "同じページで、アクセスできる共有メールボックスの読み取りと送信、および自分に共有された予定表の読み取りを求めます。これにより、MailCraft が再度確認する必要はなくなります。"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "同じページで、Microsoft が配信に使う Outlook.com のメールサーバー経由でメールを送信する許可も求めます。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
@@ -22921,8 +23011,8 @@ msgstr "このフォルダー"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "このフォルダーは他のフォルダーをまとめるためだけのものです。メールや新しいフォルダーは、配下のサブフォルダーに入れてください。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23768,6 +23858,18 @@ msgstr ""
 "{address}で開く共有メールボックスの読み取りと送信、および自分に共有された予定表の表示には、MailCraft の許可が必要です。確認のため、ブラウザーで Microsoft のページが 1 回開き、MailCraft が使うもののうちまだ許可していないものすべてについて尋ねます。\n"
 "\n"
 "許可するまで、これらのメールボックスと予定表は読み取られず、共有メールボックスからのメールや会議への返答はこのコンピューターで待機し、代わりに自分のアドレスから送信されることもありません。"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"{address} のメールを送信するには、Microsoft が配信に使う Outlook.com のメールサーバー経由で送信する許可が MailCraft に必要です。Microsoft のページがブラウザーで開き、一度だけ確認します。\n"
+"\n"
+"許可するまで、メールは送信トレイで待機し、何も送信されません。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27549,6 +27651,12 @@ msgstr "／間隔:"
 msgid "on"
 msgstr "曜日:"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "この方法で送信するのは Microsoft のサインインだけです"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -28812,6 +28920,12 @@ msgstr "オンライン アーカイブにまだサーバーに届いていな�
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "元のメッセージが大きすぎて、テキストとして編集できません"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "署名済みの元のバイト列がありません"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -32037,6 +32151,18 @@ msgstr "{phase} {time}"
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} 再試行はしません。"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}。再試行はしません。"
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -32313,6 +32439,9 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Outlook"
 #~ msgstr "Outlook"
+
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "このフォルダーには他のユーザーのフォルダーのみが含まれます。メールと新しいフォルダーは、この中のフォルダーに入れられます"
 
 #, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"

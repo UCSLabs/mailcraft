@@ -115,7 +115,22 @@ pub fn sync_mail(token: &str, request: &GraphMailRequest, cancel: &AtomicBool, e
 /// (#306): once in the run, the request it refused asked again with the new one. A second
 /// refusal ends the run as [`sync_mail`]'s would.
 pub fn sync_mail_renewing(token: &str, renew: Renew<'_>, request: &GraphMailRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(GraphMailResult)) {
-    sync_mail_renewing_with(&graph_base(), token, Some(renew), request, Gate::for_mailbox(&request.email), Retry::STANDARD, cancel, emit);
+    sync_mail_routed(token, renew, None, request, cancel, emit);
+}
+
+/// [`sync_mail_renewing`], with `smtp` for what a personal account sends over SMTP (#2603,
+/// [`GraphMailRequest::send_by_smtp`]). Without it, what such an account has to send waits: it
+/// never goes through Graph.
+pub fn sync_mail_routed(
+    token: &str,
+    renew: Renew<'_>,
+    smtp: Option<&SmtpRoute>,
+    request: &GraphMailRequest,
+    cancel: &AtomicBool,
+    emit: &mut dyn FnMut(GraphMailResult),
+) {
+    let gate = Gate::for_mailbox(&request.email);
+    sync_mail_renewing_with(&graph_base(), token, Some(renew), smtp, request, gate, Retry::STANDARD, cancel, emit);
 }
 
 /// [`sync_mail`] at `base`, through `gate`, asking again as `retry` says.
@@ -128,15 +143,17 @@ pub(crate) fn sync_mail_with(
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(GraphMailResult),
 ) {
-    sync_mail_renewing_with(base, token, None, request, gate, retry, cancel, emit);
+    sync_mail_renewing_with(base, token, None, None, request, gate, retry, cancel, emit);
 }
 
-/// [`sync_mail_with`], renewing the token once with `renew` when there is one.
+/// [`sync_mail_with`], renewing the token once with `renew` when there is one, and sending over
+/// `smtp` what is to go that way.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sync_mail_renewing_with(
     base: &str,
     token: &str,
     renew: Option<Renew<'_>>,
+    smtp: Option<&SmtpRoute>,
     request: &GraphMailRequest,
     gate: Arc<Gate>,
     retry: Retry,
@@ -148,7 +165,7 @@ pub(crate) fn sync_mail_renewing_with(
     if let Some(inbox) = &request.inbox_pass {
         return inbox_pass(base, token, &bearer, request, inbox, gate, retry, cancel, emit);
     }
-    let mut folders = folders_with(base, token, &bearer, request, gate.clone(), retry);
+    let mut folders = folders_with(base, token, &bearer, smtp, request, gate.clone(), retry);
     // No listing, or a server that wants to be left alone: that is the run.
     let (listed, complete) = match &folders.listing {
         Some(listing) if folders.busy_for.is_none() => (listing.folders.clone(), listing.complete),
@@ -259,9 +276,18 @@ pub(crate) fn whole_run(
     pieces
 }
 
+/// [`whole_run`], sending over `smtp` what is to go that way (#2603).
+#[cfg(test)]
+pub(crate) fn whole_run_smtp(base: &str, token: &str, smtp: Option<&SmtpRoute>, request: &GraphMailRequest, gate: Arc<Gate>) -> Vec<GraphMailResult> {
+    let mut pieces = Vec::new();
+    let cancel = AtomicBool::new(false);
+    sync_mail_renewing_with(base, token, None, smtp, request, gate, Retry::STANDARD, &cancel, &mut |piece| pieces.push(piece));
+    pieces
+}
+
 /// [`sync_folders`] at `base`, through `gate`, asking again as `retry` says.
 pub(crate) fn sync_folders_with(base: &str, token: &str, request: &GraphMailRequest, gate: Arc<Gate>, retry: Retry) -> GraphMailResult {
-    folders_with(base, token, &Bearer::new(token, None), request, gate, retry)
+    folders_with(base, token, &Bearer::new(token, None), None, request, gate, retry)
 }
 
 /// Graph for a run's mail, showing the run's `bearer` (`token` is the one it began with).
@@ -277,7 +303,15 @@ fn for_mail<'a>(
 }
 
 /// [`sync_folders_with`], showing the run's `bearer`.
-fn folders_with(base: &str, token: &str, bearer: &Bearer<'_>, request: &GraphMailRequest, gate: Arc<Gate>, retry: Retry) -> GraphMailResult {
+fn folders_with(
+    base: &str,
+    token: &str,
+    bearer: &Bearer<'_>,
+    smtp: Option<&SmtpRoute>,
+    request: &GraphMailRequest,
+    gate: Arc<Gate>,
+    retry: Retry,
+) -> GraphMailResult {
     let started = Instant::now();
     let mut out = GraphMailResult { account: request.account, email: request.email.clone(), ..Default::default() };
     let priority = if request.background { Priority::Background } else { Priority::Owner };
@@ -289,7 +323,7 @@ fn folders_with(base: &str, token: &str, bearer: &Bearer<'_>, request: &GraphMai
         }
     };
     let mut marks = Marks::default();
-    let mut out = folders_in(&graph, request, &gate, out, &mut marks);
+    let mut out = folders_in(&graph, request, smtp, &gate, out, &mut marks);
     // What the folders' part of a run took (#276): sending what waits (changes, drafts, mail to
     // send) from the moment the special folders are known to the listing; the rest is Folders.
     let (total, requests) = (started.elapsed(), graph.requests_asked());
@@ -318,7 +352,14 @@ struct Marks {
 }
 
 /// The folders' part of a run, as far as it goes: `out` has the answer so far.
-fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, mut out: GraphMailResult, marks: &mut Marks) -> GraphMailResult {
+fn folders_in(
+    graph: &Graph<'_>,
+    request: &GraphMailRequest,
+    smtp: Option<&SmtpRoute>,
+    gate: &Arc<Gate>,
+    mut out: GraphMailResult,
+    marks: &mut Marks,
+) -> GraphMailResult {
     let started = Instant::now();
     let stop = |out: &mut GraphMailResult, e: &NetError| {
         if let NetError::Busy { retry_after, .. } = e {
@@ -445,8 +486,25 @@ fn folders_in(graph: &Graph<'_>, request: &GraphMailRequest, gate: &Arc<Gate>, m
             return out;
         }
     }
-    // Then what waits in the Outbox (R3.4.2): never asked twice by itself.
-    if let Err(e) = send::sends(graph, sends, &mut out.sent) {
+    // Then what waits in the Outbox (R3.4.2): never asked twice by itself. A personal account's
+    // goes over SMTP, never through Graph (#2603); without a way to, it waits.
+    if request.send_by_smtp {
+        match smtp {
+            Some(route) => {
+                if let Err(e) = smtp_send::sends(graph, route, sends, &mut out.sent, &mut out.errors) {
+                    out.errors.push(format!("{}: {e}", mailcraft_i18n::said!("Couldn't send through Outlook.com's mail server")));
+                }
+            }
+            None if !sends.is_empty() => {
+                log::info!("graph sending: the mail to send goes over SMTP, and there is no way to this run; it waits");
+                out.errors.push(
+                    mailcraft_i18n::said!("Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run")
+                        .to_string(),
+                );
+            }
+            None => {}
+        }
+    } else if let Err(e) = send::sends(graph, sends, &mut out.sent) {
         log::info!("graph sending: sending stopped; the rest waits for the next run");
         if let NetError::SharedRefused(_) = e {
             stop(&mut out, &e);
@@ -1089,6 +1147,8 @@ mod place;
 mod search;
 mod send;
 pub(in crate::graph) use send::{MAY_NOT_SEND, send_unfiled, send_with_receipt};
+mod smtp_send;
+pub use smtp_send::SmtpRoute;
 mod threads;
 mod up;
 
@@ -1123,6 +1183,8 @@ mod shared_tests;
 mod signed_send_tests;
 #[cfg(test)]
 mod skip_tests;
+#[cfg(test)]
+mod smtp_send_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -987,8 +987,12 @@ impl SyncHost {
                     add_error(&mut inner.errors, line);
                 }
             }
-            Taken::SignInAgain { account, .. } => {
+            Taken::SignInAgain { account, errors, .. } => {
                 self.log_run(inner, session, account, "sign-in needed");
+                // (What else the run had to say is said too, #2603.)
+                for line in errors {
+                    add_error(&mut inner.errors, line);
+                }
                 inner.needs_sign_in.insert(account);
                 self.sink.push(Event::SignInNeeded { account });
             }

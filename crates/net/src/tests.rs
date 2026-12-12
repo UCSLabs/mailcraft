@@ -2291,6 +2291,13 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     assert_eq!(changes(&imap).iter().map(|c| c.split('{').next().unwrap().to_string()).collect::<Vec<_>>(), ["APPEND \"Sent Items\" (\\Seen) "; 2]);
     let kept: Vec<String> =
         imap.world().mailbox("Sent Items").messages.iter().skip(1).map(|m| String::from_utf8_lossy(&m.body).into_owned()).collect();
+    // Each copy carries the marker it is known by first (#2657); the rest is the message.
+    let marked = |copy: &str, id: u64| {
+        let marker = result.filing.iter().find(|(m, _)| *m == id).map(|(_, marker)| marker.clone()).unwrap();
+        assert!(marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER), "{marker}");
+        copy.strip_prefix(&format!("{}: {marker}\r\n", mailcraft_mime::PLACE_HEADER)).unwrap().to_string()
+    };
+    let kept = [marked(&kept[0], 501), marked(&kept[1], 503)];
     let went: Vec<String> = smtp.world().delivered.iter().map(|d| d.data.clone()).collect();
     // The sender's copy says who got a blind copy; what went out does not.
     assert!(kept[0].contains("Bcc: erin@example.org\r\n") && !went[0].to_lowercase().contains("bcc"), "{}", kept[0]);
@@ -2314,27 +2321,32 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let result = whole(&files_it_itself, Limits::in_pieces(), Host { files_sent: true, microsoft: false, gmail: false });
     assert_eq!(result.errors, Vec::<String>::new());
     assert_eq!((result.sent.as_slice(), result.filed.as_slice()), (&[9][..], &[9][..]));
+    // Nor is the mailbox told to keep one waiting to go up (#2657).
+    assert!(result.filing.is_empty(), "{:?}", result.filing);
     assert_eq!((sent(&imap, "APPEND"), server_uids(&imap, "Sent Items").len()), (2, 3));
     // Also when its incoming side can't be reached just now.
     imap.world().password = "changed".into();
     let result = whole(&files_it_itself, Limits::in_pieces(), Host { files_sent: true, microsoft: false, gmail: false });
     assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.as_slice()), (1, &[9][..], &[9][..]));
     // A server that doesn't, and can't be reached: the mailbox was told to expect the copy when
-    // the message went, and is told that it didn't get there.
+    // the message went, with the marker it goes up with, and it waits to go up: it is never
+    // said not to be going there (#2657).
     let all = pieces(&files_it_itself, Limits::in_pieces());
     assert_eq!(
-        all.iter().map(|piece| (piece.sent.len(), piece.filed.len(), piece.unfiled.len())).collect::<Vec<_>>(),
-        [(0, 0, 0), (1, 1, 0), (0, 0, 0), (0, 0, 1)]
+        all.iter().map(|piece| (piece.sent.len(), piece.filed.len(), piece.filing.len(), piece.unfiled.len())).collect::<Vec<_>>(),
+        [(0, 0, 0, 0), (1, 1, 1, 0), (0, 0, 0, 0), (0, 0, 0, 0)]
     );
     let result = sync(&files_it_itself);
-    assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice()), (1, &[9][..], 0, &[9][..]));
+    assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.as_slice(), result.unfiled.len()), (1, &[9][..], &[9][..], 0));
+    assert!(matches!(result.filing.as_slice(), [(9, marker)] if marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER)));
     imap.world().password = PASSWORD.into();
 
-    // A copy the server won't take is said, and the rest of the run goes on.
+    // A copy the server won't take is said, waits to go up, and the rest of the run goes on.
     imap.world().refuse = vec!["APPEND".into()];
     let result = sync(&files_it_itself);
     assert_eq!(result.errors, ["Couldn't keep a copy of \"Hello\" on the server: the server said: [SERVERBUG] that can't be done"]);
-    assert_eq!((result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice(), result.folders.len()), (&[9][..], 0, &[9][..], 5));
+    assert_eq!((result.sent.as_slice(), result.filed.len(), result.unfiled.len(), result.folders.len()), (&[9][..], 1, 0, 5));
+    assert!(result.placed.is_empty());
     imap.world().refuse.clear();
     // A connection lost while the copy was on its way: it may have arrived all the same. Should
     // it show later, it is that message's copy, so the mailbox is told to expect it.
@@ -2348,6 +2360,13 @@ fn a_copy_of_what_was_sent_is_kept_on_the_server() {
     let result = sync(&files_it_itself);
     assert_eq!((result.errors.len(), result.sent.as_slice(), result.filed.len(), result.unfiled.as_slice()), (0, &[9][..], 0, &[9][..]));
     assert_eq!(sent(&imap, "APPEND"), 4);
+    // A copy that went is said to be there, where the server put it, carrying its marker.
+    imap.world().mailboxes.push(mailbox("Sent Items", "\\Sent", 99, Vec::new()));
+    let result = sync(&files_it_itself);
+    let [(9, marker)] = result.filing.as_slice() else { panic!("{:?}", result.filing) };
+    assert_eq!(result.placed.iter().map(|p| (p.message, p.uid, p.uid_validity, p.flags.read)).collect::<Vec<_>>(), [(9, 1, 99, true)]);
+    let copy = String::from_utf8_lossy(&imap.world().mailbox("Sent Items").messages[0].body).into_owned();
+    assert!(copy.starts_with(&format!("{}: {marker}\r\n", mailcraft_mime::PLACE_HEADER)), "{copy}");
 }
 
 #[test]
@@ -3231,7 +3250,7 @@ mod protected_sync;
 
 /// An Encrypted message as the host hands it to a run: its body, and for each Bcc recipient a
 /// message of their own (#30 part 7), made here from a different body each.
-fn encrypted_for_bcc() -> Message {
+pub(crate) fn encrypted_for_bcc() -> Message {
     use mailcraft_model::encrypting::{BlindCopy, EncryptTo, Encryption};
     let to = |a: &str| vec![Address::new("", a)];
     let body = |der: &[u8]| mailcraft_model::Original::new(mailcraft_mime::smime_enveloped(der).unwrap()).unwrap();

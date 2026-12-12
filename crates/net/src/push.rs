@@ -33,7 +33,7 @@ use mailcraft_proto::imap::{Copied, Imap, Mailbox, Namespace, decode_utf7, encod
 use crate::sync::{Run, because, label, shown, subject_said};
 use crate::transport::Stream;
 use crate::{NetError, kinds};
-use mailcraft_i18n::{Text, said};
+use mailcraft_i18n::{Arg, Text, said};
 
 /// Most changes pushed in one run; the rest waits for the next one.
 const MAX_OPS: usize = 10_000;
@@ -60,7 +60,7 @@ pub(crate) type Arrived = HashMap<String, Vec<(u32, u32)>>;
 ///
 /// A mailbox's changes are made together: a run that is called off stops between two mailboxes,
 /// never between a copy and the removal of its original.
-pub(crate) fn push(run: &mut Run, imap: &mut Imap<Stream<'_>>, mailboxes: &[Mailbox], made: AlreadyMade) -> Option<Arrived> {
+pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes: &[Mailbox], made: AlreadyMade) -> Option<Arrived> {
     let request = run.request;
     let ops: Vec<&RemoteOp> = request.ops.iter().take(MAX_OPS).collect();
     let mut push = Push {
@@ -124,7 +124,17 @@ pub(crate) fn push(run: &mut Run, imap: &mut Imap<Stream<'_>>, mailboxes: &[Mail
         }
     }
     if !request.places.is_empty() && !run.cancelled() {
-        let alive = push.places(imap, &mut run.out);
+        let mut alive = push.places(imap, &mut run.out);
+        // The copy of a sent message that broke the connection doesn't keep the account's new
+        // mail away: the places after it wait for the next run, and this one goes on reading on a
+        // fresh connection (#2657 review).
+        if !alive && push.sent_copy_broke && !run.cancelled() && run.reconnects < crate::sync::MAX_RECONNECTS {
+            run.reconnects += 1;
+            match crate::sync::replace_session(run, imap) {
+                Ok(()) => alive = true,
+                Err(e) => run.out.problem(because(said!("Couldn't bring the server up to date"), &e)),
+            }
+        }
         if !alive {
             push.tell_given(&mut run.out);
         }
@@ -328,6 +338,8 @@ struct Push<'a> {
     /// The destination open to be looked in for copies put there before ([`Push::copies`]): its
     /// name as the server writes it, and the `UIDVALIDITY` it was opened with.
     searching: Option<(String, u32)>,
+    /// The connection went while the copy of a sent message was on its way (#2657 review).
+    sent_copy_broke: bool,
     /// Folders waiting for a mailbox the server didn't list, noted by [`Push::adopt`] once for
     /// each move into them whose message had gone, with that mailbox's name here: told at the end
     /// of the push if this run made it for another folder ([`Push::tell_given`]).
@@ -360,6 +372,7 @@ impl<'a> Push<'a> {
             standard: HashSet::new(),
             arrived: Arrived::new(),
             searching: None,
+            sent_copy_broke: false,
             not_listed: Vec::new(),
         }
     }
@@ -766,11 +779,15 @@ impl<'a> Push<'a> {
         let request = self.request;
         for place in request.places.iter().take(MAX_PLACES) {
             let ImapPlace { message, to, to_folder, create, marker } = place;
+            // The copy of a sent message: wherever the work on it ends early, that counts as one
+            // of its few tries, and a broken connection is replaced so that new mail still comes
+            // down ([`Push::ended`], #2657 review).
+            let sent_copy = marked(marker) && marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER);
             let destination = match self.destination_of(imap, to, *to_folder, create, result) {
                 Ok(Some(destination)) => destination,
                 // Said already: it waits.
                 Ok(None) => continue,
-                Err(alive) => return alive,
+                Err(alive) => return self.ended(result, sent_copy.then_some(message.id), alive, false),
             };
             let given = RemoteFlags { draft: false, ..RemoteFlags::of(message, 0) };
             // A copy without a marker that can be written (the engine always gives one) can't be
@@ -789,12 +806,25 @@ impl<'a> Push<'a> {
                     folder = shown(&destination.remote)
                 )
             };
+            let mine = sent_copy.then_some(message.id);
             let before = match self.copies(imap, &destination, *to_folder, key.as_ref()) {
                 Ok(before) => before,
-                Err(e) => return stop(result, looked(), &e),
+                Err(e) => return self.stop_place(result, looked(), &e, mine, false),
             };
+            // The copy of a sent message may be there already, put there by a run whose answer was
+            // lost: when it can't be looked for, it isn't put there blind, and waits, a few runs
+            // at most (#2657).
+            if sent_copy && before.is_none() {
+                result.problem(looked());
+                result.deferred.push(message.id);
+                continue;
+            }
+            // The copy of a sent message is also known by the Message-ID it went with, should the
+            // server have dropped the marker: it is a copy of what was sent all the same, as the
+            // copy that comes down is known (#2657 review).
+            let same_id = key.as_ref().filter(|(field, _)| sent_copy && *field == "Message-ID").map(|(_, id)| id.as_str());
             if let (Some((uid_validity, uids)), Some(marker)) = (&before, marker) {
-                match self.carrying(imap, uids, marker) {
+                match self.carrying(imap, uids, marker, same_id, sent_copy) {
                     Ok(Some((uid, flags))) => {
                         // Put there before: it is the message's copy, with the flags it has there
                         // (what changed here since goes up next).
@@ -811,8 +841,26 @@ impl<'a> Push<'a> {
                         continue;
                     }
                     Ok(None) => {}
-                    Err(e) => return stop(result, looked(), &e),
+                    // Not settled, the server still there: it waits, as when it can't be looked for.
+                    Err(e) if sent_copy && !e.is_fatal() => {
+                        result.problem(because(looked(), &e));
+                        result.deferred.push(message.id);
+                        continue;
+                    }
+                    Err(e) => return self.stop_place(result, looked(), &e, mine, false),
                 }
+            }
+            // A Digitally signed one's copy goes up only as the signed bytes it went as: never
+            // without its signature, nor with a file taken off it since (#2657).
+            let signed = marker.is_some_and(|m| m.starts_with(mailcraft_model::sync::SENT_SIGNED_COPY_MARKER));
+            if signed && mailcraft_mime_model::signed_kind(message).is_none() {
+                result.problem(not_again(said!(
+                    "Couldn't keep a copy of \"{subject}\" on the server: {error}",
+                    subject = subject_said(message),
+                    error = Arg::said(said!("the original signed bytes are missing"))
+                )));
+                result.unplaced.push(message.id);
+                continue;
             }
             let mut flags = Vec::new();
             if given.read {
@@ -827,15 +875,15 @@ impl<'a> Push<'a> {
             let received = if message.received > 0 { message.received } else { message.date };
             let date = crate::sync::imap_date_time(received);
             // Without who got a blind copy: the copy is for anyone else who can open the mailbox
-            // to see too.
-            let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
+            // to see too. The sender's own copy of what they sent says it, as the first try's did (#2657).
+            let options = WriteOptions { include_bcc: sent_copy, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
             // A protected message with a part sent as `binary` (#30) goes written from its parts:
             // its bytes aren't the lines an APPEND carries (RFC 3501; the BINARY extension's
             // literals, RFC 3516, aren't sent), and a server may refuse or change them. Its
             // Digital signature doesn't check on that copy; the one kept here, and the copy it
             // came from, stay as they came.
             let parts;
-            let message = if message.original_bytes().is_some_and(mailcraft_mime::has_binary) {
+            let message = if !signed && message.original_bytes().is_some_and(mailcraft_mime::has_binary) {
                 log::info!("message {}: a part of it is binary, so the copy put on the server is written from its parts", message.id);
                 parts = mailcraft_model::Message { original: None, ..message.clone() };
                 &parts
@@ -855,13 +903,13 @@ impl<'a> Push<'a> {
                         // It is there, and where is found by the next run when this look fails, for
                         // that run looks for it before it puts it there again.
                         match self.copies(imap, &destination, *to_folder, key.as_ref()) {
-                            Ok(Some((validity, now))) => match self.carrying(imap, &now, marker) {
+                            Ok(Some((validity, now))) => match self.carrying(imap, &now, marker, None, false) {
                                 Ok(Some((found, _))) => (uid_validity, uid) = (validity, found),
                                 Ok(None) => {}
-                                Err(e) => return stop(result, looked(), &e),
+                                Err(e) => return self.stop_place(result, looked(), &e, mine, true),
                             },
                             Ok(None) => {}
-                            Err(e) => return stop(result, looked(), &e),
+                            Err(e) => return self.stop_place(result, looked(), &e, mine, true),
                         }
                     }
                     if uid != 0 {
@@ -870,25 +918,59 @@ impl<'a> Push<'a> {
                     result.placed.push(Placed { message: message.id, to_folder: *to_folder, uid, uid_validity, flags: given, original });
                 }
                 Err(e) => {
+                    // The copy of a sent message the server can't take just now waits for the next
+                    // run, a few runs at most (#2657).
+                    let passing = sent_copy && for_now(&e);
                     let e = NetError::from(e);
-                    result.problem(because(
+                    let line = because(
                         said!(
                             "Couldn't put \"{subject}\" in \"{folder}\" on the server",
                             subject = subject_said(message),
                             folder = shown(&destination.remote)
                         ),
                         &e,
-                    ));
+                    );
+                    // The copy of a sent message refused outright isn't tried again, and the line
+                    // says so: the one thing the owner is told of it (#2657 review).
+                    let last = sent_copy && !passing && !e.is_fatal();
+                    result.problem(if last { not_again(line) } else { line });
                     if e.is_fatal() {
                         // The connection went while it was on its way: it may have got there all
                         // the same, and the next run looks for it there.
-                        return false;
+                        return self.ended(result, mine, false, true);
+                    }
+                    if passing {
+                        result.deferred.push(message.id);
+                        continue;
                     }
                     result.unplaced.push(message.id);
                 }
             }
         }
         true
+    }
+
+    /// [`stop`], for the place of `sent_copy` when it is the copy of a sent message ([`Push::ended`]).
+    fn stop_place(&mut self, result: &mut SyncResult, what: Text, error: &NetError, sent_copy: Option<Id>, appended: bool) -> bool {
+        let alive = stop(result, what, error);
+        self.ended(result, sent_copy, alive, appended)
+    }
+
+    /// The work on the places ends here, with the connection still good or not (`alive`, which is
+    /// returned). For `sent_copy`, the copy of a sent message being put there, that is one of its
+    /// few tries, so that a server that always fails it there gives it up after a few runs; and a
+    /// broken connection is replaced after the places ([`push`]), so that new mail still comes
+    /// down (#2657 review). `appended`: the work ended during or after its APPEND, so the server
+    /// may have kept the copy (`maybe_placed`).
+    fn ended(&mut self, result: &mut SyncResult, sent_copy: Option<Id>, alive: bool, appended: bool) -> bool {
+        if let Some(id) = sent_copy {
+            result.deferred.push(id);
+            if appended {
+                result.maybe_placed.push(id);
+            }
+            self.sent_copy_broke |= !alive;
+        }
+        alive
     }
 
     /// The messages in the destination's mailbox whose header field `key.0` has `key.1` in it (a
@@ -936,18 +1018,47 @@ impl<'a> Push<'a> {
 
     /// Which of `uids`, messages of the open destination, is the copy that carries `marker`: the
     /// newest few are looked at. Another message, however like the copy it is, never is it. With
-    /// its UID come the flags the server has of it. `Err`: the connection went, and why.
-    fn carrying(&mut self, imap: &mut Imap<Stream<'_>>, uids: &[u32], marker: &str) -> Result<Option<(u32, RemoteFlags)>, NetError> {
+    /// its UID come the flags the server has of it. `Err`: the connection went, and why. Given
+    /// `same_id` (only for the copy of a sent message), the newest that has that Message-ID is
+    /// taken when none carries the marker (#2657 review). With `settled`, a header the server
+    /// refused, when none was found, is that refusal's `Err` rather than `None`.
+    fn carrying(
+        &mut self,
+        imap: &mut Imap<Stream<'_>>,
+        uids: &[u32],
+        marker: &str,
+        same_id: Option<&str>,
+        settled: bool,
+    ) -> Result<Option<(u32, RemoteFlags)>, NetError> {
+        let (mut by_id, mut unread) = (None, None);
         for uid in uids.iter().rev().take(MAX_LOOKED_AT) {
             match imap.uid_fetch_header(*uid) {
-                Ok(Some(fetched)) if mailcraft_mime::carries_place(fetched.body.as_deref().unwrap_or_default(), marker) => {
-                    return Ok(Some((*uid, crate::sync::remote_flags(&fetched).at(*uid))));
+                Ok(Some(fetched)) => {
+                    let header = fetched.body.as_deref().unwrap_or_default();
+                    let found = || Some((*uid, crate::sync::remote_flags(&fetched).at(*uid)));
+                    if mailcraft_mime::carries_place(header, marker) {
+                        return Ok(found());
+                    }
+                    if by_id.is_none() && same_id.is_some_and(|id| mailcraft_mime::carries_field(header, "Message-ID", id)) {
+                        by_id = found();
+                    }
                 }
-                Ok(_) => {}
-                Err(e) => fatal(e)?,
+                Ok(None) => {}
+                Err(e) => {
+                    let e = NetError::from(e);
+                    if e.is_fatal() {
+                        return Err(e);
+                    }
+                    unread = Some(e);
+                }
             }
         }
-        Ok(None)
+        // With `settled` (the copy of a sent message, which one of them may be), it is never taken
+        // for missing when a header the server wouldn't give leaves that open (#2657 review).
+        match (by_id, unread) {
+            (None, Some(e)) if settled => Err(e),
+            (by_id, _) => Ok(by_id),
+        }
     }
 
     /// See [`destination`](Self::destination). `Err` is what to tell the owner, and whether the
@@ -1187,7 +1298,7 @@ impl<'a> Push<'a> {
             let key = id.map_or((PLACE_HEADER, marker.to_string()), |id| ("Message-ID", id));
             let went = |e| (there.remote.clone(), e);
             if let Some((_, uids)) = self.copies(imap, there, folder, Some(&key)).map_err(went)?
-                && self.carrying(imap, &uids, marker).map_err(went)?.is_some()
+                && self.carrying(imap, &uids, marker, None, false).map_err(went)?.is_some()
             {
                 return Ok(true);
             }
@@ -1369,4 +1480,24 @@ enum Removal {
     Unmarked(ProtoError),
     /// They are marked as deleted, and still there.
     Marked(ProtoError),
+}
+
+/// `line`, of the copy of a sent message that isn't put there now, and that it won't be tried
+/// again (#2657 review).
+fn not_again(line: Text) -> Text {
+    // (A reason that ends a sentence of its own, as a server's may, isn't given a second stop.)
+    if line.to_string().trim_end().ends_with(['.', '!', '?']) {
+        said!("{problem} It won't be tried again.", problem = Arg::said(line))
+    } else {
+        said!("{problem}. It won't be tried again.", problem = Arg::said(line))
+    }
+}
+
+/// Whether the server refused something only for now, by the response codes that say so
+/// (RFC 5530: `UNAVAILABLE`, `INUSE`, `OVERQUOTA`, `LIMIT`): tried again later, it may be taken.
+fn for_now(e: &ProtoError) -> bool {
+    let ProtoError::Rejected(why) = e else { return false };
+    let why = why.to_string();
+    let code = why.trim_start().strip_prefix('[').and_then(|rest| rest.split([']', ' ']).next()).unwrap_or_default();
+    ["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"].iter().any(|c| code.eq_ignore_ascii_case(c))
 }

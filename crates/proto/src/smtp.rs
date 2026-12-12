@@ -31,6 +31,9 @@ pub struct Smtp<S> {
     sasl_failure: Option<SaslFailure>,
     /// The code of the reply that refused the last [`send`](Smtp::send), if one did.
     refusal: Option<u16>,
+    /// The last [`send`](Smtp::send) got as far as writing the message after `DATA`: from then on
+    /// the server may have it, whatever comes back (or doesn't).
+    handed_over: bool,
 }
 
 /// What the server offered in its answer to EHLO.
@@ -84,7 +87,14 @@ impl<S: Read + Write> Smtp<S> {
 
     /// Continue on a stream that already greeted (after the caller wrapped it in TLS).
     pub fn resume(stream: S) -> Self {
-        Smtp { wire: Wire::new(stream), ext: Extensions::default(), secrets: Secrets::default(), sasl_failure: None, refusal: None }
+        Smtp {
+            wire: Wire::new(stream),
+            ext: Extensions::default(),
+            secrets: Secrets::default(),
+            sasl_failure: None,
+            refusal: None,
+            handed_over: false,
+        }
     }
 
     /// What the last [`hello`](Self::hello) learned.
@@ -256,6 +266,7 @@ impl<S: Read + Write> Smtp<S> {
     /// still takes the message, and the return is false.
     pub fn send_with(&mut self, from: &str, recipients: &[&str], message: &[u8], delivery_receipt: bool) -> Result<bool, ProtoError> {
         self.refusal = None;
+        self.handed_over = false;
         // Nothing is sent unless every address is safe to put on a command line.
         if !from.is_empty() && !is_address(from) {
             return Err(bad_address(from));
@@ -314,11 +325,16 @@ impl<S: Read + Write> Smtp<S> {
             return Err(self.give_up(refused));
         }
         log::trace!("C: ({size} bytes)");
+        self.handed_over = true;
         self.wire.write(&data)?;
         self.wire.flush()?;
         let reply = self.reply()?;
         if reply.class() != 2 {
-            self.refusal = Some(reply.code);
+            // Only a 4xx or a 5xx refuses it. Another answer (a 1xx, a 3xx, a 6xx) leaves it unknown
+            // whether the server took it, so `may_have_gone` stays true and it isn't sent again.
+            if matches!(reply.class(), 4 | 5) {
+                self.refusal = Some(reply.code);
+            }
             return Err(self.refused(&reply));
         }
         Ok(asked)
@@ -330,6 +346,13 @@ impl<S: Read + Write> Smtp<S> {
     /// the account's to put right, not the message's), nor a send cut off without a refusal.
     pub fn refused_for_good(&self) -> bool {
         self.refusal.is_some_and(|code| code / 100 == 5 && code != 530)
+    }
+
+    /// Whether the last [`send`](Self::send) handed the message over (began writing it after the
+    /// server's 354) and no reply refused it: an error from then on leaves it unknown whether the
+    /// server took it. Before that, nothing of the message reached the server.
+    pub fn may_have_gone(&self) -> bool {
+        self.handed_over && self.refusal.is_none()
     }
 
     /// QUIT. A server that hangs up without answering has quit all the same.

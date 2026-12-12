@@ -86,7 +86,7 @@ const JOBS: [(&str, FolderKind); 5] = [
 ];
 
 /// The kind the server says the mailbox is.
-fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
+pub(crate) fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
     JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
 }
 
