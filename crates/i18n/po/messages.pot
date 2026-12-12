@@ -20536,6 +20536,11 @@ msgid "Waiting for the approval stopped unexpectedly"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "Waiting for the server to confirm this contact"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Waiting for the system's credential store…"
 msgstr ""
