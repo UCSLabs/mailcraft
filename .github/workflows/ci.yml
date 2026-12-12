@@ -100,17 +100,12 @@ jobs:
           XTASK_CI_ONLY: fmt,assets,spdx,test-files,text-part,workflows,layers,wasm-clock,i18n,release-notes,docs-log
 
   ci:
-    name: ${{ matrix.cold_baseline && 'ci (windows-latest, cold baseline)' || format('ci ({0})', matrix.os) }}
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(needs.changes.outputs.matrix) }}
-        cold_baseline: [false]
-        include:
-          - os: windows-latest
-            cold_baseline: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,7 +120,7 @@ jobs:
       # Dev Drive just for Cargo output. The hosted runner discards it at the end of the job.
       - name: Optimize Windows test builds
         id: windows-build
-        if: runner.os == 'Windows' && !matrix.cold_baseline
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $hostTarget = 'x86_64-pc-windows-msvc'
@@ -157,10 +152,11 @@ jobs:
               $partition = Initialize-Disk -InputObject $disk -PartitionStyle GPT -PassThru |
                 New-Partition -UseMaximumSize -AssignDriveLetter
               $devVolume = Format-Volume -Partition $partition -FileSystem ReFS -DevDrive -NewFileSystemLabel 'MailCraft CI' -Confirm:$false
-              # Keep the cache path relative to the workspace. Mount the volume at target/
-              # and put the cached directory one level below the mount point.
-              New-Item -ItemType Directory -Path $target -Force | Out-Null
-              Add-PartitionAccessPath -InputObject $partition -AccessPath "$target\"
+              # Link to a subdirectory so the cache can use a workspace-relative path
+              # without walking the volume's protected System Volume Information directory.
+              $devRoot = Join-Path "$($partition.DriveLetter):\" 'cargo'
+              New-Item -ItemType Directory -Path $devRoot | Out-Null
+              New-Item -ItemType Junction -Path $target -Target $devRoot | Out-Null
               $target = Join-Path $target 'build'
               $volume = $devVolume
               "CARGO_TARGET_DIR=$target" >> $env:GITHUB_ENV
@@ -171,7 +167,6 @@ jobs:
             }
           }
           Write-Host "Cargo target: $target ($($volume.FileSystem))"
-          if ($volume.FileSystem -ne 'ReFS') { throw 'The benchmark requires a ReFS target.' }
           # Limit the exclusion to generated build output on this ephemeral runner.
           # A runner image may disable Defender or block local preferences.
           try {
@@ -193,7 +188,6 @@ jobs:
         with:
           shared-key: ci
           workspaces: ". -> ${{ steps.windows-build.outputs.cargo-target || 'target' }}"
-          lookup-only: ${{ runner.os == 'Windows' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # A failed run saves nothing: a half-filled cache would stay until the key changes.
           cache-on-failure: false
