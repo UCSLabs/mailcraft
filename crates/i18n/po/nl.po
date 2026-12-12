@@ -3982,6 +3982,12 @@ msgstr "Klassiek licht"
 msgid "Classic Ribbon"
 msgstr "Klassiek lint"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Clean Header"
+msgstr "Opgeschoonde koptekst"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/imported_dupes.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/ribbon.rs
 msgid "Clean Up"
@@ -15983,7 +15989,7 @@ msgstr ""
 "Lint\n"
 "indeling"
 
-#. command label, interface, ribbon
+#. command label, interface, ribbon, ribbon location
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 msgid "Ribbon Layout"
 msgstr "Lintindeling"

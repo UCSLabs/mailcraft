@@ -479,6 +479,8 @@ const SAFE: &[&str] = &[
     "ui.backstage",
     "ui.collapseRibbon",
     "ui.ribbonMode",
+    // Which helpers the title bar and the row of tabs show; nothing else changes.
+    "ui.cleanHeader",
     // Marks drawn over a message or a signature while it is edited. They are not part of it (#1278).
     "ui.showFormattingMarks",
     "ui.dialog",

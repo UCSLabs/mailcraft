@@ -2190,6 +2190,8 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             for m in Mode::ALL {
                 mi_check(ui, app, m.label(), m == mode, "ui.ribbonMode", json!({"value": m.code()}));
             }
+            ui.separator();
+            mi_check(ui, app, "Clean Header", app.ui.clean_header, "ui.cleanHeader", json!({}));
         }
         Menu::TimeScale => crate::calendar_view::time_scale_menu(ui, app),
         Menu::ChangeView | Menu::Zoom | Menu::RecentSearches => view_menus::show(ui, app, menu),
@@ -3083,9 +3085,10 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
                 }
                 // Search every command by name ("Tell me"), in what the tabs leave of the row: it
                 // gives way before it would cover them, to the magnifier alone and then to nothing
-                // (the Help tab has it too, #712).
+                // (the Help tab has it too, #712). Clean Header leaves it to Help and its shortcut.
                 let label = tl!("Search commands");
-                let shown = fit::search(ui.available_width(), widgets::icon_text_width(ui, label));
+                let shown =
+                    if app.ui.clean_header { fit::Search::Hidden } else { fit::search(ui.available_width(), widgets::icon_text_width(ui, label)) };
                 if shown != fit::Search::Hidden {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let resp = match shown {

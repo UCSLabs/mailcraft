@@ -31,3 +31,58 @@ fn the_title_row_is_compact_and_the_tabs_follow_it() {
         assert!((40.0..46.0).contains(&below), "{theme}: New Email {below} points under the row");
     }
 }
+
+/// View › Ribbon Layout › Clean Header (`ui.cleanHeader`): the title bar without the two pills,
+/// the row of tabs without Search commands and the search box's hint without its examples; and
+/// all of them back when it is turned off again. Help keeps Report a Problem and Search Commands.
+#[test]
+fn clean_header_hides_the_helpers_and_brings_them_back() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.run_steps(4);
+    let shown = |h: &egui_kittest::Harness<'_, crate::MailApp>| {
+        [
+            h.query_by_label("Report a Problem").is_some(),
+            h.query_by_label("Copy Diagnostics").is_some(),
+            h.state().hit.rect("ribbonSearch", 0).is_some(),
+        ]
+    };
+    assert!(!h.state().ui.clean_header, "off until the owner turns it on");
+    assert_eq!(shown(&h), [true; 3]);
+    assert_eq!(crate::chrome::search_hint(h.state()), "Search mail (try from:, has:attachment, is:unread)");
+
+    assert_eq!(h.state_mut().execute("ui.cleanHeader", json!({"value": true})).unwrap(), json!({"value": true}));
+    h.run_steps(4);
+    assert_eq!(shown(&h), [false; 3]);
+    assert_eq!(crate::chrome::search_hint(h.state()), "Search mail");
+    // The search box itself stays.
+    assert!(h.state().search_box_shown);
+    // Kept with the other window settings.
+    assert_eq!(serde_json::to_value(&h.state().ui).unwrap()["cleanHeader"], json!(true));
+    // Help still has both.
+    assert!(h.state().enabled("ui.reportProblem") && h.state().enabled("ui.copyDiagnostics"));
+
+    // Without `value` it turns over.
+    assert_eq!(h.state_mut().execute("ui.cleanHeader", json!({})).unwrap(), json!({"value": false}));
+    h.run_steps(4);
+    assert_eq!(shown(&h), [true; 3]);
+    assert!(h.state_mut().execute("ui.cleanHeader", json!({"value": "yes"})).is_err());
+}
+
+/// The switch is in the Ribbon Layout menu, under the two layouts, checked while it is on.
+#[test]
+fn clean_header_is_in_the_ribbon_layout_menu() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = testing::window("view.mail");
+    let _ = h.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+    h.state_mut().execute("ui.tab", json!({"tab": "View"})).unwrap();
+    h.run_steps(4);
+    // (Both the View tab and the ribbon's right end have a Ribbon Layout menu.)
+    h.get_all_by_label("Ribbon Layout").next().expect("Ribbon Layout").click();
+    h.run_steps(4);
+    h.get_by_label_contains("Clean Header").click();
+    h.run_steps(4);
+    assert!(h.state().ui.clean_header);
+    assert!(h.query_by_label("Report a Problem").is_none());
+}
