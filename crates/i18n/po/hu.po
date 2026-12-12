@@ -9760,6 +9760,11 @@ msgstr "Kulcstartó"
 msgid "Label"
 msgstr "Címke"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9909,6 +9914,11 @@ msgstr "A(z) „{name}” mappa 1 üzenete kimarad, mert {tries} futásban nem s
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "A(z) „{name}” mappa {count} üzenete kimarad, mert {tries} futásban nem sikerült letölteni; az Átugrott üzenetek újrapróbálása újra megpróbálja őket"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10896,6 +10906,11 @@ msgstr "márc."
 msgid "March"
 msgstr "március"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11467,6 +11482,11 @@ msgid "Minimize"
 msgstr "Kis méret"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11955,6 +11975,11 @@ msgstr "A levelek, események, személyek és feladatok válogatásának neve é
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Nevek vagy címek pontosvesszővel elválasztva"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -14390,6 +14415,11 @@ msgstr "Szervező: saját naptár"
 msgid "Organizer: {name}"
 msgstr "Szervező: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -14997,6 +15027,11 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Megnyitás külön ablakban"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32533,6 +32568,21 @@ msgstr "{why}, a {n} változtatásai itt várnak a gépen."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: küldje ezt az üzenetet egy másik fiókból, vagy mentse piszkozatként"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

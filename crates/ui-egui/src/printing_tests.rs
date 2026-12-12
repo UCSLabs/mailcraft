@@ -116,6 +116,63 @@ fn the_job_goes_to_the_default_printer_as_the_owner_set_it_up() {
 }
 
 #[test]
+fn legal_paper_goes_to_the_printer_as_legal() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printLegal");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    assert_eq!(jobs[0].paper, "Legal");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 612 1008]"));
+}
+
+#[test]
+fn landscape_turns_the_pages_on_their_side() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printLetter");
+    press(&mut h, "printLandscape");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    // The printer is told the paper by its name; the pages are on their side.
+    assert_eq!(jobs[0].paper, "Letter");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 792 612]"));
+}
+
+#[test]
+fn narrow_margins_are_offered_and_print() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || jobs.lock().unwrap().len() == 1);
+    settle(&mut h);
+    // The same message again, with Normal margins and then with Narrow: the same pages, then
+    // pages laid out otherwise.
+    for (n, choice) in [(2, None), (3, Some("printMarginsNarrow"))] {
+        h.state_mut().run("file.print", json!({})).unwrap();
+        settle(&mut h);
+        if let Some(choice) = choice {
+            press(&mut h, choice);
+            settle(&mut h);
+        }
+        press(&mut h, "printGo");
+        until(&mut h, || jobs.lock().unwrap().len() == n);
+        settle(&mut h);
+    }
+    let jobs = jobs.lock().unwrap();
+    assert!(jobs[2].pdf.starts_with(b"%PDF-"));
+    assert_eq!(jobs[0].pdf, jobs[1].pdf, "a print made twice is the same");
+    assert_ne!(jobs[0].pdf, jobs[2].pdf, "the margins chosen reach the pages");
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();

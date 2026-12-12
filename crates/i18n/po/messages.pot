@@ -8109,6 +8109,11 @@ msgstr ""
 msgid "Label"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 msgid "Language"
@@ -8232,6 +8237,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
 msgstr ""
 
 #. interface
@@ -9056,6 +9066,11 @@ msgstr ""
 msgid "March"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 msgid "Mark"
@@ -9527,6 +9542,11 @@ msgid "Minimize"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 msgid "Mobile"
 msgstr ""
@@ -9933,6 +9953,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/compose.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs
 msgid "Names or addresses, separated by ;"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
 msgstr ""
 
 #. ribbon location
@@ -11952,6 +11977,11 @@ msgstr ""
 msgid "Organizer: {name}"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 msgid "Original message"
@@ -12454,6 +12484,11 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/compose.rs
 msgid "Pop Out"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
 msgstr ""
 
 #. interface
@@ -27086,6 +27121,21 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "{why}: send this message from another account, or save it as a draft"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
 msgstr ""
 
 #. interface

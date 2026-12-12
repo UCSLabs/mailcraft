@@ -143,6 +143,13 @@ fn letter_paper_is_letter_sized() {
     let (bytes, _, _) = pdf(&[doc("<p>x</p>")], &fonts(), &Options { paper: Paper::LETTER, ..Options::default() }).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("/MediaBox [0 0 612 792]"));
     assert_eq!(Paper::for_region("us"), Paper::LETTER);
+    // Legal and A5 beside them (#32), each known by its name in any case.
+    assert_eq!((Paper::named("legal"), Paper::named(" A5 "), Paper::named("a3")), (Some(Paper::LEGAL), Some(Paper::A5), None));
+    assert_eq!((Paper::LEGAL.name(), Paper::A5.name(), Paper::LETTER.name()), ("Legal", "A5", "Letter"));
+    // On its side: the same paper, its sides swapped, and known by the same name.
+    assert_eq!(Paper::LETTER.turned(), Paper { width: 792.0, height: 612.0 });
+    assert!(Paper::LETTER.turned().is_turned() && !Paper::LETTER.is_turned());
+    assert_eq!((Paper::LEGAL.turned().upright(), Paper::LEGAL.turned().name()), (Paper::LEGAL, "Legal"));
     assert_eq!(Paper::for_region("CH"), Paper::A4);
 }
 
@@ -667,4 +674,26 @@ fn pictures_are_capped_by_the_bytes_they_take_too() {
     }
     // 64 MB a document, about 0.5 MB each.
     assert!(kept > 0 && kept < 200, "{kept}");
+}
+
+/// #32: the room round the page is chosen; narrower margins hold more of a line.
+#[test]
+fn narrower_margins_hold_longer_lines() {
+    assert_eq!((Margins::named("Narrow"), Margins::named("minimum"), Margins::named("wide")), (Some(Margins::Narrow), Some(Margins::Minimum), None));
+    assert_eq!((Margins::Normal.points(), Margins::Narrow.points(), Margins::Minimum.points()), (54.0, 36.0, 18.0));
+    let long = format!("<p>{}</p>", "word ".repeat(400));
+    let lines = |margins: Margins| {
+        let pages = page_text(&[doc(&long)], &fonts(), &Options { margins, ..Options::default() }).unwrap();
+        pages.iter().map(|p| p.lines().count()).sum::<usize>()
+    };
+    let (normal, narrow, minimum) = (lines(Margins::Normal), lines(Margins::Narrow), lines(Margins::Minimum));
+    assert!(normal > narrow && narrow > minimum, "{normal} {narrow} {minimum}");
+    // Every paper holds every margin, upright or turned.
+    for (paper, _) in Paper::ALL {
+        for (margins, _) in Margins::ALL {
+            for sheet in [paper, paper.turned()] {
+                assert!(page_text(&[doc("<p>x</p>")], &fonts(), &Options { paper: sheet, margins, ..Options::default() }).is_ok());
+            }
+        }
+    }
 }
