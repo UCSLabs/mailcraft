@@ -618,7 +618,9 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // (A run's calendar of a public folder still shown here came after the step's snapshot: it
     // stays, and its events with it — undoing an unrelated edit must not leave the open folder
     // without its calendar (#1270 review).)
-    crate::cmd::public_folders::run_public_stay(&mut out, now, touched);
+    // (A pick whose calendar this wouldn't take names itself: it waits for a later read, the
+    // owner hears it rather than finding the open folder silently without one (#1270 review).)
+    let mut waiting: Vec<String> = crate::cmd::public_folders::run_public_stay(&mut out, now, touched);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
     // (The calendar table's limit counts the merge's whole result, and both sides just took
@@ -626,7 +628,6 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // gives up its cached calendar — the pick stays on the account, so a later read brings the
     // calendar back into whatever room there is then, and the owner hears why it isn't here
     // (#1270 review).)
-    let mut waiting: Vec<String> = Vec::new();
     while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
         let victim = out
             .calendars

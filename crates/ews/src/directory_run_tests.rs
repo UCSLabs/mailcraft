@@ -1237,6 +1237,16 @@ fn find_ok(items: &str, last: bool) -> String {
     )
 }
 
+/// As [`find_ok`], with the server's count of the whole listing alongside.
+fn find_ok_total(items: &str, last: bool, total: u32) -> String {
+    crate::standin::response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}" TotalItemsInView="{total}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    )
+}
+
 fn get_ok(item: &str) -> String {
     crate::standin::response(
         "GetItem",
@@ -1676,6 +1686,9 @@ enum Book {
     /// The first page holds a single entry and isn't the last: it steps whole, and the page
     /// after it starts after that entry with nothing to check it against.
     OneEntry,
+    /// The pages line up, but the last one counts the listing fuller than the walk reached:
+    /// entries it never put in front of the walk may still stand in the book.
+    LyingTotal,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1722,6 +1735,13 @@ impl crate::http::HttpExchange for PagedContacts {
             (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
             // (c-2 is gone from the server's list: whoever took its place is never seen.)
             (_, Book::OneEntry) => page(&["c-3", "c-4"], true),
+            // (The pages hold still, but the terminal one counts five entries where the walk
+            // ended with four: an entry no page brought may still stand in the book.)
+            (_, Book::LyingTotal) => find_ok_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                5,
+            ),
         };
         Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
     }
@@ -1844,6 +1864,29 @@ fn a_page_of_one_entry_leaves_the_next_boundary_unverified() {
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-3", "c-4"], "the walk moves on rather than standing still");
     assert!(!whole, "the page after a one-entry page can't be checked against anything: {ids:?}");
+}
+
+/// A terminal page whose count promises entries past where the walk ended: an entry the server
+/// counted but never put in front of the walk may still stand in the book unseen, so the listing
+/// may not say what became of what it did bring (#1270 review).
+#[test]
+fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let lying = PagedContacts { book: Book::LyingTotal };
+    let mut run = directory_run(&client, &lying);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
 }
 
 /// Answer every `GetItem` with `c-r-1` as the server now has it: a body far beyond the small

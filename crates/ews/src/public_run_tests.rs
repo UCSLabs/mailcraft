@@ -1827,6 +1827,90 @@ fn a_view_read_that_finds_a_listed_master_turned_single_retires_it() {
     nothing_written(&server.inner);
 }
 
+/// The listing read a master at one version and the view's read brings the same id back as a
+/// master too — the server's newer copy of the series, rule changed. Dropping it would hand the
+/// merge the old rule the server just replaced; the newer master stands in the stepped copy's
+/// place, once, and the download stays whole (#1270 review).
+#[test]
+fn a_view_read_bringing_a_held_master_at_a_newer_version_keeps_it() {
+    struct MasterRenewed {
+        inner: PublicServer,
+    }
+    impl HttpExchange for MasterRenewed {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The stretch's view names both, the master at its newer version already.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                         <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Start>2026-07-01T10:00:00Z</t:Start>\
+                         <t:End>2026-07-01T11:00:00Z</t:End></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") && body.contains("Id=\"ev-1\"") {
+                // (The preliminary read brings the master at K1, on a daily rule.)
+                let master = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/><t:Subject>Stand-up</t:Subject>\
+                     <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+                     <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
+                     <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                     <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
+                return Ok(HttpResponse::new(200, response("GetItem", &(event_whole() + master)).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") {
+                // (The view's read: still a series, but the server has a newer version of it —
+                // the rule changed between the listing's read and this one.)
+                return Ok(HttpResponse::new(
+                    200,
+                    response(
+                        "GetItem",
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Subject>Stand-up v2</t:Subject>\
+                         <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+                         <t:Recurrence><t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:WeeklyRecurrence>\
+                         <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                         <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = MasterRenewed { inner: PublicServer::new() };
+    let request = EwsDirectoryRequest { public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)], ..request() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    let kept: Vec<&str> = download.events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(kept.iter().filter(|id| **id == "s-flip").count(), 1, "the master stands once, at the version the view brought: {kept:?}");
+    let master = download.events.iter().find(|e| e.id == "s-flip").expect("the master is kept");
+    assert_eq!(master.change_key, "K2", "the newer version of the series stands, not the old one");
+    assert!(download.events.iter().any(|e| e.id == "ev-1"), "and the read's other copies stand: {kept:?}");
+    assert!(download.gone.is_empty(), "nothing was disowned here: {:?}", download.gone);
+    assert!(download.complete, "the read is whole: {:?}", download);
+    nothing_written(&server.inner);
+}
+
 /// The room goes out mid-batch: the batch's first answer is an appointment bigger than the
 /// room left, and the answer behind it is the known series the preliminary read had told as
 /// gone. The refusal stops the copying, not the reading - the server has that appointment, and

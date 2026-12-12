@@ -497,7 +497,10 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox, touched: &
 /// there too — and the run's events, which the undo merge keeps by the calendars it finds here,
 /// and its contacts, which it leaves as they are. Undoing the open itself stays unaffected: its
 /// snapshot shows no folder, and [`after_open_swap`] then takes the rest (#1270 review).
-pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) {
+///
+/// The names of the shown folders whose calendar `now` has but this couldn't bring back — no
+/// room in the table: the caller says they wait for a later read (#1270 review).
+pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> Vec<String> {
     let adding: Vec<Calendar> = staying_calendars(out, now, touched).into_iter().cloned().collect();
     for calendar in adding {
         if settled_count(out, now) >= super::remote::MAX_CALENDARS {
@@ -512,14 +515,26 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         out.calendars.push(calendar);
     }
     let shown: Vec<(Id, String)> = out.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect();
-    for (account, id) in shown {
-        let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
+    for (account, id) in &shown {
+        let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == *account && f.owner == FolderOwner::Public && f.remote == *id;
         if out.contact_folders.iter().all(|f| !book(f))
             && let Some(folder) = now.contact_folders.iter().find(|f| book(f))
         {
             out.contact_folders.push(folder.clone());
         }
     }
+    // (A shown folder whose calendar `now` read but the room above wouldn't take: the pick is
+    // open and the cache is empty — the owner hears the calendar waits, it isn't quietly gone.)
+    let mut omitted: Vec<String> = Vec::new();
+    for (account, id) in &shown {
+        let public = |c: &Calendar| c.origin.account == *account && c.origin.id == *id && c.group == mailcraft_model::PUBLIC_GROUP;
+        if let Some(c) = now.calendars.iter().find(|c| public(c))
+            && !out.calendars.iter().any(public)
+        {
+            omitted.push(c.name.clone());
+        }
+    }
+    omitted
 }
 
 /// Whether an undo (or redo) back to `then` takes `contact` away with it: its folder is a public

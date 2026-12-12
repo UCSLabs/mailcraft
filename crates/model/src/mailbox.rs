@@ -5044,15 +5044,14 @@ impl Mailbox {
         // waits out of the fallback whatever else changed (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
-        self.calendars
-            .iter()
-            .find(|c| {
-                !c.is_subscribed()
-                    && !(c.group == crate::PUBLIC_GROUP
-                        && c.origin.account != 0
-                        && (exchange.contains(&c.origin.account) || !alive.contains(&c.origin.account)))
-            })
-            .map(|c| c.id)
+        let is_mirror = |c: &Calendar| {
+            c.group == crate::PUBLIC_GROUP && c.origin.account != 0 && (exchange.contains(&c.origin.account) || !alive.contains(&c.origin.account))
+        };
+        // (An id a mirror stands under is the trap whatever row meets it first: a pair repair
+        // can't tell apart stands, and appointments repaired onto that id would leave with the
+        // pick. So the fallback skips every id a mirror holds, not only the mirror rows.)
+        let mirror_ids: HashSet<Id> = self.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
+        self.calendars.iter().find(|c| !c.is_subscribed() && !is_mirror(c) && !mirror_ids.contains(&c.id)).map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -7359,9 +7358,6 @@ impl Mailbox {
         self.next_id = self.next_id.max(1);
         // Again once the accounts' ids are put right: one of them may have been taken twice.
         self.repair_default_account(&mut fixed);
-        // (After the picks are clamped: what a dropped pick left cached goes with it. And after
-        // the ids are put right: a folder it makes takes a new one.)
-        fixed.extend(self.repair_public_caches());
         fixed.extend(self.repair_contact_folders());
         fixed
     }

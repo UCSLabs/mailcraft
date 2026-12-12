@@ -1516,3 +1516,40 @@ fn a_baseless_forward_of_a_renamed_account_stays_unsent() {
         "a baseless forward is no deletion the wait left behind: it stays at the abandoned number and goes unsent"
     );
 }
+
+/// An ordinary calendar the file gave the same number as a shown public folder's mirror: repair
+/// can't split the two rows, and the mirror's number must not become where repaired
+/// appointments pile up — closing the pick later takes that number's cached copies with it.
+/// The default fallback skips the number whole, not only the mirror's row (#1270 review).
+#[test]
+fn an_orphan_appointment_stays_off_a_mirrors_shared_number() {
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-m".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    // Two rows share number 40: the mirror of the shown public folder, and the file's own
+    // ordinary calendar.
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-m".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (Both saved under account 7: the events give no answer to which row owns the number, so
+    // the repair lets the pair stand and the fallback is the one that must not walk into it.)
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (An appointment whose calendar the file lost: orphan recovery files it by the default
+    // calendar, which must not be the shared number.)
+    let kept: Id = 9;
+    mb.events.insert(kept, std::sync::Arc::new(Event { id: kept, calendar: 999, ..Default::default() }));
+    mb.repair();
+    let e = mb.event(kept).expect("the orphan stands");
+    assert_ne!(e.calendar, 40, "the number a mirror stands under is no place for repaired appointments: {:?}", e.calendar);
+    assert!(mb.calendar(e.calendar).is_some(), "the orphan lands in a calendar of the mailbox's own");
+}

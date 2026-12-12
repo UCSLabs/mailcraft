@@ -895,6 +895,18 @@ impl<E: HttpExchange> Run<'_, E> {
                     if !(download.complete
                         || (download.events.len() > old.events.len() && old.events.iter().all(|held| fresh.contains(held.id.as_str()))))
                     {
+                        // (The retry's list may not stand for the stretch, but a series its
+                        // by-name probe confirmed gone stands on its own: that is the server
+                        // saying the series is gone, whatever else the retry couldn't read
+                        // (#1270 review).)
+                        for said in &download.gone {
+                            if old.events.iter().any(|held| held.id == *said) {
+                                old.events.retain(|held| held.id != *said);
+                                if !old.gone.iter().any(|kept| kept == said) {
+                                    old.gone.push(said.clone());
+                                }
+                            }
+                        }
                         continue;
                     }
                     // (A confirmed removal the retry says nothing about stands: the retry ran
@@ -1023,6 +1035,10 @@ impl<E: HttpExchange> Run<'_, E> {
             // (By what the server listed, read or not: a contact that can't be read is neither
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
+                // (A terminal page whose reported total promises entries past where the walk
+                // ended has entries no page brought: as in the public reader's rule, a listing
+                // missing entries may not say what became of what stands in it (#1270 review).)
+                capped |= page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX)));
                 listed = page.last && !capped;
                 break;
             }
@@ -1425,6 +1441,9 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut seen = std::collections::HashSet::new();
         let mut listed: Vec<String> = Vec::new();
         let mut reused: Vec<RemoteEvent> = if spent { std::mem::take(&mut read_already) } else { Vec::new() };
+        // (The reused copies by id: a repeat naming the same version scans the whole list on
+        // every overlapping page otherwise (#1270 review).)
+        let mut reused_at: std::collections::HashMap<String, usize> = reused.iter().enumerate().map(|(at, event)| (event.id.clone(), at)).collect();
         'pages: for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
             let find = directory::FindItems::new(folder.id.as_str(), 0, directory::MAX_PAGE).view(start, end);
@@ -1449,10 +1468,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // item is read again; one still on the unread list is read fresh anyway (#1365
                 // review).)
                 if !seen.insert(item.id.clone()) {
-                    let stale =
-                        reused.iter().position(|event| event.id == item.id && (item.change_key.is_empty() || event.change_key != item.change_key));
+                    let stale = reused_at
+                        .get(&item.id)
+                        .copied()
+                        .filter(|&at| item.change_key.is_empty() || reused.get(at).is_some_and(|held| held.change_key != item.change_key));
                     if let Some(at) = stale {
                         let held = reused.swap_remove(at);
+                        if let Some(moved) = reused.get(at) {
+                            reused_at.insert(moved.id.clone(), at);
+                        }
+                        reused_at.remove(&held.id);
                         room.give_back(std::slice::from_ref(&held));
                         if !listed.contains(&item.id) {
                             listed.push(item.id.clone());
@@ -1469,7 +1494,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 // was a moment ago, so it is read again.)
                 match read_already.iter().position(|event| event.id == item.id && !item.change_key.is_empty() && event.change_key == item.change_key)
                 {
-                    Some(at) => reused.push(read_already.swap_remove(at)),
+                    Some(at) => {
+                        let taken = read_already.swap_remove(at);
+                        reused_at.insert(taken.id.clone(), reused.len());
+                        reused.push(taken);
+                    }
                     None => listed.push(item.id),
                 }
             }
@@ -1547,8 +1576,19 @@ impl<E: HttpExchange> Run<'_, E> {
         // for the retry, the signal that this run is through with its room stays.)
         let mut kept: Vec<RemoteEvent> = Vec::new();
         let mut dropped: Vec<RemoteEvent> = Vec::new();
+        // (Ids whose stepped-aside master this read brought back from the view as a master:
+        // the newer version of the series the server has now, standing in the old copy's
+        // place (#1270 review).)
+        let mut replaced: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (at, event) in events.into_iter().enumerate() {
             if at < cut && event.kind != RemoteEventKind::SeriesMaster {
+                kept.push(event);
+            } else if at < cut && read_masters.contains(&event.id) {
+                // (The view's fetch of a master this read holds, still a master: the listing
+                // agreed the series stands and this is its newer version — dropping it would
+                // hand the merge the old rule the server just replaced. It stands in the
+                // stepped copy's place; that copy does not come back.)
+                replaced.insert(event.id.clone());
                 kept.push(event);
             } else {
                 if event.kind == RemoteEventKind::SeriesMaster && !read_masters.contains(&event.id) {
@@ -1574,15 +1614,23 @@ impl<E: HttpExchange> Run<'_, E> {
         // the place - the master stepped aside for it and does not come back - and the read
         // says it isn't whole until a listing settles which it is; the next read brings the
         // settled version (#1365 review).)
-        let turned: std::collections::HashSet<String> = kept.iter().map(|event| event.id.clone()).filter(|id| read_masters.contains(id)).collect();
+        let turned: std::collections::HashSet<String> = kept
+            .iter()
+            .filter(|event| event.kind != RemoteEventKind::SeriesMaster)
+            .map(|event| event.id.clone())
+            .filter(|id| read_masters.contains(id))
+            .collect();
         if !turned.is_empty() {
             download.complete = false;
         }
         // (A master whose copy didn't come stands again where the room still pays for it;
         // where the read's other copies took the room it stepped aside for, it waits for the
         // next read and the download says it isn't whole (#1365 review). One whose own answer
-        // said it is no longer a series stays down for good (#1270 review).)
-        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id) && !turned_kind.contains(&master.id)) {
+        // said it is no longer a series stays down for good, and one the view brought back as
+        // a newer master stands at that newer version (#1270 review).)
+        for master in
+            stepped.into_iter().filter(|master| !turned.contains(&master.id) && !turned_kind.contains(&master.id) && !replaced.contains(&master.id))
+        {
             if room.restore(&master) {
                 download.events.push(master);
             } else {

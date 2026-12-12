@@ -2220,3 +2220,39 @@ fn an_own_calendar_that_shares_a_picks_id_is_not_shown_for_it() {
     crate::cmd::public_folders::after_run(&mut s, &result(account, None, false), &[]);
     assert!(s.mailbox.calendars.iter().any(|c| c.id == 602 && !c.visible));
 }
+
+/// The table had no room for the calendar a run read of a shown pick: the pick comes back with
+/// the undo and the calendar doesn't — that isn't quietly missing. The undo names it: its
+/// appointments wait for a later read (#1270 review).
+#[test]
+fn a_pick_left_out_of_the_full_table_names_its_waiting_calendar() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![
+        PublicFolder { id: "pf-p".into(), name: "P".into(), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-q".into(), name: "Q".into(), kind: PublicFolderKind::Calendar },
+    ];
+    let public = |id: u64, remote: &str| Calendar {
+        id,
+        name: remote.to_owned(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: remote.into(), ..Default::default() },
+        ..Default::default()
+    };
+    // (Both sides share one full stretch of ordinary calendars: `out` adds the mirror of the
+    // first pick, `now` the one of the second — and neither leaves a place for it.)
+    let mut base = s.mailbox.clone();
+    while base.calendars.len() < crate::cmd::remote::MAX_CALENDARS - 1 {
+        let id = 1_000 + base.calendars.len() as u64;
+        base.calendars.push(Calendar { id, ..Default::default() });
+    }
+    let mut out = base.clone();
+    out.calendars.push(public(5_010, "pf-p"));
+    let mut now = base;
+    now.calendars.push(public(5_000, "pf-q"));
+    now.events.insert(893, std::sync::Arc::new(mailcraft_model::Event { id: 893, calendar: 5_000, ..Default::default() }));
+    assert!(crate::cmd::public_folders::staying_calendars(&out, &now, &crate::undo::Touched::default()).is_empty(), "the table offers no room");
+    let waiting = crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    assert!(out.calendars.iter().all(|c| c.origin.id != "pf-q"), "the mirror waits for a later read");
+    assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the cap stands");
+    assert_eq!(waiting, ["pf-q"], "the waiting pick is named, not silently empty-handed");
+}
