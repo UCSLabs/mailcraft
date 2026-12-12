@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{bad, deliver, done, fail, message_json, needs_message, select_after_removal, targets, targets_whole};
 use crate::list::{Row, listed, position, position_of};
-use crate::{CmdResult, CommandSpec, Session, p};
+use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -172,6 +172,8 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     let open = p::bool(v, "open") == Some(true);
     // (Asked first: a request that is refused leaves the list as it was, its conversation not opened.)
     let target = select_target(s, v)?;
+    // A click leaves no heading, on the row the keyboard came to as on any other (`afterRemoval`).
+    s.sel.heading = None;
     // A message of another folder that belongs to a conversation of the list in view (picked from
     // the reading pane's list of its messages): the conversation opens, as when the owner opens
     // it, to list that message under its row, and the list stays in the folder it is in; it
@@ -519,7 +521,9 @@ fn step(s: &mut Session, by: i64, v: &Value) -> CmdResult {
         None if by >= 0 => 0,
         None => end,
     };
-    land(s, &rows, i, extend(v))
+    let out = land(s, &rows, i, extend(v))?;
+    s.went(if by < 0 { AfterRemoval::Above } else { AfterRemoval::Below });
+    Ok(out)
 }
 
 fn next(s: &mut Session, v: &Value) -> CmdResult {
@@ -532,13 +536,17 @@ fn previous(s: &mut Session, v: &Value) -> CmdResult {
 
 fn first(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
-    land(s, &rows, 0, extend(v))
+    let out = land(s, &rows, 0, extend(v))?;
+    s.went(AfterRemoval::Above);
+    Ok(out)
 }
 
 fn last(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
     let Some(end) = rows.len().checked_sub(1) else { return done() };
-    land(s, &rows, end, extend(v))
+    let out = land(s, &rows, end, extend(v))?;
+    s.went(AfterRemoval::Below);
+    Ok(out)
 }
 
 /// A page: the rows the caller says fit, clamped to 1 to 10,000.
