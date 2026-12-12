@@ -513,8 +513,10 @@ impl GraphPlaces {
 /// assistant, the company's main number, a car number, three kinds of fax, and a callback, ISDN,
 /// primary, radio, telex and TTY number; one business, one
 /// home and one other postal address; one web page. A number whose label names one of those kinds
-/// takes that key; the rest follow Graph's rule, home first, the others as business numbers.
-/// What has no place stays on this computer ([`keep_ews_overflow`]).
+/// takes that key, and any later one of that kind has none, as Graph has no place for a second
+/// mobile (#2302): under another key it would come back with that key's label. The rest follow
+/// Graph's rule, home first, the others as business numbers. What has no place stays on this
+/// computer ([`keep_ews_overflow`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EwsPlaces {
     /// Each e-mail address that fits, and the key the server holds it under: `EmailAddress1` for
@@ -600,10 +602,11 @@ fn ews_phone_key(label: &str) -> Option<&'static str> {
 
 /// Exchange's places for `emails`, `phones`, `addresses` and `websites`: each address under the
 /// key its label names (work, home, other — the keys a read labels back the same way), the rest
-/// into the free keys in order; each number whose label names a kind the server has a key for — twice
-/// labelled, the first such number takes the key —, then the first two home numbers, the first
-/// other one, and the first two of the rest as business numbers; the first work (or business)
-/// address, the first home one, and the first of the others; the first web page.
+/// into the free keys in order; each number whose label names a kind the server has a key for — when
+/// more than one is so labelled, the first takes the key and any later one has no place —, then the
+/// first two home numbers, the first other one, and the first two of the rest as business numbers;
+/// the first work (or business) address, the first home one, and the first of the others; the
+/// first web page.
 pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAddress], websites: &[String]) -> EwsPlaces {
     let is = |label: &str, kinds: &[&str]| kinds.iter().any(|kind| label.trim().eq_ignore_ascii_case(kind));
     let filled = |list: &[Labeled]| {
@@ -623,6 +626,9 @@ pub fn ews_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalAdd
             claim(*at, key, &mut left, &mut taken);
         }
     }
+    // A later one of such a kind has no place (#2302): under a home, other or business key the
+    // server would give it back with that key's label, so it stays here, as Graph's second mobile.
+    left.retain(|(_, label)| ews_phone_key(label).is_none());
     for key in ["HomePhone", "HomePhone2"] {
         if let Some(at) = left.iter().position(|(_, label)| is(label, &["home"])).map(|at| left[at].0) {
             claim(at, key, &mut left, &mut taken);

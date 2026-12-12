@@ -452,3 +452,28 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
 }
+
+/// #2302: a second mobile or pager isn't sent as a business number — the server would give it back
+/// labelled "business". A new contact leaves it out; a change clears the business keys rather
+/// than put it there. It stays on this computer ([`mailcraft_model::contact_sync::keep_ews_overflow`]).
+#[test]
+fn a_second_mobile_or_pager_is_not_sent_as_a_business_number() {
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        phones: vec![
+            Labeled::new("mobile", "+1 555 0100"),
+            Labeled::new("mobile", "+1 555 0101"),
+            Labeled::new("pager", "+1 555 0102"),
+            Labeled::new("pager", "+1 555 0103"),
+        ],
+        ..Default::default()
+    };
+    let written = contact_item(&contact).write();
+    assert!(written.contains(r#"<t:Entry Key="MobilePhone">+1 555 0100</t:Entry>"#), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="Pager">+1 555 0102</t:Entry>"#), "{written}");
+    assert!(!written.contains("BusinessPhone") && !written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    let fields = [ContactField::Phones].into_iter().collect();
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    assert!(!written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
+    assert!(written.contains(r#"<t:Entry Key="BusinessPhone"/>"#), "the business key is cleared: {written}");
+}
