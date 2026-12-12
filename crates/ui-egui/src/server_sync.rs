@@ -70,6 +70,16 @@ impl MailApp {
         self.put_sync_question(account)
     }
 
+    /// The question an owner's own action brought (a meeting answer from a shared mailbox): a no
+    /// kept with the account doesn't hold it back, a not now in this run does (#1129 review).
+    pub(crate) fn ask_sync_for_action(&mut self, account: Id) -> bool {
+        if self.sync_declined.contains(&account) {
+            self.sync_not_now(account);
+            return false;
+        }
+        self.put_sync_question(account)
+    }
+
     /// File › Info's Ask again, and the Categories window's Allow: the question, whatever was
     /// answered before.
     pub(crate) fn ask_sync_again(&mut self, account: Id) -> bool {

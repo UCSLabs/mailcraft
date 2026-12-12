@@ -382,3 +382,19 @@ fn turning_the_question_back_on_lifts_this_runs_no_and_keeps_what_is_allowed() {
     app.tasks_tick_at(60_000.0);
     assert!(app.dialog.is_some());
 }
+
+/// A meeting answer the owner sent from a shared mailbox asks even after a kept no; a not now in
+/// this run still holds it back (#1129 review).
+#[test]
+fn an_owners_own_send_asks_past_a_kept_no_but_not_past_this_runs_not_now() {
+    let (mut app, owner, _, _) = window();
+    app.session.mailbox.account_mut(owner).unwrap().skip_sync_question = true;
+    assert!(!app.ask_sync(owner));
+    app.sync_declined.clear();
+    assert!(app.ask_sync_for_action(owner));
+    assert!(app.dialog.is_some());
+    app.dialog = None;
+    app.sync_declined.insert(owner);
+    assert!(!app.ask_sync_for_action(owner));
+    assert!(app.dialog.is_none());
+}
