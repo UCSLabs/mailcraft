@@ -232,8 +232,10 @@ fn signed_issuer(signature: &pgp::packet::Signature) -> Option<Fingerprint> {
     let ([created, issuer], []) = (config.hashed_subpackets.as_slice(), config.unhashed_subpackets.as_slice()) else {
         return None;
     };
+    // Not critical, and the length written the one way `seal` writes it.
+    let as_written = |p: &Subpacket| Subpacket::regular(p.data.clone()).is_ok_and(|r| r == *p);
     match (&created.data, &issuer.data) {
-        (SubpacketData::SignatureCreationTime(_), SubpacketData::IssuerFingerprint(fp)) if !created.is_critical && !issuer.is_critical => {
+        (SubpacketData::SignatureCreationTime(_), SubpacketData::IssuerFingerprint(fp)) if as_written(created) && as_written(issuer) => {
             Fingerprint::from_pgp(fp)
         }
         _ => None,

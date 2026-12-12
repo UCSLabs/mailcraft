@@ -135,9 +135,10 @@ pub(crate) struct Shape {
     pub user_id: Option<String>,
     pub revoke_key: bool,
     pub revoke_subkey: bool,
-    /// The subkey binding also says the subkey signs (with no back-signature).
     /// Signatures of this type have no creation time.
     pub undated: Option<SignatureType>,
+    /// The subkey's own creation time, if not the primary key's.
+    pub subkey_created: Option<u32>,
 }
 
 impl Shape {
@@ -152,6 +153,7 @@ impl Shape {
             revoke_key: false,
             revoke_subkey: false,
             undated: None,
+            subkey_created: None,
         }
     }
 }
@@ -180,7 +182,7 @@ pub(crate) fn build<R: RngCore + CryptoRng>(rng: &mut R, created: u32, shape: &S
     let mut made_subkeys = vec![];
     for sub in &shape.subkeys {
         let (public, secret) = sub.generate(&mut *rng).map_err(w)?;
-        let inner = PubKeyInner::new(KeyVersion::V6, sub.to_alg(), at, None, public).map_err(w)?;
+        let inner = PubKeyInner::new(KeyVersion::V6, sub.to_alg(), shape.subkey_created.map_or(at, Timestamp::from_secs), None, public).map_err(w)?;
         made_subkeys.push(pgp::packet::SecretSubkey::new(pgp::packet::PublicSubkey::from_inner(inner).map_err(w)?, secret).map_err(w)?);
     }
     let regular = |d: SubpacketData| Subpacket::regular(d).map_err(w);
@@ -268,6 +270,10 @@ pub fn check_public_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
         let key = SignedPublicKey::from_bytes(bytes).map_err(|_| KeyRefusal::Unreadable)?;
         same_bytes(&key, bytes)?;
         let subkey = key.public_subkeys.first().ok_or(KeyRefusal::SubkeyCount)?;
+        // Made together: a subkey dated otherwise (in the future, say) is one others may not use.
+        if subkey.key.created_at() != key.primary_key.created_at() {
+            return Err(KeyRefusal::SignatureContent);
+        }
         check_details(&key.details, &subkey.signatures, key.primary_key.created_at(), key.primary_key.fingerprint())?;
         key.verify_bindings().map_err(|_| KeyRefusal::BadSignature)?;
         let public = PublicKey::from_signed(key)?;
@@ -290,6 +296,10 @@ pub fn check_secret_key<R: RngCore + CryptoRng>(bytes: &[u8], expected: Option<&
         let key = SignedSecretKey::from_bytes(bytes).map_err(|_| KeyRefusal::Unreadable)?;
         same_bytes(&key, bytes)?;
         let subkey = key.secret_subkeys.first().ok_or(KeyRefusal::SubkeyCount)?;
+        // Made together: a subkey dated otherwise (in the future, say) is one others may not use.
+        if subkey.key.created_at() != key.primary_key.created_at() {
+            return Err(KeyRefusal::SignatureContent);
+        }
         check_details(&key.details, &subkey.signatures, key.primary_key.created_at(), key.primary_key.fingerprint())?;
         // The public half's bindings, exactly as `check_public_key` verifies them (rPGP checks a
         // signing-capable subkey's back-signature only there), so a secret key passes only if its

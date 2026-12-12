@@ -386,6 +386,9 @@ fn a_signature_that_says_anything_else_is_refused() {
     for typ in [SignatureType::Key, SignatureType::SubkeyBinding] {
         keys.push((format!("undated {typ:?}"), shaped(440, |s| s.undated = Some(typ))));
     }
+    for at in [1, CREATED + 1, u32::MAX] {
+        keys.push((format!("subkey made at {at}"), shaped(441, |s| s.subkey_created = Some(at))));
+    }
     for (what, key) in keys {
         assert_eq!(check_public_key(&public_bytes(&key), None, &mut rng(62)).unwrap_err(), KeyRefusal::SignatureContent, "{what}");
         assert_eq!(check_secret_key(&key.to_bytes().unwrap(), None, &mut rng(62)).unwrap_err(), KeyRefusal::SignatureContent, "{what}");

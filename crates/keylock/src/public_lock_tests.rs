@@ -37,9 +37,12 @@ fn created() -> SubpacketData {
 
 /// The same, with these hashed subpackets and these unhashed ones.
 fn signed_with(t: &Three, head: &[u8], message: &[u8], hashed: Vec<SubpacketData>, unhashed: Vec<SubpacketData>) -> Vec<u8> {
+    let regular = |all: Vec<SubpacketData>| all.into_iter().map(|d| Subpacket::regular(d).unwrap()).collect();
+    signed_raw(t, head, message, regular(hashed), regular(unhashed))
+}
+
+fn signed_raw(t: &Three, head: &[u8], message: &[u8], hashed: Vec<Subpacket>, unhashed: Vec<Subpacket>) -> Vec<u8> {
     let bound = bound_bytes(head, message);
-    let hashed = hashed.into_iter().map(|d| Subpacket::regular(d).unwrap()).collect();
-    let unhashed = unhashed.into_iter().map(|d| Subpacket::regular(d).unwrap()).collect();
     let sig = DetachedSignature::sign_binary_data_with_subpackets(
         rng(314),
         &t.signer.key.primary_key,
@@ -242,6 +245,19 @@ fn only_a_canonical_signature_opens() {
     ] {
         let lock = signed_with(&t, head, message, hashed.clone(), unhashed.clone());
         assert_eq!(open(&lock, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap_err(), Error::LockSignature, "{hashed:?} {unhashed:?}");
+    }
+    // The right two, but one marked critical, or with its length written in five octets.
+    for nth in [0, 1] {
+        for critical in [true, false] {
+            let mut hashed = [created(), ours.clone()].map(|d| Subpacket::regular(d).unwrap());
+            if critical {
+                hashed[nth].is_critical = true;
+            } else {
+                hashed[nth].len = pgp::packet::SubpacketLength::Five(hashed[nth].len.len() as u32);
+            }
+            let lock = signed_raw(&t, head, message, hashed.to_vec(), vec![]);
+            assert_eq!(open(&lock, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap_err(), Error::LockSignature, "{nth} {critical}");
+        }
     }
     // The stored lock's own signature with an octet more in its packet, which nobody signs.
     let at = head.len() + 4 + message_len;

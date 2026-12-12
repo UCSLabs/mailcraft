@@ -33,7 +33,7 @@ pub enum KeyRefusal {
     UserAttribute,
     #[error("the key could not be read")]
     Unreadable,
-    #[error("a signature on the key does not say exactly what a p1 key's says")]
+    #[error("a signature on the key, or the subkey's date, is not exactly what a p1 key has")]
     SignatureContent,
     #[error("a self-signature or the subkey binding does not verify")]
     BadSignature,
