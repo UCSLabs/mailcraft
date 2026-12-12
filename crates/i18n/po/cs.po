@@ -4688,7 +4688,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Zkopíruje verzi, platformu a konec vlastního záznamu MailCraftu pro vložení do hlášení o problému. Nejsou v něm žádné zprávy, adresy, hesla ani tokeny a nic se neodesílá."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Kopírovat do složky"

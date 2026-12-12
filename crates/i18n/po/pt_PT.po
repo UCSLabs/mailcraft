@@ -4685,7 +4685,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Copie a versão, a plataforma e o fim do registo próprio do MailCraft, para colar num relatório de problema. Não tem mensagem, endereço, palavra-passe ou token, e nada é enviado."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Copiar para Pasta"

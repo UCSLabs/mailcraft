@@ -4679,7 +4679,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Másold le a verziót, a platformot és a MailCraft saját rekordjának végét, hogy beleillessz egy hibajelentésbe. Nincs benne üzenet, cím, jelszó vagy zseton, és nincs küldve."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Másolás mappába"

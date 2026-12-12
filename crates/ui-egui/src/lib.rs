@@ -108,6 +108,8 @@ pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
 pub mod control;
+#[cfg(test)]
+mod copy_to_folder_tests;
 pub mod credits;
 pub mod data_removal;
 pub mod date_picker;

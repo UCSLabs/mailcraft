@@ -4684,7 +4684,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "ვერსიის, პლატფორმისა და MailCraft-ის საკუთარი ჟურნალის ბოლოს კოპირება პრობლემის მოხსენებაში ჩასასმელად. მასში არ არის წერილები, მისამართები, პაროლები ან ტოკენები, და არაფერი იგზავნება."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "საქაღალდეში კოპირება"

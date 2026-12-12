@@ -4474,7 +4474,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Version, Plattform und das Ende des MailCraft-eigenen Protokolls kopieren, um sie in einen Fehlerbericht einzufügen. Es enthält keine Nachricht, Adresse, Kennwort oder Token, und es wird nichts gesendet."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "In Ordner kopieren"

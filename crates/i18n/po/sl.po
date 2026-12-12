@@ -4697,7 +4697,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Kopira različico, platformo in konec lastnega dnevnika MailCraft za lepljenje v poročilo o težavi. V njem ni sporočila, naslova, gesla ali žetona in nič se ne pošlje."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Copy to Folder"
 msgstr "Kopiraj v mapo"

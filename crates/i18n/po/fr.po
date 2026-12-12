@@ -4330,7 +4330,7 @@ msgid "Copy the version, the platform and the end of MailCraft's own record, to 
 msgstr "Copier la version, la plateforme et la fin du journal de MailCraft, à coller dans un rapport de problème. Il ne contient aucun message, adresse, mot de passe ni jeton, et rien n'est envoyé."
 
 #. command label, interface
-#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Copy to Folder"
 msgstr "Copier dans un dossier"
 

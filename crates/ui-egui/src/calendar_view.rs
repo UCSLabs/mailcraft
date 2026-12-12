@@ -2850,12 +2850,6 @@ fn to_minute(t: DateTime) -> DateTime {
     DateTime::at_midnight(t.date).add_minutes(i64::from(t.minutes_of_day()))
 }
 
-/// The key that makes a drop a copy: Ctrl, and Option on a Mac (where Ctrl makes a click the
-/// right button's).
-fn copy_key(modifiers: egui::Modifiers) -> bool {
-    if cfg!(target_os = "macos") { modifiers.alt } else { modifiers.ctrl }
-}
-
 /// An event being dragged: to another time or day, by an edge to another length, with Ctrl held
 /// to be copied there, or with the right button to be asked which.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3138,10 +3132,7 @@ impl Frame {
         let scale = Scale::of(time_scale(&app.session));
         // Ctrl as the keyboard holds it, or as the button that was let go came with it (which
         // is all a script's drag says).
-        let copy = ui.input(|i| {
-            let let_go = |e: &egui::Event| matches!(e, egui::Event::PointerButton { pressed: false, modifiers, .. } if copy_key(*modifiers));
-            copy_key(i.modifiers) || i.events.iter().any(let_go)
-        });
+        let copy = crate::drag_pointer::copying(ui.ctx());
         // Escape gives the drag up, when it is the main window's (#406).
         let escape = crate::keys::escape(ui.ctx(), ui.layer_id());
         drag.cancelled |= escape;
@@ -5629,7 +5620,7 @@ mod tests {
     const MAC: bool = cfg!(target_os = "macos");
     /// The key of a shortcut on this system: Ctrl, or Command on a Mac.
     const CTRL: egui::Modifiers = egui::Modifiers { alt: false, ctrl: !MAC, shift: false, mac_cmd: MAC, command: true };
-    /// The key that makes a drag a copy on this system: Ctrl, or Option on a Mac ([`copy_key`]).
+    /// The key that makes a drag a copy on this system: Ctrl, or Option on a Mac ([`crate::drag_pointer::copy_key`]).
     const COPY: egui::Modifiers = if MAC { egui::Modifiers::ALT } else { CTRL };
 
     impl Rig {
