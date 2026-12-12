@@ -138,6 +138,9 @@ fn a_message_to_be_signed_without_a_usable_key_is_never_handed_out_unsigned() {
     let (mut s, a) = imap();
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Unreadable key", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    // Queued with no record of what Send decided (as a meeting's answer is, #2168): the account's
+    // setting as it is at the run holds.
+    s.mailbox.message_mut(id).unwrap().unsigned_at_send = false;
     let unreadable = SigningKey { format: SignatureFormat::Smime, fingerprint: "not a fingerprint".into(), label: "Ada".into() };
     for (signing, sign) in [
         // Always, with a key the file has spoiled.
@@ -237,6 +240,8 @@ fn a_message_held_unsigned_stays_to_be_signed_after_the_account_stops_signing() 
     s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Moved in", "account": a})).unwrap();
     let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
     assert!(s.mailbox.message(id).unwrap().sign_with.is_none(), "queued unsigned");
+    // As one moved in carries: no record of what Send decided (#2168).
+    s.mailbox.message_mut(id).unwrap().unsigned_at_send = false;
     key(&mut s, a, true);
     // The run signs it (Always) and can't.
     assert!(sync_request(&s, a).unwrap().outbox.iter().any(|m| m.id == id && m.sign_with.is_some()));
@@ -260,4 +265,170 @@ fn a_message_held_unsigned_stays_to_be_signed_after_the_account_stops_signing() 
     let email = s.mailbox.account(a).unwrap().email.clone();
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
     assert!(s.mailbox.message(id).unwrap().sign_with.is_none());
+}
+
+/// #2168: what Send decided is what goes. A message sent unsigned (its account's Always add a
+/// Digital signature off, Sign left alone) isn't signed because Always is turned on before
+/// Send/Receive takes it from the Outbox: not in that session, nor once the mailbox has been
+/// saved and opened again. Sign on in the message still wins over that record: never unsigned in
+/// doubt.
+#[test]
+fn a_message_sent_unsigned_isnt_signed_when_always_is_turned_on_before_it_goes() {
+    let (mut s, a) = imap();
+    key(&mut s, a, false);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Plain", "account": a})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    key(&mut s, a, true);
+    let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
+    assert!(m.sign_with.is_none(), "sent unsigned, it goes unsigned");
+    // Saved and opened again, as a restart does.
+    let dir = crate::import_pst_memory_tests::Temp::new("sign-decided-at-send");
+    crate::store::save(&dir.mailbox(), &s.mailbox).unwrap();
+    let mut back = Session::new(crate::store::open(&dir.mailbox()).unwrap().mailbox);
+    assert!(back.mailbox.account(a).unwrap().signing.always);
+    let m = sync_request(&back, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
+    assert!(m.sign_with.is_none(), "still unsigned after a restart");
+    // A file that says both Sign on and unsigned at Send: Sign on holds.
+    let kept = back.mailbox.message_mut(id).unwrap();
+    assert!(kept.unsigned_at_send, "the record is kept in the file");
+    kept.sign = Some(true);
+    let m = sync_request(&back, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
+    assert_eq!(m.sign_with.map(|k| k.fingerprint), Some(FP.to_ascii_uppercase()), "Sign on wins over the record");
+}
+
+/// #2168: so for a Microsoft account, whose run hands out its Outbox otherwise.
+#[test]
+fn a_microsoft_accounts_message_sent_unsigned_isnt_signed_when_always_is_turned_on() {
+    let mut s = Session::empty();
+    let a = s.run("account.add", &json!({"email": "ada@contoso.example", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+    key(&mut s, a, false);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Plain", "account": a})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    key(&mut s, a, true);
+    let up = crate::cmd::graph_send::sends(&s, a).into_iter().find(|up| up.message == id).unwrap();
+    assert!(up.mime.as_ref().is_none_or(|m| m.sign_with.is_none()), "sent unsigned, it goes unsigned");
+}
+
+/// #2168: a message Send queued unsigned that its run holds (here as one it couldn't Encrypt)
+/// isn't given a signing requirement by Always turned on since, and Send Again sends it
+/// unsigned, as it was decided.
+#[test]
+fn a_message_sent_unsigned_and_held_isnt_signed_by_always_turned_on_since() {
+    let (mut s, a) = imap();
+    key(&mut s, a, false);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Rota", "account": a})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    key(&mut s, a, true);
+    let unsigned = vec![Unsigned { message: id, why: "the key holder didn't answer".into(), encrypting: true }];
+    let email = s.mailbox.account(a).unwrap().email.clone();
+    s.run("sync.apply", &json!({"result": SyncResult { account: a, email, unsigned, ..Default::default() }})).unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.held.is_empty(), "held");
+    assert!(m.sign_with.is_none(), "no signing requirement it didn't have");
+    s.run("mail.sendAgain", &json!({"id": id})).unwrap();
+    let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == id).unwrap();
+    assert!(m.sign_with.is_none(), "Send Again sends it as Send decided");
+}
+
+/// #2168, the other way round (as before): what Send decided to sign, by Always or by Sign on,
+/// goes signed though Always is turned off and the key taken away before it goes.
+#[test]
+fn a_message_sent_signed_stays_signed_when_always_is_turned_off_before_it_goes() {
+    let (mut s, a) = imap();
+    key(&mut s, a, true);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "By Always", "account": a})).unwrap();
+    let by_always = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setSigning", &json!({"account": a, "always": false})).unwrap();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "By Sign", "account": a})).unwrap();
+    s.run("compose.sign", &json!({"value": true})).unwrap();
+    let by_sign = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setSigning", &json!({"account": a, "key": null, "always": false})).unwrap();
+    let outbox = sync_request(&s, a).unwrap().outbox;
+    for id in [by_always, by_sign] {
+        let m = outbox.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(m.sign_with.as_ref().map(|k| k.fingerprint.clone()), Some(FP.to_ascii_uppercase()), "{}", m.subject);
+    }
+}
+
+/// #2168: a message in the Outbox that carries no record of what Send decided, as a build
+/// before this one kept it, follows Always as it is when it goes, as before; so does one moved
+/// out of the Outbox and back in, which Send Again sends.
+#[test]
+fn a_message_without_sends_decision_follows_always_when_it_goes() {
+    let (mut s, a) = imap();
+    key(&mut s, a, false);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Older", "account": a})).unwrap();
+    let older = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    // As the file of a build before #2168 has it: the message, and nothing of Send's decision.
+    let mut kept = serde_json::to_value(s.mailbox.message(older).unwrap()).unwrap();
+    kept.as_object_mut().unwrap().remove("unsignedAtSend");
+    *s.mailbox.message_mut(older).unwrap() = serde_json::from_value(kept).unwrap();
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Moved", "account": a})).unwrap();
+    let moved = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let (inbox, outbox) = (s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap(), s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap());
+    s.run("mail.move", &json!({"ids": [moved], "folder": inbox})).unwrap();
+    s.run("mail.move", &json!({"ids": [moved], "folder": outbox})).unwrap();
+    s.run("mail.sendAgain", &json!({"id": moved})).unwrap();
+    key(&mut s, a, true);
+    let queue = sync_request(&s, a).unwrap().outbox;
+    for id in [older, moved] {
+        let m = queue.iter().find(|m| m.id == id).unwrap();
+        assert!(m.sign_with.is_some(), "{}: the account's Always", m.subject);
+    }
+}
+
+/// What #2168 leaves as it was: mail queued otherwise than by Send (a meeting's answer, an item
+/// of a calendar kept here forwarded as mail; so too a reaction and an unsubscribe by mail) gets
+/// no decision when it is queued, neither a key nor the record Send makes, so it still follows
+/// Always as it is when it goes. This pins only that the record is Send's alone; deciding these
+/// when they are queued would be a change of its own, and would change this test.
+#[test]
+fn mail_queued_otherwise_than_by_send_still_follows_always_as_it_is_when_it_goes() {
+    use mailcraft_model::{Address, Attachment, Message};
+    let now = 1_791_993_600; // Wednesday 2026-10-14, 16:00 UTC.
+    let mut s = Session::at(crate::sample::mailbox(now, 0), now, 0);
+    let review = s.mailbox.events.values().find(|e| e.title.starts_with("Design review")).map(|e| e.id).unwrap();
+    let a = s.run("account.add", &json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    key(&mut s, a, false);
+    // Bo's invitation to a meeting tomorrow, answered by mail.
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-rota\r\nSUMMARY:Rota\r\n\
+               DTSTART:20261015T140000Z\r\nDTEND:20261015T150000Z\r\nORGANIZER;CN=Bo Marsh:mailto:bo@lumen.example\r\n\
+               ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;CN=Ada:mailto:ada@mail.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let invitation = s
+        .mailbox
+        .add_message(Message {
+            folder: s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap(),
+            message_id: "rota@lumen.example".into(),
+            from: Address::new("Bo Marsh", "bo@lumen.example"),
+            to: vec![Address::new("Ada", "ada@mail.example")],
+            subject: "Rota".into(),
+            attachments: vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())],
+            ..Default::default()
+        })
+        .unwrap();
+    s.run("calendar.respond", &json!({"message": invitation, "response": "accept", "send": true})).unwrap();
+    s.run("calendar.forward", &json!({"id": review, "to": "dana@lumen.example", "send": true})).unwrap();
+    key(&mut s, a, true);
+    let outbox = sync_request(&s, a).unwrap().outbox;
+    assert_eq!(outbox.len(), 2, "the answer and the forward");
+    for m in &outbox {
+        assert!(m.sign_with.is_some(), "{}: the account's Always", m.subject);
+    }
+}
+
+/// #2168: a message Send queued, taken back to be written again (Undo Send, Cancel Send, Open
+/// Draft), has Sign as the owner left it: not the decision made at that Send. Left alone, it
+/// follows the account's Always again, and the next Send decides.
+#[test]
+fn a_message_taken_back_from_the_outbox_has_sign_as_the_owner_left_it() {
+    let (mut s, a) = imap();
+    key(&mut s, a, false);
+    s.run("mail.new", &json!({"to": "maya@lumen.example", "subject": "Again", "account": a})).unwrap();
+    let id = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    s.run("mail.editDraft", &json!({"id": id})).unwrap();
+    assert_eq!(s.compose.as_ref().unwrap().sign, None, "left to the account's setting");
+    key(&mut s, a, true);
+    let again = s.run("compose.send", &json!({})).unwrap()["id"].as_u64().unwrap();
+    let m = sync_request(&s, a).unwrap().outbox.into_iter().find(|m| m.id == again).unwrap();
+    assert!(m.sign_with.is_some(), "Always, as it is at this Send");
 }

@@ -581,7 +581,9 @@ pub struct Message {
     #[serde(skip_serializing_if = "is_false")]
     pub sending: bool,
     /// Sign (#30 R16a), as the owner set it for this message: `None` while they haven't, and
-    /// the account's Always add a Digital signature holds. Kept with a draft.
+    /// the account's Always add a Digital signature holds (for a message Send queued, as that
+    /// setting was at Send: [`Message::sign_with`], [`Message::unsigned_at_send`]). Kept with a
+    /// draft, and given back as it was when a queued message is taken back to be written again.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign: Option<bool>,
     /// For a message queued to be sent: the key it is to be Digitally signed with (#30 R19),
@@ -589,6 +591,15 @@ pub struct Message {
     /// goes), and nothing sends it unsigned. `None` for every other message.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub sign_with: Option<crate::signing::SigningKey>,
+    /// For a message Send queued unsigned with Sign left to its account's setting (#2168): it
+    /// goes unsigned, as was decided then, though Always add a Digital signature is turned on
+    /// before it goes. Kept apart from [`Message::sign`], which stays the owner's own choice.
+    /// Dropped when the message is moved, copied or put back after a move another account refused
+    /// (Undo Send and Cancel Send move it to Drafts): a message put in an Outbox otherwise, and
+    /// one queued by a build before this, follow the account's setting as it is when they go.
+    /// False for mail Send didn't queue.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unsigned_at_send: bool,
     /// Encrypt (#30 R16a), as the owner set it for this message: `None` while they haven't, and
     /// the account's Encrypt when every recipient has a key holds. A reply to an Encrypted message
     /// is begun with it on. Kept with a draft.

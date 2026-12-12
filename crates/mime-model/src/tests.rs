@@ -585,6 +585,7 @@ fn message() -> impl Strategy<Value = Message> {
             sending: false,
             sign: None,
             sign_with: None,
+            unsigned_at_send: false,
             encrypt: None,
             encrypt_with: None,
             blind_copies: Vec::new(),
