@@ -98,9 +98,11 @@ const MAX_PORT_TRIES: usize = 8;
 const MAX_TOKEN: usize = 16 * 1024;
 /// How long the token endpoint has to be reached, and to answer.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(20);
-/// How long an access token is taken to last when the server doesn't say, and the longest it is believed to.
+/// How long an access token is taken to last when the server doesn't say, and the longest it is
+/// believed to: a day from when it was issued, whatever the server says (one that claims longer
+/// is renewed sooner, #2633).
 const DEFAULT_LIFETIME: i64 = 3_600;
-const MAX_LIFETIME: i64 = 7 * 24 * 3_600;
+const MAX_LIFETIME: i64 = 24 * 3_600;
 /// The life a token is taken to have when the provider says it has none at all (0, or less):
 /// used as it comes, never renewed again and again before anything is done with it (seconds).
 /// A life it does say is kept as said, however short (#1844 review): a short token is kept fresh
@@ -1725,7 +1727,7 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
         Some(Value::String(s)) => s.trim().parse::<i64>().ok(),
         _ => None,
     };
-    // (Its life as the provider said it, up to a week; one said to be none at all, a minute.)
+    // (Its life as the provider said it, up to a day; one said to be none at all, a minute.)
     let lifetime = match lifetime {
         Some(seconds) if seconds > 0 => seconds.min(MAX_LIFETIME),
         Some(_) => MIN_LIFETIME,

@@ -4369,13 +4369,13 @@ impl Mailbox {
 
     /// Whether what message `id`'s body shows may be worked out for the rules now: the first body
     /// of a period whatever it costs, else one whose most it can cost (its HTML read in every look
-    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`) fits in what is left. Its HTML may be kept
-    /// on disk: the bytes it has there count.
+    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk) fits
+    /// in what is left.
     pub fn rules_may_read(&self, id: Id) -> bool {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        work.fresh || most <= work.left
+        work.fresh || most.saturating_add(m.kept_body_bytes().unwrap_or(0)) <= work.left
     }
 
     /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:

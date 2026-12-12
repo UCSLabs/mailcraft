@@ -17,7 +17,9 @@
 //! the search has looked through every folder, so that it never takes one the search will hide.
 //!
 //! The dialog moves the selection and nothing else: it takes no ids, so that whoever opens it (an
-//! agent may, through `ui.dialog`) can't have the owner move messages they didn't select.
+//! agent may, through `ui.dialog`) can't have the owner move messages they didn't select. Only
+//! Senders' Move All, which has selected the messages it moves, pins them ([`MoveItems::only`]):
+//! a selected conversation's row stands for all of its messages, the other senders' too.
 
 use egui::Ui;
 
@@ -37,6 +39,8 @@ pub struct MoveItems {
     /// Every account's folders, as trees, read once when the dialog opened.
     tree: Box<FolderTree>,
     error: String,
+    /// The messages moved, when they are pinned ([`MoveItems::only`]); else the selection.
+    ids: Option<Vec<Id>>,
 }
 
 /// What the dialog did in a frame.
@@ -62,7 +66,13 @@ impl MoveItems {
             copy,
             tree: Box::new(FolderTree::new(rows, Opened::Down(Some(app.session.view.folder)), None, fixed)),
             error: String::new(),
+            ids: None,
         })
+    }
+
+    /// Moves exactly `ids` (those selected), never what a selected conversation's row stands for.
+    pub(crate) fn only(&mut self, ids: Vec<Id>) {
+        self.ids = Some(ids);
     }
 
     /// The dialog's name, as `ui.dialog` takes it.
@@ -109,7 +119,11 @@ impl MoveItems {
     /// still looking through the folders (the folder marked may be one it will hide).
     pub fn command(&self) -> Option<(&'static str, Value)> {
         let folder = self.tree.marked()?;
-        Some((if self.copy { "mail.copy" } else { "mail.move" }, json!({"folder": folder})))
+        let params = match &self.ids {
+            Some(ids) => json!({"folder": folder, "ids": ids}),
+            None => json!({"folder": folder}),
+        };
+        Some((if self.copy { "mail.copy" } else { "mail.move" }, params))
     }
 
     /// Runs the command with the folder marked: the dialog closes when it is done, and says why when

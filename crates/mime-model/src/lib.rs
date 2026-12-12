@@ -165,7 +165,7 @@ fn unmarked(m: mime::Message) -> Message {
         hidden_text,
         attachments: attachments
             .into_iter()
-            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, kept: None })
+            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, ..Default::default() })
             .collect(),
         read,
         flag: match flag {

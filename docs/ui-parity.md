@@ -121,10 +121,12 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | #2342: a message's window has Archive and Move to Folder, closing after successful filing and wrapping at narrow widths |
 | 2026-12-07 | patch | #2433: right-to-left: File pages and Folder Properties named by what is mirrored |
 | 2026-12-06 | minor | #2257: Rules: Create Rule… on a message's right-click menu and in Home › Rules, offering the message's sender, subject and the address it was sent to as conditions to tick |
 | 2026-12-05 | minor | #2369: Tasks shows the To-Do List, the tasks and the flagged messages together (every account's under All accounts; a shared mailbox's are left out), or the tasks alone; a message is ticked off with Mark Complete and taken off with Clear Flag, through Mail's flag commands; Next Week among the due-date groups |
 | 2026-12-05 | minor | #775: File › Info says which account is the default one, and Set as default chooses another |
+| 2026-12-04 | minor | Send/Receive Progress: an Exchange server account's folder on screen is read by itself after the selection settles, and first after the Inbox in a Send/Receive |
 | 2026-12-04 | patch | #2340: the desktop main window remembers its size across launches at every interface scale. |
 | 2026-12-03 | patch | #2110: a reply too long for the server is refused with the reason, never cut |
 | 2026-12-03 | minor | #1420: a right click on a shown picture offers Save Picture As… (`mail.savePicture`) |
@@ -134,6 +136,8 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-11-30 | patch | #2159: an unsuccessful IMAP authentication retry retains the first refusal and asks before another Send/Receive can reuse that password |
 | 2026-11-30 | patch | #2001: Message list: over a completed message, the quick action keeps its check mark, and a click clears it |
 | 2026-11-29 | minor | #2110: the Backstage row says File › Info › Automatic Replies is there for Exchange server accounts too |
+| 2026-11-28 | minor | #1757: Reading pane: a message is marked read at once or after some seconds, as File › Options › Mail says |
+| 2026-11-28 | minor | #1604: Message list: after Archive, Delete or Move, the row below or, as File › Options › Mail says, the row above |
 | 2026-11-28 | minor | #2022: Reading pane: Space and Shift+Space page it from the message list too |
 | 2026-11-28 | minor | European Portuguese as a preview language (Português europeu (pré-visualização)). |
 | 2026-11-28 | patch | #2062: desktop IMAP first-refusal retry retains the password during a bounded authentication-only reconnect; persistent refusal follows the existing prompt |
@@ -201,6 +205,7 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 | 2026-11-08 | minor | #797: the composer's From lists, under each IMAP account, the other addresses it sends from (Account Settings › Other addresses you send from); a reply, Reply All or forward is from the address the original was sent to |
 | 2026-11-08 | minor | #893: each account can have a colour (Account Settings › Colour; a new account gets one of the palette's that no other has): a dot after its name in the folder pane, and a stripe down the left edge of its mail's rows in a search of All Mailboxes |
 | 2026-11-07 | minor | #873: Module bar: a message dropped on Calendar, Tasks or People opens a new appointment, task or contact filled in from it |
+| 2026-11-05 | minor | #580 part 3: File › Signatures has the Message tab's Basic Text buttons and Highlight, drawn from the ribbon's own list, and the keyboard stays in the signature after a click; each is named for a screen reader as the ribbon's buttons are |
 | 2026-11-05 | minor | #653: File › Info and Account Settings: the Mail to keep offline slider for IMAP accounts |
 | 2026-11-05 | minor | #580 part 2: Align Left, Center and Align Right in the Basic Text group and in Format Text's Paragraph group, and Ctrl+L/E/R while the body or a signature has the keyboard (the browser keeps those keys); the editor draws an aligned line, its pictures included, as it is sent, and a picture on a centred line is sized about its middle by any corner |
 | 2026-11-05 | minor | #580: paragraphs aligned left, centred or right in a message and a signature (`format.align`); list items stay left; a blank line's alignment is not kept; not in the Commands list |

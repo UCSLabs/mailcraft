@@ -115,6 +115,9 @@ pub struct Attachment {
     /// Shown inside the body rather than in the attachment list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inline: bool,
+    /// The saved classification of a calendar part while its bytes are kept outside memory.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub meeting_when_kept: bool,
     /// The bytes, when they are in memory. Empty for a file that is kept outside (`kept`) until
     /// something asks for it.
     #[serde(with = "crate::b64")]
@@ -128,7 +131,7 @@ pub struct Attachment {
 
 impl Attachment {
     pub fn new(name: impl Into<String>, mime: impl Into<String>, data: Vec<u8>) -> Attachment {
-        Attachment { name: name.into(), mime: mime.into(), content_id: String::new(), inline: false, data: Arc::new(data), kept: None }
+        Attachment { name: name.into(), mime: mime.into(), data: Arc::new(data), ..Default::default() }
     }
 
     /// Whether it is a calendar part (an invitation, an answer to one).
@@ -979,6 +982,17 @@ impl Message {
                     || (k.html.is_some() && self.body.html.is_none())
                     || (k.hidden.is_some() && self.hidden_text.is_empty()))
         })
+    }
+
+    /// How many bytes loading a kept body would bring in, if it still needs to be read.
+    pub fn kept_body_bytes(&self) -> Option<u64> {
+        let kept = self.kept.as_deref().filter(|_| self.body_is_kept())?;
+        let parts = [
+            kept.text.filter(|_| self.body.text.is_empty()),
+            kept.html.filter(|_| self.body.html.is_none()),
+            kept.hidden.filter(|_| self.hidden_text.is_empty()),
+        ];
+        Some(parts.into_iter().flatten().fold(0u64, |sum, part| sum.saturating_add(part.len)))
     }
 
     /// Whether everything of the message is in memory: its body and every attachment.

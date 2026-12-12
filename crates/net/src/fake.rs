@@ -465,6 +465,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) offer_starttls: bool,
     /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
     pub(crate) offer_dsn: bool,
+    /// Refuse any EHLO or HELO that names a host rather than an address literal (`550 Bad HELO`, #2632).
+    pub(crate) refuse_named_hello: bool,
     /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
     /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
@@ -1281,7 +1283,10 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
         let upper = line.to_ascii_uppercase();
         let mut world = shared.lock().unwrap();
         world.log.push(line.clone());
-        let reply = if upper.starts_with("EHLO") {
+        let greeting = upper.strip_prefix("EHLO ").or_else(|| upper.strip_prefix("HELO "));
+        let reply = if world.refuse_named_hello && greeting.is_some_and(|name| !name.starts_with('[')) {
+            "550 Bad HELO - Host impersonating domain name".to_string()
+        } else if upper.starts_with("EHLO") {
             let mut mechanisms: Vec<&str> = Vec::new();
             if world.auth {
                 mechanisms.extend(["PLAIN", "LOGIN"]);

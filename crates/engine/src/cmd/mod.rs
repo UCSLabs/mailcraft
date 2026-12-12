@@ -472,14 +472,22 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         if !s.mailbox.rules_may_read(id) {
             continue;
         }
-        let Some((account, alert, kept)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.body_is_kept())) else {
+        let Some((account, alert, load_bytes)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.kept_body_bytes())) else {
             continue;
         };
-        // (One that can't be brought in now waits on.)
-        if kept && s.load_where(id, |_| false).is_err() {
+        let loaded = load_bytes.is_none() || s.load_where(id, |_| false).is_ok();
+        if loaded {
+            s.mailbox.run_rules_due(id, &clock);
+        }
+        // The disk read counts even if it failed or no rule read the text. Charge it after the
+        // rules have run so the first message still has its turn whatever its body costs.
+        if let (Some(bytes), Some(work)) = (load_bytes, &mut s.mailbox.rule_work) {
+            work.left = work.left.saturating_sub(bytes);
+            work.fresh &= bytes == 0;
+        }
+        if !loaded {
             continue;
         }
-        s.mailbox.run_rules_due(id, &clock);
         let now = s.mailbox.message(id);
         ran |= now.is_none_or(|m| m.rules_waiting.is_none());
         moved |= now.is_none_or(|m| m.account != account);

@@ -146,7 +146,7 @@ pub(crate) fn open_smtp_configured<'a>(
     // literal, so the greeting itself names nothing of the owner's in the clear; RFC 3207 has the
     // client greet again after STARTTLS.
     let name = client_name(account);
-    let mut offered = smtp.hello(if server.security == Security::Tls { name.as_str() } else { CLIENT_LITERAL })?;
+    let mut offered = greet(&mut smtp, if server.security == Security::Tls { name.as_str() } else { CLIENT_LITERAL })?;
     if server.security == Security::StartTls {
         // Never carry on in the clear when encryption was asked for.
         if !offered.starttls {
@@ -154,7 +154,7 @@ pub(crate) fn open_smtp_configured<'a>(
         }
         let plain = smtp.starttls()?;
         smtp = Smtp::resume(transport::upgrade(plain, &host)?);
-        offered = smtp.hello(&name)?;
+        offered = greet(&mut smtp, &name)?;
     }
     if require_password {
         if secret.is_empty() || user.is_empty() {
@@ -181,6 +181,16 @@ pub(crate) fn open_smtp_configured<'a>(
     Ok(smtp)
 }
 
+/// Greet the server as `name`. A server that refuses a name for the account's own domain
+/// ("550 Bad HELO - Host impersonating domain name", #2632) is greeted with [`CLIENT_LITERAL`]
+/// instead, which names nothing; the refusal it gave first is what the owner sees if that fails too.
+fn greet<S: std::io::Read + std::io::Write>(smtp: &mut Smtp<S>, name: &str) -> Result<mailcraft_proto::smtp::Extensions, ProtoError> {
+    match smtp.hello(name) {
+        Err(first @ ProtoError::Rejected(_)) if name != CLIENT_LITERAL => smtp.hello(CLIENT_LITERAL).map_err(|_| first),
+        other => other,
+    }
+}
+
 /// What the client calls itself in EHLO once the connection is encrypted: the domain of the
 /// account's address (`example.org`), and nothing about this machine. Some hosts' filters throw
 /// away mail from a client that greets with `[127.0.0.1]` after taking it (the `fightspamHG`
@@ -188,7 +198,8 @@ pub(crate) fn open_smtp_configured<'a>(
 /// learns it from the sign-in or `MAIL FROM` as well, but not from a relay account sending from
 /// an address on another domain, so it goes only inside TLS, to the server the owner chose. An
 /// address whose domain isn't a plain host name of two labels or more (`localhost`, a number,
-/// non-ASCII, too long) gives [`CLIENT_LITERAL`] instead.
+/// non-ASCII, too long) gives [`CLIENT_LITERAL`] instead, and so does a server that refuses the
+/// domain as a name for this client ([`greet`]).
 pub(crate) fn client_name(account: &Account) -> String {
     let domain = account.email.trim().rsplit_once('@').map_or("", |(_, domain)| domain);
     // One final dot is the root (`example.org.`); more than one is no host name.

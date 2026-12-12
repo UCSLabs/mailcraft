@@ -97,8 +97,7 @@ struct CategoryStep {
 }
 
 impl Touched {
-    /// The message `id` as the change left it, when it noted one: for letting go of its content.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The message `id` as the change left it, when it noted one, for updating its stored content.
     pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
         self.messages.get_mut(&id).and_then(Option::as_mut)
     }

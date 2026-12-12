@@ -138,3 +138,17 @@ fn a_message_from_another_sender_address_greets_with_the_account_own_domain() {
         assert_eq!(world.delivered[0].from, "support@product.example");
     });
 }
+
+#[test]
+fn a_server_that_refuses_the_domain_as_a_greeting_is_greeted_with_the_literal() {
+    // "550 Bad HELO - Host impersonating domain name" (#2632).
+    with_tls(|config| {
+        let smtp = Fake::smtp(SmtpWorld { tls: handshake(config), refuse_named_hello: true, ..smtp_world() });
+        assert_eq!(send(&over(Security::Tls, &smtp), PASSWORD, &hello()), Ok(()));
+        let world = smtp.world();
+        assert_eq!(world.log[..3], ["EHLO example.org", "HELO example.org", "EHLO [127.0.0.1]"]);
+        assert_eq!(world.delivered.len(), 1);
+    });
+    let smtp = Fake::smtp(SmtpWorld { refuse_named_hello: true, ..smtp_world() });
+    assert_eq!(test_account(&over(Security::None, &smtp), PASSWORD), Ok(()));
+}
