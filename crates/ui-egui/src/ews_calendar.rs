@@ -64,8 +64,38 @@ struct Job {
     /// The mailbox opening it started under: an answer for another mailbox is nobody's.
     opening: u64,
     stretch: (Timestamp, Timestamp),
+    /// The ids of the public calendars this read covers: a partial read of it only holds the
+    /// days back while those are still picked.
+    picks: Vec<String>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
+}
+
+/// A read that came in part: its stretch, how often in a row, when, the stretches that overlap
+/// it and were read whole since, and the public calendars the read covered.
+#[derive(Debug, Default)]
+struct PartialRead {
+    stretch: (Timestamp, Timestamp),
+    times: u32,
+    at: f64,
+    whole_since: Vec<(Timestamp, Timestamp)>,
+    /// The picked public calendars of the read that came in part: closing one of them changes
+    /// what a retry is for, and the old wait must not hold the account's own calendars back.
+    picks: Vec<String>,
+}
+
+impl PartialRead {
+    /// Whether `window` still waits for this read's retry at `now`.
+    fn holds(&self, window: (Timestamp, Timestamp), now: f64) -> bool {
+        // (Together: two reads that overlap may have the window whole between them.)
+        let mut since = self.whole_since.clone();
+        since.sort_unstable();
+        let read_to = since.into_iter().fold(window.0, |to, read| if read.0 <= to { to.max(read.1) } else { to });
+        self.stretch.0 <= window.0
+            && window.1 <= self.stretch.1
+            && read_to < window.1
+            && now - self.at < (FIRST_RETRY_MS * f64::from(1u32 << self.times.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS)
+    }
 }
 
 /// The job in flight, the stretches each account's calendar was read for and when, and the reads
@@ -75,6 +105,9 @@ pub(crate) struct EwsCalendar {
     job: Option<Job>,
     read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
     failures: HashMap<Id, (u32, f64)>,
+    /// The reads of each account that came in part (at most [`MAX_READ`]): only their days wait
+    /// before they are read again.
+    partial: HashMap<Id, Vec<PartialRead>>,
 }
 
 impl MailApp {
@@ -107,6 +140,19 @@ impl MailApp {
             .filter(|id| !self.jmap_refused.contains(id) && !self.ews_certificate.contains_key(id))
     }
 
+    /// The ids of the public calendars a calendar read of `account` would cover: the ones the
+    /// owner picked, as the request builder takes them ([`ews_directory_request`]).
+    fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
+        self.session.mailbox.accounts.iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
+            a.opened_public
+                .iter()
+                .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+                .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
+                .map(|picked| picked.id.clone())
+                .collect()
+        })
+    }
+
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.
     pub(crate) fn ews_calendar_tick_at(&mut self, now: f64) -> bool {
         if !self.session.driver.auto_sync() || self.services.ews_calendar.is_none() || self.ews_calendar.job.is_some() || self.offline() {
@@ -136,6 +182,15 @@ impl MailApp {
             if failures > 0 && now - at < patience {
                 continue;
             }
+            // (The public calendars a read of this account would cover: a partial read only
+            // holds the days back while the same ones are picked — closing the calendar that
+            // came in part must not leave the account's own calendars waiting for its retry
+            // (#1365 review). Taken from the mailbox, before the request is built: while a
+            // read holds, nothing is built at all (#1365 review).)
+            let picks = self.ews_calendar_picks(account);
+            if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
+                continue;
+            }
             // Nothing is asked for: without a password at hand, a Send/Receive asks for it first.
             let Some(secret) = self.ews_secret(account) else { continue };
             let Ok(request) = ews_directory_request(&self.session, account, Some(window.0), Some(window.1), Part::Calendar, true) else {
@@ -145,7 +200,7 @@ impl MailApp {
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
             let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, cancel, rx });
             return true;
         }
         false
@@ -161,6 +216,16 @@ impl MailApp {
 
     /// `account`'s calendar was read for `from..to` at `now` (a Send/Receive's stretch, or a job's).
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
+        // (Whoever read them: days now read whole wait for nothing any more.)
+        if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+            parts.retain(|part| !(from <= part.stretch.0 && part.stretch.1 <= to));
+            for part in parts.iter_mut().filter(|part| from < part.stretch.1 && part.stretch.0 < to) {
+                part.whole_since.push((from, to));
+                if part.whole_since.len() > MAX_READ {
+                    part.whole_since.remove(0);
+                }
+            }
+        }
         let read = self.ews_calendar.read.entry(account).or_default();
         read.retain(|(_, _, at)| now - at < FRESH_MS);
         read.push((from, to, now));
@@ -243,11 +308,15 @@ impl MailApp {
         if !result.signed_in_with.is_empty() {
             self.ews_signed_in.insert(account, result.signed_in_with.clone());
         }
+        // (A list or a calendar that came in part leaves the days to be read again.)
+        let mut part = result.calendars.as_ref().is_some_and(|list| !list.complete) || result.events.iter().any(|download| !download.complete);
         let mut came_whole = result.errors.is_empty() && result.busy_for.is_none();
         match apply_ews_directory(&mut self.session, &result) {
             Ok(said) => {
                 // (A calendar the merge refused is not read.)
                 came_whole &= said["refused"].as_u64() == Some(0);
+                // (Calendars the merge didn't take whole are read again, as after a part.)
+                part |= said["calendarsTaken"].as_bool() != Some(true);
                 let first = said["errors"].as_array().and_then(|all| all.iter().find_map(serde_json::Value::as_str)).map(str::to_string);
                 if let Some(first) = first {
                     log::warn!("ews calendar: the read of the days on screen said {} problem(s)", result.errors.len().max(1));
@@ -260,7 +329,18 @@ impl MailApp {
                 return;
             }
         }
-        if came_whole {
+        if came_whole && part {
+            self.ews_calendar.failures.remove(&account);
+            let parts = self.ews_calendar.partial.entry(account).or_default();
+            // (The wait of the same read: the same stretch with other public calendars picked
+            // is a different read and starts its own wait (#1365 review).)
+            let times = parts.iter().find(|part| part.stretch == job.stretch && part.picks == job.picks).map_or(0, |part| part.times);
+            parts.retain(|part| !(part.stretch == job.stretch && part.picks == job.picks));
+            parts.push(PartialRead { stretch: job.stretch, times: times.saturating_add(1), at: now, whole_since: Vec::new(), picks: job.picks });
+            if parts.len() > MAX_READ {
+                parts.remove(0);
+            }
+        } else if came_whole {
             self.ews_calendar.failures.remove(&account);
             self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
         } else {
@@ -287,9 +367,11 @@ pub(crate) fn read_stretch(result: &EwsDirectoryResult) -> Option<(Id, i64, i64)
     {
         return None;
     }
-    let from = result.events.iter().map(|download| download.from).min()?;
-    let to = result.events.iter().map(|download| download.to).max()?;
-    Some((result.account, from, to))
+    // (What every calendar was read for: a public folder's stretch is wider than the account's
+    // own (#1365 review).)
+    let from = result.events.iter().map(|download| download.from).max()?;
+    let to = result.events.iter().map(|download| download.to).min()?;
+    (to > from).then_some((result.account, from, to))
 }
 
 #[cfg(test)]

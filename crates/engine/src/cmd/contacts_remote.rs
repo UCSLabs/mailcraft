@@ -203,14 +203,77 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
 /// After an undo or a redo (`mailbox`, from the mailbox that was `now`): the contacts the step
 /// touched are as the step had them, and what their servers are told is worked out again from
 /// what the servers have now (so an undo after a change went up sends the opposite). Every other
-/// contact's note, and the folders, are as `now` has them.
+/// contact's note, and the folders, are as `now` has them — except a public book the restored
+/// mailbox shows while `now` doesn't: it stays with its pick, as far as the account's folder cap
+/// leaves room. A public book the step closes takes its contacts with it as a local-only
+/// removal; the step records that, so undoing the redo brings them back.
 ///
 /// A contact whose change can't be noted for want of room, or that is (or was) in a folder that
 /// may only be read now with nothing waiting for it, isn't undone: it stays as `now` has it, so
 /// nothing is undone here that its server isn't told of (a deletion included). How many weren't,
 /// for want of room and for a folder that may only be read.
 pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> (usize, usize) {
+    // (A public book whose pick this mailbox shows while `now` doesn't: the undo brought the
+    // pick back, and the folder a run made of the book stands with it — a shown public book is
+    // nobody's change to lose, and its contacts keep their link to the server through the table
+    // below (#1270 review).)
+    let reopened: Vec<(Id, String)> = mailbox
+        .accounts
+        .iter()
+        .flat_map(|a| {
+            let shown_now = now.account(a.id);
+            a.opened_public
+                .iter()
+                .filter(move |o| shown_now.is_none_or(|n| !n.opened_public.iter().any(|p| p.id == o.id)))
+                .map(move |o| (a.id, o.id.clone()))
+        })
+        .collect();
+    let books: Vec<ContactFolder> = if reopened.is_empty() {
+        Vec::new()
+    } else {
+        mailbox
+            .contact_folders
+            .iter()
+            .filter(|f| {
+                reopened.iter().any(|(acc, id)| f.account == *acc && f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.remote == *id)
+            })
+            .cloned()
+            .collect()
+    };
+    // (A public book `now` holds while the step's mailbox doesn't: this step closed it — redoing
+    // a close, or undoing an open. Only such a book takes its contacts as a local-only removal;
+    // a step that left the book open — undoing a rename in it — must keep reading from the
+    // server's copy, not treat the open book as closed (#1270 review).)
+    let reclosed: HashSet<(Id, String)> = now
+        .contact_folders
+        .iter()
+        .filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public)
+        .filter(|f| !mailbox.contact_folders.iter().any(|g| g.account == f.account && g.owner == f.owner && g.remote == f.remote))
+        .map(|f| (f.account, f.remote.clone()))
+        .collect();
     mailbox.contact_folders.clone_from(&now.contact_folders);
+    // (Cap: an account never holds more than [`mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS`]
+    // folders, not even for one swap — a Send/Receive after the close may have filled the last
+    // free slot with an own folder. A book with no room stays gone and its contacts go with it,
+    // as they do when a folder is closed; the pick stands, and the next run reads the book
+    // again once a slot frees (#1270 review).)
+    let mut restored: Vec<(Id, String)> = Vec::new();
+    let mut roomless: Vec<Id> = Vec::new();
+    for book in books {
+        let held = mailbox.contact_folders.iter().filter(|f| f.account == book.account).count();
+        if held >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
+            roomless.push(book.id);
+            continue;
+        }
+        restored.push((book.account, book.remote.clone()));
+        mailbox.contact_folders.push(book);
+    }
+    if !roomless.is_empty() {
+        let homeless: Vec<Id> = mailbox.contacts.iter().filter(|(_, c)| roomless.contains(&c.folder)).map(|(id, _)| *id).collect();
+        for id in homeless {
+            let _ = mailbox.remove_contact(id);
+        }
+    }
     // (The touched contacts' notes stay where they are and are worked out again in place, so
     // what was sent of them is remembered.)
     mailbox.contact_changes.clone_from(&now.contact_changes);
@@ -240,13 +303,32 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             }
         }
         // In a folder that may only be read now, with nothing waiting for it (which would be
-        // held, as any change there is): its server can't be told, so it stays as it is now.
+        // held, as any change there is): its server can't be told, so it stays as it is now. A
+        // reopened public book is no such case: the read-only mirror never carried a change and
+        // the server was never told of the close, so the contact comes back as it was (#1270
+        // review).
         let shut = |m: &Mailbox| m.contact(*id).is_some_and(|c| read_only(m, c));
+        let reopened_book = mailbox.contact(*id).is_some_and(|c| {
+            mailbox.contact_folder(c.folder).is_some_and(|f| {
+                f.owner == mailcraft_model::contact_sync::FolderOwner::Public
+                    && restored.iter().any(|(acc, rid)| f.account == *acc && f.remote == *rid)
+            })
+        });
+        // (Re-closing a public book — redoing the close, or undoing the open: its contacts go as
+        // a local-only removal. The server was never told of a public book's contacts, so none
+        // is noted and none is put back over the step's way; the step itself records the
+        // removal, so the next undo brings the contact back with the book (#1270 review).)
+        let reclosed_book = now.contact(*id).is_some_and(|c| {
+            now.contact_folder(c.folder)
+                .is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && reclosed.contains(&(f.account, f.remote.clone())))
+        });
         let differs = match (mailbox.contact(*id), now.contact(*id)) {
             (Some(a), Some(b)) => !ContactField::changed(b, a).is_empty(),
             (a, b) => a.is_some() != b.is_some(),
         };
-        if differs && (shut(mailbox) || shut(now)) && !not_sent(now, *id) {
+        if differs && reclosed_book {
+            // (Local-only: the contact stays as the redone mailbox has it.)
+        } else if differs && !reopened_book && (shut(mailbox) || shut(now)) && !not_sent(now, *id) {
             keep(mailbox, *id);
             read_only_kept += 1;
         } else if note_contact(mailbox, *id, server_copy(now, *id)).is_err() {

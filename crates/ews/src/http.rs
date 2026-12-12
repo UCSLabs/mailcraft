@@ -203,6 +203,15 @@ impl HttpRequest {
         self
     }
 
+    /// One header field more, held to the same rules as [`HttpRequest::new`]'s.
+    #[must_use]
+    pub(crate) fn field_added(mut self, name: &str, value: &str) -> Self {
+        if field_name(name).is_some() && self.headers.len() < MAX_FIELDS {
+            self.headers.push((name.to_owned(), value.chars().filter(|c| !c.is_control()).collect()));
+        }
+        self
+    }
+
     /// Marks the request as one that is never sent twice: when its answer is lost after it went
     /// out, the program must not send it again ([`TransportError::Lost`]).
     #[must_use]

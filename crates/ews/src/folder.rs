@@ -58,6 +58,9 @@ pub enum DistinguishedFolder {
     /// The archive's Inbox (`archiveinbox`): a later schema's name, which an older server doesn't
     /// know, so it is only ever asked for in a request of its own.
     ArchiveInbox,
+    /// The top of the organisation's public folders (`publicfoldersroot`), #1263. Never asked for
+    /// in a mailbox named by address.
+    PublicFoldersRoot,
 }
 
 impl DistinguishedFolder {
@@ -83,6 +86,7 @@ impl DistinguishedFolder {
             Self::ArchiveInbox => "archiveinbox",
             Self::Calendar => "calendar",
             Self::Contacts => "contacts",
+            Self::PublicFoldersRoot => "publicfoldersroot",
         }
     }
 }
@@ -288,7 +292,7 @@ fn read_folder(message: &Node) -> Result<FolderInfo, Error> {
 /// `msgfolderroot`), with the class and the rights of each.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FindFolder {
-    parent: DistinguishedFolder,
+    parent: Parent,
     mailbox: String,
     deep: bool,
     offset: u32,
@@ -301,6 +305,13 @@ impl std::fmt::Debug for FindFolder {
     }
 }
 
+/// The folder a listing is of: one with a name of its own, or one by the server's id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Parent {
+    Named(DistinguishedFolder),
+    Id(FolderId),
+}
+
 /// One page of a folder listing.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct FoldersPage {
@@ -308,9 +319,15 @@ pub struct FoldersPage {
     pub folders: Vec<FolderInfo>,
     /// There are no more folders after this page.
     pub last: bool,
+    /// The server said so itself: not said, or said otherwise, is not `ended`.
+    pub ended: bool,
     /// How many folders the server put in the page, read or not: what the next page starts
     /// after, and more than `folders` when one couldn't be read.
     pub listed: usize,
+    /// `TotalItemsInView` as the server said it: how many folders the whole view holds. A page
+    /// that names a view fuller than what it reached and claims to end it without bringing the
+    /// rest is not a trustworthy empty listing (#1270 review).
+    pub total: Option<u32>,
 }
 
 impl std::fmt::Debug for FoldersPage {
@@ -323,7 +340,13 @@ impl FindFolder {
     /// Lists the folders below `parent`: all of them when `deep`, else its own children, `max` at
     /// a time from `offset`.
     pub fn new(parent: DistinguishedFolder, deep: bool, offset: u32, max: u32) -> Self {
-        Self { parent, mailbox: String::new(), deep, offset, max: max.clamp(1, 1_000) }
+        Self { parent: Parent::Named(parent), mailbox: String::new(), deep, offset, max: max.clamp(1, 1_000) }
+    }
+
+    /// Lists the folders directly in the folder `parent` (by the server's id: a public folder),
+    /// `max` at a time from `offset`.
+    pub fn below(parent: &FolderId, offset: u32, max: u32) -> Self {
+        Self { parent: Parent::Id(parent.clone()), mailbox: String::new(), deep: false, offset, max: max.clamp(1, 1_000) }
     }
 
     /// Lists them in the mailbox at `address`.
@@ -344,10 +367,16 @@ impl FindFolder {
             .attr("MaxEntriesReturned", &self.max.to_string())
             .attr("Offset", &self.offset.to_string())
             .attr("BasePoint", "Beginning");
-        let mut parent = Element::new("t:DistinguishedFolderId").attr("Id", self.parent.as_str());
-        if !self.mailbox.is_empty() {
-            parent = parent.child(mailbox(&self.mailbox));
-        }
+        let parent = match &self.parent {
+            Parent::Named(named) => {
+                let mut parent = Element::new("t:DistinguishedFolderId").attr("Id", named.as_str());
+                if !self.mailbox.is_empty() && *named != DistinguishedFolder::PublicFoldersRoot {
+                    parent = parent.child(mailbox(&self.mailbox));
+                }
+                parent
+            }
+            Parent::Id(id) => Element::new("t:FolderId").attr("Id", id.as_str()),
+        };
         Element::new("m:FindFolder")
             .attr("Traversal", if self.deep { "Deep" } else { "Shallow" })
             .child(shape)
@@ -375,7 +404,16 @@ impl FindFolder {
                 }
             }
         }
-        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
+        // (An `xs:boolean`: "0" says there is more, as "false" does.)
+        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
+            let last = last.trim();
+            !(last.eq_ignore_ascii_case("false") || last == "0")
+        });
+        page.ended = root.attribute("IncludesLastItemInRange").is_some_and(|last| {
+            let last = last.trim();
+            last.eq_ignore_ascii_case("true") || last == "1"
+        });
         Ok(page)
     }
 }

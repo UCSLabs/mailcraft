@@ -319,3 +319,140 @@ fn a_stretch_that_came_in_part_is_not_read() {
     list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
     assert_eq!(read_stretch(&list), None);
 }
+
+/// A public folder's wider stretch doesn't count the account's own calendar as read for it.
+#[test]
+fn the_stretch_read_is_what_every_calendar_was_read_for() {
+    let mut result = found(&EwsDirectoryRequest { account: 7, email: ME.into(), from: 1_000, to: 2_000, ..Default::default() });
+    let mut wider = result.events[0].clone();
+    (wider.from, wider.to) = (100, 9_000);
+    result.events.push(wider);
+    assert_eq!(read_stretch(&result), Some((7, 1_000, 2_000)));
+    (result.events[1].from, result.events[1].to) = (3_000, 9_000);
+    assert_eq!(read_stretch(&result), None);
+}
+
+/// A read of the days on screen that came in part is not taken for read.
+#[test]
+fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.failures.contains_key(&account));
+    assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
+    // Other days don't wait for it.
+    for _ in 0..8 {
+        a.session.run("view.next", &serde_json::json!({})).unwrap();
+    }
+    assert!(a.ews_calendar_tick_at(3.0));
+    a.poll_ews_calendar(4.0);
+    // Both came in part, and going back finds the first still waiting.
+    for _ in 0..8 {
+        a.session.run("view.previous", &serde_json::json!({})).unwrap();
+    }
+    assert!(!a.ews_calendar_tick_at(5.0));
+    // Its wait over, they are read again.
+    assert!(a.ews_calendar_tick_at(MINUTE + 2.0));
+}
+
+/// A Send/Receive that read the days whole ends their wait too.
+#[test]
+fn days_a_send_receive_read_wait_no_longer_for_an_earlier_part() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
+    assert!(a.ews_calendar.partial.get(&account).is_none_or(Vec::is_empty));
+}
+
+/// Days read whole since don't wait for an older read of a longer stretch that came in part.
+#[test]
+fn days_read_whole_inside_a_partial_stretch_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.ews_calendar_was_read(account, window.0 + 1, window.1 - 1, 2.0);
+    let parts = &a.ews_calendar.partial[&account];
+    assert!(!parts.iter().any(|part| part.holds((window.0 + 1, window.1 - 1), 3.0)));
+    assert!(parts.iter().any(|part| part.holds(window, 3.0)), "the rest still waits");
+}
+
+/// Two reads that overlap have a window read whole between them; a gap keeps it waiting.
+#[test]
+fn days_two_reads_have_between_them_no_longer_wait() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    let middle = window.0.midpoint(window.1);
+    a.ews_calendar_was_read(account, window.0 - 10, middle, 2.0);
+    a.ews_calendar_was_read(account, middle + 1, window.1 + 10, 3.0);
+    assert!(a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 4.0)), "a gap");
+    a.ews_calendar_was_read(account, middle, middle + 1, 4.0);
+    assert!(!a.ews_calendar.partial[&account].iter().any(|part| part.holds(window, 5.0)));
+}
+
+/// A list of calendars the merge doesn't take whole is not taken for read.
+#[test]
+fn calendars_the_merge_does_not_take_are_not_taken_for_read() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.calendars.iter_mut().for_each(|list| list.calendars.clear());
+        result.events.clear();
+        result
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.read.contains_key(&account));
+}
+
+/// The wait of a public calendar that keeps coming in part is its own: closing it changes what a
+/// retry is for, and the account's own calendars no longer wait for it (#1365 review).
+#[test]
+fn a_closed_public_calendar_takes_its_retry_wait_with_it() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    // Four partial reads of the picked calendar grow its wait: a minute, two, four, eight.
+    let mut t = 0.0;
+    for times in 1..=4u32 {
+        assert!(a.ews_calendar_tick_at(t), "read {times} starts");
+        a.poll_ews_calendar(t + 1.0);
+        assert!(a.ews_calendar.partial.contains_key(&account), "the days on screen came in part");
+        assert!(!a.ews_calendar_tick_at(t + 2.0), "the same days wait their moment after read {times}");
+        t += 2.0 + 60_000.0 * f64::from(1u32 << (times - 1));
+    }
+    // The owner closes the public calendar: the wait was for that read's calendars alone.
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    assert!(a.ews_calendar_tick_at(t), "a read without the closed calendar starts at once");
+    a.poll_ews_calendar(t + 1.0);
+    assert!(!a.ews_calendar_tick_at(t + 2.0), "its own days wait a moment too");
+    // And the own-only read counts from one again: a minute, not the grown wait of the closed
+    // selection carried over (#1365 review).
+    assert!(a.ews_calendar_tick_at(t + 1.0 + 61_000.0), "the own-only read waits a minute, not the old count");
+}
