@@ -6724,6 +6724,16 @@ msgstr "Marquer le message et me le rappeler :"
 msgid "Flagged"
 msgstr "Avec indicateur"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on long edge"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on short edge"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -9320,6 +9330,11 @@ msgstr "Trousseau"
 msgid "Label"
 msgstr "Libellé"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 msgid "Language"
@@ -9467,6 +9482,11 @@ msgstr "1 message de « {name} » est laissé de côté après un échec de tél
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} messages de « {name} » sont laissés de côté après un échec de téléchargement en {tries} passages ; Réessayer les messages ignorés les reprend"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10446,6 +10466,11 @@ msgstr "mars"
 msgid "March"
 msgstr "mars"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11007,6 +11032,11 @@ msgid "Minimize"
 msgstr "Placer dans le Dock"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11489,6 +11519,11 @@ msgstr "Des noms et des couleurs pour classer le courrier, les événements, les
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Noms ou adresses, séparés par un point-virgule (;)"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -13898,6 +13933,11 @@ msgstr "Organisateur : votre propre calendrier"
 msgid "Organizer: {name}"
 msgstr "Organisateur : {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -14493,6 +14533,11 @@ msgstr "Fenêtre"
 #, fuzzy
 msgid "Pop Out"
 msgstr "Détacher"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31890,6 +31935,21 @@ msgstr "{why}. {n} modifications faites ici attendent sur cet ordinateur."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why} : envoyez ce message depuis un autre compte, ou enregistrez-le comme brouillon"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

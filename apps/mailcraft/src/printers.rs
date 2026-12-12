@@ -176,7 +176,12 @@ pub fn lp_args(job: &mailcraft_ui_egui::printing::Job, path: &str) -> Vec<String
         args.extend(["-P".to_string(), pages.clone()]);
     }
     args.extend(["-o".to_string(), format!("media={}", job.paper)]);
-    args.extend(["-o".to_string(), if job.two_sided { "sides=two-sided-long-edge".into() } else { "sides=one-sided".into() }]);
+    let sides = match (job.two_sided, job.short_edge) {
+        (false, _) => "sides=one-sided",
+        (true, false) => "sides=two-sided-long-edge",
+        (true, true) => "sides=two-sided-short-edge",
+    };
+    args.extend(["-o".to_string(), sides.to_string()]);
     if !job.color {
         args.extend(["-o".to_string(), "print-color-mode=monochrome".into(), "-o".into(), "ColorModel=Gray".into()]);
     }

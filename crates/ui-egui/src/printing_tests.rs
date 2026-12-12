@@ -116,6 +116,63 @@ fn the_job_goes_to_the_default_printer_as_the_owner_set_it_up() {
 }
 
 #[test]
+fn legal_paper_goes_to_the_printer_as_legal() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printLegal");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    assert_eq!(jobs[0].paper, "Legal");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 612 1008]"));
+}
+
+#[test]
+fn landscape_turns_the_pages_on_their_side() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printLetter");
+    press(&mut h, "printLandscape");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let jobs = jobs.lock().unwrap();
+    // The printer is told the paper by its name; the pages are on their side.
+    assert_eq!(jobs[0].paper, "Letter");
+    assert!(String::from_utf8_lossy(&jobs[0].pdf).contains("/MediaBox [0 0 792 612]"));
+}
+
+#[test]
+fn narrow_margins_are_offered_and_print() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printMarginsNarrow");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    assert!(jobs.lock().unwrap()[0].pdf.starts_with(b"%PDF-"));
+}
+
+#[test]
+fn both_sides_can_turn_over_on_the_short_edge() {
+    let (mut h, jobs, _) = window(true);
+    h.state_mut().run("file.print", json!({})).unwrap();
+    settle(&mut h);
+    press(&mut h, "printTwoSided");
+    settle(&mut h);
+    press(&mut h, "printShortEdge");
+    settle(&mut h);
+    press(&mut h, "printGo");
+    until(&mut h, || !jobs.lock().unwrap().is_empty());
+    let job = &jobs.lock().unwrap()[0];
+    assert!(job.two_sided && job.short_edge);
+}
+
+#[test]
 fn without_a_printer_the_pdf_opens_in_the_viewer() {
     let (mut h, _, opened) = window(false);
     h.state_mut().run("file.print", json!({})).unwrap();

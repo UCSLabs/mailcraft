@@ -1,0 +1,1 @@
+| 2026-12-10 | #32: Two-sided printing turns over on the long edge or the short one. Under Print on both sides, File › Print offers Flip on long edge (as before) and Flip on short edge; `printing::Job` gains `short_edge`, which the print service gets as `sides=two-sided-short-edge`. Tests in `printers_tests.rs` and `printing_tests.rs` |

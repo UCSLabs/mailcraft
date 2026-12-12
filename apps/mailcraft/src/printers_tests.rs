@@ -27,6 +27,7 @@ fn a_job_becomes_lp_arguments_with_the_file_last() {
         copies: 500,
         pages: Some("1-3,5".into()),
         two_sided: true,
+        short_edge: false,
         color: false,
         paper: "A4",
     };
@@ -55,6 +56,11 @@ fn a_job_becomes_lp_arguments_with_the_file_last() {
         ]
     );
     assert!(!usable_name("-dfoo") && !usable_name("a b") && usable_name("Office_Laser"));
+    // Turned over on the short edge (#32); one-sided whatever the edge says.
+    let short = Job { short_edge: true, ..job.clone() };
+    assert!(lp_args(&short, "/tmp/x.pdf").contains(&"sides=two-sided-short-edge".to_string()));
+    let single = Job { two_sided: false, short_edge: true, ..job };
+    assert!(lp_args(&single, "/tmp/x.pdf").contains(&"sides=one-sided".to_string()));
 }
 
 #[cfg(unix)]

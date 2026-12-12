@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use mailcraft_html::{Align, Block, BlockKind, Cell, Length, Line, LineStyle, Marker, Rgb, Span, Table, VAlign};
 
+use crate::Margins;
 use crate::font::{FaceSet, Style};
 use crate::picture::Pictures;
 use crate::{Doc, MAX_PAGES, Options, Paper};
@@ -18,11 +19,10 @@ use crate::{Doc, MAX_PAGES, Options, Paper};
 const PX: f32 = 0.75;
 /// The size of body text, in points.
 const BASE: f32 = 10.5;
-/// The room round the page's content, in points.
-const MARGIN: f32 = 54.0;
-/// Whether `paper` holds its margins and at least an inch of text each way: A4 and Letter do.
-pub(crate) fn fits(paper: Paper) -> bool {
-    let least = 2.0 * MARGIN + 72.0;
+/// Whether `paper` holds `margins` and at least an inch of text each way: every paper of
+/// [`Paper::ALL`] does, upright or turned.
+pub(crate) fn fits(paper: Paper, margins: Margins) -> bool {
+    let least = 2.0 * margins.points() + 72.0;
     paper.width.is_finite() && paper.height.is_finite() && paper.width >= least && paper.height >= least
 }
 /// The deepest tables and quotes are nested before what is deeper is laid out flat.
@@ -175,9 +175,10 @@ pub(crate) fn pages(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictures, 
 /// [`pages`], and whether something was left out for want of pages (past [`MAX_PAGES`]).
 pub(crate) fn pages_cut(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictures, options: &Options) -> (Vec<Page>, bool) {
     let paper = options.paper;
-    let width = (paper.width - 2.0 * MARGIN).max(72.0);
-    let top = MARGIN;
-    let bottom = (paper.height - MARGIN).max(top + 72.0);
+    let margin = options.margins.points();
+    let width = (paper.width - 2.0 * margin).max(72.0);
+    let top = margin;
+    let bottom = (paper.height - margin).max(top + 72.0);
     let mut pages: Vec<Page> = Vec::new();
     let mut cut = false;
     for doc in docs {
@@ -190,7 +191,7 @@ pub(crate) fn pages_cut(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictur
         let mut ctx = Ctx { faces, pictures, doc, page_height: bottom - top, budget: left * (bottom - top), cut: false };
         let mut slabs = header(&mut ctx, doc, width);
         lay_blocks(&mut ctx, &doc.blocks, width, 0, &mut slabs);
-        deal(slabs, &mut pages, top, bottom);
+        deal(slabs, &mut pages, margin, bottom);
         cut |= ctx.cut;
     }
     cut |= pages.len() > MAX_PAGES;
@@ -200,8 +201,8 @@ pub(crate) fn pages_cut(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictur
         for (n, page) in pages.iter_mut().enumerate() {
             let label = options.page_label.replace("{n}", &(n + 1).to_string()).replace("{m}", &count.to_string());
             let line = text_line(faces, &[Span::plain(label)], Style::Regular, 8.0, MUTED);
-            let x = paper.width - MARGIN - line.width;
-            let y = paper.height - MARGIN / 2.0;
+            let x = paper.width - margin - line.width;
+            let y = paper.height - margin / 2.0;
             page.ops.extend(line.ops(x, y));
         }
     }
@@ -209,7 +210,9 @@ pub(crate) fn pages_cut(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictur
 }
 
 /// `slabs` onto pages from a new page on.
-fn deal(slabs: Vec<Slab>, pages: &mut Vec<Page>, top: f32, bottom: f32) {
+/// (`margin` is the page's top and left: the content starts there.)
+fn deal(slabs: Vec<Slab>, pages: &mut Vec<Page>, margin: f32, bottom: f32) {
+    let top = margin;
     pages.push(Page::default());
     let mut y = top;
     let keeps: Vec<f32> = (0..slabs.len())
@@ -232,7 +235,7 @@ fn deal(slabs: Vec<Slab>, pages: &mut Vec<Page>, top: f32, bottom: f32) {
         if slab.space {
             if y > top && y + slab.height <= bottom {
                 if let Some(page) = pages.last_mut() {
-                    page.ops.extend(slab.ops.into_iter().map(|op| op.moved(MARGIN, y)));
+                    page.ops.extend(slab.ops.into_iter().map(|op| op.moved(margin, y)));
                 }
                 y += slab.height;
             } else if y > top {
@@ -247,7 +250,7 @@ fn deal(slabs: Vec<Slab>, pages: &mut Vec<Page>, top: f32, bottom: f32) {
             y = top;
         }
         if let Some(page) = pages.last_mut() {
-            page.ops.extend(slab.ops.into_iter().map(|op| op.moved(MARGIN, y)));
+            page.ops.extend(slab.ops.into_iter().map(|op| op.moved(margin, y)));
         }
         y += slab.height;
     }

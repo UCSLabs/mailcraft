@@ -1,0 +1,1 @@
+- File › Print can print in landscape as well as portrait, and `file.print` and `file.saveAsPdf` take `"orientation": "landscape"` ([#32](https://github.com/GITHUB_REPOSITORY/issues/32)).
