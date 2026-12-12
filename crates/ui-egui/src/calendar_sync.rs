@@ -216,7 +216,8 @@ impl MailApp {
             return false;
         }
         // The Favorites as Outlook has them ride along when they are due ([`crate::favorites_sync`]).
-        let by_hand = self.session.driver.calendar.by_hand.remove(&account);
+        // A job for some days only never reads them: it leaves the wish to the next full one.
+        let by_hand = !plan.around && self.session.driver.calendar.by_hand.remove(&account);
         let favorites = !shared && !plan.around && self.favorites_ask(account, now, by_hand);
         // (A token that is known not to be good for them is not handed on when one that is can
         // be had; without a way of getting another, the one there is has to do.)

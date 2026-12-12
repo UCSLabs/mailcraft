@@ -297,10 +297,12 @@ fn its_days_are_asked_of_the_server() {
     h.run_steps(6);
     let day = mailcraft_time::Date::new(2030, 1, 16).unwrap();
     h.state_mut().windows.module(w).expect("the window").view.date = day;
+    h.state_mut().session.driver.calendar.by_hand.insert(account);
     h.run_steps(8);
     let at = mailcraft_time::DateTime::at_midnight(day).to_timestamp(0);
     let asked = || server.lock().unwrap().jobs.iter().filter(|job| job.calendar.is_some_and(|(from, to)| from <= at && at < to)).count();
     assert_eq!(asked(), 1, "{:?}", server.lock().unwrap().jobs);
+    assert!(h.state().session.driver.calendar.by_hand.contains(&account), "the Favorites asked for by hand wait for the next full job");
     h.run_steps(8);
     assert_eq!(asked(), 1);
     assert_ne!(h.state().session.view.date, day, "the main window stays on its own days");
