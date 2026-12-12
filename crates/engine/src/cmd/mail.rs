@@ -285,7 +285,9 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Reading a message marks it read (File › Options). Not an undo step: it follows the selection.
 /// Marked once the command is done ([`Session::opened`]): selecting changes nothing else of the
-/// mailbox, and is a reading command, which takes no copy of it.
+/// mailbox, and is a reading command, which takes no copy of it. Nor when a command that is a
+/// step selected it (the message a removal goes to, [`super::select_after_removal`], #2004):
+/// [`Session::run`] keeps the mark out of that step, so its Undo leaves the message read.
 /// Only when the reading pane shows it, or `open` says it is opened some other way (in a window
 /// of its own, #1734): with the pane off, selecting reads nothing.
 /// When File › Options waits some seconds first (#1757), a message in the reading pane is not

@@ -5392,10 +5392,20 @@ impl Session {
         };
         // The message a selection opened is marked read now that the command is done; one that
         // failed marks nothing.
-        if let Some(opened) = self.opened.take().filter(|_| result.is_ok()) {
+        let opened = self.opened.take().filter(|_| result.is_ok());
+        let shown = self.shown.take().filter(|_| result.is_ok());
+        // A step that selected it (the message a removal goes to, #2004) holds neither the mark
+        // nor the header lines lifted: as after a click, its Undo leaves them. Each message as
+        // the command left it, to be put in the step's `before` as it is after them.
+        let read_after: Vec<(Id, Arc<Message>)> = if history {
+            opened.iter().chain(&shown).filter_map(|id| Some((*id, self.mailbox.messages.get(id)?.clone()))).collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(opened) = opened {
             self.mark_opened_read(opened, light, if light { counts_before.clone() } else { None });
         }
-        if let Some(shown) = self.shown.take().filter(|_| result.is_ok()) {
+        if let Some(shown) = shown {
             self.lift_working_headers(shown, light);
         }
         // An agent's command that did more than it was allowed (mail into an Outbox, messages
@@ -5498,6 +5508,14 @@ impl Session {
                     } else if history {
                         self.dirty = true;
                         let mut before = before;
+                        // (Only one the command itself left alone: what it changed of it is the step's.)
+                        for (id, left) in &read_after {
+                            if before.mailbox.messages.get(id).is_some_and(|m| Arc::ptr_eq(m, left))
+                                && let Some(now) = self.mailbox.messages.get(id).cloned()
+                            {
+                                before.mailbox.messages.insert(*id, now);
+                            }
+                        }
                         before.touched = crate::undo::touched(&before.mailbox, &self.mailbox);
                         before.mail = before.mailbox.messages != self.mailbox.messages || before.mailbox.folders != self.mailbox.folders;
                         self.history.push(before);

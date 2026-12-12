@@ -10,6 +10,8 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod after_removal_read_tests;
+#[cfg(test)]
 mod after_removal_tests;
 #[cfg(test)]
 mod agent_leaves_compose_tests;
@@ -510,10 +512,26 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 /// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
 /// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
 /// the first row when none is left above it, so the list is walked up.
+///
+/// What is selected then is read as a message stepped to is (#2004): marked read when the
+/// reading pane shows it alone, or once File › Options' seconds are up
+/// ([`mail::mark_opened`]). Only while Mail is in view, as for the seconds waited
+/// (`mail.markShownRead`): with another module in view (a message deleted in a window of its
+/// own, or by an agent), no reading pane shows it. As a click's, the mark is no part of the
+/// command's step ([`Session::run`]): Undo leaves the message read.
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
+    if select_after_removal_unopened(s, before, removed) && s.view.module == crate::Module::Mail {
+        mail::mark_opened(s, false);
+    }
+}
+
+/// [`select_after_removal`], what it selects left as it is, not marked read: for Reply and
+/// Delete, whose reply is usually written in the reading pane. Whether the selection changed (a
+/// message of it was removed).
+pub(crate) fn select_after_removal_unopened(s: &mut Session, before: &[Row], removed: &[Id]) -> bool {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
-        return;
+        return false;
     }
     // Where each removed message is listed, in one pass for a whole folder selected: its first
     // row, its first row under an open conversation, the first row it is one of (#503).
@@ -545,7 +563,7 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         .min();
     s.sel.messages.retain(|id| !gone.contains(id));
     if !s.sel.messages.is_empty() {
-        return;
+        return true;
     }
     // (Built afresh, the mailbox changed since the session's own were; a search reads only what
     // the window's list read, and the window builds its list again after.)
@@ -590,6 +608,7 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         }
         s.keep_selected(&rows);
     }
+    true
 }
 
 /// A message as agents see it in lists. For a message of a Gmail account's Inbox, its
