@@ -249,7 +249,7 @@ pub fn body_text_within(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef)
     budget.work = budget.work.saturating_sub(text_len);
     let before = budget.work;
     let shown = m.shown_text_of_within(html.as_deref(), &text, budget).map(std::borrow::Cow::into_owned);
-    if shown.is_some() && budget.work == before {
+    if budget.work == before {
         budget.work = budget.work.saturating_sub(html_len);
     }
     shown

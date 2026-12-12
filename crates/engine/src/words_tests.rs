@@ -979,6 +979,16 @@ fn a_failed_read_from_disk_is_charged() {
     assert_eq!((1u64 << 30) - budget.work, TWO_LOOKS.len() as u64);
 }
 
+/// HTML read from disk that grows past what is left once decoded (a byte that isn't UTF-8 becomes a
+/// three-byte replacement) isn't worked out, but its read is still charged its kept size.
+#[test]
+fn html_read_from_disk_that_decodes_past_the_budget_is_still_charged() {
+    let (m, _) = on_disk_message(13, None, &"x".repeat(100));
+    let mut budget = ShownBudget::of(150);
+    assert!(body_text_within(&m, &|_| Some(vec![0xff; 100]), &mut budget).is_none());
+    assert_eq!(budget.work, 50);
+}
+
 /// What would be read from disk is checked against the budget before anything is read: a body
 /// that doesn't fit, or a spent budget, reads nothing.
 #[test]
