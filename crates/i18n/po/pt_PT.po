@@ -12140,6 +12140,16 @@ msgstr ""
 "Nova\n"
 "Tarefa"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nova\n"
+"Janela"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14117,6 +14127,12 @@ msgstr "Abrir uma mensagem enviada como nova"
 #, fuzzy
 msgid "Open event"
 msgstr "Abrir evento"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Abrir em Nova Janela"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19937,7 +19953,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Esse calendário não foi aberto pelo endereço: está na lista própria da conta."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Isso não pode ser aberto numa janela própria"

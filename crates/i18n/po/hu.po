@@ -12118,6 +12118,16 @@ msgstr ""
 "Új\n"
 "feladat"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Új\n"
+"ablak"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14095,6 +14105,12 @@ msgstr "Elküldött üzenet megnyitása új üzenetként"
 #, fuzzy
 msgid "Open event"
 msgstr "Esemény megnyitása"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Megnyitás új ablakban"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19904,7 +19920,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "A naptár a fiók saját listájában szerepel, és nem cím alapján nyílt meg."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Az nem nyitható ki a saját ablakán."

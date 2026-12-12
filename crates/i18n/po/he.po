@@ -12141,6 +12141,16 @@ msgstr ""
 "משימה\n"
 "חדשה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"חלון\n"
+"חדש"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14118,6 +14128,12 @@ msgstr "פתיחת הודעה ששלחת כהודעה חדשה"
 #, fuzzy
 msgid "Open event"
 msgstr "פתיחת אירוע"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "פתיחה בחלון חדש"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19938,7 +19954,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "לוח שנה זה לא נפתח לפי כתובת: הוא נמצא ברשימה של החשבון עצמו."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "לא ניתן לפתוח פריט זה בחלון משלו"

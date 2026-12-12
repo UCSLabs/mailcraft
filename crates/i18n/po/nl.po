@@ -11756,6 +11756,16 @@ msgstr ""
 "Nieuwe\n"
 "taak"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nieuw\n"
+"venster"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -13699,6 +13709,12 @@ msgstr "Een bericht dat u hebt verzonden, openen als een nieuw bericht"
 #, fuzzy
 msgid "Open event"
 msgstr "Afspraak openen"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "In nieuw venster openen"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19341,7 +19357,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Die agenda is niet op adres geopend: die staat in de eigen lijst van het account."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Dat kan niet in een eigen venster worden geopend"

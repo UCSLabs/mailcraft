@@ -131,7 +131,7 @@ fn a_main_window_dialog_replaces_the_pop_outs() {
     frame(&ctx, &mut app);
     assert_eq!(app.dialog.as_ref().map(crate::dialogs::Dialog::name), Some("categories"));
     assert!(!app.windows.dialog_shown, "All Categories was drawn over the pop-out");
-    assert_eq!(super::dialog_compose(&app), None);
+    assert_eq!(super::dialog_owner(&app), None);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn a_dialog_the_main_window_opens_in_the_frame_the_pop_outs_closes_is_the_main_w
     // One frame: Escape in the pop-out answers Insert Link, then the main window, after the
     // windows, opens Folder Properties.
     queue.borrow_mut().push(escape());
-    let mut closed = (false, Some(0));
+    let mut closed = (false, Some(super::DialogOwner::Compose(0)));
     frame_then(&ctx, &mut app, |app| {
         closed = (app.dialog.is_none(), app.windows.dialog_for);
         app.run("folder.properties", json!({})).unwrap();
@@ -150,7 +150,7 @@ fn a_dialog_the_main_window_opens_in_the_frame_the_pop_outs_closes_is_the_main_w
     // Answering it let go of its owner there and then, before anything else could open.
     assert_eq!(closed.1, None, "Insert Link's owner outlived it");
     assert_eq!(app.dialog.as_ref().map(crate::dialogs::Dialog::name), Some("folderProperties"));
-    assert_eq!((app.windows.dialog_for, super::dialog_compose(&app)), (None, None), "Folder Properties took Insert Link's owner");
+    assert_eq!((app.windows.dialog_for, super::dialog_owner(&app)), (None, None), "Folder Properties took Insert Link's owner");
     // The next frame draws it in the main window, not over the pop-out.
     app.windows.dialog_shown = false;
     frame(&ctx, &mut app);
@@ -161,12 +161,41 @@ fn a_dialog_the_main_window_opens_in_the_frame_the_pop_outs_closes_is_the_main_w
 #[test]
 fn a_dialog_the_main_window_answers_lets_go_of_the_window_that_opened_it() {
     let (ctx, mut app, compose, _queue) = link_over_a_pop_out();
-    assert_eq!(app.windows.dialog_for, Some(compose));
+    assert_eq!(app.windows.dialog_for, Some(super::DialogOwner::Compose(compose)));
     // Escape in the main window, once it is drawn there: Insert Link is answered, and its owner
     // goes with it there and then, not at the start of the next frame.
     main_window_draws(&ctx, &mut app, Vec::new());
-    assert_eq!(app.windows.dialog_for, Some(compose));
+    assert_eq!(app.windows.dialog_for, Some(super::DialogOwner::Compose(compose)));
     main_window_draws(&ctx, &mut app, escape());
     assert!(app.dialog.is_none(), "Escape didn't answer Insert Link in the main window");
     assert_eq!(app.windows.dialog_for, None, "Insert Link's owner outlived it");
+}
+
+#[test]
+fn a_calendars_own_window_asks_and_goes_there_by_itself() {
+    let (ctx, queue) = backend();
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    app.session.driver.set_auto_sync(false);
+    let window = app.execute("view.newWindow", json!({})).unwrap()["window"].as_u64().unwrap();
+    for _ in 0..3 {
+        frame(&ctx, &mut app);
+    }
+    let key = |key, modifiers| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
+    // Ctrl+G there: Go to Date comes up over that window (#287).
+    queue.borrow_mut().push(key(egui::Key::G, egui::Modifiers::COMMAND));
+    for _ in 0..2 {
+        app.windows.dialog_shown = false;
+        frame(&ctx, &mut app);
+    }
+    assert!(app.windows.dialog_shown, "Go to Date wasn't drawn over the calendar's window");
+    assert_eq!(super::dialog_owner(&app), Some(super::DialogOwner::Module(window)));
+    let Some(crate::dialogs::Dialog::GoToDate { text, .. }) = &mut app.dialog else { panic!("another dialog") };
+    *text = "2027-03-05".into();
+    let main = app.session.view.date;
+    queue.borrow_mut().push(key(egui::Key::Enter, egui::Modifiers::NONE));
+    frame(&ctx, &mut app);
+    assert!(app.dialog.is_none());
+    let super::What::Module(shown) = &app.windows.open[0].what else { panic!("another window") };
+    assert_eq!((shown.view.date.iso(), app.session.view.date), ("2027-03-05".to_string(), main));
 }

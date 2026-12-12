@@ -27,7 +27,7 @@ use egui::{Key, Ui};
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::{Open, Opens, What, embedded_layer, viewport_of};
+use super::{DialogOwner, Open, Opens, What, embedded_layer, viewport_of};
 use crate::forms::Verdict;
 use crate::{MailApp, theme::Tokens};
 
@@ -566,7 +566,7 @@ pub(super) fn contents(app: &mut MailApp, ui: &mut Ui, window: &mut Open, keyboa
         // is the main window's). A dialog opened elsewhere bumps the generation too and is not
         // claimed here.
         app.windows.focus = Some(compose);
-        app.windows.claim_dialog(compose);
+        app.windows.claim_dialog(DialogOwner::Compose(compose));
     } else if !opened
         && let Some(was) = was
         && was != compose

@@ -92,7 +92,7 @@ pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
 /// at its right opens Advanced Search under it (#329), which Escape closes before it clears
 /// anything (`advanced_search::escape`).
-fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
+pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let t = Tokens::get(ui.ctx());
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
@@ -336,7 +336,7 @@ fn list_keys(open: bool) -> egui::EventFilter {
 
 /// The search box, for the window's keys (`keys.rs`).
 pub(crate) fn search_box_id() -> egui::Id {
-    egui::Id::unique("search_box")
+    crate::module_window::id("search_box")
 }
 
 /// For `text`, just written in the search box from outside it: the caret at its end, so that what

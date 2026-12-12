@@ -97,6 +97,7 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             if takes && let Some(drag) = resp.dnd_release_payload::<crate::mail_view::MessageDrag>() {
                 drop_on_module(app, m, &drag.0);
             }
+            window_menu(app, &resp, m);
             if resp.on_hover_text(format!("{} ({sc})", tl!(m.label()))).clicked() {
                 let _ = app.run(id, json!({}));
             }
@@ -109,6 +110,14 @@ pub fn module_bar(app: &mut MailApp, ui: &mut Ui) {
             resp.on_hover_text(format!("{name}: {}", tl!("Pending development")));
         }
     });
+}
+
+/// A right-click on the module `m` in the bar or the row: Open in New Window (#287), for those that
+/// have a window of their own.
+fn window_menu(app: &mut MailApp, resp: &egui::Response, m: Module) {
+    if crate::module_window::MODULES.contains(&m) {
+        resp.context_menu(|ui| crate::widgets::mi(ui, app, "Open in New Window", "view.newWindow", json!({"module": m})));
+    }
 }
 
 /// What a message let go over the module `m` becomes (#873): the kind `mail.itemFromMessage`
@@ -269,6 +278,7 @@ pub fn module_foot(app: &mut MailApp, ui: &mut Ui) {
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
                 ui.ctx().accesskit_node_builder(resp.id, |node| node.set_selected(active));
                 let sc = crate::widgets::shortcut_text(app, id);
+                window_menu(app, &resp, m);
                 if resp.on_hover_text(format!("{name} ({sc})")).clicked() {
                     let _ = app.run(id, json!({}));
                 }

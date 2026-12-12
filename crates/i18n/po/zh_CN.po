@@ -12113,6 +12113,16 @@ msgstr ""
 "新建\n"
 "任务"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"新建\n"
+"窗口"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14087,6 +14097,12 @@ msgstr "将已发送的邮件作为新邮件打开"
 #, fuzzy
 msgid "Open event"
 msgstr "打开活动"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "在新窗口中打开"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19894,7 +19910,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "该日历并非通过地址打开，而是在账户自己的日历列表中。"
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "无法在单独的窗口中打开"

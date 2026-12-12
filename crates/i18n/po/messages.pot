@@ -10061,6 +10061,13 @@ msgid ""
 "Task"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "New All Day Event"
@@ -11705,6 +11712,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
 msgid "Open event"
+msgstr ""
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+msgid "Open in New Window"
 msgstr ""
 
 #. interface
@@ -16521,7 +16533,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 msgid "That can't be opened in a window of its own"
 msgstr ""
 

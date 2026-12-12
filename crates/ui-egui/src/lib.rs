@@ -245,6 +245,7 @@ mod merge_contacts;
 mod microsoft_removed;
 #[cfg(test)]
 mod module_foot_tests;
+mod module_window;
 pub mod motion;
 #[cfg(test)]
 mod motion_tests;
@@ -3355,6 +3356,8 @@ impl MailApp {
         send_receive::after(self, id, &r);
         // A subscribed calendar's address, which only this window keeps (#209).
         self.subscribed_after(id, &params, &r);
+        // The module the engine answered opens in a window of its own (#287).
+        let r = if id == "view.newWindow" { r.and_then(|answer| module_window::open(self, &answer)) } else { r };
         // Asked for the reminders: their window comes up, due or not.
         if r.is_ok() && id == "view.reminders" {
             self.reminders.asked_for = true;
@@ -7251,7 +7254,7 @@ impl MailApp {
         sync_panel::show(self, &ctx);
         // (Unless a window of the system has drawn it over itself.)
         if !std::mem::take(&mut self.windows.dialog_shown) {
-            dialogs::show(self, &ctx);
+            windows::show_dialog(self, &ctx);
         }
         close_to_tray::show(&ctx, self);
         reminders::show(self, &ctx);

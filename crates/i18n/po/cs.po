@@ -12164,6 +12164,16 @@ msgstr ""
 "Nový\n"
 "úkol"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nové\n"
+"okno"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14142,6 +14152,12 @@ msgstr "Otevřít odeslanou zprávu jako novou"
 #, fuzzy
 msgid "Open event"
 msgstr "Otevřít událost"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Otevřít v novém okně"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -19967,7 +19983,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Ten kalendář nebyl otevřen podle adresy: je ve vlastním seznamu účtu."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "To nelze otevřít ve vlastním okně"

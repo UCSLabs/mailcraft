@@ -334,8 +334,8 @@ fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option
         // The form was only set aside. A dialog the command opened is not shown, and the form
         // is still the one its window had open.
         let opened = app.dialog.replace(form);
-        if let Some(compose) = owner {
-            app.windows.claim_dialog(compose);
+        if let Some(owner) = owner {
+            app.windows.claim_dialog(owner);
         }
         if let Some(opened) = opened {
             return err(format!(

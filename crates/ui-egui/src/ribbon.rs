@@ -178,6 +178,8 @@ pub(crate) enum Menu {
     ArrangeBy,
     Theme,
     RibbonLayout,
+    /// Open in New Window (#287): which module.
+    NewWindow,
     TimeScale,
     ChangeView,
     Zoom,
@@ -272,6 +274,7 @@ pub(crate) fn holds_a_field(menu: Menu) -> bool {
         | Menu::ArrangeBy
         | Menu::Theme
         | Menu::RibbonLayout
+        | Menu::NewWindow
         | Menu::TimeScale
         | Menu::ChangeView
         | Menu::Zoom
@@ -1433,6 +1436,7 @@ fn view_of_any(app: &MailApp) -> Tab {
             vec![
                 Item::big_menu("theme", "theme", "Theme", "Interface Theme", Menu::Theme).at(3, 3),
                 Item::big_menu("zoom", "zoom", "Zoom", "Zoom the Message", Menu::Zoom).at(3, 4),
+                Item::big_menu("newWindow", "popOut", "New\nWindow", "Open in New Window", Menu::NewWindow).at(3, 4),
                 Item::big("bell", "Reminders\nWindow", "view.reminders", no()).at(3, 4),
                 Item::big("reset", "Reset\nView", "view.reset", no()).at(3, 5),
             ],
@@ -2189,6 +2193,11 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             let mode = app.ui.ribbon_mode;
             for m in Mode::ALL {
                 mi_check(ui, app, m.label(), m == mode, "ui.ribbonMode", json!({"value": m.code()}));
+            }
+        }
+        Menu::NewWindow => {
+            for m in crate::module_window::MODULES {
+                mi(ui, app, m.label(), "view.newWindow", json!({"module": m}));
             }
         }
         Menu::TimeScale => crate::calendar_view::time_scale_menu(ui, app),
@@ -3020,6 +3029,28 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     described.groups.retain(|group| !group.items.is_empty());
     // Leave the same gutter at both edges of the composer window.
     band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8);
+}
+
+/// The ribbon of a window with a module of its own (#287), numbered `window`: its `tabs`, of which
+/// `tab` is in view, with what the main window's have for that module. Left out is what is about
+/// the main window alone: its message list, its reading pane, its switch between the modules.
+pub(crate) fn show_module(app: &mut MailApp, ui: &mut Ui, window: u64, module: Module, tabs: &[&'static str], tab: &mut &'static str) {
+    if let Some((chosen, _)) = strip(app, ui, tabs, tab, egui::Id::unique(("tabs", window))) {
+        *tab = chosen;
+    }
+    let mut described = describe_tab(app, tab);
+    if *tab == "View" {
+        described.groups.retain(|group| !matches!(group.title, "Current View" | "Messages" | "Search"));
+        for group in &mut described.groups {
+            group.items.retain(|item| match item.key {
+                "readingPane" => item.menu.is_none(),
+                "view.folderPane" => module == Module::Calendar,
+                "navigationBar" | "gmailCategories" | "zoom" | "view.reset" => false,
+                _ => true,
+            });
+        }
+    }
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 0);
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
