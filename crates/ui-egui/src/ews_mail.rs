@@ -77,6 +77,29 @@ pub struct EwsFetchJob {
     pub cancel: Arc<AtomicBool>,
 }
 
+/// One frame's time for taking in Exchange pieces, shared by the first run and the runs beside it
+/// (each piece has the lists made again, ~14 ms on a big mailbox): the first piece of a frame is
+/// always taken so the work goes on, the next ones only while the time lasts.
+pub(crate) struct EwsFrame {
+    started: mailcraft_time::Stopwatch,
+    limit: std::time::Duration,
+    taken: bool,
+}
+
+impl EwsFrame {
+    pub(crate) fn new(limit: std::time::Duration) -> Self {
+        Self { started: mailcraft_time::Stopwatch::start(), limit, taken: false }
+    }
+
+    pub(crate) fn may_take(&self) -> bool {
+        !self.taken || self.started.so_far() < self.limit
+    }
+
+    pub(crate) fn took(&mut self) {
+        self.taken = true;
+    }
+}
+
 impl MailApp {
     /// The password a job of the Exchange server account `account` goes with, when one is at hand:
     /// the one typed this session, or else the one the operating system was asked to remember (what
@@ -348,12 +371,20 @@ impl MailApp {
     /// Take in what the Exchange run under way has brought so far, a few pieces a frame (each one
     /// redraws the lists, and the window should stay quick); the last one ends the run. Called by
     /// [`MailApp::poll_sync`].
-    pub(crate) fn poll_ews(&mut self) {
-        for _ in 0..4 {
+    pub(crate) fn poll_ews(&mut self, frame: &mut EwsFrame) {
+        loop {
+            // (Over the frame's time: what is left waits in the channel, and the window looks again.)
+            if !frame.may_take() {
+                self.ews_more = true;
+                return;
+            }
             let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
             let (account, opening) = (*account, *opening);
             let piece = match pieces.try_recv() {
-                Ok(piece) => piece,
+                Ok(piece) => {
+                    frame.took();
+                    piece
+                }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     log::warn!("ews mail: the run stopped without its last piece (its thread ended early)");

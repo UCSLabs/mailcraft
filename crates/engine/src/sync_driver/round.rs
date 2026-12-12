@@ -206,6 +206,29 @@ pub fn waiting_to_go(s: &crate::Session, account: Id) -> usize {
     outbox + crate::cmd::account::unpushed(s, account)
 }
 
+/// [`waiting_to_go`] for the looks a window makes again and again (every second and a half): the
+/// Outbox is read from the folders' own lists of messages when they are up to date, and the
+/// changes made here are counted again only when the mailbox is not as it was at the last count
+/// ([`crate::unpushed_cache`]), instead of by a walk over every message each time. The same number
+/// as [`waiting_to_go`] for a mailbox that was changed through the commands or noted by
+/// `mailbox_changed`; a change made without either is seen within half a minute.
+pub fn waiting_to_go_looked(s: &crate::Session, account: Id) -> usize {
+    let mb = &s.mailbox;
+    let now = s.now();
+    let outbox = if s.shared_send_waits(account) {
+        0
+    } else {
+        mb.folder_of_kind(account, mailcraft_model::FolderKind::Outbox).map_or(0, |f| {
+            let goes = |m: &mailcraft_model::Message| m.held.is_empty() && !m.waits_until(now);
+            match s.fresh_counts() {
+                Some(counts) => counts.ids(f).iter().filter_map(|id| mb.message(*id)).filter(|m| goes(m)).count(),
+                None => mb.messages_in(f).filter(|m| goes(m)).count(),
+            }
+        })
+    };
+    outbox + s.unpushed_kept(account, || crate::cmd::account::unpushed(s, account))
+}
+
 /// The accounts that have a server to be sent and received with, in the mailbox's order.
 pub fn server_accounts(s: &crate::Session) -> Vec<Id> {
     s.mailbox.accounts.iter().filter(|a| a.kind.has_server()).map(|a| a.id).collect()

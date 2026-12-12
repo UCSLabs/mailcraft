@@ -421,7 +421,7 @@ impl SendReceive {
                 let waiting: Vec<Waiting> = self
                     .round_accounts(session)
                     .into_iter()
-                    .map(|account| Waiting { account, count: mailcraft_engine::sync_driver::waiting_to_go(session, account) })
+                    .map(|account| Waiting { account, count: mailcraft_engine::sync_driver::waiting_to_go_looked(session, account) })
                     .collect();
                 let due: Vec<Id> =
                     session.driver.round.pushes_due(&waiting, ctx.now_ms).into_iter().filter(|a| self.can_start_quietly(session, ctx, *a)).collect();
@@ -649,7 +649,7 @@ impl SendReceive {
             && let Some(baseline) = running.baseline
             && session.driver.auto_sync()
             && session.driver.round.run_look_due(true, ctx.now_ms)
-            && mailcraft_engine::sync_driver::waiting_to_go(session, account) > baseline
+            && mailcraft_engine::sync_driver::waiting_to_go_looked(session, account) > baseline
         {
             self.cancel.store(true, Ordering::Relaxed);
             running.called_off = true;

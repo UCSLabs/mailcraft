@@ -9,6 +9,15 @@ use serde_json::Value;
 use crate::theme::{Tokens, regular, semibold};
 use crate::{MailApp, icons};
 
+/// A tooltip for a widget under the pointer (or highlighted), and none for the others: egui asks of
+/// every widget given one, hovered or not, and for a while after a scroll each asks for a repaint
+/// (`containers/tooltip.rs:317`): three to a row of the list, and every button of the ribbon, came
+/// to some 75 a frame. A widget that has a node in the accessibility tree keeps its tooltip, as
+/// the text is its description there.
+pub(crate) fn tip(response: Response, text: impl Into<egui::WidgetText>) -> Response {
+    if response.hovered() || response.highlighted() || response.ctx.has_accesskit_node(response.id) { response.on_hover_text(text) } else { response }
+}
+
 /// Height of the ribbon content area, and of the groups' names under it (with the room between them).
 pub const CONTENT_H: f32 = 66.0;
 pub const LABEL_H: f32 = 22.0;

@@ -92,6 +92,9 @@ mod undo;
 pub mod unified;
 #[cfg(test)]
 mod unified_tests;
+mod unpushed_cache;
+#[cfg(test)]
+mod unpushed_cache_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod words;
 

@@ -72,12 +72,15 @@ pub struct Fetching {
     pub(crate) cancel: Arc<AtomicBool>,
     /// For the status bar: how many are fetched of how many, while some aren't.
     pub(crate) progress: String,
+    /// What the background brought that isn't taken in yet, under which opening: taken in a few
+    /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
+    leftover: Option<(u64, GraphFetchResult)>,
 }
 
 impl Fetching {
     /// Whether anything is being fetched, or a command whose messages came waits to go on.
     pub fn busy(&self) -> bool {
-        self.background.is_some() || self.now.is_some()
+        self.background.is_some() || self.now.is_some() || self.leftover.is_some()
     }
 
     /// Whether `message` is being fetched for the owner now.
@@ -94,8 +97,23 @@ impl Fetching {
             cancel.store(true, Ordering::Relaxed);
         }
         self.background = None;
+        self.leftover = None;
         self.progress.clear();
     }
+}
+
+/// Messages of what the background brought that are taken in together.
+const FETCH_PART: usize = 10;
+
+/// The next `most` fetched messages of `rest`, taken out of it, with what else it holds (the ones
+/// the server didn't have or wouldn't give, its errors): that goes with the first part.
+fn next_part(rest: &mut GraphFetchResult, most: usize) -> GraphFetchResult {
+    let later = rest.fetched.split_off(most.min(rest.fetched.len()));
+    let (account, email, session) = (rest.account, rest.email.clone(), rest.session.clone());
+    // (Everything but the fetched messages moves to the part; what stays is who it is for, and the later ones.)
+    let part = std::mem::take(rest);
+    *rest = GraphFetchResult { account, email, session, fetched: later, ..Default::default() };
+    part
 }
 
 /// A Graph token of this session for `account` that is still good.
@@ -280,6 +298,7 @@ impl MailApp {
     /// Each frame: take in what came, fetch what the owner opened, and keep the background going.
     /// (Public for a host's tests, which have no window.)
     pub fn drive_fetch(&mut self) {
+        let started = mailcraft_time::Stopwatch::start();
         self.run_held();
         self.poll_fetch_now();
         self.poll_fetch_background();
@@ -293,7 +312,15 @@ impl MailApp {
         }
         // The background, a few at a time.
         let now = now_ms();
-        if self.fetching.background.is_some() || !self.session.fetch_background_due(now) {
+        if self.fetching.background.is_some() || self.fetching.leftover.is_some() || !self.session.fetch_background_due(now) {
+            return;
+        }
+        // A frame that has spent its time on what came starts the next batch in the next one (the
+        // request is made by a walk over every message of the mailbox).
+        if started.so_far() >= crate::SYNC_FRAME_BUDGET {
+            if let Some(ctx) = &self.ctx {
+                ctx.request_repaint();
+            }
             return;
         }
         for account in self.session.fetch_background_accounts(|kind| self.fetched_kind(kind), now) {
@@ -355,6 +382,10 @@ impl MailApp {
     }
 
     fn poll_fetch_background(&mut self) {
+        // What came in an earlier frame and wasn't all taken in goes first.
+        if self.fetching.leftover.is_some() {
+            return self.take_in_leftover();
+        }
         let Some((account, opening, rx)) = &self.fetching.background else { return };
         let (account, opening) = (*account, *opening);
         let result = match rx.try_recv() {
@@ -380,22 +411,61 @@ impl MailApp {
                 );
             }
         }
-        match take_in(self, result) {
-            Ok(said) => {
-                let progress = FetchProgress::of(&said);
-                let (done, all, large) = (progress.done, progress.all, progress.large);
-                self.fetching.progress = match (progress.background(), large) {
-                    (0, 0) => String::new(),
-                    (0, large) => crate::i18n::fmt(tl!("{large} large messages download when opened"), &[("large", &large.to_string())]),
-                    (_, 0) => crate::i18n::fmt(tl!("Downloading {done} of {all}"), &[("done", &done.to_string()), ("all", &all.to_string())]),
-                    (_, large) => crate::i18n::fmt(
-                        tl!("Downloading {done} of {all} · {large} large messages download when opened"),
-                        &[("done", &done.to_string()), ("all", &all.to_string()), ("large", &large.to_string())],
-                    ),
-                };
+        self.fetching.leftover = Some((opening, result));
+        self.take_in_leftover();
+    }
+
+    /// Take in what the background brought, a few messages at a time for as long as a frame can
+    /// spare ([`crate::SYNC_FRAME_BUDGET`], at least one part), the rest in the next frames: a
+    /// batch of a hundred Exchange messages read in one frame is a window that stops for most of
+    /// a second.
+    fn take_in_leftover(&mut self) {
+        let started = mailcraft_time::Stopwatch::start();
+        loop {
+            let Some((opening, rest)) = &mut self.fetching.leftover else { return };
+            // The mailbox of another opening: what is left is nobody's here.
+            if *opening != self.session.openings() {
+                self.fetching.leftover = None;
+                return;
             }
-            Err(e) => self.status(e.to_string()),
+            let part = next_part(rest, FETCH_PART);
+            let done = rest.fetched.is_empty();
+            if done {
+                self.fetching.leftover = None;
+            }
+            match take_in(self, part) {
+                Ok(said) => self.show_fetch_progress(&said),
+                Err(e) => {
+                    self.fetching.leftover = None;
+                    self.status(e.to_string());
+                    return;
+                }
+            }
+            if done {
+                return;
+            }
+            if started.so_far() >= crate::SYNC_FRAME_BUDGET {
+                if let Some(ctx) = &self.ctx {
+                    ctx.request_repaint();
+                }
+                return;
+            }
         }
+    }
+
+    /// The status bar's words on how far the background has got, from what a part taken in said.
+    fn show_fetch_progress(&mut self, said: &Value) {
+        let progress = FetchProgress::of(said);
+        let (done, all, large) = (progress.done, progress.all, progress.large);
+        self.fetching.progress = match (progress.background(), large) {
+            (0, 0) => String::new(),
+            (0, large) => crate::i18n::fmt(tl!("{large} large messages download when opened"), &[("large", &large.to_string())]),
+            (_, 0) => crate::i18n::fmt(tl!("Downloading {done} of {all}"), &[("done", &done.to_string()), ("all", &all.to_string())]),
+            (_, large) => crate::i18n::fmt(
+                tl!("Downloading {done} of {all} · {large} large messages download when opened"),
+                &[("done", &done.to_string()), ("all", &all.to_string()), ("large", &large.to_string())],
+            ),
+        };
     }
 
     /// An IMAP server turned the sign-in of a download down: no round by itself asks it again

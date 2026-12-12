@@ -329,7 +329,7 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
 fn menu_tooltip(app: &MailApp, resp: egui::Response, item: &Item, on: bool) -> egui::Response {
     match item.menu.and_then(Menu::command) {
         Some(command) if !on => command_tooltip(app, resp, &item.tip_text(), item.key, command),
-        _ => resp.on_hover_text(item.tip_text()),
+        _ => crate::widgets::tip(resp, item.tip_text()),
     }
 }
 
@@ -2640,7 +2640,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     bg(ui, drop_rect, &drop, false, t);
     drop_mark(ui, drop_rect.center(), t.icon);
     let tip = b.drops.first().map_or_else(|| item.tip_text(), |under| under.tip_text());
-    let drop = drop.on_hover_text(tip);
+    let drop = crate::widgets::tip(drop, tip);
     if item.menu != Some(Menu::RecentAttachments) || menu_usable(app, Menu::RecentAttachments) {
         ribbon_popup(app, menu_popup(&drop, button_menus(b)), |ui, app| drop_menu(ui, app, b));
     }

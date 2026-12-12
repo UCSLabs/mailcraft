@@ -753,7 +753,8 @@ pub fn fetch_queue_passing_over(mb: &Mailbox, account: Id, most: usize, now: Tim
     let mut out: Vec<String> = mb
         .messages
         .values()
-        .filter(|m| (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
+        // (Only a message being moved out matters here: tested first, as it is rare.)
+        .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
         .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
         .take(most)
         .collect();
@@ -1005,9 +1006,9 @@ pub(crate) fn wants_from_source(m: &Message) -> bool {
 /// here, has no change of the owner's waiting to go up, and isn't in an Outbox. Only such a message
 /// is asked for, so that one whose answer would be dropped is never asked for again and again.
 pub(crate) fn still_to_fetch(mb: &Mailbox, m: &Message) -> bool {
-    let queued = mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox);
-    let edited = m.server_draft.as_ref().is_some_and(|d| d.pending);
-    m.unfetched && !edited && !queued
+    // (The cheap tests first: the folder is looked up by a walk over the folders, and this is asked
+    // of every message of the mailbox, most of them whole: tens of milliseconds for a large one.)
+    m.unfetched && !m.server_draft.as_ref().is_some_and(|d| d.pending) && !mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox)
 }
 
 /// Back to its headers and `preview` (#143): what [`take_fetched`] brought in goes, and the

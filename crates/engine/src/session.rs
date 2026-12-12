@@ -1560,6 +1560,12 @@ pub struct Session {
     /// The conversations of the mailbox ([`Session::threads`]), as of the revision and message
     /// count they were worked out at.
     pub(crate) threads_cache: crate::conversations::ThreadsCache,
+    /// The count of changes waiting to go to each account's server, kept while the mailbox stands
+    /// as it was ([`crate::unpushed_cache`]).
+    pub(crate) unpushed_cache: crate::unpushed_cache::UnpushedCache,
+    /// When the last look found no message whose rules wait: how the mailbox was and at what time
+    /// ([`Session::rules_known_idle`]).
+    pub(crate) rules_idle_at: Option<(crate::unpushed_cache::Stamp, i64)>,
     /// How many times the list was built ([`Session::list_builds`]).
     list_builds: u64,
     /// The message a selection just opened, to be marked read once the command that selected it
@@ -1895,6 +1901,8 @@ impl Session {
             counts_cache: None,
             conversation_cache: None,
             threads_cache: Default::default(),
+            unpushed_cache: Default::default(),
+            rules_idle_at: None,
             list_builds: 0,
             opened: None,
             waiting_read: None,
