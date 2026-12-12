@@ -638,6 +638,7 @@ fn list(app: &mut MailApp, ui: &mut Ui) {
     // width, so that the heading and every row agree.
     let room = ui.available_width();
     let lane = lane_width(app);
+    app.list_room = Some((room, lane));
     let in_columns = app.session.prefs.columns.enabled && columns::fits(&app.session.prefs.columns, room, lane);
     if in_columns {
         columns::header(app, ui, room, lane);
@@ -1172,8 +1173,9 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     });
     // Quick actions on the row under the pointer, at the right of the sender's line: flag (where
     // a flagged message wears its flag) and delete. Like the read switch they sit on top of the
-    // row and leave the selection alone.
-    let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
+    // row and leave the selection alone. Not while something else is dragged over the rows, such
+    // as a column's heading being taken off the row.
+    let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none() && ui.ctx().dragged_id().is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
     let quick_inset = if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };

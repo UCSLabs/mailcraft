@@ -513,6 +513,12 @@ msgid "60 Minutes"
 msgstr "60 分"
 
 #. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "<- Remove"
+msgstr "<- 削除"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "@{login}, testing since {since}"
@@ -1160,6 +1166,19 @@ msgstr ""
 "アカウントの\n"
 "追加"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Add\n"
+"Columns"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add ->"
+msgstr "追加 ->"
+
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -1171,6 +1190,12 @@ msgstr "アカウントの追加"
 #, fuzzy
 msgid "Add Calendar"
 msgstr "予定表の追加"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add Columns…"
+msgstr "列の追加…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -4345,6 +4370,18 @@ msgstr "色"
 #, fuzzy
 msgid "Columns"
 msgstr "列"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "表示されていない列:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "表示する列 (左から右へ):"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -11611,7 +11648,7 @@ msgid "Move All…"
 msgstr "すべて移動…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "下へ移動"
@@ -11665,7 +11702,7 @@ msgid "Move These Appointments?"
 msgstr "これらの予定を移動しますか?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "上へ移動"
@@ -13514,7 +13551,7 @@ msgid "OAuth settings"
 msgstr "OAuth の設定"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -15851,6 +15888,12 @@ msgstr "共有予定表の削除"
 msgid "Remove Shared Mailbox"
 msgstr "共有メールボックスの削除"
 
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Remove This Column"
+msgstr "この列を削除"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18169,6 +18212,12 @@ msgstr "予定表の表示"
 #, fuzzy
 msgid "Show Cc"
 msgstr "CC を表示"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Show Columns"
+msgstr "列の表示"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -21174,6 +21223,18 @@ msgstr "メッセージが大きすぎるため、このスマートフォンに
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "メッセージはもう存在しません"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "メッセージ一覧の幅が足りないため、これらの列をすべて表示できません。幅が広がるまでは通常の行で表示します。"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "メッセージ一覧の幅が足りないため、これらの列をすべて表示できません。通常の行で表示します。一覧の幅を広げるか、閲覧ウィンドウを下に移動するかオフにしてください。"
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

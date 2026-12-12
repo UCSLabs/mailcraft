@@ -1456,7 +1456,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.dialog",
         "Open Dialog",
         "Window",
-        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"gnomeAccounts"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve MailCraft first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender), or "message": number (Create Rule…: the New rule offering that message's sender, subject and the address it was sent to as conditions to tick, none ticked) — the first two write to other people only from their own Propose and Send buttons)"#,
+        r#"{"name": "commands"|"event"|"meeting"|"editEvent"|"contact"|"editContact"|"task"|"editTask"|"folder"|"goToDate"|"moveItems"|"copyItems"|"openCalendar"|"subscribe"|"link"|"dateTime"|"wordCount"|"account"|"gnomeAccounts"|"categories"|"rules"|"junkOptions"|"about"|"contributors"|"testers"|"reportProblem"|"showColumns"|"proposeTime"|"forwardMeeting"|"proposals", …} (account: "email"?: string to start with, or "id": number for that account's settings, and with "page": "approval" the page that says what to do when its organisation has to approve MailCraft first (as `ui.approvalHelp` opens it); proposeTime: "id"?: number (an item of the calendar) | "message": number (an invitation in the mail); forwardMeeting: "id"?: number; proposals: "id"?: number | "message": number; moveItems, copyItems: the folder for the selected messages (Move to Folder and Copy to Folder without one), never other messages; junkOptions: "list"?: "safe"|"blocked" (the page it opens on); categories: "account"?: number (whose list it opens on); rules: "folder"?: number, "id"?: number (the New rule filled in to move the mail of that message's sender, default the selected one's, to the folder: Always Move Messages From This Sender), or "message": number (Create Rule…: the New rule offering that message's sender, subject and the address it was sent to as conditions to tick, none ticked) — the first two write to other people only from their own Propose and Send buttons)"#,
     ),
     ("ui.closeDialog", "Close Dialog", "Window", "{}"),
     (
@@ -2061,6 +2061,9 @@ pub struct MailApp {
     pub(crate) input_trail: std::collections::VecDeque<String>,
     /// The message list should scroll to the selected row (after a keyboard move).
     pub(crate) reveal_selection: bool,
+    /// This frame's message list: the room it had and its scroll bar's lane, for Show Columns to
+    /// say when the columns chosen would not fit (#344). None while no list is drawn.
+    pub(crate) list_room: Option<(f32, f32)>,
     /// The list was rearranged (#1511): the scroll to the selected row puts it in the middle of
     /// the list, not at the nearest edge as for a move from the keyboard.
     pub(crate) reveal_centered: bool,
@@ -2562,6 +2565,7 @@ impl MailApp {
             signature_rename: None,
             input_trail: std::collections::VecDeque::new(),
             reveal_selection: false,
+            list_room: None,
             reveal_centered: false,
             drawn: None,
             list_page_rows: 10,
@@ -7189,6 +7193,7 @@ impl MailApp {
         }
         let t = theme::Tokens::get(&ctx);
         self.hit.clear();
+        self.list_room = None;
         // What was chosen in a text's menu, for a text of the main window, before anything reads
         // the input.
         let menus = text_menu::deliver(&ctx);

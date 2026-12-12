@@ -515,6 +515,12 @@ msgid "60 Minutes"
 msgstr "60 Dakika"
 
 #. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "<- Remove"
+msgstr "<- Kaldır"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "@{login}, testing since {since}"
@@ -1162,6 +1168,19 @@ msgstr ""
 "Hesap\n"
 "Ekle"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Add\n"
+"Columns"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add ->"
+msgstr "Ekle ->"
+
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -1173,6 +1192,12 @@ msgstr "Hesap Ekle"
 #, fuzzy
 msgid "Add Calendar"
 msgstr "Takvim Ekle"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add Columns…"
+msgstr "Sütun Ekle…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -4353,6 +4378,18 @@ msgstr "Renk"
 #, fuzzy
 msgid "Columns"
 msgstr "Sütunlar"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "Gösterilmeyen sütunlar:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "Gösterilen sütunlar, soldan sağa:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -11637,7 +11674,7 @@ msgid "Move All…"
 msgstr "Tümünü taşı…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Aşağı Taşı"
@@ -11691,7 +11728,7 @@ msgid "Move These Appointments?"
 msgstr "Bu Randevular Taşınsın mı?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Yukarı Taşı"
@@ -13541,7 +13578,7 @@ msgid "OAuth settings"
 msgstr "OAuth ayarları"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "Tamam"
@@ -15880,6 +15917,12 @@ msgstr "Paylaşılan Takvimi Kaldır"
 msgid "Remove Shared Mailbox"
 msgstr "Paylaşılan Posta Kutusunu Kaldır"
 
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Remove This Column"
+msgstr "Bu Sütunu Kaldır"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18203,6 +18246,12 @@ msgstr "Takvimi Göster"
 #, fuzzy
 msgid "Show Cc"
 msgstr "Bilgi'yi göster"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Show Columns"
+msgstr "Sütunları Göster"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -21211,6 +21260,18 @@ msgstr "İleti telefona indirilemeyecek kadar büyük."
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "İleti artık orada değil"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "İleti listesi bu sütunların tümü için çok dar, bu yüzden genişleyene kadar olağan satırlarını korur."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "İleti listesi bu sütunların tümü için çok dar, bu yüzden olağan satırlarını korur. Listeyi genişletin ya da okuma bölmesini alta taşıyın veya kapatın."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs

@@ -513,6 +513,12 @@ msgid "60 Minutes"
 msgstr "60 წუთი"
 
 #. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "<- Remove"
+msgstr "<- წაშლა"
+
+#. interface
 #: crates/ui-egui/src/credits.rs
 #, fuzzy
 msgid "@{login}, testing since {since}"
@@ -1160,6 +1166,19 @@ msgstr ""
 "ანგარიშის\n"
 "დამატება"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"Add\n"
+"Columns"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add ->"
+msgstr "დამატება ->"
+
 #. command label, interface
 #: crates/engine/src/cmd/account.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
@@ -1171,6 +1190,12 @@ msgstr "ანგარიშის დამატება"
 #, fuzzy
 msgid "Add Calendar"
 msgstr "კალენდრის დამატება"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Add Columns…"
+msgstr "სვეტების დამატება…"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -4350,6 +4375,18 @@ msgstr "ფერი"
 #, fuzzy
 msgid "Columns"
 msgstr "სვეტები"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns not shown:"
+msgstr "დამალული სვეტები:"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Columns shown, from left to right:"
+msgstr "ნაჩვენები სვეტები, მარცხნიდან მარჯვნივ:"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -11634,7 +11671,7 @@ msgid "Move All…"
 msgstr "ყველას გადატანა…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "ჩამოწევა"
@@ -11688,7 +11725,7 @@ msgid "Move These Appointments?"
 msgstr "გადავიტანო ეს ჩანაწერები?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "აწევა"
@@ -13538,7 +13575,7 @@ msgid "OAuth settings"
 msgstr "OAuth-ის პარამეტრები"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -15877,6 +15914,12 @@ msgstr "გაზიარებული კალენდრის წაშ�
 msgid "Remove Shared Mailbox"
 msgstr "საერთო საფოსტო ყუთის წაშლა"
 
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "Remove This Column"
+msgstr "ამ სვეტის წაშლა"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -18199,6 +18242,12 @@ msgstr "კალენდრის ჩვენება"
 #, fuzzy
 msgid "Show Cc"
 msgstr "ასლის ჩვენება"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Show Columns"
+msgstr "სვეტების ჩვენება"
 
 #. command label
 #: crates/engine/src/cmd/view.rs
@@ -21207,6 +21256,18 @@ msgstr "წერილი ზედმეტად დიდია ტელე
 #, fuzzy
 msgid "The message isn't there any more"
 msgstr "წერილი აღარ არსებობს"
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows until it is wider."
+msgstr "შეტყობინებების სია ამ ყველა სვეტისთვის ზედმეტად ვიწროა, ამიტომ ჩვეულებრივ სტრიქონებს აჩვენებს, სანამ არ გაფართოვდება."
+
+#. interface
+#: crates/ui-egui/src/mail_view/columns.rs
+#, fuzzy
+msgid "The message list is too narrow for all these columns, so it keeps its usual rows. Make it wider, or move the reading pane below or turn it off."
+msgstr "შეტყობინებების სია ამ ყველა სვეტისთვის ზედმეტად ვიწროა, ამიტომ ჩვეულებრივ სტრიქონებს აჩვენებს. გააფართოვეთ ის, ან კითხვის პანელი ქვემოთ გადაიტანეთ ან გამორთეთ."
 
 #. interface
 #: crates/ui-egui/src/view_source.rs
