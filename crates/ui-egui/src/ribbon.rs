@@ -1652,6 +1652,24 @@ struct FolderList {
     many: bool,
 }
 
+/// The source folder to disable, if every targeted message is already in that folder.
+fn folder_menu_source(app: &mut MailApp, scope: FolderScope, message: Option<Id>) -> Option<Id> {
+    let session = &mut app.session;
+    if let Some(id) = message {
+        return session.mailbox.message(id).map(|m| m.folder);
+    }
+    // Move can operate on a whole selected conversation. Copy uses only individually selected
+    // messages. A search can show either kind of selection outside the folder in view (#2590).
+    let targets = match scope {
+        FolderScope::EveryAccount => session.acting_on(),
+        FolderScope::CopyTargets => session.selected_alone(),
+        FolderScope::ThisAccount | FolderScope::RulesOwner(_) => return Some(session.view.folder),
+    };
+    let mut folders = targets.into_iter().filter_map(|id| session.mailbox.message(id).map(|m| m.folder));
+    let first = folders.next()?;
+    folders.all(|folder| folder == first).then_some(first)
+}
+
 /// A search box and then the folders of `scope` as menu items; `pick` runs with the chosen one.
 /// Typing narrows the list to the folders whose place (or mailbox) matches, each shown with its
 /// place in the tree; the arrow keys and Enter choose, and Escape clears the search before it
@@ -1692,9 +1710,8 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
     }
     let searching = !mailcraft_model::words::fold(&st.text).is_empty();
     let shown = folder_matches(list, &st.text);
-    // A message window may show mail from a different folder than the main window's.
-    let current = message.and_then(|id| app.session.mailbox.message(id).map(|m| m.folder)).unwrap_or(app.session.view.folder);
-    let choosable: Vec<usize> = shown.iter().copied().filter(|i| list.get(*i).is_some_and(|row| row.id != current)).collect();
+    let source = folder_menu_source(app, scope, message);
+    let choosable: Vec<usize> = shown.iter().copied().filter(|i| list.get(*i).is_some_and(|row| Some(row.id) != source)).collect();
     st.at = st.at.min(choosable.len().saturating_sub(1));
     let (down, up, enter, escape) = ui.input_mut(|i| {
         (
@@ -1739,7 +1756,7 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
                 format!("{}{name}", "    ".repeat(row.depth), name = row.name)
             };
             let button = egui::Button::new(label).selected(marked == Some(i)).min_size(vec2(200.0, 0.0));
-            let response = ui.add_enabled(row.id != current, button);
+            let response = ui.add_enabled(Some(row.id) != source, button);
             if marked == Some(i) && (down || up) {
                 response.scroll_to_me(None);
             }
