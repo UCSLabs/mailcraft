@@ -471,12 +471,12 @@ impl Item {
     }
 
     /// The label on one line, in the interface language.
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         tl!(self.label).replace("-\n", "-").replace("/\n", "/").replace('\n', " ")
     }
 
     /// What the tooltip calls it.
-    fn tip_text(&self) -> String {
+    pub(crate) fn tip_text(&self) -> String {
         if self.tip.is_empty() { self.name() } else { tl!(self.tip).to_string() }
     }
 }
@@ -971,6 +971,29 @@ fn align_items(look: &Look, section: u8) -> [Item; 3] {
     ]
 }
 
+/// The Message tab's Basic Text group as `look` says the text is: the composer's formatting, which
+/// File › Signatures draws for the open signature too, so that the two can't drift apart.
+pub(crate) fn basic_text(look: &Look) -> Vec<Item> {
+    let [left, center, right] = align_items(look, 1);
+    vec![
+        Item::small_menu("font", "font", "Font", "Font", Menu::Font).at(1, 4).plain(),
+        Item::small_menu("fontSize", "fontSize", "Font Size", "Font Size", Menu::FontSize).at(1, 4).plain(),
+        Item::small_menu("fontColor", "fontColor", "Font Color", "Font Color", Menu::FontColor).at(1, 3).plain(),
+        Item::small_menu("highlight", "highlight", "Text Highlight Color", "Text Highlight Color", Menu::Highlight).at(1, 4).plain(),
+        Item::small("bold", "Bold", "Bold", "format.bold", no()).checked(look.bold && !look.plain).at(1, 2).plain(),
+        Item::small("italic", "Italic", "Italic", "format.italic", no()).checked(look.italic && !look.plain).at(1, 2).plain(),
+        Item::small("underline", "Underline", "Underline", "format.underline", no()).checked(look.underline && !look.plain).at(1, 2).plain(),
+        Item::small("bullets", "Bullets", "Bullets", "format.bullets", no()).checked(look.bullets).at(1, 3).plain(),
+        Item::small("numbering", "Numbering", "Numbering", "format.numbering", no()).checked(look.numbering).at(1, 3).plain(),
+        left,
+        center,
+        right,
+        Item::small("decreaseIndent", "Decrease Indent", "Decrease Indent", "format.outdent", no()).at(1, 4).plain(),
+        Item::small("increaseIndent", "Increase Indent", "Increase Indent", "format.indent", no()).at(1, 4).plain(),
+        Item::small("clearFormatting", "Clear Formatting", "Clear All Formatting", "format.clear", no()).at(1, 5).plain(),
+    ]
+}
+
 fn message(app: &MailApp) -> Tab {
     let importance = app.session.compose.as_ref().map(|c| c.importance);
     let read_receipt = app.session.compose.as_ref().is_some_and(|c| c.read_receipt);
@@ -978,7 +1001,6 @@ fn message(app: &MailApp) -> Tab {
     let delayed = crate::send_later::delay_is_on(app);
     let look = look_now(app);
     let painting = app.session.doc().is_some_and(|(b, _)| b.painter().is_some());
-    let [left, center, right] = align_items(&look, 1);
     Tab::of(vec![
         g("Send", vec![Item::big("send", "Send", "compose.send", no()).at(0, 1)]),
         g(
@@ -990,27 +1012,7 @@ fn message(app: &MailApp) -> Tab {
                 Item::small("formatPainter", "Format Painter", "Format Painter", "edit.formatPainter", no()).checked(painting).at(1, 5).plain(),
             ],
         ),
-        g(
-            "Basic Text",
-            vec![
-                Item::small_menu("font", "font", "Font", "Font", Menu::Font).at(1, 4).plain(),
-                Item::small_menu("fontSize", "fontSize", "Font Size", "Font Size", Menu::FontSize).at(1, 4).plain(),
-                Item::small_menu("fontColor", "fontColor", "Font Color", "Font Color", Menu::FontColor).at(1, 3).plain(),
-                Item::small_menu("highlight", "highlight", "Text Highlight Color", "Text Highlight Color", Menu::Highlight).at(1, 4).plain(),
-                Item::small("bold", "Bold", "Bold", "format.bold", no()).checked(look.bold && !look.plain).at(1, 2).plain(),
-                Item::small("italic", "Italic", "Italic", "format.italic", no()).checked(look.italic && !look.plain).at(1, 2).plain(),
-                Item::small("underline", "Underline", "Underline", "format.underline", no()).checked(look.underline && !look.plain).at(1, 2).plain(),
-                Item::small("bullets", "Bullets", "Bullets", "format.bullets", no()).checked(look.bullets).at(1, 3).plain(),
-                Item::small("numbering", "Numbering", "Numbering", "format.numbering", no()).checked(look.numbering).at(1, 3).plain(),
-                left,
-                center,
-                right,
-                Item::small("decreaseIndent", "Decrease Indent", "Decrease Indent", "format.outdent", no()).at(1, 4).plain(),
-                Item::small("increaseIndent", "Increase Indent", "Increase Indent", "format.indent", no()).at(1, 4).plain(),
-                Item::small("clearFormatting", "Clear Formatting", "Clear All Formatting", "format.clear", no()).at(1, 5).plain(),
-            ],
-        )
-        .classic_rows(&[
+        g("Basic Text", basic_text(&look)).classic_rows(&[
             &["font", "fontSize"],
             &["format.bold", "format.italic", "format.underline", "format.bullets", "format.numbering", "format.clear"],
             &["highlight", "fontColor", "format.alignLeft", "format.alignCenter", "format.alignRight", "format.outdent", "format.indent"],
@@ -1340,6 +1342,7 @@ fn folder(app: &MailApp) -> Tab {
             vec![
                 Item::big("markAllRead", "Mark All\nas Read", "mail.markAllRead", no()).at(2, 3),
                 Item::big("rules", "Run Rules\nNow", "rules.run", no()).at(2, 4),
+                Item::big("findFromSender", "Senders", "mail.senders", no()).at(2, 4),
                 Item::big("empty", "Empty\nFolder", "folder.empty", no()).at(2, 4),
                 // (Copies earlier imports left beside the server's mail, #1401.)
                 Item::big("copy", "Remove Imported\nDuplicates", "mail.removeImportedDuplicates", no()).at(2, 5),
@@ -1586,8 +1589,13 @@ fn walk_folders(
 /// The trees are found in one pass over the mailbox's folders, as Move Items builds them, so that
 /// a mailbox of several accounts with thousands of folders opens the menu without a wait (#1176).
 pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>, bool) {
+    folder_rows_for(app, scope, None)
+}
+
+/// As `folder_rows`, but for a message in its own window instead of the main selection.
+fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
-    let in_view = account_in_view(app);
+    let in_view = message.and_then(|id| mb.message(id).map(|m| m.account)).or_else(|| account_in_view(app));
     let mut accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
         FolderScope::RulesOwner(message) => {
@@ -1598,7 +1606,11 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
             let mut all = mb.pane_order();
             // (Only where the mail selected may go, by the rule a move or a copy is refused by,
             // so the menu offers nothing that is then refused, #1834 review.)
-            let selected: Vec<&mailcraft_model::Message> = app.session.sel.messages.iter().filter_map(|id| mb.message(*id)).collect();
+            let selected: Vec<&mailcraft_model::Message> = if let Some(id) = message {
+                mb.message(id).into_iter().collect()
+            } else {
+                app.session.sel.messages.iter().filter_map(|id| mb.message(*id)).collect()
+            };
             let copy = scope == FolderScope::CopyTargets;
             all.retain(|a| selected.iter().all(|m| if copy { mb.copies_into(m, a.id) } else { mb.moves_into(m, a.id) }));
             if let Some(at) = all.iter().position(|a| Some(a.id) == in_view) {
@@ -1644,7 +1656,7 @@ struct FolderList {
 /// Typing narrows the list to the folders whose place (or mailbox) matches, each shown with its
 /// place in the tree; the arrow keys and Enter choose, and Escape clears the search before it
 /// closes the menu (#74).
-fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pick: impl FnMut(&mut MailApp, Id)) {
+fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message: Option<Id>, mut pick: impl FnMut(&mut MailApp, Id)) {
     let key = ui.scope_id().with("folder-search");
     let list_key = ui.scope_id().with("folder-list");
     let frame = ui.ctx().cumulative_frame_nr();
@@ -1664,7 +1676,7 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
     let list: Arc<FolderList> = match (fresh, ui.data(|d| d.get_temp::<Arc<FolderList>>(list_key))) {
         (false, Some(list)) => list,
         _ => {
-            let (rows, many) = folder_rows(app, scope);
+            let (rows, many) = folder_rows_for(app, scope, message);
             let list = Arc::new(FolderList { rows, many });
             ui.data_mut(|d| d.insert_temp(list_key, Arc::clone(&list)));
             list
@@ -1680,8 +1692,8 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
     }
     let searching = !mailcraft_model::words::fold(&st.text).is_empty();
     let shown = folder_matches(list, &st.text);
-    // The rows the keys can choose: not the folder in view, which can't be moved to.
-    let current = app.session.view.folder;
+    // A message window may show mail from a different folder than the main window's.
+    let current = message.and_then(|id| app.session.mailbox.message(id).map(|m| m.folder)).unwrap_or(app.session.view.folder);
     let choosable: Vec<usize> = shown.iter().copied().filter(|i| list.get(*i).is_some_and(|row| row.id != current)).collect();
     st.at = st.at.min(choosable.len().saturating_sub(1));
     let (down, up, enter, escape) = ui.input_mut(|i| {
@@ -1746,24 +1758,29 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, mut pic
 
 /// A search box and then every folder of the account in view, as menu items.
 pub fn folder_menu(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::ThisAccount, pick);
+    folder_menu_scope(ui, app, FolderScope::ThisAccount, None, pick);
 }
 
 /// The same for Always Move Messages From: the folders of the account whose rule it makes,
 /// `message`'s, an online archive's owner's for one of the archive's messages (#2276).
 fn folder_menu_rules(ui: &mut Ui, app: &mut MailApp, message: Id, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::RulesOwner(Some(message)), pick);
+    folder_menu_scope(ui, app, FolderScope::RulesOwner(Some(message)), None, pick);
 }
 
 /// The same for Move to Folder, whose folders are every account's: a message moved from one
 /// mailbox into another is what the target accepts (#451).
 pub fn folder_menu_all(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::EveryAccount, pick);
+    folder_menu_scope(ui, app, FolderScope::EveryAccount, None, pick);
+}
+
+/// Move to Folder for one message in its own window, regardless of the main selection.
+pub(crate) fn folder_menu_all_for_message(ui: &mut Ui, app: &mut MailApp, message: Id, pick: impl FnMut(&mut MailApp, Id)) {
+    folder_menu_scope(ui, app, FolderScope::EveryAccount, Some(message), pick);
 }
 
 /// The same for Copy to Folder: the folders the mail selected may be copied into (#1834 review).
 pub(crate) fn folder_menu_copy(ui: &mut Ui, app: &mut MailApp, pick: impl FnMut(&mut MailApp, Id)) {
-    folder_menu_scope(ui, app, FolderScope::CopyTargets, pick);
+    folder_menu_scope(ui, app, FolderScope::CopyTargets, None, pick);
 }
 
 /// The accounts of the selected messages, each once.
