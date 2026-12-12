@@ -1493,7 +1493,11 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         download.events = rest;
         let mut answered: Vec<String> = Vec::new();
-        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &|_| true, &mut answered).await?;
+        // (The window test again, not a plain "keep everything": the view named the id at its
+        // own moment, but an answer standing outside the stretch — a series that moved back out
+        // between the listing and this read — says nothing that should clear a removal, and
+        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
+        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &wanted, &mut answered).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -2012,6 +2016,10 @@ fn took(
     wanted: &dyn Fn(&RemoteEvent) -> bool,
 ) -> bool {
     let mut whole = true;
+    // (Once the room refused one copy, this batch is through for copying: what comes after it
+    // is still read for what it says — an item the server no longer has, or one the caller
+    // clears its own removal with — but no further copy is taken (#1270 review).)
+    let mut refused = false;
     for (id, item) in ids.iter().zip(items) {
         match item {
             directory::Got::Item(event) => {
@@ -2030,9 +2038,14 @@ fn took(
                 // the copy: a caller that asked because it holds the id clears its own removal
                 // from this answer even where the copy doesn't fit (#1270 review).)
                 answered.push(id.clone());
+                if refused {
+                    continue;
+                }
                 if !room.spend(&event) {
                     // (The run has read enough: this and the rest are not kept.)
-                    return false;
+                    whole = false;
+                    refused = true;
+                    continue;
                 }
                 out.push(*event);
             }

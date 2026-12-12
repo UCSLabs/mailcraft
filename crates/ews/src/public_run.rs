@@ -864,7 +864,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // in is refunded (#1270 review).)
                 let promises_more = page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX)));
                 listed = page.last && !promises_more;
-                stopped_early = true;
+                // (A clean end of the listing is a stop a later round might better; the
+                // contradictory one isn't: the next walk meets the same contradiction where
+                // this one stood, so it sends the book to no more rounds on its own account.
+                // A fetch that ran out of room still sends it, from the room's own say-so
+                // below (#1270 review).)
+                stopped_early = !promises_more;
                 break;
             }
             // (One entry back: the next page leads with this one's last, which is how a shift

@@ -138,11 +138,10 @@ struct PublicServer {
     /// and pf-lt2's listings after the first with one terminal page naming one entry while it
     /// counts two: a page that promises more than it names is no evidence of the book.
     total_lie: bool,
-    /// Answer pf-rr1 with 4000 contacts, pf-rr2 with eight contacts while counting 999, and
-    /// pf-rr3 with exactly what fills the room short of the last retry round: the room goes
-    /// out in the last round's own read, and pf-rr1's listings from the tenth on lack
-    /// `c-rr1-0` — a deletion only a listing pass after the loop can learn of.
-    last_round_spent: bool,
+    /// Answer pf-ct1 with six contacts, its one terminal page counting them as a listing of
+    /// 999: the contradiction is where the walk stands still, and sends the book no more
+    /// rounds on its own account (#1270 review).
+    contradiction_stops: bool,
     /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
     /// the byte budget - the master that stepped aside must still come back if it fits.
     turned_big: bool,
@@ -230,7 +229,7 @@ impl PublicServer {
             spent_mid: false,
             huge_reconcile: false,
             total_lie: false,
-            last_round_spent: false,
+            contradiction_stops: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -1071,49 +1070,16 @@ impl HttpExchange for PublicServer {
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-lt{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
-        } else if find_item && self.last_round_spent && body.contains("Id=\"pf-rr") {
-            // (The room is built to go out in the last retry round's own read: pf-rr3 fills
-            // the first pass down to the last thirty-three places, pf-rr1 waits out its share
-            // over the rounds, and pf-rr2 — eight contacts, counted as a listing of 999 — never
-            // comes whole and never brings anything after its first read. pf-rr1's listings
-            // from the tenth on lack `c-rr1-0`: the server deleted it after the run's last
-            // listing of that book, and only a reconciliation pass after the rounds can learn
-            // of it (#1270 review).)
-            let one = body.contains("Id=\"pf-rr1");
-            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
-            if body.contains("Id=\"pf-rr2") {
-                let page: String = (0..8).map(|i| format!("<t:Contact><t:ItemId Id=\"c-rr2-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
-                Some(items_raw(&page, 999, true))
-            } else {
-                let total: usize = if one { 4_000 } else { 6_626 };
-                let dropped = if one {
-                    let mut n = self.listings.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                    if off == 0 {
-                        *n += 1;
-                    }
-                    *n >= 10
-                } else {
-                    false
-                };
-                let end = off.saturating_add(512).min(total);
-                let page: String = (off..end)
-                    .map(|i| {
-                        let n = if dropped { i + 1 } else { i };
-                        format!("<t:Contact><t:ItemId Id=\"c-rr{}-{n}\" ChangeKey=\"AQ==\"/></t:Contact>", if one { 1 } else { 3 })
-                    })
-                    .collect();
-                let shown = if dropped { total - 1 } else { total };
-                Some(items_raw(&page, shown as u32, end >= total))
-            }
-        } else if body.contains("<m:GetItem") && self.last_round_spent && body.contains("Id=\"c-rr") {
-            let ids: Vec<String> = body
-                .split("Id=\"c-rr")
-                .skip(1)
-                .map(|rest| rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>())
-                .collect();
+        } else if find_item && self.contradiction_stops && body.contains("Id=\"pf-ct") {
+            // (One terminal page naming six contacts while counting the book at 999.)
+            let page: String = (0..6).map(|i| format!("<t:Contact><t:ItemId Id=\"c-ct-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&page, 999, true))
+        } else if body.contains("<m:GetItem") && self.contradiction_stops && body.contains("Id=\"c-ct") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-ct-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
             let xml: Vec<String> = ids
                 .iter()
-                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-rr{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-ct-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.spent_count && body.contains("Id=\"c-sp") {
@@ -1719,6 +1685,138 @@ fn a_view_answer_too_big_to_fit_still_clears_the_kind_change_removal() {
     nothing_written(&server.inner);
 }
 
+/// The flip that moves out of the stretch again between the view's listing and the read of
+/// what the view brought: the copy standing outside the stretch answers nothing that should
+/// clear the kind change's removal - only in-window appointments and series masters say the
+/// server still has it as something the stretch wants. The removal stands (#1270 review).
+#[test]
+fn a_single_the_view_returns_outside_the_window_keeps_the_removal() {
+    struct MovedOutAgain {
+        inner: PublicServer,
+        reads: std::sync::atomic::AtomicUsize,
+    }
+    impl HttpExchange for MovedOutAgain {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The stretch's view names the appointment at its in-window version - the
+                // move out comes between this listing and the read below.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                         <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Start>2026-07-01T10:00:00Z</t:Start>\
+                         <t:End>2026-07-01T11:00:00Z</t:End></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") {
+                // (Both reads find the single far outside the stretch: the first says the
+                // series is gone as a series, and the view's read says nothing better.)
+                let n = self.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let flip = format!(
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K{}\"/><t:Subject>One-off</t:Subject>\
+                     <t:Start>2055-01-01T08:00:00Z</t:Start><t:End>2055-01-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                     <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                    n + 1
+                );
+                let answer = if body.contains("Id=\"ev-1\"") { event_whole() + &flip } else { flip };
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = MovedOutAgain { inner: PublicServer::new(), reads: std::sync::atomic::AtomicUsize::new(0) };
+    let request = EwsDirectoryRequest {
+        public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        ..request()
+    };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(events.gone.iter().any(|id| id == "s-flip"), "a copy outside the stretch is no answer that clears the removal: {:?}", events.gone);
+    assert!(events.events.iter().all(|e| e.id != "s-flip"), "and the out-of-window copy is not kept either");
+    nothing_written(&server.inner);
+}
+
+/// The room goes out mid-batch: the batch's first answer is an appointment bigger than the
+/// room left, and the answer behind it is the known series the preliminary read had told as
+/// gone. The refusal stops the copying, not the reading - the server has that appointment, and
+/// its answer clears the earlier removal even though no copy of it comes through. The read
+/// stays incomplete and the download waits (#1270 review).
+#[test]
+fn an_oversize_copy_does_not_blind_the_read_to_the_answers_behind_it() {
+    struct OversizeFirst {
+        inner: PublicServer,
+    }
+    impl HttpExchange for OversizeFirst {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The view names the known series and an appointment so big its copy will
+                // fail the room - the series' answer comes behind it in the batch.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-1\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                         <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"ev-big\" ChangeKey=\"AQ==\"/><t:Start>2026-07-02T08:00:00Z</t:Start>\
+                         <t:End>2026-07-02T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Start>2026-07-01T10:00:00Z</t:Start>\
+                         <t:End>2026-07-01T11:00:00Z</t:End></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") && body.contains("Id=\"ev-big\"") {
+                // (The view's batch: the oversize appointment first - too big for the room -
+                // and the series the preliminary read said gone behind it, here and in one.)
+                let big = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"ev-big\" ChangeKey=\"AQ==\"/><t:Subject>Big</t:Subject>\
+                     <t:Start>2026-07-02T08:00:00Z</t:Start><t:End>2026-07-02T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                     <t:UID>uid-b</t:UID><t:Body BodyType=\"Text\">{}</t:Body></t:CalendarItem></m:Items></m:GetItemResponseMessage>"
+                    .replace("{}", &"S".repeat(10_000));
+                let flip = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Subject>One-off</t:Subject>\
+                     <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                     <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
+                let answer = big + flip;
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"s-flip\"") {
+                // (The preliminary read asks the known series by name: the server says it has
+                // it no more, and the read tells its removal.)
+                let gone = error_message("GetItem", "ErrorItemNotFound");
+                let answer = if body.contains("Id=\"ev-1\"") { event_whole() + &gone } else { gone };
+                return Ok(HttpResponse::new(200, response("GetItem", &answer).into_bytes()));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = OversizeFirst { inner: PublicServer::new() };
+    let request = EwsDirectoryRequest {
+        public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        ..request()
+    };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(!download.gone.iter().any(|id| id == "s-flip"), "the answer behind the refusal still says the appointment is there: {:?}", download.gone);
+    assert!(download.events.iter().all(|e| e.id != "s-flip" && e.id != "ev-big"), "and neither refused copy is kept");
+    assert!(!download.complete, "the read stays a part-read: {:?}", download.events.len());
+    nothing_written(&server.inner);
+}
+
 /// A calendar read that came back incomplete without hitting a limit — an item under another id
 /// — is said plainly and leaves the list not whole: the owner hears the selected calendar only
 /// partly came down, rather than nothing at all (#1270 review).
@@ -2105,6 +2203,24 @@ fn a_terminal_page_promising_more_than_it_named_withholds_its_deletions() {
     nothing_written(&server);
 }
 
+/// The same contradiction on the book's very first listing: the walk reached the end of the
+/// pages it was given and the count still promises more. The next walk would meet the same
+/// contradiction at the same place, so the book is not worth another round - its contacts
+/// stand, it stays a part-book, and the server is not asked again (#1270 review).
+#[test]
+fn a_contradictory_terminal_page_sends_the_book_no_more_rounds() {
+    let server = PublicServer { contradiction_stops: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-ct1", "Contradictory book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-ct1")).expect("the book is told");
+    assert_eq!(book.contacts.len(), 6, "the contacts the page did name stand: {}", book.contacts.len());
+    assert!(!book.complete, "and the book keeps saying it isn't whole");
+    let listings = server.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-ct1\"")).count();
+    assert_eq!(listings, 1, "a stop the next round would meet again asks for no relisting: {listings}");
+    nothing_written(&server);
+}
+
 /// A terminal page that ends the view while counting more than it brought: the folders beyond
 /// its reach stay unseen, and the listing says it isn't the whole tree even though the page
 /// wasn't empty (#1270 review).
@@ -2166,34 +2282,6 @@ fn a_room_spent_between_the_rounds_still_gets_its_listing_pass() {
         "a book that never got its turn while the room went out still learns of the deletion"
     );
     assert!(!one.complete, "and it stays a part-book all the same");
-    nothing_written(&server);
-}
-
-/// The room goes out in the last retry round's own read, while a book still waits for its
-/// turn: the rounds are over and never list that book again — its deletion only reaches the
-/// run if the run reconciles the waiting books once the loop is done, as a spent room at a
-/// round's top does (#1270 review).
-#[test]
-fn a_room_spent_in_the_last_round_still_gets_its_listing_pass() {
-    let server = PublicServer { last_round_spent: true, ..PublicServer::new() };
-    let mut request = request();
-    request.public = vec![
-        picked("pf-rr1", "Waiting book", PublicFolderKind::Contacts),
-        picked("pf-rr2", "Booked short book", PublicFolderKind::Contacts),
-        picked("pf-rr3", "Whole book", PublicFolderKind::Contacts),
-    ];
-    let result = run(&server, &request);
-    let one = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-rr1")).expect("the waiting book is told");
-    assert!(
-        !one.contacts.iter().any(|c| c.id.as_str() == "c-rr1-0"),
-        "the book still waiting when the last round spent the room learns of the deletion anyway: {}",
-        one.contacts.len()
-    );
-    assert!(!one.complete, "and it stays a part-book all the same");
-    let two = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-rr2")).expect("the short book is told");
-    assert_eq!(two.contacts.len(), 8, "a listing that counts more than it names gives no deletion evidence away");
-    let three = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-rr3")).expect("the whole book is told");
-    assert!(three.complete && three.contacts.len() == 6_626, "the book that came whole in the first pass stands untouched");
     nothing_written(&server);
 }
 

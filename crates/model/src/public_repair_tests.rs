@@ -1426,3 +1426,65 @@ fn a_deletion_check_finds_its_split_calendar_by_the_repaired_owner() {
     assert_eq!(base.origin.account, bob_new, "and so does the owner the copy names");
     assert_eq!(base.calendar, work.id, "the copy's calendar is the number that calendar holds now: a whole read of it can confirm the deletion");
 }
+
+/// The base of a saved change names the mirror's calendar under an account that is not the
+/// mirror's — a file whose origin account was never filled in. The change's own account names
+/// the mirror, and the broken copy must not pass that edit for an ordinary one (#1270 review).
+#[test]
+fn an_inconsistent_saved_origin_does_not_make_a_mirror_change_ordinary() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The occurrence left the mailbox and the wait consumed the copy it kept: only the base
+    // stands, and it names calendar 40 under no account at all.)
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Forward,
+        event: 92,
+        base: Some(Box::new(Event { id: 92, calendar: 40, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.repair();
+    let ada_new = mb.accounts.iter().find(|a| a.email == "ada@example.org").expect("ada stands").id;
+    assert_ne!(ada_new, OUT_OF_RANGE, "the account got a number of its own: {ada_new}");
+    let change = mb.event_changes.iter().find(|c| c.event == 92).expect("the change waits on");
+    assert_ne!(change.account, ada_new, "the mirror's own edit is no edit to remap, though its base names no owner: {change:?}");
+}
+
+/// A queued deletion of an occurrence the owner deleted can outlive both the event and the base
+/// the wait consumed: nothing stands to look a mirror up by, and the change follows its own
+/// account's renumbering rather than being left behind — one at the abandoned number is never
+/// sent, and the server would keep the occurrence the owner deleted (#1270 review).
+#[test]
+fn a_queued_deletion_without_event_or_base_follows_its_account_renumbering() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (A deletion from Bob's own account: no live event answers to that number and no base
+    // stands beside the change.)
+    mb.event_changes.push(EventChange { account: ALSO_OUT_OF_RANGE, kind: EventChangeKind::Delete, event: 93, base: None, ..Default::default() });
+    mb.repair();
+    let bob_new = mb.accounts.iter().find(|a| a.email == "bob@example.org").expect("bob stands").id;
+    assert_ne!(bob_new, ALSO_OUT_OF_RANGE, "the account got a number of its own: {bob_new}");
+    let change = mb.event_changes.iter().find(|c| c.event == 93).expect("the deletion waits on");
+    assert_eq!(change.account, bob_new, "a queued deletion naming no event and no base follows its account to the new number");
+}

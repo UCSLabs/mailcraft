@@ -6712,11 +6712,36 @@ impl Mailbox {
             // (The owner is asked for as it stands NOW: a kept copy still names the number the
             // file saved, which this very repair is about to replace below.)
             let owner_now = |a: Id| account_renamed.get(&a).copied().unwrap_or(a);
+            // (The mirror calendars' numbers on their own: a saved change whose base names a
+            // mirror's calendar under an account that isn't the mirror's — a file whose origin
+            // account was never filled in, or broken by hand — is still the mirror's edit when
+            // the change's own account names the mirror. An ordinary calendar standing under a
+            // mirror's number under a different owner keeps its own answer; only a number two
+            // mirrors share under two owners stays undecided, and the change then follows its
+            // own account (#1270 review).)
+            let public_numbers: HashSet<Id> = public_cals.iter().map(|(id, _)| *id).collect();
             for c in &mut self.event_changes {
                 let mirror = match (self.events.get(&c.event), c.base.as_ref()) {
                     (Some(e), _) => (e.calendar, e.origin.account),
-                    (None, Some(b)) => (b.calendar, owner_now(b.origin.account)),
-                    (None, None) => continue,
+                    (None, Some(b)) => {
+                        let owner = (b.calendar, owner_now(b.origin.account));
+                        if !public_cals.contains(&owner)
+                            && public_numbers.contains(&b.calendar)
+                            && public_cals.contains(&(b.calendar, owner_now(c.account)))
+                        {
+                            (b.calendar, owner_now(c.account))
+                        } else {
+                            owner
+                        }
+                    }
+                    // (An occurrence the owner deleted, whose base the wait already consumed:
+                    // neither a live event nor a base stands to look a mirror up by, and no
+                    // pair of zeroes is a calendar's number and an account's owner — a mirror
+                    // is a calendar of an Exchange account, and every real id is above zero.
+                    // The change's own account is all that points anywhere, and a deletion
+                    // left at the abandoned number is never sent — the server would keep the
+                    // occurrence the owner deleted (#1270 review).)
+                    (None, None) => (0, 0),
                 };
                 if public_cals.contains(&mirror) {
                     continue;
