@@ -18330,6 +18330,12 @@ msgstr "完了したタスクを表示"
 msgid "Show details"
 msgstr "詳細を表示"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "宛先を一部だけ表示"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18359,6 +18365,12 @@ msgstr "表示を減らす"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "ダーク テーマでもメッセージを明るい背景で表示する"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "宛先をさらに表示"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt

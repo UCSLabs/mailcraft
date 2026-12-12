@@ -18319,6 +18319,12 @@ msgstr "显示已完成的任务"
 msgid "Show details"
 msgstr "显示详细信息"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "显示较少收件人"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18348,6 +18354,12 @@ msgstr "显示更少"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "深色主题下以浅色背景显示邮件"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "显示更多收件人"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt

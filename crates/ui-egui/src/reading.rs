@@ -112,6 +112,15 @@ pub(crate) fn let_go(app: &mut MailApp, ctx: &egui::Context) {
 /// Most recipient names the header of the reading pane lists, and most category chips it paints.
 const SHOWN_NAMES: usize = 50;
 const SHOWN_CATEGORIES: usize = 8;
+/// The size of the control that wraps a cut-off To, Cc or Bcc line in full (#2734).
+const RECIPIENTS_TOGGLE: egui::Vec2 = egui::vec2(20.0, 18.0);
+/// A To, Cc or Bcc line longer than this many bytes is taken as cut without being measured.
+const RECIPIENTS_MEASURED: usize = 4_096;
+/// The most of a line that is wrapped whole is laid out, in bytes.
+const RECIPIENTS_OPEN_BYTES: usize = 8_192;
+/// The tallest a line that is wrapped whole is, in points, and the least; a longer one scrolls.
+const RECIPIENTS_OPEN_HEIGHT: f32 = 120.0;
+const RECIPIENTS_OPEN_LEAST: f32 = 40.0;
 /// Most of a message's Gmail labels shown in the reading pane (#1153).
 const SHOWN_LABELS: usize = 16;
 
@@ -535,6 +544,59 @@ pub(crate) fn header_date_on_own_line(row: f32, date: f32) -> bool {
     row - date < 220.0
 }
 
+/// Which of the To, Cc and Bcc lines `field` is, and the hit-test name of the control at its end.
+fn recipients_line(field: select::Field) -> Option<(usize, &'static str)> {
+    match field {
+        select::Field::To => Some((0, "toToggle")),
+        select::Field::Cc => Some((1, "ccToggle")),
+        select::Field::Bcc => Some((2, "bccToggle")),
+        _ => None,
+    }
+}
+
+/// Whether a To, Cc or Bcc line is cut at `room`: one too long to measure (`measure` is not asked)
+/// is, for no pane is that wide; so is one with a line break in a name (`measure` gives its width
+/// and its rows), which a line of one row can't show.
+fn is_cut(text: &str, measure: impl FnOnce() -> (f32, usize), room: f32) -> bool {
+    if text.len() > RECIPIENTS_MEASURED {
+        return true;
+    }
+    let (width, rows) = measure();
+    rows > 1 || width > room
+}
+
+/// How tall a line wrapped whole is in a pane `pane` points high: a sixth of it, so that To, Cc
+/// and Bcc open together still leave the message in sight.
+fn recipients_open_height(pane: f32) -> f32 {
+    if pane.is_finite() { (pane / 6.0).clamp(RECIPIENTS_OPEN_LEAST, RECIPIENTS_OPEN_HEIGHT) } else { RECIPIENTS_OPEN_LEAST }
+}
+
+/// `text` as it is, or its first `max` bytes (at a character) and an ellipsis.
+fn capped(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end = end.saturating_sub(1);
+    }
+    format!("{}…", text.get(..end).unwrap_or_default())
+}
+
+/// The control at the end of a cut-off recipients line: an arrow that opens it or folds it.
+fn recipients_button(ui: &mut Ui, t: &Tokens, open: bool, tip: &str) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(RECIPIENTS_TOGGLE, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    if response.hovered() {
+        ui.painter().rect_filled(r, 4.0, if response.is_pointer_button_down_on() { t.pressed } else { t.hover });
+    }
+    icons::paint(ui.painter(), Rect::from_center_size(r.center(), vec2(12.0, 12.0)), if open { "expanded" } else { "collapsed" }, t.icon, t.accent);
+    if response.has_focus() {
+        ui.painter().rect_stroke(r.shrink(1.0), egui::CornerRadius::same(4), Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
+    }
+    response.on_hover_text(tip)
+}
+
 fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictures: impl FnOnce(&mut MailApp, &mut Ui, &Tokens)) {
     let t = Tokens::get(ui.ctx());
     // The texts that can be selected are laid out here and painted once the pointer has had its
@@ -683,21 +745,76 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     });
                 }
                 // (`said` is the line in the interface language, with `{names}` still to fill.)
-                let mut line = |ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
+                let mut line = |app: &mut MailApp, ui: &mut Ui, field: select::Field, said: &str, list: &[mailcraft_model::Address]| {
+                    let Some((which, hit)) = recipients_line(field) else { return };
                     if !list.is_empty() {
                         // (A sender can write thousands of names; the first ones are shown.)
                         let (mut names, more) = format_list_capped(list, SHOWN_NAMES);
+                        let mut tail = String::new();
                         if more > 0 {
-                            names.push_str(&format!("; {}", tln!(more, "and {n} more", "and {n} more")));
+                            tail = format!("; {}", tln!(more, "and {n} more", "and {n} more"));
+                            names.push_str(&tail);
                         }
-                        let said = crate::i18n::fmt(said, &[("names", &names)]);
-                        let text = egui::RichText::new(said).font(regular(11.5)).color(t.text_dim);
-                        fields.add(ui, field, egui::Label::new(text).truncate());
+                        let line_text = crate::i18n::fmt(said, &[("names", &names)]);
+                        let cut = is_cut(
+                            &line_text,
+                            || {
+                                let galley = ui.painter().layout_no_wrap(line_text.clone(), regular(11.5), t.text_dim);
+                                (galley.size().x, galley.rows.len())
+                            },
+                            ui.available_width(),
+                        );
+                        if !cut {
+                            let text = egui::RichText::new(line_text).font(regular(11.5)).color(t.text_dim);
+                            fields.add(ui, field, egui::Label::new(text).truncate());
+                            return;
+                        }
+                        // A line that is cut short has a control at its end that wraps it whole (#2734).
+                        let open = app.text_selection.state(place).is_some_and(|s| s.recipients_open.get(which).copied().unwrap_or(false));
+                        // (Opened, no more than a bounded amount of it is laid out.)
+                        let shown = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
+                            let head = names.get(..names.len().saturating_sub(tail.len())).unwrap_or_default();
+                            crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(head, RECIPIENTS_OPEN_BYTES)))])
+                        } else {
+                            line_text
+                        };
+                        let text = egui::RichText::new(shown).font(regular(11.5)).color(t.text_dim);
+                        let pane = ui.clip_rect().height();
+                        let room = (ui.available_width() - RECIPIENTS_TOGGLE.x - ui.spacing().item_spacing.x).max(0.0);
+                        let clicked = ui
+                            .horizontal_top(|ui| {
+                                ui.scope(|ui| {
+                                    ui.set_max_width(room);
+                                    if open {
+                                        let height = recipients_open_height(pane);
+                                        ui.set_max_height(height);
+                                        egui::ScrollArea::vertical()
+                                            .id_salt((m.id, place, which))
+                                            .max_height(height)
+                                            .auto_shrink([false, true])
+                                            .show(ui, |ui| {
+                                                fields.add(ui, field, egui::Label::new(text).wrap());
+                                            });
+                                    } else {
+                                        fields.add(ui, field, egui::Label::new(text).truncate());
+                                    }
+                                });
+                                let tip = if open { tl!("Show fewer recipients") } else { tl!("Show more recipients") };
+                                let button = recipients_button(ui, &t, open, tip);
+                                if place == Place::Pane {
+                                    app.hit.add(hit, m.id, button.rect);
+                                }
+                                button.clicked()
+                            })
+                            .inner;
+                        if clicked && let Some(state) = app.text_selection.state(place) {
+                            state.toggle_recipients(which);
+                        }
                     }
                 };
-                line(ui, select::Field::To, tl!("To: {names}"), &m.to);
-                line(ui, select::Field::Cc, tl!("Cc: {names}"), &m.cc);
-                line(ui, select::Field::Bcc, tl!("Bcc: {names}"), &m.bcc);
+                line(app, ui, select::Field::To, tl!("To: {names}"), &m.to);
+                line(app, ui, select::Field::Cc, tl!("Cc: {names}"), &m.cc);
+                line(app, ui, select::Field::Bcc, tl!("Bcc: {names}"), &m.bcc);
             });
         });
         notes(app, ui, m, &t, pictures);

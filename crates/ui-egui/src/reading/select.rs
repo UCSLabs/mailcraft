@@ -443,6 +443,8 @@ struct Shown {
     pos: Pos2,
     galley: Arc<Galley>,
     response: Response,
+    /// What of it may be painted: a line in a scroll area is cut at its edge (#2734).
+    clip: Rect,
 }
 
 /// The fields of a header as they are laid out, to be painted once the pointer has had its say
@@ -459,7 +461,8 @@ impl Fields {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), galley.text()));
         // What is cut short is shown whole when the pointer rests on it.
         let response = if galley.elided { response.on_hover_text(galley.text().to_string()) } else { response };
-        self.shown.push(Shown { field, pos, galley, response });
+        let clip = ui.clip_rect();
+        self.shown.push(Shown { field, pos, galley, response, clip });
     }
 }
 
@@ -473,7 +476,7 @@ pub(super) fn sense(ui: &Ui) -> Sense {
 fn hit_fields(shown: &[Shown], pos: Pos2) -> Option<Hit> {
     let mut best: Option<(f32, usize)> = None;
     for (seg, field) in shown.iter().enumerate() {
-        let distance = field.response.rect.distance_sq_to_pos(pos);
+        let distance = field.response.interact_rect.distance_sq_to_pos(pos);
         if best.is_none_or(|(least, _)| distance < least) {
             best = Some((distance, seg));
         }
@@ -552,6 +555,8 @@ pub struct PlaceState {
     extending: bool,
     /// The header's fields as they were last shown.
     header: Vec<HeaderField>,
+    /// Which of the To, Cc and Bcc lines are wrapped whole rather than cut short (#2734).
+    pub(super) recipients_open: [bool; 3],
     /// The link that was under the pointer when the body's menu was asked for.
     menu_link: Option<Arc<str>>,
     /// The picture that was under the pointer then, when it is one that is shown.
@@ -587,6 +592,7 @@ impl PlaceState {
             dragging: None,
             extending: false,
             header: Vec::new(),
+            recipients_open: [false; 3],
             menu_link: None,
             menu_picture: None,
             copy_when_laid: false,
@@ -600,6 +606,17 @@ impl PlaceState {
     /// Another message is shown here now.
     fn reset(&mut self, message: Id) {
         *self = PlaceState { message, frame: self.frame, viewport: self.viewport, ..PlaceState::new(self.place) };
+    }
+
+    /// The To, Cc or Bcc line `which` is wrapped whole, or folded again; what was selected in the
+    /// header goes, for the lines are laid out anew (#2734).
+    pub(super) fn toggle_recipients(&mut self, which: usize) {
+        if let Some(open) = self.recipients_open.get_mut(which) {
+            *open = !*open;
+        }
+        if self.selection.as_ref().is_some_and(|s| s.zone == Zone::Header) {
+            (self.selection, self.pressed, self.dragging) = (None, None, None);
+        }
     }
 
     /// Something that could be copied is selected (as far as can be told without the text).
@@ -1169,7 +1186,7 @@ pub(super) fn header(app: &mut MailApp, ui: &Ui, place: Place, mut fields: Field
         {
             marks.text(&mut galley, part);
         }
-        ui.painter().galley(field.pos, galley, ui.visuals().text_color());
+        ui.painter().with_clip_rect(field.clip).galley(field.pos, galley, ui.visuals().text_color());
         if field.response.hovered() || dragging {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
         }

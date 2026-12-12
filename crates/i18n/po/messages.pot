@@ -15208,6 +15208,11 @@ msgstr ""
 msgid "Show details"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Show fewer recipients"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "Show in Calendar"
@@ -15231,6 +15236,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt crates/ui-egui/src/backstage.rs
 msgid "Show messages on a light background in the dark theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Show more recipients"
 msgstr ""
 
 #. android
