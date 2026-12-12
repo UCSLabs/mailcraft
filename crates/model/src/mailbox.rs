@@ -162,10 +162,14 @@ pub struct Folder {
     /// An IMAP account's folder whose mailbox (`remote`) the server's last complete listing
     /// didn't name: deleted or renamed there by another program (#653). Its mail is not taken
     /// for the server's, and keeps its text here, which may be all there is of it. `false` again
-    /// once a listing names it. Left out of the next complete listing too, it goes (#2208),
-    /// unless it holds mail that is only here.
+    /// once a listing names it.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub unlisted: bool,
+    /// How many complete listings in a row have left it out since this was kept (#2208); 0
+    /// again once a listing names it. A folder marked [`Folder::unlisted`] in a file of before
+    /// has 0, so the first listing after the upgrade counts as its first.
+    #[serde(skip_serializing_if = "is_zero_u8", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unlisted_runs: u8,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
     /// one beside it, and in a file from before there was an order; such a folder comes after
@@ -364,6 +368,10 @@ pub struct ImapStatus {
 pub struct FolderCounts {
     pub total: u32,
     pub unread: u32,
+}
+
+fn is_zero_u8(n: &u8) -> bool {
+    *n == 0
 }
 
 fn is_false(b: &bool) -> bool {

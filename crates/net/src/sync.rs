@@ -1118,7 +1118,8 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     };
     // The whole tree first: the folders are there to see before their mail is.
     run.out.listed = listed(&plan, &others);
-    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS;
+    // (Not when the list itself was cut at its caps, #2208: what it left out may be there.)
+    run.out.listed_all = !run.out.listed.is_empty() && plan.len() <= MAX_FOLDERS && dropped == 0;
     run.out.created.extend(made.created.iter().cloned());
     if !run.out.listed.is_empty() {
         let found = if run.out.listed.len() == 1 { 1 } else { plan.len().min(MAX_FOLDERS) };
@@ -2600,6 +2601,10 @@ mod many_folders_tests;
 #[cfg(test)]
 #[path = "sync_skip_tests.rs"]
 mod skip_tests;
+
+#[cfg(test)]
+#[path = "sync_listed_all_tests.rs"]
+mod listed_all_tests;
 
 #[cfg(test)]
 #[path = "sync_status_batch_tests.rs"]

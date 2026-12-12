@@ -1,11 +1,10 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! #2208 from end to end, against the in-process fake IMAP server: a folder renamed or deleted
-//! on the server by another program (Gmail's web page, say) goes from the folder pane once two
-//! complete listings in a row have left it out, with what is under it, and the renamed folder
-//! is there under its new name with its mail. One listing alone takes nothing away, and a
-//! folder holding mail that is only here stays. Nothing here leaves this machine; every message
-//! is invented.
+//! #2208 from end to end, against the in-process fake IMAP server: folders renamed or deleted on
+//! the server by another program (Gmail's web page, say) are settled once two complete listings
+//! in a row have left them out. The renamed one's mail has its copy under the new name, so it
+//! goes; the deleted one's mail is only here now, so it is kept on this computer. One listing
+//! alone takes nothing away. Nothing here leaves this machine; every message is invented.
 #![cfg(not(target_arch = "wasm32"))]
 #![allow(dead_code)]
 
@@ -17,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::{SyncTotals, apply_sync_part, sync_request};
-use mailcraft_model::{Id, Mailbox, Message};
+use mailcraft_model::{Id, Mailbox};
 use serde_json::json;
 
 const PASSWORD: &str = "hunter2";
@@ -116,9 +115,11 @@ impl Rig {
 }
 
 #[test]
-fn folders_renamed_or_deleted_on_the_server_go_after_two_listings() {
+fn folders_renamed_or_deleted_on_the_server_are_settled_after_two_listings() {
     let mut r = Rig::new();
     let cars = r.following("Home/Shops/Cars").unwrap();
+    let shops = r.following("Home/Shops").unwrap();
+    let trips = r.following("Home/Trips").unwrap();
     let refunds = r.following("Home/Trips/Refunds").unwrap();
     let older = r.following("Home/Trips/Refunds/2003").unwrap();
     assert_eq!(r.subjects_in(cars), ["Car insurance", "Tyres"]);
@@ -126,38 +127,33 @@ fn folders_renamed_or_deleted_on_the_server_go_after_two_listings() {
 
     // One listing without them: a listing may be wrong once; they stay, marked as not listed.
     let errors = r.sync();
-    for gone in [cars, refunds, older] {
-        assert!(r.s.mailbox.folder(gone).is_some_and(|f| f.unlisted), "{gone}: {errors:?}");
+    for gone in [cars, shops, trips, refunds, older] {
+        assert!(r.s.mailbox.folder(gone).is_some_and(|f| f.unlisted && f.account == r.account), "{gone}: {errors:?}");
     }
     let new_cars = r.following("Shops/Cars").expect("the renamed folder is there under its new name");
     assert_eq!(r.subjects_in(new_cars), ["Car insurance", "Tyres"]);
 
-    // Left out again: gone here too, with what is under them; nothing else is.
+    // Left out again. The renamed one's mail has its copy under the new name: it goes, and
+    // nothing is left behind. The deleted one's mail is only here now: kept on this computer.
     let errors = r.sync();
-    for gone in [cars, refunds, older] {
-        assert!(r.s.mailbox.folder(gone).is_none(), "{gone} stays: {errors:?}");
-    }
-    assert!(r.following("Home/Shops").is_none() && r.following("Home/Trips").is_none(), "{errors:?}");
+    assert!(r.s.mailbox.folder(cars).is_none() && r.s.mailbox.folder(shops).is_none(), "{errors:?}");
     assert_eq!(r.named("Cars"), [new_cars]);
     assert_eq!(r.subjects_in(new_cars), ["Car insurance", "Tyres"]);
+    assert_eq!(r.s.mailbox.messages.values().filter(|m| m.subject == "Tyres").count(), 1);
+    let local = r.s.mailbox.local_account();
+    for kept in [trips, refunds, older] {
+        assert!(r.s.mailbox.folder(kept).is_some_and(|f| f.account == local && f.remote.is_empty()), "{kept}: {errors:?}");
+    }
+    assert_eq!(r.subjects_in(refunds), ["Refund"]);
+    assert_eq!(r.subjects_in(older), ["Old refund"]);
+    let above = r.s.mailbox.folder(trips).and_then(|f| f.parent).and_then(|p| r.s.mailbox.folder(p)).map(|f| f.name.clone());
+    assert_eq!(above.as_deref(), Some("Kept from ada@example.org"));
+    assert!(errors.iter().any(|e| e.contains("removed") && e.contains("\"Shops\"")), "{errors:?}");
+    assert!(errors.iter().any(|e| e.contains("kept on this computer") && e.contains("\"Trips\"")), "{errors:?}");
     assert!(r.following("Home").is_some() && r.following("Shops").is_some() && r.following("INBOX").is_some());
-    assert!(r.s.mailbox.messages.values().all(|m| m.subject != "Refund" && m.subject != "Old refund"));
     assert!(r.s.mailbox.folders.iter().all(|f| !f.unlisted));
-}
-
-#[test]
-fn a_folder_gone_on_the_server_that_holds_mail_only_here_stays() {
-    let mut r = Rig::new();
-    let refunds = r.following("Home/Trips/Refunds").unwrap();
-    let trips = r.following("Home/Trips").unwrap();
-    // A message made here, that the server never had.
-    let own = Message { account: r.account, folder: refunds, subject: "My own note".into(), ..Default::default() };
-    let own = r.s.mailbox.add_message(own).unwrap();
-    r.tidy_on_server();
-    r.sync();
+    // Nothing is made on the server for what was kept.
     let errors = r.sync();
-    // It and the folders it lies in stay; a folder beside it that held only the server's goes.
-    assert!(r.s.mailbox.message(own).is_some_and(|m| m.folder == refunds), "{errors:?}");
-    assert!(r.s.mailbox.folder(refunds).is_some() && r.s.mailbox.folder(trips).is_some());
-    assert!(r.following("Home/Trips/Refunds/2003").is_none());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(!r.imap.world().mailboxes.iter().any(|m| m.raw.contains("Trips")));
 }

@@ -31456,6 +31456,24 @@ msgstr[0] "{n} dosar"
 msgstr[1] "{n} dosare"
 msgstr[2] "{n} de dosare"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} dosar nu mai este pe serverul său de e-mail; este păstrat pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+msgstr[1] "{n} dosare nu mai sunt pe serverul lor de e-mail; sunt păstrate pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+msgstr[2] "{n} de dosare nu mai sunt pe serverul lor de e-mail; sunt păstrate pe acest computer în \"{kept}\", cu mesajele pe care le are doar acest computer: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} dosar a fost eliminat deoarece serverul de e-mail nu îl mai are: {names}"
+msgstr[1] "{n} dosare au fost eliminate deoarece serverul de e-mail nu le mai are: {names}"
+msgstr[2] "{n} de dosare au fost eliminate deoarece serverul de e-mail nu le mai are: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

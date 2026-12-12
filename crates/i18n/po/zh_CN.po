@@ -31235,6 +31235,20 @@ msgid "{n} folder"
 msgid_plural "{n} folders"
 msgstr[0] "{n} 个文件夹"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} 个文件夹已不在其邮件服务器上；它们与仅此计算机拥有的邮件一起保留在此计算机的 \"{kept}\" 中：{names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "已删除 {n} 个文件夹，因为邮件服务器上已没有它们：{names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

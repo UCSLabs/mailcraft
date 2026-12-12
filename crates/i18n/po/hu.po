@@ -31314,6 +31314,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} mappa"
 msgstr[1] "{n} mappa"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} mappa már nincs a levelezőkiszolgálóján; ezen a számítógépen marad itt: \"{kept}\", azokkal a levelekkel, amelyek csak ezen a számítógépen vannak meg: {names}"
+msgstr[1] "{n} mappa már nincs a levelezőkiszolgálóján; ezen a számítógépen marad itt: \"{kept}\", azokkal a levelekkel, amelyek csak ezen a számítógépen vannak meg: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} mappa eltávolítva, mert a levelezőkiszolgálón már nincs meg: {names}"
+msgstr[1] "{n} mappa eltávolítva, mert a levelezőkiszolgálón már nincsenek meg: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

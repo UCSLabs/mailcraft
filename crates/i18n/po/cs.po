@@ -31462,6 +31462,24 @@ msgstr[0] "{n} složka"
 msgstr[1] "{n} složky"
 msgstr[2] "{n} složek"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} složka už na poštovním serveru není; zůstává v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+msgstr[1] "{n} složky už na poštovním serveru nejsou; zůstávají v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+msgstr[2] "{n} složek už na poštovním serveru není; zůstávají v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} složka byla odebrána, protože ji poštovní server už nemá: {names}"
+msgstr[1] "{n} složky byly odebrány, protože je poštovní server už nemá: {names}"
+msgstr[2] "{n} složek bylo odebráno, protože je poštovní server už nemá: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

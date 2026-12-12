@@ -31464,6 +31464,24 @@ msgstr[0] "{n} folder"
 msgstr[1] "{n} foldery"
 msgstr[2] "{n} folderów"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} folder nie jest już na swoim serwerze poczty; zostaje na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+msgstr[1] "{n} foldery nie są już na swoim serwerze poczty; zostają na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+msgstr[2] "{n} folderów nie ma już na ich serwerze poczty; zostają na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "Usunięto {n} folder, bo jego serwer poczty już go nie ma: {names}"
+msgstr[1] "Usunięto {n} foldery, bo ich serwer poczty już ich nie ma: {names}"
+msgstr[2] "Usunięto {n} folderów, bo ich serwer poczty już ich nie ma: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

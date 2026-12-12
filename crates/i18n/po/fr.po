@@ -30674,6 +30674,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} dossier"
 msgstr[1] "{n} dossiers"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} dossier n'est plus sur son serveur de messagerie ; il est conservé sur cet ordinateur dans \"{kept}\", avec les messages que seul cet ordinateur possède : {names}"
+msgstr[1] "{n} dossiers ne sont plus sur leur serveur de messagerie ; ils sont conservés sur cet ordinateur dans \"{kept}\", avec les messages que seul cet ordinateur possède : {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} dossier a été supprimé, car son serveur de messagerie ne l'a plus : {names}"
+msgstr[1] "{n} dossiers ont été supprimés, car leur serveur de messagerie ne les a plus : {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

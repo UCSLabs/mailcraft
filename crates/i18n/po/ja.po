@@ -31240,6 +31240,20 @@ msgid "{n} folder"
 msgid_plural "{n} folders"
 msgstr[0] "フォルダー {n} 個"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} 個のフォルダーはメール サーバーにもうありません。このコンピューターにしかないメールと共に \"{kept}\" に保持されます: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "メール サーバーにもうないため、{n} 個のフォルダーを削除しました: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy

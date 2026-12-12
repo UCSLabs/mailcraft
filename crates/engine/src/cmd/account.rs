@@ -2262,14 +2262,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     places_finished(mb, account, &mut on_server, &result.placed, &result.unplaced);
     on_server.expect(mb, account);
     adopt_listed(mb, account, &mut on_server, &result.listed);
-    // Left out of the listing before this one too (#2208): not a listing that was wrong once.
-    let mut twice_unlisted = HashSet::new();
     if !result.listed.is_empty() {
-        let before: HashSet<Id> = mb.folders.iter().filter(|f| f.account == account && f.unlisted).map(|f| f.id).collect();
         mark_unlisted(mb, account, result);
-        if result.listed_all {
-            twice_unlisted = mb.folders.iter().filter(|f| f.unlisted && before.contains(&f.id)).map(|f| f.id).collect();
-        }
     }
     // What comes whole, and what the rules copy of it, is counted once the rules have had it
     // (#2616): one they deleted for good counts as nothing.
@@ -2278,7 +2272,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         take_in(mb, account, &mut on_server, delta, (gmail_moves, &moved_now), &mut counts, &clock);
     }
     counts.took.extend(super::made_after(mb, last));
-    drop_gone_folders(mb, account, &twice_unlisted);
+    if result.listed_all && !result.listed.is_empty() {
+        counts.notes.extend(settle_gone_folders(mb, account, lang));
+    }
     // No mailbox for a copy to come down from.
     for moved in result.moved.iter().filter(|m| m.gone) {
         if mb.folder(moved.to_folder).is_some_and(|f| f.remote.is_empty()) {
@@ -3457,41 +3453,259 @@ fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
     for f in mb.folders.iter_mut().filter(|f| f.account == account && !f.remote.is_empty()) {
         let there = named.contains(f.remote.as_str());
         if there {
-            f.unlisted = false;
+            (f.unlisted, f.unlisted_runs) = (false, 0);
         } else if result.listed_all {
-            f.unlisted = true;
+            (f.unlisted, f.unlisted_runs) = (true, f.unlisted_runs.saturating_add(1));
         }
     }
 }
 
-/// Remove the folders of `account` that two complete listings in a row left out (`twice`):
-/// renamed or deleted on the server by another program (#2208), as a Microsoft account's
-/// folder its server no longer lists goes. Their mail went with them there (a renamed folder's
-/// comes down under its new name), so it goes here too. Never one with mail that is only here
-/// (a message the server was never given, one moved in or waiting to go up, one put back after
-/// a refused copy), nor one a change waiting for the server is out of, nor a standard folder,
-/// nor one with a folder under it that stays: such a folder stays as it is, not the server's.
-fn drop_gone_folders(mb: &mut Mailbox, account: Id, twice: &HashSet<Id>) {
-    if twice.is_empty() {
-        return;
+/// Complete listings in a row that must leave a folder out before it is taken for gone (#2208):
+/// one may be wrong once.
+const GONE_AFTER: u8 = 2;
+
+/// Most folder names one line about folders that went names; the rest are counted.
+const MAX_NAMED: usize = 10;
+
+/// What becomes of `account`'s folders that [`GONE_AFTER`] complete listings in a row left out:
+/// renamed or deleted on the server by another program (#2208). Called after a complete listing
+/// has been taken in, with the mail of the run's piece. Fail-closed; the invariants:
+/// - Nothing the owner has is lost. A message goes only when the account has a copy of it in a
+///   folder the server still lists (Gmail's id, or the Message-ID with the same sender, date,
+///   subject and people), and what is kept of it only here (categories, follow-up, pinned,
+///   warnings dismissed) is carried over to that copy first. A plain server deletes a folder's
+///   mail with it: then this computer's copy is the only one, and it stays.
+/// - Each gone folder is taken with everything under it. Whatever under it is still listed, is
+///   not an ordinary folder (a standard folder never goes), or follows no server mailbox, keeps
+///   it all as it is.
+/// - Mail with something still owed to the server keeps it all as it is, still the server's: a
+///   change waiting to go up out of its mailbox, a move or a placing into it waiting, a copy
+///   made here waiting, a message being moved out of its account.
+/// - A message changed here that the server wasn't told of (read, flag, attachments removed),
+///   one never on the server, or one put back after a refused copy, has no copy to go to: it
+///   stays, as below.
+/// - Gone folders whose mail all has a copy elsewhere (or that are empty) are removed. Those that
+///   hold mail only this computer has become folders of this computer's, under `Kept from
+///   <address>`, with that mail; no server mailbox is ever made for them.
+///
+/// Returns the lines that tell the owner.
+fn settle_gone_folders(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) -> Vec<String> {
+    let gone: HashSet<Id> = mb.folders.iter().filter(|f| f.account == account && f.unlisted_runs >= GONE_AFTER).map(|f| f.id).collect();
+    if gone.is_empty() {
+        return Vec::new();
+    }
+    // One pass each over the folders and the messages (#991: thousands of folders).
+    let mut children: HashMap<Id, Vec<Id>> = HashMap::new();
+    let mut can_go: HashSet<Id> = HashSet::new();
+    let mut listed: HashSet<Id> = HashSet::new();
+    let owed: HashSet<&str> = mb.pending.iter().filter(|p| p.account() == account).map(|p| p.source().0).collect();
+    let mut stuck: HashSet<Id> = HashSet::new();
+    let mut tops: Vec<Id> = Vec::new();
+    for f in mb.folders.iter().filter(|f| f.account == account) {
+        if let Some(parent) = f.parent {
+            children.entry(parent).or_default().push(f.id);
+        }
+        if gone.contains(&f.id) && f.parent.is_none_or(|p| !gone.contains(&p)) {
+            tops.push(f.id);
+        }
+        if gone.contains(&f.id) && f.kind == FolderKind::Custom && !f.remote.is_empty() {
+            can_go.insert(f.id);
+            if owed.contains(f.remote.as_str()) {
+                stuck.insert(f.id);
+            }
+        }
+        if !f.unlisted && !f.remote.is_empty() {
+            listed.insert(f.id);
+        }
     }
     let waiting = waiting_messages(mb, account);
-    let only_here: HashSet<Id> = mb.messages.values().filter(|m| m.uid == 0 || m.returned > 0 || waiting.contains(&m.id)).map(|m| m.folder).collect();
-    // A change made here to mail the server had in it is still owed: the folder keeps it.
-    let owed: HashSet<&str> = mb.pending.iter().filter(|p| p.account() == account).map(|p| p.source().0).collect();
-    let can_go = |f: &Folder| {
-        f.account == account
-            && f.kind == FolderKind::Custom
-            && twice.contains(&f.id)
-            && !only_here.contains(&f.id)
-            && !owed.contains(f.remote.as_str())
-    };
-    let gone: Vec<Id> = twice.iter().copied().filter(|id| mb.subtree(*id).iter().all(|f| mb.folder(*f).is_some_and(can_go))).collect();
-    if gone.is_empty() {
-        return;
+    let copies_made: HashSet<Id> = mb
+        .queued
+        .iter()
+        .filter_map(|q| match q {
+            Queued::CopyMessage { account: a, copy, .. } if *a == account => Some(*copy),
+            _ => None,
+        })
+        .collect();
+    let mut by_gmail: HashMap<u64, Id> = HashMap::new();
+    let mut by_message_id: HashMap<&str, Vec<Id>> = HashMap::new();
+    let mut held: HashMap<Id, Vec<Id>> = HashMap::new();
+    for m in mb.messages.values().filter(|m| m.account == account) {
+        if listed.contains(&m.folder) && m.uid != 0 {
+            if m.gmail_id != 0 {
+                by_gmail.entry(m.gmail_id).or_insert(m.id);
+            }
+            if !m.message_id.is_empty() {
+                let same = by_message_id.entry(m.message_id.as_str()).or_default();
+                if same.len() < 8 {
+                    same.push(m.id);
+                }
+            }
+        }
+        if can_go.contains(&m.folder) {
+            held.entry(m.folder).or_default().push(m.id);
+            if waiting.contains(&m.id) || copies_made.contains(&m.id) || m.moving_out.is_some() {
+                stuck.insert(m.folder);
+            }
+        }
     }
-    log::info!("{} folders the server no longer lists are removed here", gone.len());
-    mb.remove_folders(&gone);
+    // A message's copy in a folder the server lists, when it has nothing here the server wasn't told.
+    let copy_of = |m: &Message| -> Option<Id> {
+        let told = m.uid != 0 && m.returned == 0 && m.attachments_changed_here.is_none() && m.synced == Some(RemoteFlags::of(m, m.uid));
+        if !told {
+            return None;
+        }
+        if let Some(copy) = by_gmail.get(&m.gmail_id).filter(|_| m.gmail_id != 0) {
+            return Some(*copy);
+        }
+        let seen = MailIdentity::of(m);
+        by_message_id.get(m.message_id.as_str())?.iter().copied().find(|c| mb.message(*c).is_some_and(|c| seen.fits(c)))
+    };
+    // The topmost gone folders, each with everything under it, when all of it can be settled.
+    let mut units: Vec<(Id, Vec<Id>)> = Vec::new();
+    for top in tops {
+        let mut tree = vec![top];
+        let mut i = 0;
+        while let Some(at) = tree.get(i).copied() {
+            i += 1;
+            if tree.len() > mb.folders.len() {
+                break;
+            }
+            tree.extend(children.get(&at).into_iter().flatten().copied());
+        }
+        if tree.iter().all(|f| can_go.contains(f) && !stuck.contains(f)) {
+            units.push((top, tree));
+        }
+    }
+    units.sort_unstable();
+    // Each one's mail: the copy each message has elsewhere, and whether any has none.
+    let units: Vec<(Id, Vec<Id>, Vec<(Id, Id)>, Vec<Id>)> = units
+        .into_iter()
+        .map(|(top, tree)| {
+            let (mut carried, mut only_here) = (Vec::new(), Vec::new());
+            for id in tree.iter().filter_map(|f| held.get(f)).flatten().copied() {
+                match mb.message(id).and_then(copy_of) {
+                    Some(copy) => carried.push((id, copy)),
+                    None => only_here.push(id),
+                }
+            }
+            (top, tree, carried, only_here)
+        })
+        .collect();
+    // What is settled is gathered first and done at once: thousands of folders may go (#991).
+    let (mut removed, mut kept): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    let (mut going, mut staying, mut staying_mail): (Vec<Id>, HashSet<Id>, Vec<Id>) = (Vec::new(), HashSet::new(), Vec::new());
+    let mut renamed: HashMap<Id, String> = HashMap::new();
+    let mut to: Option<(super::graph_switch::Kept, HashSet<String>)> = None;
+    for (top, tree, carried, only_here) in units {
+        let name = mb.folder(top).map(|f| f.name.clone()).unwrap_or_default();
+        if only_here.is_empty() {
+            for (id, copy) in &carried {
+                carry_over(mb, *id, *copy);
+            }
+            going.extend(tree);
+            removed.push(name);
+            continue;
+        }
+        // Kept on this computer, under `Kept from <address>` (made once), by a name free there.
+        if to.is_none() {
+            let Some(of) = mb.account(account).cloned() else { continue };
+            let Ok(kept_in) = super::graph_switch::kept_folder_again(mb, &of) else { continue };
+            let taken = mb
+                .folders
+                .iter()
+                .filter(|f| f.account == kept_in.account && f.parent == Some(kept_in.folder))
+                .map(|f| f.name.to_lowercase())
+                .collect();
+            to = Some((kept_in, taken));
+        }
+        let Some((_, taken)) = to.as_mut() else { continue };
+        let Some(free) = (1..=MAX_NUMBERED).map(|n| numbered(&name, n)).find(|n| !taken.contains(&n.to_lowercase())) else { continue };
+        taken.insert(free.to_lowercase());
+        for (id, copy) in &carried {
+            carry_over(mb, *id, *copy);
+        }
+        for (id, _) in &carried {
+            let _ = mb.forget_message(*id);
+        }
+        renamed.insert(top, free);
+        staying.extend(tree);
+        staying_mail.extend(only_here);
+        kept.push(name);
+    }
+    // Their mail goes with the folders that go, each message having its copy.
+    mb.remove_folders(&going);
+    let mut kept_in = String::new();
+    if let Some((to, _)) = to.filter(|_| !staying.is_empty()) {
+        // Kept: the owner's names, favourite marks and order; nothing of the server's mailbox.
+        for f in mb.folders.iter_mut().filter(|f| staying.contains(&f.id)) {
+            if let Some(free) = renamed.remove(&f.id) {
+                f.set_parent(Some(to.folder));
+                f.name = free;
+            }
+            f.account = to.account;
+            f.remote.clear();
+            (f.uid_validity, f.uid_seen, f.uid_from, f.uid_gaps, f.imap_status) = (0, 0, 0, Vec::new(), None);
+            (f.failing, f.whole, f.server, f.unlisted, f.unlisted_runs) = (Default::default(), None, None, false, 0);
+        }
+        for id in staying_mail {
+            if let Ok(m) = mb.message_mut(id) {
+                let folder = m.folder;
+                m.lies_in(folder, to.account, 0, None);
+                (m.server, m.moving_out, m.returned) = (None, None, 0);
+            }
+        }
+        kept_in = mb.folder(to.folder).map(|f| f.name.clone()).unwrap_or_default();
+    }
+    let mut said = Vec::new();
+    let names = |names: &[String]| {
+        let mut shown: Vec<String> = names.iter().take(MAX_NAMED).map(|n| format!("\"{}\"", super::sync_progress::shown(n))).collect();
+        if names.len() > MAX_NAMED {
+            shown.push("…".into());
+        }
+        shown.join(", ")
+    };
+    if !removed.is_empty() {
+        let n = u64::try_from(removed.len()).unwrap_or(u64::MAX);
+        let text = lang.tn(
+            n,
+            "{n} folder was removed because its mail server no longer has it: {names}",
+            "{n} folders were removed because their mail server no longer has them: {names}",
+        );
+        said.push(mailcraft_i18n::fmt(text, &[("n", &n.to_string()), ("names", &names(&removed))]));
+    }
+    if !kept.is_empty() {
+        let n = u64::try_from(kept.len()).unwrap_or(u64::MAX);
+        let text = lang.tn(
+            n,
+            "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}",
+            "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}",
+        );
+        said.push(mailcraft_i18n::fmt(text, &[("n", &n.to_string()), ("kept", &super::sync_progress::shown(&kept_in)), ("names", &names(&kept))]));
+    }
+    said
+}
+
+/// What is kept of `from` on this computer alone goes to `to`, its copy in a folder the server
+/// still lists, before `from` goes with its folder (#2208).
+fn carry_over(mb: &mut Mailbox, from: Id, to: Id) {
+    let Some(m) = mb.message(from) else { return };
+    let (categories, follow_up, pinned, dismissed) = (m.categories.clone(), m.follow_up, m.pinned, m.warnings_dismissed.clone());
+    let Ok(copy) = mb.message_mut(to) else { return };
+    for c in categories {
+        if !copy.categories.iter().any(|have| mailcraft_model::sync::same_category(have, &c)) {
+            copy.categories.push(c);
+        }
+    }
+    if copy.follow_up.is_none() {
+        copy.follow_up = follow_up;
+    }
+    copy.pinned |= pinned;
+    for w in dismissed {
+        if !copy.warnings_dismissed.contains(&w) {
+            copy.warnings_dismissed.push(w);
+        }
+    }
 }
 
 /// Take in what changed in one server mailbox. `gmail_moves`: moves between Gmail's categories
