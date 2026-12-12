@@ -2427,13 +2427,13 @@ impl Builder {
         }
         // (A cell hidden in its place holds its column.)
         // (A cell its own style gives padding, holding nothing, keeps its room: a spacer row or column.)
-        let empty = |cell: &Cell| {
-            cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any() && !cell.held && !cell.spacer
-        };
+        let blank = |cell: &Cell| cell.blocks.is_empty() && cell.background.is_none() && cell.bg_picture.is_none() && !cell.border.any();
+        let empty = |cell: &Cell| blank(cell) && !cell.held && !cell.spacer;
         // Rows and columns that only make room make none here. (A row of cells hidden in their
         // places keeps its place, under a row span too; a table of nothing else shows nothing.)
-        // (A grid kept for the composer too: one that shows nothing is no grid to write in.)
-        if rows.iter().flat_map(|r| &r.cells).all(|c| empty(c) || c.held) {
+        // (A grid kept for the composer too: one that shows nothing is no grid to write in, its
+        // spacers included.)
+        if rows.iter().flat_map(|r| &r.cells).all(|c| c.held || if table.compose_grid { blank(c) } else { empty(c) }) {
             return;
         }
         if !table.compose_grid {
