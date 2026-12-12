@@ -472,6 +472,9 @@ fn a_server_naming_a_prefix_without_its_delimiter() {
     let imap = Fake::imap(world);
     let result = sync(&request(&imap));
     assert!(result.errors.is_empty(), "{:?}", result.errors);
+    // The namespaces go with the listing (#2208): whose a folder it leaves out is.
+    let ns = result.namespaces.clone().unwrap();
+    assert!(ns.own("Work") && ns.own("shared-notes") && !ns.own("shared") && !ns.own("shared/bob/x") && !ns.own("Public/x"));
     assert_whole(&result.listed, '/');
     let tree = tree(&result.listed);
     use FolderKind::*;

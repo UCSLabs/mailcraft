@@ -27,8 +27,10 @@ const MAX_ALIKE: usize = 8;
 /// - Nothing is settled until every folder the server lists has been read whole here (no gap the
 ///   limit left, no message that keeps failing), and this run read each to its end: before that,
 ///   a renamed folder's mail may not have come down under its new name.
-/// - Another user's or a shared folder (RFC 2342), or one no listing has said whose it is, is
-///   never settled, and never holds a copy: what is there is theirs to delete.
+/// - Another user's or a shared folder (RFC 2342), or one neither a listing nor the server's
+///   namespaces have said whose it is, is never settled, and never holds a copy: what is there
+///   is theirs to delete.
+/// - A message whose Gmail category was changed here and not sent has no copy.
 /// - A kept tree that would be too deep under `Kept from` stays as it is. A reply or forward not
 ///   sent yet that answers a message that goes answers its copy.
 /// - Nothing the owner has is lost. A message goes only when the account has its copy, a message
@@ -156,6 +158,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             && m.returned == 0
             && m.attachments_changed_here.is_none()
             && m.snooze.is_none()
+            && m.gmail_category == m.gmail_synced
             && m.synced == Some(RemoteFlags::of(m, m.uid));
         if !told {
             return Vec::new();
@@ -165,48 +168,6 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         let alike = by_message_id.get(m.message_id.as_str()).into_iter().flatten().copied().filter(|c| mb.message(*c).is_some_and(|c| seen.fits(c)));
         by_id.into_iter().chain(alike).filter(|c| mb.message(*c).is_some_and(|c| same_mail(m, c))).collect()
     };
-    // What each copy is to have of what is kept only here: a copy two messages here go to takes
-    // the second only when that adds nothing to what the first gave it.
-    let mut promised: HashMap<Id, Local> = HashMap::new();
-    // The topmost gone folders, each with everything under it, when all of it can be settled; its
-    // mail, each message with its copy, or none.
-    let mut units: Vec<(Id, Vec<Id>, Vec<(Id, Id)>, Vec<Id>)> = Vec::new();
-    for top in tops {
-        let mut tree = vec![top];
-        let mut i = 0;
-        while let Some(at) = tree.get(i).copied() {
-            i += 1;
-            if tree.len() > mb.folders.len() {
-                break;
-            }
-            tree.extend(children.get(&at).into_iter().flatten().copied());
-        }
-        if !tree.iter().all(|f| can_go.contains(f) && !stuck.contains(f)) {
-            continue;
-        }
-        let (mut carried, mut only_here) = (Vec::new(), Vec::new());
-        for id in tree.iter().filter_map(|f| held.get(f)).flatten().copied() {
-            let Some(m) = mb.message(id) else { continue };
-            let found = candidates(m).into_iter().find_map(|c| {
-                let base = match promised.get(&c) {
-                    Some(base) => base.clone(),
-                    None => Local::of(mb.message(c)?),
-                };
-                let after = base.with(m)?;
-                (!promised.contains_key(&c) || after == base).then_some((c, after))
-            });
-            match found {
-                Some((copy, after)) => {
-                    promised.insert(copy, after);
-                    carried.push((id, copy));
-                }
-                None => only_here.push(id),
-            }
-        }
-        units.push((top, tree, carried, only_here));
-    }
-    units.sort_unstable_by_key(|unit| unit.0);
-    let names: HashMap<Id, String> = names.into_iter().map(|(id, name)| (id, name.to_string())).collect();
     // A `Kept from <address>` that is there already, and the names under it; one is made only
     // for a folder that is kept.
     let of = mb.account(account).cloned();
@@ -215,6 +176,65 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         .as_ref()
         .map(|k| mb.folders.iter().filter(|f| f.parent == Some(k.folder)).map(|f| f.name.to_lowercase()).collect())
         .unwrap_or_default();
+    // (One made goes at the top of this computer's folders.)
+    let kept_depth = kept_in.as_ref().map_or(1, |k| mb.depth(k.folder));
+    // What each copy is to have of what is kept only here, from the trees taken so far: a copy
+    // two messages here go to takes the second only when that adds nothing to what the first
+    // gave it.
+    let mut promised: HashMap<Id, Local> = HashMap::new();
+    // The topmost gone folders, each with everything under it, when all of it can be settled; its
+    // mail, each message with its copy, or none; and the name it is kept under, if it is.
+    let mut units: Vec<(Id, Vec<Id>, Vec<(Id, Id)>, Vec<Id>, Option<String>)> = Vec::new();
+    tops.sort_unstable();
+    for top in tops {
+        // The tree, a level at a time, and how many levels it has.
+        let (mut tree, mut level, mut height) = (vec![top], 0, 0usize);
+        while level < tree.len() && tree.len() <= mb.folders.len() {
+            let next: Vec<Id> = tree.get(level..).unwrap_or_default().iter().filter_map(|f| children.get(f)).flatten().copied().collect();
+            (level, height) = (tree.len(), height.saturating_add(1));
+            tree.extend(next);
+        }
+        if !tree.iter().all(|f| can_go.contains(f) && !stuck.contains(f)) {
+            continue;
+        }
+        // What this tree would give the copies: taken only with the tree.
+        let mut claims: HashMap<Id, Local> = HashMap::new();
+        let (mut carried, mut only_here) = (Vec::new(), Vec::new());
+        for id in tree.iter().filter_map(|f| held.get(f)).flatten().copied() {
+            let Some(m) = mb.message(id) else { continue };
+            let found = candidates(m).into_iter().find_map(|c| {
+                let claimed = claims.get(&c).or_else(|| promised.get(&c));
+                let base = match claimed {
+                    Some(base) => base.clone(),
+                    None => Local::of(mb.message(c)?),
+                };
+                let after = base.with(m)?;
+                (claimed.is_none() || after == base).then_some((c, after))
+            });
+            match found {
+                Some((copy, after)) => {
+                    claims.insert(copy, after);
+                    carried.push((id, copy));
+                }
+                None => only_here.push(id),
+            }
+        }
+        let mut kept_as = None;
+        if !only_here.is_empty() {
+            // Under `Kept from` it is one folder further down: one that would be too deep there
+            // stays as it is, as does one with no name left.
+            if kept_depth.saturating_add(height) > mailcraft_model::MAX_FOLDER_DEPTH {
+                continue;
+            }
+            let name = names.get(&top).copied().unwrap_or_default();
+            let Some(free) = (1..=MAX_NUMBERED).map(|n| numbered(name, n)).find(|n| !taken.contains(&n.to_lowercase())) else { continue };
+            taken.insert(free.to_lowercase());
+            kept_as = Some(free);
+        }
+        promised.extend(claims);
+        units.push((top, tree, carried, only_here, kept_as));
+    }
+    let names: HashMap<Id, String> = names.into_iter().map(|(id, name)| (id, name.to_string())).collect();
     // Done at once: thousands of folders may go.
     let (mut removed, mut kept): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     let (mut going, mut staying, mut staying_mail) = (HashSet::new(), HashSet::new(), Vec::new());
@@ -223,24 +243,17 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     // The messages that go with their folders.
     let mut going_mail: HashSet<Id> = HashSet::new();
     let mut renamed: HashMap<Id, String> = HashMap::new();
-    for (top, tree, carried, only_here) in units {
+    for (top, tree, carried, only_here, kept_as) in units {
         let name = names.get(&top).cloned().unwrap_or_default();
-        if !only_here.is_empty() {
-            // Under `Kept from` it is one folder further down: one that would be too deep there
-            // stays as it is.
-            let top_depth = mb.depth(top);
-            let height = tree.iter().map(|f| mb.depth(*f).saturating_sub(top_depth)).max().unwrap_or(0).saturating_add(1);
-            if kept_in.as_ref().map_or(1, |k| mb.depth(k.folder)).saturating_add(height) > mailcraft_model::MAX_FOLDER_DEPTH {
-                continue;
-            }
-            let Some(free) = (1..=MAX_NUMBERED).map(|n| numbered(&name, n)).find(|n| !taken.contains(&n.to_lowercase())) else { continue };
+        if let Some(free) = kept_as {
             if kept_in.is_none() {
                 kept_in = of.as_ref().and_then(|of| super::graph_switch::kept_folder_again(mb, of).ok());
             }
+            // No folder to keep them in: nothing is settled, as what was promised the copies
+            // counted on these trees too.
             if kept_in.is_none() {
-                continue;
+                return (Vec::new(), false);
             }
-            taken.insert(free.to_lowercase());
             renamed.insert(top, free);
             staying.extend(tree);
             staying_mail.extend(only_here);

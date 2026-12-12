@@ -250,21 +250,40 @@ fn a_listing_cut_short_counts_for_nothing() {
 }
 
 #[test]
-fn a_folder_marked_unlisted_by_an_older_version_waits_for_two_listings_of_its_own() {
-    let mut r = rig();
-    r.s.mailbox.folder_mut(r.old).unwrap().unlisted = true;
-    r.listing(&[], true);
-    assert!(r.untouched());
-    r.listing(&[], true);
-    assert!(r.s.mailbox.folder(r.old).is_none());
-    // One no listing of this version named: whose it is was never said, and it stays.
+fn a_folder_marked_unlisted_by_an_older_version_goes_when_the_servers_namespaces_say_its_the_accounts() {
+    use mailcraft_model::sync::{NamespacePrefix, ServerNamespaces};
+    let ns = |prefix: &str| NamespacePrefix { prefix: prefix.into(), delimiter: Some('/') };
+    let gmail = ServerNamespaces { personal: vec![ns("")], others: vec![] };
+    let dovecot = ServerNamespaces { personal: vec![ns("")], others: vec![ns("shared/")] };
+    let courier = ServerNamespaces { personal: vec![NamespacePrefix { prefix: "INBOX.".into(), delimiter: Some('.') }], others: vec![] };
+    let everyones = ServerNamespaces { personal: vec![ns("")], others: vec![ns("")] };
+    for (case, remote, namespaces, goes) in [
+        ("no others at all (Gmail)", "Old", Some(gmail), true),
+        ("in the personal namespace and no other", "Old", Some(dovecot.clone()), true),
+        ("in a shared namespace", "shared/alice/Old", Some(dovecot), false),
+        ("outside the personal namespace", "Old", Some(courier), false),
+        ("an other namespace that takes in everything", "Old", Some(everyones), false),
+        ("no namespaces said", "Old", None, false),
+    ] {
+        let mut r = rig();
+        // As an older version left it: unlisted, and nothing said of whose it is.
+        let f = r.s.mailbox.folder_mut(r.old).unwrap();
+        (f.remote, f.unlisted, f.theirs) = (remote.into(), true, None);
+        for _ in 0..3 {
+            let namespaces = namespaces.clone();
+            r.listing_with(&[], true, |result| result.namespaces = namespaces);
+        }
+        assert_eq!(r.s.mailbox.folder(r.old).is_none(), goes, "{case}");
+        if !goes {
+            assert!(r.s.mailbox.folder(r.old).is_some_and(|f| f.account == r.account && f.theirs.is_none()), "{case}");
+        }
+    }
+    // A listing cut short says nothing of it.
     let mut r = rig();
     let f = r.s.mailbox.folder_mut(r.old).unwrap();
     (f.unlisted, f.theirs) = (true, None);
-    for _ in 0..3 {
-        r.listing(&[], true);
-    }
-    assert!(r.untouched());
+    r.listing_with(&[], false, |result| result.namespaces = Some(ServerNamespaces { personal: vec![ns("")], others: vec![] }));
+    assert_eq!(r.s.mailbox.folder(r.old).unwrap().theirs, None);
 }
 
 #[test]
@@ -693,4 +712,40 @@ fn a_reply_not_sent_yet_answers_the_copy() {
     assert!(r.s.mailbox.folder(r.old).is_none());
     let a = r.s.mailbox.message(draft).unwrap().answers.clone().unwrap();
     assert_eq!((a.message, a.also.first().map(|a| a.message)), (copy, Some(also_copy)));
+}
+
+#[test]
+fn what_a_tree_left_as_it_is_would_have_given_a_copy_goes_nowhere() {
+    let mut r = rig();
+    // `Old` is too deep to keep, and stays; what it would have given the copy stays with it.
+    let mut at = r.old;
+    for n in 1..mailcraft_model::MAX_FOLDER_DEPTH {
+        let id = r.s.mailbox.add_folder(r.account, Some(at), &format!("L{n}")).unwrap();
+        let f = r.s.mailbox.folder_mut(id).unwrap();
+        (f.remote, f.whole, f.theirs) = (format!("Old/L{n}"), Some(true), Some(false));
+        at = id;
+    }
+    r.server_mail(at, 1, "only");
+    let red = r.server_mail(r.old, 2, "a");
+    r.s.mailbox.message_mut(red).unwrap().categories = vec!["Red".into()];
+    // `Later` went too, with the same message, and nothing kept here of it.
+    let later = r.s.mailbox.add_folder(r.account, None, "Later").unwrap();
+    let f = r.s.mailbox.folder_mut(later).unwrap();
+    (f.remote, f.whole, f.theirs) = ("Later".into(), Some(true), Some(false));
+    let plain = r.server_mail(later, 3, "a");
+    let copy = r.server_mail(r.new, 5, "a");
+    r.gone_twice();
+    assert!(r.untouched() && r.s.mailbox.message(red).is_some());
+    assert!(r.s.mailbox.folder(later).is_none() && r.s.mailbox.message(plain).is_none());
+    assert!(r.s.mailbox.message(copy).unwrap().categories.is_empty());
+}
+
+#[test]
+fn a_gmail_category_changed_here_and_not_sent_has_no_copy() {
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    r.s.mailbox.message_mut(m).unwrap().gmail_category = Some(mailcraft_model::GmailCategory::ALL[1]);
+    r.server_mail(r.new, 5, "a");
+    r.gone_twice();
+    assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
 }

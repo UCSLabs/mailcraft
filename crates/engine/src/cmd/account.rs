@@ -3487,6 +3487,11 @@ fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
         if let Some(theirs) = named.get(f.remote.as_str()).copied() {
             (f.unlisted, f.unlisted_runs, f.theirs) = (false, 0, Some(theirs));
         } else if result.listed_all {
+            // Left out since before a listing said whose it was (#2208: a file from before): the
+            // server's namespaces may say it is the account's own. Else it stays unknown.
+            if f.theirs.is_none() && result.namespaces.as_ref().is_some_and(|ns| ns.own(&f.remote)) {
+                f.theirs = Some(false);
+            }
             (f.unlisted, f.unlisted_runs) = (true, f.unlisted_runs.saturating_add(1));
         }
     }
