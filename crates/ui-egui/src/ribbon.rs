@@ -1493,7 +1493,8 @@ pub(crate) struct FolderRow {
     pub(crate) fold: String,
     /// The account it is in, as a search's match names it (`Name (address)`).
     pub(crate) account: String,
-    /// The account's name, on the first of its folders: the heading above its tree.
+    /// The account's name, and its address when that differs (`Name (address)`), on the first of
+    /// its folders: the heading above its tree.
     pub(crate) heading: Option<String>,
 }
 
@@ -1645,9 +1646,10 @@ pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: V
     for a in accounts.drain(..) {
         let first = out.len();
         walk_folders(&under, a, None, "", 0, &mut out);
-        // (The account's name above the first of its folders, none for an account that has none.)
+        // (The account's name above the first of its folders, none for an account that has none;
+        // with its address when that differs, since two accounts may share a name, #2376 review.)
         if many && let Some(row) = out.get_mut(first) {
-            row.heading = Some(crate::nav::account_label(a));
+            row.heading = Some(crate::nav::account_name(a));
         }
     }
     (out, many)

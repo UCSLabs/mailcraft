@@ -461,3 +461,33 @@ fn a_search_never_goes_through_every_folder_at_each_frame() {
     tree.shown_folders();
     assert!(tree.walked() - before <= rows);
 }
+
+/// Two accounts of the same name are told apart above their trees: a heading has the account's
+/// address after its name when the two differ, and an account named by its address shows it once
+/// (#2376 review).
+#[test]
+fn accounts_of_the_same_name_have_their_addresses_in_their_headings() {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_model::Account;
+    let mut mb = Mailbox::with_local_account("", "");
+    for (name, email) in [("Work", "anna@one.example"), ("Work", "anna@two.example"), ("", "anna@three.example")] {
+        let account = mb.add_account(Account { name: name.into(), email: email.into(), ..Default::default() });
+        mb.add_folder(account, None, "Kept").unwrap();
+    }
+    let (rows, several) = crate::ribbon::account_folder_rows(&mb, mb.accounts.iter().collect());
+    assert!(several);
+    let headings: Vec<String> = rows.iter().filter_map(|r| r.heading.clone()).collect();
+    assert_eq!(headings[1..], ["Work (anna@one.example)", "Work (anna@two.example)", "anna@three.example"], "{headings:?}");
+    let tree = FolderTree::new(rows, Opened::All, None, Default::default());
+    let mut harness =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(600.0, 1100.0)).build_ui_state(
+            |ui, tree: &mut FolderTree| {
+                tree.ui(ui, &crate::theme::Tokens::light(), 1000.0, false);
+            },
+            tree,
+        );
+    harness.run_steps(3);
+    for heading in ["Work (anna@one.example)", "Work (anna@two.example)", "anna@three.example"] {
+        assert!(harness.query_by_label(heading).is_some(), "the heading {heading} is drawn");
+    }
+}
