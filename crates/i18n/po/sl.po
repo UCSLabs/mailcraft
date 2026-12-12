@@ -227,7 +227,7 @@ msgid "(no recipients)"
 msgstr "(brez prejemnikov)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(brez zadeve)"
@@ -2447,6 +2447,12 @@ msgstr "Prosite za dovoljenje za branje in spreminjanje seznamov in opravil To D
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "Prosite za dovoljenje za branje in pošiljanje iz nabiralnikov v skupni rabi ter za branje koledarjev, deljenih z vami: v brskalniku se odpre stran Microsoft. Brez njega se od njih nič ne prebere in nič ne pošlje."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "Zaprosi za dovoljenje za pošiljanje pošte tega računa prek poštnega strežnika Outlook.com: Microsoftova stran se odpre v brskalniku. Brez njega pošta čaka v mapi Odpošlji."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4762,6 +4768,18 @@ msgstr "Ni bilo mogoče preveriti"
 msgid "Couldn't check for new mail"
 msgstr "Nove pošte ni bilo mogoče preveriti"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "Ni bilo mogoče potrditi, da ima strežnik kopijo »{subject}«, in ne bo ponovnega poskusa: sporočilo ostane tukaj."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "Ni bilo mogoče potrditi, da je strežnik shranil kopijo „{subject}“ v mapo Poslano; če jo je, bo prikazana tam. Ne bo poskušeno znova."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4793,7 +4811,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Ni bilo mogoče ugotoviti, ali obstaja nova različica: {why}."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Kopije „{subject}“ ni bilo mogoče obdržati na strežniku: {error}"
@@ -4953,6 +4971,12 @@ msgstr "Pošte ni bilo mogoče poslati"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "Pošte ni bilo mogoče poslati: račun nima odhodnega strežnika"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "Pošiljanje prek poštnega strežnika Outlook.com ni uspelo"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10418,6 +10442,36 @@ msgstr "Pošta za hranjenje brez povezave"
 msgid "Mail to keep offline:"
 msgstr "Pošta za hranjenje brez povezave:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "Pošta za zdaj čaka v mapi Odpošlji: {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "Pošta čaka v mapi Odpošlji: za pošiljanje je potrebno vaše dovoljenje. Datoteka › Informacije › Vprašaj znova"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "Pošta čaka na pošiljanje: njenega osnutka na strežniku ni bilo mogoče najti"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "Pošta čaka na pošiljanje: tokrat ni dovoljenja, da bi jo poslali prek poštnega strežnika Outlook.com"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "Pošta je šla brez potrdila o dostavi: poštni strežnik Outlook.com jih ne ponuja"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -11269,6 +11323,18 @@ msgstr "ID aplikacije Microsoft"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft za ta račun ni vrnil veljavnega pooblastila za pošto"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft ni dovolil, da MailCraft pošlje pošto tega računa: čaka v mapi Odpošlji"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft ne dovoli, da MailCraft usklajuje ta nabiralnik z Outlookom"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17376,6 +17442,12 @@ msgstr "Pošlji pozneje…"
 msgid "Send Local Tasks to To Do"
 msgstr "Pošlji lokalna opravila v To Do"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "Pošlji pošto"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17753,6 +17825,18 @@ msgstr "Pošiljanje iz skupnega nabiralnika"
 #, fuzzy
 msgid "Sending in {n} s"
 msgstr "Pošiljanje čez {n} s"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "Pošiljanje pošte: prošnja za vaše dovoljenje…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "Pošiljanje pošte: čaka na vaše dovoljenje"
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -21567,6 +21651,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "Ista stran prosi za branje in pošiljanje iz nabiralnikov v skupni rabi, do katerih imate dostop, in za branje koledarjev, deljenih z vami, da MailCraftu ni treba vprašati znova."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "Ista stran prosi za pošiljanje vaše pošte prek poštnega strežnika Outlook.com, prek katerega jo Microsoft dostavi."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
@@ -23903,6 +23993,18 @@ msgstr ""
 "Da bere in pošilja iz nabiralnikov v skupni rabi, ki jih odprete z {address}, in da pokaže koledarje, deljene z vami, MailCraft potrebuje vaše dovoljenje. Stran Microsoft se enkrat odpre v brskalniku in vpraša za vse, kar MailCraft uporablja in česar še niste dovolili.\n"
 "\n"
 "Dokler tega ne dovolite, se od teh nabiralnikov in koledarjev nič ne prebere, pošta in odgovori na sestanke iz nabiralnika v skupni rabi čakajo na tem računalniku, z vašega naslova pa se namesto njih ne pošlje nič."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"Za pošiljanje pošte {address} potrebuje MailCraft vaše dovoljenje, da jo pošlje prek poštnega strežnika Outlook.com, prek katerega jo Microsoft dostavi. Microsoftova stran se odpre v brskalniku in vas enkrat vpraša.\n"
+"\n"
+"Dokler tega ne dovolite, vaša pošta čaka v mapi Odpošlji in nič od nje ni poslano."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27705,6 +27807,12 @@ msgstr "vsakega"
 msgid "on"
 msgstr "ob"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "tako pošilja le prijava Microsoft"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -28968,6 +29076,12 @@ msgstr "spletni arhiv ima spremembe, ki še niso prišle na strežnik: najprej z
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "izvirnik je prevelik, da bi ga bilo mogoče urejati kot besedilo"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "manjkajo izvirni podpisani bajti"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -32618,6 +32732,18 @@ msgstr "{phase} {time}"
 #, fuzzy
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} Ponovnega poskusa ne bo."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}. Ponovnega poskusa ne bo."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs

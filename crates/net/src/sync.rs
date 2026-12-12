@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
-    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, RemoteFlags, RemoteOp, SyncPhase, SyncRequest, SyncResult,
-    SyncStage, SyncStep,
+    FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER,
+    SENT_SIGNED_COPY_MARKER, SignedFiling, SyncPhase, SyncRequest, SyncResult, SyncStage, SyncStep,
 };
 use mailcraft_model::{Account, Body, FlagStatus, FolderKind, GmailCategory, Id, Message, OAuthProvider, SaslChoice, Security, Server};
 use mailcraft_proto::ProtoError;
@@ -57,7 +57,7 @@ const MAX_GMAIL_FOUND: usize = mailcraft_proto::imap::MAX_GMAIL_FOUND;
 /// Most messages of one mailbox downloaded again in one run (#650).
 const MAX_AGAIN: usize = 100;
 /// How many times a run replaces a broken connection to carry on with the next message (#1581).
-const MAX_RECONNECTS: usize = 5;
+pub(crate) const MAX_RECONNECTS: usize = 5;
 /// One desktop-only authentication retry, with a bounded quiet interval.
 const PASSWORD_RETRY_DELAY: Duration = Duration::from_secs(2);
 /// Most new messages handed over in one piece, and most bytes of them...
@@ -195,7 +195,7 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         reconnects: 0,
         body_batches: true,
     };
-    let sent = send_outbox(&mut run);
+    let sent = send_outbox(&mut run, host);
     let imap = exchange(&mut run, &sent, host);
     if let Some(imap) = &imap {
         run.note(imap);
@@ -237,7 +237,7 @@ pub(crate) struct Run<'a> {
     /// How many of the connection's commands `asked` has taken in.
     counted: u32,
     /// How many times the run replaced a broken connection (#1581).
-    reconnects: usize,
+    pub(crate) reconnects: usize,
     /// Whether this server has accepted batched message fetches so far this run.
     body_batches: bool,
 }
@@ -392,7 +392,7 @@ pub(crate) fn label(remote: &str) -> String {
 
 /// Send what waits in the Outbox, in one SMTP session, and say so message by message: one the
 /// mailbox still took for unsent would go out again. Returns the messages that went, as they went.
-fn send_outbox(run: &mut Run) -> Vec<Message> {
+fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
     let request = run.request;
     let mut sent = Vec::new();
     if request.outbox.is_empty() {
@@ -448,6 +448,9 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
     // connection to its incoming side, or put there once they have all gone. The mailbox is told
     // with the message, so that it knows the copy for what it is even if it hears no more.
     let filed_there = request.account.incoming.is_some();
+    // The copy this run puts there itself carries a marker (#2657), which the mailbox keeps the
+    // copy waiting with until it hears where the server put it.
+    let puts_copy = filed_there && !host.files_sent && !request.account.skip_sent_append;
     for (at, message) in request.outbox.iter().enumerate() {
         if run.cancelled() {
             break;
@@ -494,7 +497,21 @@ fn send_outbox(run: &mut Run) -> Vec<Message> {
                 if filed_there {
                     run.out.filed.push(message.id);
                 }
-                sent.push(message.into_owned());
+                let mut message = message.into_owned();
+                // A Digitally signed one's signature is only in the bytes this run was handed: its
+                // copy waits with them, and never goes up written afresh without it (#2657).
+                // (Signed and Encrypted, it went as its sealed bytes, kept by the mailbox.)
+                let signed = (message.sign_with.is_some() && message.encrypt_with.is_none()) || mailcraft_mime_model::signed_kind(&message).is_some();
+                let marker = puts_copy.then(|| sent_copy_marker(signed)).flatten();
+                if let Some(marker) = marker {
+                    run.out.filing.push((message.id, marker.clone()));
+                    if let Some(original) = message.original.clone().filter(|o| signed && !o.data.is_empty()) {
+                        let filing = SignedFiling { message: message.id, original, attachments: message.attachments.len() };
+                        run.out.signed_filing.push(filing);
+                    }
+                    message.placed = marker;
+                }
+                sent.push(message);
                 run.hand_over(SyncStep::new(SyncStage::Sending, "", at + 1, waiting));
             }
             Err(e) => {
@@ -632,10 +649,19 @@ fn microsoft_loopback_allowed() -> bool {
 }
 
 /// Put a copy of each message that was sent into the server's mailbox for sent mail, marked as
-/// read. The mailbox here was told to expect the copies when the messages went; a copy that
-/// didn't get there is said (`unfiled`). A server without a mailbox for sent mail gets none: the
-/// copy here is the one there is. Returns whether the connection is still good.
-fn file_sent(imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)], sent: &[Message], result: &mut SyncResult) -> bool {
+/// read. The mailbox here was told to expect the copies when the messages went. A copy that
+/// carries a marker ([`SyncResult::filing`]) waits there to go up until the server took it
+/// (`placed`): one that didn't get there is put there by a later run, which looks for it first
+/// (#2657). One without a marker that didn't get there is said (`unfiled`). A server without a
+/// mailbox for sent mail gets none: the copy here is the one there is. Returns whether the
+/// connection is still good.
+fn file_sent(
+    imap: &mut Imap<Stream<'_>>,
+    plan: &[(&Mailbox, FolderKind)],
+    sent: &[Message],
+    sent_items: Option<Id>,
+    result: &mut SyncResult,
+) -> bool {
     let Some((mailbox, _)) = plan.iter().find(|(_, kind)| *kind == FolderKind::Sent) else {
         result.unfiled.extend(sent.iter().map(|m| m.id));
         return true;
@@ -643,24 +669,56 @@ fn file_sent(imap: &mut Imap<Stream<'_>>, plan: &[(&Mailbox, FolderKind)], sent:
     for (at, message) in sent.iter().enumerate() {
         // The sender's own copy says who got a blind copy.
         let options = WriteOptions { include_bcc: true, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
-        if let Err(e) = imap.append(&mailbox.raw, &["\\Seen"], &mailcraft_mime_model::write(message, &options)) {
-            let e = NetError::from(e);
-            result.problem(said!(
-                "Couldn't keep a copy of \"{subject}\" on the server: {error}",
-                subject = subject_said(message),
-                error = Arg::said(e.said())
-            ));
-            if e.is_fatal() {
-                // The connection went while the copy was on its way: it may have arrived all
-                // the same. Should it show, it is this message's, not another one. The ones
-                // after it never set out.
-                result.unfiled.extend(sent.iter().skip(at + 1).map(|m| m.id));
-                return false;
+        let written = mailcraft_mime_model::write_placed(message, &options, &message.placed);
+        match imap.append_at(&mailbox.raw, &["\\Seen"], None, &written) {
+            Ok(appended) => {
+                if !message.placed.is_empty() {
+                    let (uid_validity, uid) = appended.map_or((0, 0), |a| (a.uid_validity, a.uid));
+                    let flags = RemoteFlags { read: true, uid, ..Default::default() };
+                    let to_folder = sent_items.unwrap_or_default();
+                    // Whether it went up as the bytes it went as (a signed or encrypted one, #30).
+                    let original = mailcraft_mime_model::writes_original(message);
+                    result.placed.push(Placed { message: message.id, to_folder, uid, uid_validity, flags, original });
+                }
             }
-            result.unfiled.push(message.id);
+            Err(e) => {
+                let e = NetError::from(e);
+                result.problem(said!(
+                    "Couldn't keep a copy of \"{subject}\" on the server: {error}",
+                    subject = subject_said(message),
+                    error = Arg::said(e.said())
+                ));
+                if e.is_fatal() {
+                    // The connection went while the copy was on its way: it may have arrived all
+                    // the same. Should it show, it is this message's, not another one. The ones
+                    // after it never set out: those with a marker wait to go up.
+                    if !message.placed.is_empty() {
+                        result.maybe_placed.push(message.id);
+                    }
+                    result.unfiled.extend(sent.iter().skip(at + 1).filter(|m| m.placed.is_empty()).map(|m| m.id));
+                    return false;
+                }
+                if message.placed.is_empty() {
+                    result.unfiled.push(message.id);
+                }
+            }
         }
     }
     true
+}
+
+/// A marker for the copy of a sent message this run keeps on the server ([`SENT_COPY_MARKER`]):
+/// 128 bits nobody else knows, so that no mail sent there can carry it first. None when this
+/// computer can't make random numbers: the copy then goes without one, as before #2657.
+fn sent_copy_marker(signed: bool) -> Option<String> {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 16];
+    ring::rand::SystemRandom::new().fill(&mut bytes).ok()?;
+    let start = if signed { SENT_SIGNED_COPY_MARKER } else { SENT_COPY_MARKER };
+    Some(bytes.iter().fold(start.to_string(), |mut out, b| {
+        out.push_str(&format!("{b:02x}"));
+        out
+    }))
 }
 
 /// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
@@ -1041,6 +1099,9 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     request.account.incoming.as_ref()?;
     // A copy MailCraft owes is filed even if the run was called off after sending.
     let owed: Vec<Id> = if host.files_sent || request.account.skip_sent_append { Vec::new() } else { sent.iter().map(|m| m.id).collect() };
+    // The copies that, if this run can't put them there, aren't kept there: those with a marker
+    // wait to go up with the next run (#2657).
+    let lost: Vec<Id> = sent.iter().filter(|m| owed.contains(&m.id) && m.placed.is_empty()).map(|m| m.id).collect();
     if run.cancelled() && owed.is_empty() {
         return None;
     }
@@ -1051,7 +1112,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Err(e) => {
             run.failed(said!("Couldn't check for new mail"), &e);
             // The copies that were to be kept there are not.
-            run.out.unfiled.extend(owed);
+            run.out.unfiled.extend(lost);
             return None;
         }
     };
@@ -1074,7 +1135,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(listed) => listed,
         Err(e) => {
             let alive = run.failed(said!("Couldn't read the list of folders"), &e.into());
-            run.out.unfiled.extend(owed);
+            run.out.unfiled.extend(lost);
             return alive.then_some(imap);
         }
     };
@@ -1088,7 +1149,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         }
         Err(e) => {
             let alive = run.failed(said!("Couldn't ask the server which folders are other people's"), &e.into());
-            run.out.unfiled.extend(owed);
+            run.out.unfiled.extend(lost);
             return alive.then_some(imap);
         }
     };
@@ -1110,7 +1171,7 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(made) => made,
         Err((name, e)) => {
             let alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&name)), &e);
-            run.out.unfiled.extend(owed);
+            run.out.unfiled.extend(lost);
             return alive.then_some(imap);
         }
     };
@@ -1128,7 +1189,8 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     imap.get_mut().watch(None);
     if !owed.is_empty() {
         run.hand_over_in(&imap, SyncStep::new(SyncStage::Filing, "", 0, 0));
-        if !file_sent(&mut imap, &plan, sent, &mut run.out) {
+        let sent_items = request.folders.iter().find(|f| f.kind == FolderKind::Sent).map(|f| f.id);
+        if !file_sent(&mut imap, &plan, sent, sent_items, &mut run.out) {
             return None;
         }
     }
@@ -1307,7 +1369,7 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
 /// A fresh connection in place of `imap`, which no longer serves. It is closed first, so a server
 /// that allows one session at a time takes the new one. Retry transient connection and
 /// session failures while the server may still be releasing the old session (#2426).
-fn replace_session<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>) -> Result<(), NetError> {
+pub(crate) fn replace_session<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>) -> Result<(), NetError> {
     run.note(imap);
     imap.get_mut().close();
     let mut fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));

@@ -12,7 +12,10 @@ mod run;
 /// The seams the flow tests run the whole way through with a renewal of their own (a test's
 /// build only: `test-support`).
 #[cfg(all(not(target_arch = "wasm32"), any(test, feature = "test-support")))]
-pub use run::{Renew, RenewContacts, RenewGroups, RenewSend, graph_in, graph_in_contacts, graph_in_with, graph_sending_with, graph_with};
+pub use run::{
+    Renew, RenewContacts, RenewGroups, RenewSend, RenewSmtp, graph_in, graph_in_contacts, graph_in_with, graph_sending_smtp_with, graph_sending_with,
+    graph_with,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use run::{graph, local_zone, open_by_address};
 
@@ -92,6 +95,13 @@ pub struct GraphResult {
     pub tokens: Option<mailcraft_model::sync::Tokens>,
     /// The owner hasn't allowed this program to use Graph: "Connect calendar and contacts" asks.
     pub consent_needed: bool,
+    /// A personal Microsoft account's run had mail to send over SMTP (#2603), and the sign-in
+    /// doesn't cover `SMTP.Send` yet: none of it was sent (it waits, never through Graph); the
+    /// window asks the owner once.
+    pub smtp_consent_needed: bool,
+    /// A personal Microsoft account's run had a token for sending over SMTP (#2603): the
+    /// permission is there.
+    pub smtp_allowed: bool,
     /// A shared mailbox's run had mail to send, and the owner hasn't allowed sending from shared
     /// mailboxes yet (`Mail.Send.Shared`, #70): none of it was sent (it waits); the window asks.
     pub send_consent_needed: bool,

@@ -174,7 +174,8 @@ fn cancelling_the_delay_prevents_the_second_connection_even_when_a_sent_copy_is_
             assert_eq!(result.auth_refused, Some(false));
             assert!(result.errors.is_empty());
             if sent_copy {
-                assert_eq!(result.unfiled, [41]);
+                // The copy waits to go up with the next run (#2657).
+                assert!(result.unfiled.is_empty() && result.filing.iter().map(|(id, _)| *id).eq([41]), "{result:?}");
             }
         });
         assert_eq!(imap.world().connections, 1);
@@ -213,7 +214,8 @@ fn cancelling_the_replacement_greeting_never_submits_the_password_even_when_a_se
             assert!(result.stopped);
             assert_eq!(result.auth_refused, Some(false));
             assert!(result.errors.is_empty(), "{:?}", result.errors);
-            assert_eq!(result.unfiled, if sent_copy { vec![41] } else { Vec::new() });
+            assert!(result.unfiled.is_empty());
+            assert_eq!(result.filing.iter().map(|(id, _)| *id).collect::<Vec<_>>(), if sent_copy { vec![41] } else { Vec::new() });
         });
         assert_eq!(imap.world().connections, 2);
         assert_eq!(imap.world().log.iter().filter(|line| line.contains(" AUTHENTICATE PLAIN")).count(), 1);
@@ -267,7 +269,7 @@ fn replacement_tls_failure_preserves_the_first_refusal_unless_cancelled() {
             if !cancelled {
                 assert!(result.errors[0].contains("synthetic refusal"));
             }
-            assert_eq!(result.unfiled, [41]);
+            assert!(result.unfiled.is_empty() && result.filing.iter().map(|(id, _)| *id).eq([41]), "{result:?}");
             assert_eq!(smtp.world().delivered.len(), 1);
             assert_eq!(imap.world().log.iter().filter(|line| line.contains(" AUTHENTICATE PLAIN")).count(), 1);
         });

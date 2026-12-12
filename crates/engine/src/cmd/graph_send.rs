@@ -14,8 +14,13 @@
 //! on its behalf, or the owner doesn't allow sending from shared mailboxes (`Mail.Send.Shared`,
 //! asked for at the first send: `sync.holdSends`), what waits is held with that reason. It is
 //! never sent from the owner's own address instead.
+//!
+//! A personal Microsoft account's Outbox goes over SMTP (#2603: Microsoft takes what such an
+//! account submits through Graph and then bounces it): the run is told so
+//! ([`GraphMailRequest::send_by_smtp`](mailcraft_model::sync::GraphMailRequest::send_by_smtp)), and
+//! each message goes as its own MIME, the draft the server has of it taken away once it has gone.
 
-use mailcraft_model::sync::{MAX_SENDS, SEND_AS_DENIED, SendDone, SendOutcome, SendUp};
+use mailcraft_model::sync::{MAX_SENDS, SEND_AS_DENIED, SMTP_SENDING_OFF, SendDone, SendOutcome, SendUp};
 use mailcraft_model::{FolderKind, Id, Mailbox, Queued};
 use serde_json::{Value, json};
 
@@ -51,6 +56,8 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
     let exchange = kind == Some(mailcraft_model::AccountKind::Exchange);
     // A JMAP account's message always goes whole: its server keeps no draft of this program's.
     let jmap = kind == Some(mailcraft_model::AccountKind::Jmap);
+    // A personal Microsoft account's goes over SMTP (#2603): always as its own MIME.
+    let by_smtp = mb.account(account).is_some_and(sends_by_smtp);
     // (Not what waits for its Send time: due is judged here, at each run, #950.)
     let now = s.now();
     let mut waiting: Vec<_> = mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now) && !from_server(m)).map(|m| m.id).collect();
@@ -83,17 +90,28 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
             Some(decided)
         })
         .map(|m| match m.server_draft.as_ref().and(super::graph_drafts::draft_up_whole(&m)) {
+            // Sent over SMTP as its own bytes (#2603): the draft it was saved as (a reply or a
+            // forward made on the server) is taken away once the message has gone, as a signed
+            // one's is. Nothing of the draft goes to Graph to be sent.
+            // (One whose id never came back from the server is found there by its marker.)
+            Some(draft) if by_smtp => {
+                let discard_marker = if draft.id.is_empty() { draft.marker } else { String::new() };
+                SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: draft.id, discard_marker }
+            }
+            _ if by_smtp => SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: String::new(), ..Default::default() },
             // A Digitally signed message goes as its own bytes (#30 R19): sending the draft the
             // server has would have Microsoft build the message again, and the signature break.
             // The draft it was saved as is taken away once it has gone.
             Some(draft) if (m.sign_with.is_some() || m.encrypt_with.is_some() || m.encrypt == Some(true)) && !exchange && !jmap => {
-                SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: draft.id }
+                SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: draft.id, ..Default::default() }
             }
             // An Exchange server account's message always goes as its MIME, with the server filing
             // the copy in Sent Items (not every server files one when a saved draft is sent); the
             // draft it was saved as is named so that the run takes it away once the send is clear
             // (E8).
-            Some(draft) if exchange => SendUp { message: m.id, draft: Some(draft), mime: Some(Box::new(m.clone())), discard: String::new() },
+            Some(draft) if exchange => {
+                SendUp { message: m.id, draft: Some(draft), mime: Some(Box::new(m.clone())), discard: String::new(), ..Default::default() }
+            }
             // Sent as it is here, every field and attachment written over what the server has:
             // whatever was changed on the server meanwhile is the owner's to lose (AU2-14).
             Some(draft) if !jmap => SendUp {
@@ -101,12 +119,22 @@ pub fn sends(s: &Session, account: Id) -> Vec<SendUp> {
                 draft: Some(mailcraft_model::sync::DraftUp { change_key: String::new(), ..draft }),
                 mime: None,
                 discard: String::new(),
+                discard_marker: String::new(),
             },
             // No draft on the server. A delivery receipt is not a header: the network side makes
             // this MIME into a draft, sets the flag, and sends that, instead of `sendMail`.
-            _ => SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: String::new() },
+            _ => SendUp { message: m.id, draft: None, mime: Some(Box::new(m.clone())), discard: String::new(), ..Default::default() },
         })
         .collect()
+}
+
+/// Whether `account`'s Outbox goes over SMTP rather than through Graph (#2603): a personal
+/// Microsoft account kept in step through Graph (Microsoft bounces what such an account submits
+/// through Graph). Never a shared mailbox (a personal account has none), nor any other kind.
+pub fn sends_by_smtp(account: &mailcraft_model::Account) -> bool {
+    account.kind == mailcraft_model::AccountKind::Microsoft
+        && !account.is_shared()
+        && account.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft && o.is_personal(&account.email))
 }
 
 /// Date every message of `account` that waits in its Outbox and was never dated (`date` 0), with
@@ -617,6 +645,13 @@ pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> 
 /// What a message refused for `why` is held with; `had`: some of its Bcc recipients had a message
 /// of their own before it was refused (#30 part 7), which "it wasn't sent" alone would deny (#2425).
 fn refused_held(why: &str, had: bool) -> String {
+    // Changing the message wouldn't help, and neither would sending it again as things are (#2603).
+    if why == SMTP_SENDING_OFF {
+        let copies = if had { " Some of its Bcc recipients had their own copy already." } else { "" };
+        return format!(
+            "It wasn't sent: {why}, which it does to many newer Outlook.com accounts. MailCraft can't change that.{copies} Send it from Outlook.com in a web browser instead; Send Again here works only if Microsoft turns sending back on."
+        );
+    }
     if had {
         format!(
             "It wasn't sent: {why}. Some of its Bcc recipients had their own copy already, and aren't sent it again. Change it, or send it again."

@@ -153,7 +153,15 @@ fn the_clean_up_removes_only_the_local_twins_and_undo_brings_them_back() {
     let moving = local_copy(&mut s, inbox, 3);
     s.mailbox.pending.push(Pending::Move { account: a, message: moving, from: "INBOX".into(), uid: 3, synced: None, to: inbox });
     let placing = local_copy(&mut s, inbox, 3);
-    s.mailbox.queued.push(Queued::PlaceMessage { account: a, message: placing, marker: "mailcraft-1".into(), copy: false, from: None });
+    s.mailbox.queued.push(Queued::PlaceMessage {
+        account: a,
+        message: placing,
+        marker: "mailcraft-1".into(),
+        copy: false,
+        from: None,
+        tries: 0,
+        stored: false,
+    });
     // A draft, and a copy waiting for its server's UID.
     let draft = s.mailbox.add_message(Message { folder: inbox, draft: true, ..mail(1) }).unwrap();
     let awaiting = s.mailbox.add_message(Message { folder: inbox, synced: Some(mailcraft_model::sync::RemoteFlags::default()), ..mail(2) }).unwrap();

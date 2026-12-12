@@ -85,6 +85,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
+        send_by_smtp: super::graph_send::sends_by_smtp(a),
         // Mail moved or copied here from another mailbox of the same owner's (#70).
         places: super::graph_place::place_changes(s, account, MAX_PLACES).0,
         inbox_pass: None,
