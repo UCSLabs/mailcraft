@@ -4518,13 +4518,60 @@ impl Mailbox {
 
     /// Whether what message `id`'s body shows may be worked out for the rules now: the first body
     /// of a period whatever it costs, else one whose most it can cost (its HTML read in every look
-    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk) fits
-    /// in what is left.
+    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk,
+    /// [`Mailbox::rule_parts`]) fits in what is left.
     pub fn rules_may_read(&self, id: Id) -> bool {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        work.fresh || most.saturating_add(m.kept_body_bytes().unwrap_or(0)) <= work.left
+        // (The rules are looked at only when their parts may not fit: not when all of it does, nor
+        // when the body alone doesn't.)
+        // lean: a message whose body fits but not its files has its rules looked at on every tick,
+        // uncharged; cap the messages passed over in a tick if many such ever wait at once.
+        let fits = |bytes: u64| most.saturating_add(bytes) <= work.left;
+        let body = m.kept_body_bytes().unwrap_or(0);
+        let header = if m.header_block.is_loaded() { 0 } else { m.header_block.size() };
+        let all = m.attachments.iter().filter(|a| !a.is_loaded()).fold(body.saturating_add(header), |n, a| n.saturating_add(a.size() as u64));
+        work.fresh || fits(all) || (fits(body) && fits(self.rule_parts(m).bytes))
+    }
+
+    /// What the rules that wait for message `m` read of it that isn't in memory: those
+    /// [`Mailbox::run_rules_due`] runs. Of one with none waiting, its body. Any picture its HTML
+    /// may show is among it: at least what [`Mailbox::rule_parts_shown`] says.
+    pub fn rule_parts(&self, m: &Message) -> crate::RuleParts {
+        crate::RuleParts::of(m, &self.rules_to_tell(m), None)
+    }
+
+    /// [`Mailbox::rule_parts`] of `m` with its body in memory: of its pictures, those its HTML asks
+    /// for, as no other changes what a rule reads (any, when it names too many to tell).
+    pub fn rule_parts_shown(&self, m: &Message) -> crate::RuleParts {
+        let shown = crate::shown::shown_ids(m.body.html.as_deref().unwrap_or(""));
+        crate::RuleParts::of(m, &self.rules_to_tell(m), shown.is_whole().then_some(shown))
+    }
+
+    /// The rules that wait for message `m` and may turn on what is kept of it outside memory: not
+    /// one it is out of whatever that says, nor those after one that surely stops them.
+    fn rules_to_tell(&self, m: &Message) -> Vec<&Rule> {
+        let mut out = Vec::new();
+        let Some(waiting) = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account)) else { return out };
+        let order: Vec<&Rule> = if waiting.deferred {
+            self.rules_in_order(m.account).into_iter().filter_map(|i| self.rules.get(i)).collect()
+        } else {
+            waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
+        };
+        for rule in order {
+            // (One its server has is on as the server last had it, as when it runs.)
+            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+                continue;
+            }
+            let zone = crate::Matching::default().zone;
+            match rule.settled_in(m, &self.rule_matching(rule, m.account, zone)) {
+                Some(true) if rule.stop => break,
+                Some(_) => {}
+                None => out.push(rule),
+            }
+        }
+        out
     }
 
     /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:
