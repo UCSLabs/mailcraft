@@ -868,3 +868,16 @@ fn a_copy_that_only_starts_the_same_is_none() {
     r.gone_twice();
     assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
 }
+
+#[test]
+fn a_part_kept_outside_memory_is_the_same_only_with_its_size_and_hash() {
+    use super::gone_folders::Part;
+    use mailcraft_model::ContentRef;
+    let bytes: &[u8] = b"Minutes of the meeting";
+    let k = ContentRef { sha256: crate::words::sha256(bytes), len: 22 };
+    assert!(Part::Here(bytes).same(Part::Kept(k)) && Part::Kept(k).same(Part::Here(bytes)));
+    assert!(!Part::Here(b"Minutes of the meetinG").same(Part::Kept(k)), "same size, other bytes");
+    let longer = ContentRef { len: 23, ..k };
+    assert!(!Part::Kept(longer).same(Part::Here(bytes)), "same hash, other size");
+    assert!(!Part::Kept(k).same(Part::Kept(longer)));
+}

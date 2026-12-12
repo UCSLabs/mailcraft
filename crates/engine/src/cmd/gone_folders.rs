@@ -37,7 +37,8 @@ const MAX_ALIKE: usize = 8;
 ///   of the server's in a folder the server still lists (not in Deleted Items or Junk, nor
 ///   anywhere under them, with nothing waiting to move or delete it), found by Gmail's id or by
 ///   the Message-ID with the same sender, date, subject and people, and the same content: the
-///   same attachments, and the same size, or the same preview when either is only a preview here.
+///   same attachments and every part byte for byte, or the same preview when either is only a
+///   preview here.
 ///   What it keeps only here ([`Local`]: categories, follow-up, due date, completed flag,
 ///   importance, pin, warnings dismissed, a to-do made of it) goes to the copy; when the copy has
 ///   a value of its own that differs, or another message here gave that copy something else, it
@@ -393,8 +394,8 @@ fn said(lang: mailcraft_i18n::Lang, removed: &[String], kept: &[String], kept_in
     said
 }
 
-/// Whether `c` holds what `m` does: the same attachments, and the same size, or the same preview
-/// when either is only a preview here. Anything taken out of either, or a message only partly
+/// Whether `c` holds what `m` does: the same attachments and every part byte for byte, or the same
+/// preview when either is only a preview here. Anything taken out of either, or a message only partly
 /// here otherwise, is not the same.
 fn same_mail(m: &Message, c: &Message) -> bool {
     if m.parts_removed || c.parts_removed || m.incomplete || c.incomplete || m.not_downloaded != c.not_downloaded {
@@ -418,19 +419,22 @@ fn same_mail(m: &Message, c: &Message) -> bool {
     }
 }
 
-/// A part of a message: its bytes, or the SHA-256 they are kept under outside memory.
+/// A part of a message: its bytes, or the size and SHA-256 they are kept under outside memory.
 #[derive(Clone, Copy)]
-enum Part<'a> {
+pub(super) enum Part<'a> {
     Here(&'a [u8]),
-    Kept([u8; 32]),
+    Kept(mailcraft_model::ContentRef),
 }
 
 impl Part<'_> {
-    fn same(self, other: Part<'_>) -> bool {
+    pub(super) fn same(self, other: Part<'_>) -> bool {
         match (self, other) {
             (Part::Here(a), Part::Here(b)) => a == b,
-            (Part::Kept(a), Part::Kept(b)) => a == b,
-            (Part::Here(bytes), Part::Kept(hash)) | (Part::Kept(hash), Part::Here(bytes)) => sha256(bytes).is_some_and(|h| h == hash),
+            (Part::Kept(a), Part::Kept(b)) => a.len == b.len && a.sha256 == b.sha256,
+            // The size first: no hash of a part that can't be the same.
+            (Part::Here(bytes), Part::Kept(k)) | (Part::Kept(k), Part::Here(bytes)) => {
+                u64::try_from(bytes.len()).is_ok_and(|n| n == k.len) && sha256(bytes).is_some_and(|h| h == k.sha256)
+            }
         }
     }
 }
@@ -456,7 +460,7 @@ fn content(m: &Message) -> Option<Vec<Part<'_>>> {
     }
     fn part(bytes: &[u8], kept: Option<mailcraft_model::ContentRef>) -> Part<'_> {
         match kept {
-            Some(k) if bytes.is_empty() => Part::Kept(k.sha256),
+            Some(k) if bytes.is_empty() => Part::Kept(k),
             _ => Part::Here(bytes),
         }
     }
