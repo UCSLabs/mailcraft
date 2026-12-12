@@ -2037,6 +2037,9 @@ pub struct SyncTotals {
     /// A piece listed every folder the server has (#2208): with a last piece that finds every
     /// folder read whole, the folders it left out are settled ([`super::gone_folders::settle`]).
     pub listed_all: bool,
+    /// A piece said a problem (#2208): not the lines a run adds of its own afterwards (a snooze
+    /// given up), which say what was done, not that something wasn't.
+    pub problems: bool,
     /// A piece said the outgoing server refused its own sign-in (#1089): the window forgets that
     /// password, not the account's.
     pub smtp_auth_refused: Option<bool>,
@@ -2130,7 +2133,8 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     // Folders the server no longer has are settled only at the end of a run that went through
     // without a problem, listed every folder and found each read whole (#2208): before the mail
     // of a folder renamed there has come down under its new name, its copies aren't here.
-    if !partial && !stopped && run.listed_all && run.errors.is_empty() && result.errors.is_empty() {
+    run.problems |= !result.errors.is_empty();
+    if !partial && !stopped && run.listed_all && !run.problems {
         let lang = s.interface_language;
         let (said, changed) = super::gone_folders::settle(&mut s.mailbox, account, lang);
         if changed {

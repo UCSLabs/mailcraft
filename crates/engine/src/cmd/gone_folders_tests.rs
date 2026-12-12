@@ -7,7 +7,7 @@
 //! server keeps it all as it is.
 
 use mailcraft_model::sync::{ListedFolder, MovingOut, RemoteFlags, SyncResult};
-use mailcraft_model::{Attachment, FolderKind, FollowUp, Id, Mailbox, Message, Pending, Queued, Snooze, Task};
+use mailcraft_model::{Attachment, FlagStatus, FolderKind, FollowUp, Id, Importance, Mailbox, Message, Pending, Queued, Snooze, Task};
 use serde_json::{Value, json};
 
 use crate::Session;
@@ -30,9 +30,11 @@ fn rig() -> Rig {
     let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
     let f = s.mailbox.folder_mut(inbox).unwrap();
     (f.remote, f.whole) = ("INBOX".into(), Some(true));
-    let deleted = s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap();
-    let f = s.mailbox.folder_mut(deleted).unwrap();
-    (f.remote, f.whole) = ("Trash".into(), Some(true));
+    for (kind, remote) in [(FolderKind::Deleted, "Trash"), (FolderKind::Junk, "Spam")] {
+        let bin = s.mailbox.folder_of_kind(account, kind).unwrap();
+        let f = s.mailbox.folder_mut(bin).unwrap();
+        (f.remote, f.whole) = (remote.into(), Some(true));
+    }
     let follows = |s: &mut Session, parent: Option<Id>, name: &str, remote: &str| {
         let id = s.mailbox.add_folder(account, parent, name).unwrap();
         let f = s.mailbox.folder_mut(id).unwrap();
@@ -67,7 +69,7 @@ impl Rig {
 
     /// [`Rig::listing`], the run's answer changed by `change` first.
     fn listing_with(&mut self, names: &[&str], all: bool, change: impl FnOnce(&mut SyncResult)) -> Value {
-        let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted)];
+        let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted), ("Spam", FolderKind::Junk)];
         let mut listed: Vec<ListedFolder> =
             kinds.iter().map(|(n, kind)| ListedFolder { remote: (*n).into(), name: (*n).into(), kind: *kind, ..Default::default() }).collect();
         listed.extend(names.iter().map(|n| ListedFolder { remote: (*n).into(), name: (*n).into(), ..Default::default() }));
@@ -116,7 +118,7 @@ fn a_folder_whose_mail_has_a_copy_elsewhere_goes_and_its_categories_go_to_the_co
 }
 
 #[test]
-fn a_gmail_copy_in_all_mail_is_found_by_gmails_id() {
+fn a_gmail_copy_is_found_by_gmails_id() {
     let mut r = rig();
     let old_mail = r.server_mail(r.old, 1, "a");
     let copy = r.server_mail(r.new, 5, "b");
@@ -344,7 +346,18 @@ fn a_copy_without_the_attachment_is_not_the_same_mail() {
 
 #[test]
 fn a_copy_that_isnt_one_keeps_the_mail_here() {
-    for not in ["other account", "uid 0", "deleted items", "delete waiting", "identity"] {
+    for not in [
+        "other account",
+        "uid 0",
+        "deleted items",
+        "junk",
+        "under deleted items",
+        "under junk",
+        "delete waiting",
+        "move waiting",
+        "moving out",
+        "identity",
+    ] {
         let mut r = rig();
         let m = r.server_mail(r.old, 1, "a");
         let copy = r.server_mail(r.new, 5, "a");
@@ -362,6 +375,25 @@ fn a_copy_that_isnt_one_keeps_the_mail_here() {
                 let deleted = r.s.mailbox.folder_of_kind(r.account, FolderKind::Deleted).unwrap();
                 r.s.mailbox.message_mut(copy).unwrap().folder = deleted;
             }
+            "junk" => {
+                let junk = r.s.mailbox.folder_of_kind(r.account, FolderKind::Junk).unwrap();
+                r.s.mailbox.message_mut(copy).unwrap().folder = junk;
+            }
+            // A folder deleted here goes under Deleted Items as it is.
+            "under deleted items" | "under junk" => {
+                let kind = if not == "under junk" { FolderKind::Junk } else { FolderKind::Deleted };
+                let bin = r.s.mailbox.folder_of_kind(r.account, kind).unwrap();
+                r.s.mailbox.folder_mut(r.new).unwrap().parent = Some(bin);
+            }
+            "move waiting" => {
+                let inbox = r.s.mailbox.folder_of_kind(r.account, FolderKind::Inbox).unwrap();
+                let account = r.account;
+                r.s.mailbox.pending.push(Pending::Move { account, message: copy, from: "New".into(), uid: 5, synced: None, to: inbox });
+            }
+            "moving out" => {
+                let account = r.account;
+                r.s.mailbox.message_mut(copy).unwrap().moving_out = Some(MovingOut { account, id: "x".into(), ..Default::default() });
+            }
             "delete waiting" => {
                 r.s.mailbox.pending.push(Pending::Delete { account: r.account, from: "New".into(), uid: 5, message_id: String::new(), seen: None })
             }
@@ -375,7 +407,7 @@ fn a_copy_that_isnt_one_keeps_the_mail_here() {
 
 #[test]
 fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
-    for what in ["follow-up", "categories"] {
+    for what in ["follow-up", "categories", "due date", "importance"] {
         let mut r = rig();
         let m = r.server_mail(r.old, 1, "a");
         let copy = r.server_mail(r.new, 5, "a");
@@ -384,6 +416,11 @@ fn what_cant_go_to_the_copy_as_it_is_keeps_the_mail_here() {
                 r.s.mailbox.message_mut(m).unwrap().follow_up = Some(FollowUp { at: NOW + 60, ..Default::default() });
                 r.s.mailbox.message_mut(copy).unwrap().follow_up = Some(FollowUp { at: NOW + 120, ..Default::default() });
             }
+            "due date" => {
+                r.s.mailbox.message_mut(m).unwrap().flag_due = Some(NOW + 60);
+                r.s.mailbox.message_mut(copy).unwrap().flag_due = Some(NOW + 120);
+            }
+            "importance" => r.s.mailbox.message_mut(m).unwrap().importance = Importance::High,
             _ => {
                 r.s.mailbox.message_mut(m).unwrap().categories = vec!["Red".into()];
                 r.s.mailbox.message_mut(copy).unwrap().categories = vec!["Blue".into()];
@@ -444,4 +481,73 @@ fn a_snoozed_message_has_no_copy_to_go_to() {
     let (said, changed) = super::gone_folders::settle(&mut r.s.mailbox, r.account, mailcraft_i18n::Lang::English);
     assert!(changed && r.kept_here(), "{said:?}");
     assert!(r.s.mailbox.message(m).is_some());
+}
+
+#[test]
+fn what_is_kept_only_here_goes_to_the_copy() {
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    let copy = r.server_mail(r.new, 5, "a");
+    let here = r.s.mailbox.message_mut(m).unwrap();
+    // (Completed is this computer's alone: the server has it as not flagged.)
+    (here.flag, here.flag_due, here.warnings_dismissed) = (FlagStatus::Complete, Some(NOW + 60), vec!["link".into()]);
+    r.gone_twice();
+    assert!(r.s.mailbox.message(m).is_none());
+    let c = r.s.mailbox.message(copy).unwrap();
+    assert_eq!((c.flag, c.flag_due, c.warnings_dismissed.clone()), (FlagStatus::Complete, Some(NOW + 60), vec!["link".to_string()]));
+}
+
+#[test]
+fn two_messages_here_go_to_one_copy_only_when_they_agree() {
+    for agree in [false, true] {
+        let mut r = rig();
+        let first = r.server_mail(r.old, 1, "a");
+        let second = r.server_mail(r.old, 2, "a");
+        let copy = r.server_mail(r.new, 5, "a");
+        r.s.mailbox.message_mut(first).unwrap().categories = vec!["Red".into()];
+        r.s.mailbox.message_mut(second).unwrap().categories = vec![if agree { "Red" } else { "Blue" }.into()];
+        r.gone_twice();
+        assert_eq!(r.s.mailbox.message(copy).unwrap().categories, ["Red"], "agree {agree}");
+        if agree {
+            assert!(r.s.mailbox.folder(r.old).is_none());
+        } else {
+            // One of them went to the copy; the other, whose Blue would be lost, stays.
+            assert!(r.kept_here());
+            let left: Vec<Id> = [first, second].into_iter().filter(|id| r.s.mailbox.message(*id).is_some()).collect();
+            assert_eq!(left.len(), 1);
+            assert_eq!(r.s.mailbox.message(left[0]).unwrap().categories, ["Blue"]);
+        }
+    }
+}
+
+#[test]
+fn the_listing_and_the_last_piece_of_a_run_may_come_apart() {
+    use super::account::{SyncTotals, apply_sync_part};
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    r.server_mail(r.new, 5, "a");
+    let account = r.account;
+    let piece = |listing: bool| {
+        let mut result = SyncResult { account, email: "ada@mail.example".into(), partial: listing, ..Default::default() };
+        if listing {
+            let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted), ("Spam", FolderKind::Junk)];
+            result.listed =
+                kinds.iter().map(|(n, kind)| ListedFolder { remote: (*n).into(), name: (*n).into(), kind: *kind, ..Default::default() }).collect();
+            result.listed_all = true;
+        }
+        result
+    };
+    // A run whose listing came and whose last piece never did; then one with neither listing
+    // nor problem: nothing is settled by what the first one listed.
+    for _ in 0..2 {
+        let mut totals = SyncTotals::default();
+        apply_sync_part(&mut r.s, &mut totals, piece(true)).unwrap();
+    }
+    apply_sync_part(&mut r.s, &mut SyncTotals::default(), piece(false)).unwrap();
+    assert!(r.untouched());
+    // A run whose listing and last piece both came: settled.
+    let mut totals = SyncTotals::default();
+    apply_sync_part(&mut r.s, &mut totals, piece(true)).unwrap();
+    apply_sync_part(&mut r.s, &mut totals, piece(false)).unwrap();
+    assert!(r.s.mailbox.folder(r.old).is_none() && r.s.mailbox.message(m).is_none());
 }

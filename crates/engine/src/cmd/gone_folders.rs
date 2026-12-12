@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_model::sync::{RemoteFlags, same_category};
-use mailcraft_model::{Action, FolderKind, Id, MailIdentity, Mailbox, Message, PREVIEW_CHARS, Pending};
+use mailcraft_model::{Action, FlagStatus, FolderKind, Id, Importance, MailIdentity, Mailbox, Message, PREVIEW_CHARS, Pending};
 
 use super::account::{MAX_NUMBERED, numbered, waiting_messages};
 
@@ -27,12 +27,14 @@ const MAX_ALIKE: usize = 8;
 /// - Nothing is settled until every folder the server lists has been read whole here (no gap the
 ///   limit left): before that, a renamed folder's mail may not have come down under its new name.
 /// - Nothing the owner has is lost. A message goes only when the account has its copy, a message
-///   of the server's in a folder the server still lists (not Deleted Items or Junk, with nothing
-///   waiting to move or delete it), found by Gmail's id or by the Message-ID with the same sender,
-///   date, subject and people, and the same content: the same attachments, and the same size, or
-///   the same preview when either is only a preview here. What is kept of it only here goes to
-///   the copy (categories, follow-up, pinned, warnings dismissed, a to-do made of it); when the
-///   copy has categories or a follow-up of its own that differ, it isn't taken for its copy.
+///   of the server's in a folder the server still lists (not in Deleted Items or Junk, nor
+///   anywhere under them, with nothing waiting to move or delete it), found by Gmail's id or by
+///   the Message-ID with the same sender, date, subject and people, and the same content: the
+///   same attachments, and the same size, or the same preview when either is only a preview here.
+///   What it keeps only here ([`Local`]: categories, follow-up, due date, completed flag,
+///   importance, pin, warnings dismissed, a to-do made of it) goes to the copy; when the copy has
+///   a value of its own that differs, or another message here gave that copy something else, it
+///   isn't taken for its copy.
 /// - A message changed here that the server wasn't told of (read, flag, attachments removed),
 ///   one never on the server, one put back after a refused copy, one snoozed, has no copy.
 /// - Each gone folder is taken with everything under it. Whatever under it is still listed, is
@@ -61,7 +63,9 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
     let mut tops: Vec<Id> = Vec::new();
     let (mut can_go, mut stuck, mut holds_copies) = (HashSet::new(), HashSet::new(), HashMap::new());
     let mut caught_up = true;
+    let mut up: HashMap<Id, (Option<Id>, FolderKind)> = HashMap::new();
     for f in mb.folders.iter().filter(|f| f.account == account) {
+        up.insert(f.id, (f.parent, f.kind));
         if let Some(parent) = f.parent {
             children.entry(parent).or_default().push(f.id);
         }
@@ -78,14 +82,26 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             }
         } else if !f.remote.is_empty() && !f.unlisted && !f.holds_only {
             caught_up &= f.whole == Some(true) && f.uid_gaps.is_empty();
-            if !matches!(f.kind, FolderKind::Deleted | FolderKind::Junk) {
-                holds_copies.insert(f.id, f.remote.as_str());
-            }
+            holds_copies.insert(f.id, f.remote.as_str());
         }
     }
     if !caught_up {
         return (Vec::new(), false);
     }
+    // Not in Deleted Items or Junk, nor anywhere under them (a folder deleted here goes under
+    // Deleted Items as it is): what is there is on its way out.
+    let in_bin = |id: Id| {
+        let mut at = Some(id);
+        for _ in 0..=mailcraft_model::MAX_FOLDER_DEPTH {
+            let Some((parent, kind)) = at.and_then(|id| up.get(&id)) else { return false };
+            if matches!(kind, FolderKind::Deleted | FolderKind::Junk) {
+                return true;
+            }
+            at = *parent;
+        }
+        true
+    };
+    holds_copies.retain(|id, _| !in_bin(*id));
     let waiting = waiting_messages(mb, account);
     let copies_made: HashSet<Id> = mb
         .queued
@@ -122,22 +138,25 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             }
         }
     }
-    let copy_of = |m: &Message| -> Option<Id> {
+    // The messages that may be `m`'s copy: the same mail, by Gmail's id or by its Message-ID and
+    // what it says of itself, and the same content. None for a message changed here.
+    let candidates = |m: &Message| -> Vec<Id> {
         let told = m.uid != 0
             && m.returned == 0
             && m.attachments_changed_here.is_none()
             && m.snooze.is_none()
             && m.synced == Some(RemoteFlags::of(m, m.uid));
         if !told {
-            return None;
+            return Vec::new();
         }
-        let fits = |c: &&Message| same_mail(m, c) && carries_over(m, c);
-        let by_id = by_gmail.get(&m.gmail_id).filter(|_| m.gmail_id != 0).and_then(|c| mb.message(*c)).filter(fits);
         let seen = MailIdentity::of(m);
-        by_id
-            .or_else(|| by_message_id.get(m.message_id.as_str())?.iter().filter_map(|c| mb.message(*c)).find(|c| seen.fits(c) && fits(c)))
-            .map(|c| c.id)
+        let by_id = by_gmail.get(&m.gmail_id).filter(|_| m.gmail_id != 0).copied();
+        let alike = by_message_id.get(m.message_id.as_str()).into_iter().flatten().copied().filter(|c| mb.message(*c).is_some_and(|c| seen.fits(c)));
+        by_id.into_iter().chain(alike).filter(|c| mb.message(*c).is_some_and(|c| same_mail(m, c))).collect()
     };
+    // What each copy is to have of what is kept only here: a copy two messages here go to takes
+    // the second only when that adds nothing to what the first gave it.
+    let mut promised: HashMap<Id, Local> = HashMap::new();
     // The topmost gone folders, each with everything under it, when all of it can be settled; its
     // mail, each message with its copy, or none.
     let mut units: Vec<(Id, Vec<Id>, Vec<(Id, Id)>, Vec<Id>)> = Vec::new();
@@ -156,8 +175,20 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         }
         let (mut carried, mut only_here) = (Vec::new(), Vec::new());
         for id in tree.iter().filter_map(|f| held.get(f)).flatten().copied() {
-            match mb.message(id).and_then(copy_of) {
-                Some(copy) => carried.push((id, copy)),
+            let Some(m) = mb.message(id) else { continue };
+            let found = candidates(m).into_iter().find_map(|c| {
+                let base = match promised.get(&c) {
+                    Some(base) => base.clone(),
+                    None => Local::of(mb.message(c)?),
+                };
+                let after = base.with(m)?;
+                (!promised.contains_key(&c) || after == base).then_some((c, after))
+            });
+            match found {
+                Some((copy, after)) => {
+                    promised.insert(copy, after);
+                    carried.push((id, copy));
+                }
                 None => only_here.push(id),
             }
         }
@@ -175,7 +206,11 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         .unwrap_or_default();
     // Done at once: thousands of folders may go.
     let (mut removed, mut kept): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    let (mut going, mut staying, mut staying_mail, mut forgotten) = (HashSet::new(), HashSet::new(), Vec::new(), Vec::new());
+    let (mut going, mut staying, mut staying_mail) = (HashSet::new(), HashSet::new(), Vec::new());
+    // Each message that goes to its copy, by the copy.
+    let mut moved_to: HashMap<Id, Id> = HashMap::new();
+    // The messages that go with their folders.
+    let mut going_mail: HashSet<Id> = HashSet::new();
     let mut renamed: HashMap<Id, String> = HashMap::new();
     for (top, tree, carried, only_here) in units {
         let name = names.get(&top).cloned().unwrap_or_default();
@@ -193,13 +228,11 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             staying_mail.extend(only_here);
             kept.push(name);
         } else {
+            going_mail.extend(tree.iter().filter_map(|f| held.get(f)).flatten().copied());
             going.extend(tree);
             removed.push(name);
         }
-        for (id, copy) in carried {
-            carry_over(mb, id, copy);
-            forgotten.push(id);
-        }
+        moved_to.extend(carried);
     }
     let changed = !going.is_empty() || !staying.is_empty();
     // Rules that file into them (#566: a rule moves mail across accounts) are turned off.
@@ -211,9 +244,24 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             off.push(rule.name.clone());
         }
     }
-    for id in forgotten {
-        let _ = mb.forget_message(id);
+    // What is kept only here goes to the copies; then, in one pass each, the to-dos made of the
+    // messages that go follow them to their copies (or are let go of), and the messages go.
+    for copy in moved_to.values().copied().collect::<HashSet<Id>>() {
+        if let (Some(local), Ok(c)) = (promised.remove(&copy), mb.message_mut(copy)) {
+            local.put(c);
+        }
     }
+    for task in mb.tasks.values_mut() {
+        let Some(of) = task.message else { continue };
+        if let Some(copy) = moved_to.get(&of) {
+            Arc::make_mut(task).message = Some(*copy);
+        } else if going_mail.contains(&of) {
+            Arc::make_mut(task).message = None;
+        }
+    }
+    let gone_mail = |id: &Id| moved_to.contains_key(id) || going_mail.contains(id);
+    mb.messages.retain(|id, _| !gone_mail(id));
+    mb.pending.retain(|p| !matches!(p, Pending::Move { message, .. } if gone_mail(message)));
     mb.remove_folders(&going.into_iter().collect::<Vec<_>>());
     if let Some(to) = kept_in.as_ref().filter(|_| !staying.is_empty()) {
         // Kept: the owner's names, favourite marks and order; nothing of the server's mailbox.
@@ -226,6 +274,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             f.remote.clear();
             (f.uid_validity, f.uid_seen, f.uid_from, f.uid_gaps, f.imap_status) = (0, 0, 0, Vec::new(), None);
             (f.failing, f.whole, f.server, f.unlisted, f.unlisted_runs) = (Default::default(), None, None, false, 0);
+            f.awaiting_listing = false;
         }
         for id in staying_mail {
             if let Ok(m) = mb.message_mut(id) {
@@ -301,34 +350,76 @@ fn same_mail(m: &Message, c: &Message) -> bool {
     m.size() == c.size()
 }
 
-/// Whether what is kept of `m` only here can go to `c` without overwriting what `c` has of its
-/// own: categories and a follow-up that differ aren't chosen between.
-fn carries_over(m: &Message, c: &Message) -> bool {
-    let same = |a: &[String], b: &[String]| a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| same_category(x, y)));
-    let categories = m.categories.is_empty() || c.categories.is_empty() || same(&m.categories, &c.categories);
-    let follow_up = m.follow_up.is_none() || c.follow_up.is_none() || m.follow_up == c.follow_up;
-    categories && follow_up
+/// What a message keeps on this computer alone, that its server isn't told of (an IMAP server
+/// keeps no categories, follow-up, due date, completed flag, importance set here, pin or
+/// warnings dismissed): what goes to its copy.
+#[derive(Clone, Debug, PartialEq)]
+struct Local {
+    categories: Vec<String>,
+    follow_up: Option<mailcraft_model::FollowUp>,
+    flag: FlagStatus,
+    flag_due: Option<i64>,
+    importance: Importance,
+    pinned: bool,
+    warnings_dismissed: Vec<String>,
 }
 
-/// What is kept of `from` on this computer alone goes to `to`, its copy ([`carries_over`]).
-fn carry_over(mb: &mut Mailbox, from: Id, to: Id) {
-    let Some(m) = mb.message(from) else { return };
-    let (categories, follow_up, pinned, dismissed) = (m.categories.clone(), m.follow_up, m.pinned, m.warnings_dismissed.clone());
-    if let Ok(copy) = mb.message_mut(to) {
-        if copy.categories.is_empty() {
-            copy.categories = categories;
-        }
-        if copy.follow_up.is_none() {
-            copy.follow_up = follow_up;
-        }
-        copy.pinned |= pinned;
-        for w in dismissed {
-            if !copy.warnings_dismissed.contains(&w) {
-                copy.warnings_dismissed.push(w);
-            }
+impl Local {
+    fn of(m: &Message) -> Local {
+        Local {
+            categories: m.categories.clone(),
+            follow_up: m.follow_up,
+            flag: m.flag,
+            flag_due: m.flag_due,
+            importance: m.importance,
+            pinned: m.pinned,
+            warnings_dismissed: m.warnings_dismissed.clone(),
         }
     }
-    for task in mb.tasks.values_mut().filter(|t| t.message == Some(from)) {
-        Arc::make_mut(task).message = Some(to);
+
+    /// This, with what `m` keeps only here added; `None` when the two differ (one isn't chosen
+    /// over the other). A flag `m` has from its server is the server's, not `m`'s own.
+    fn with(&self, m: &Message) -> Option<Local> {
+        let mut out = self.clone();
+        let same = |a: &[String], b: &[String]| a.len() == b.len() && a.iter().all(|x| b.iter().any(|y| same_category(x, y)));
+        if !m.categories.is_empty() {
+            if out.categories.is_empty() {
+                out.categories.clone_from(&m.categories);
+            } else if !same(&m.categories, &out.categories) {
+                return None;
+            }
+        }
+        out.follow_up = merged(m.follow_up, out.follow_up)?;
+        out.flag_due = merged(m.flag_due, out.flag_due)?;
+        out.flag = match (m.flag, out.flag) {
+            (a, b) if a == b => b,
+            (FlagStatus::Complete, FlagStatus::None) => FlagStatus::Complete,
+            (FlagStatus::None, b) => b,
+            _ => return None,
+        };
+        if m.importance != out.importance {
+            return None;
+        }
+        out.pinned |= m.pinned;
+        for w in &m.warnings_dismissed {
+            if !out.warnings_dismissed.contains(w) {
+                out.warnings_dismissed.push(w.clone());
+            }
+        }
+        Some(out)
+    }
+
+    fn put(self, c: &mut Message) {
+        (c.categories, c.follow_up, c.flag, c.flag_due) = (self.categories, self.follow_up, self.flag, self.flag_due);
+        (c.importance, c.pinned, c.warnings_dismissed) = (self.importance, self.pinned, self.warnings_dismissed);
+    }
+}
+
+/// `mine` added to `theirs`: `None` when both have one and they differ.
+fn merged<T: PartialEq>(mine: Option<T>, theirs: Option<T>) -> Option<Option<T>> {
+    match (mine, theirs) {
+        (Some(a), Some(b)) if a != b => None,
+        (Some(a), None) => Some(Some(a)),
+        (_, theirs) => Some(theirs),
     }
 }
