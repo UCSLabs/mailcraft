@@ -31390,6 +31390,20 @@ msgid "{n} folder"
 msgid_plural "{n} folders"
 msgstr[0] "フォルダー {n} 個"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} 個のフォルダーはメール サーバーにもうありません。このコンピューターにしかないメールと共に \"{kept}\" に保持されます: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "メール サーバーにもうないため、{n} 個のフォルダーを削除しました: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -31951,6 +31965,13 @@ msgstr[0] "{scope}での結果 {n} 件"
 msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "MailCraft がサーバーのルールを変更できるようになる (ファイル › 情報 › アクセス許可を求める) まで、ここで削除したルール {n} 件はサーバーに残ります。"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "振り分け先のフォルダーがメール サーバーにもうないため、{n} 個のルールをオフにしました: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

@@ -30835,6 +30835,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} map"
 msgstr[1] "{n} mappen"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} map staat niet meer op de mailserver; deze blijft op deze computer in \"{kept}\", met de mail die alleen deze computer heeft: {names}"
+msgstr[1] "{n} mappen staan niet meer op de mailserver; deze blijven op deze computer in \"{kept}\", met de mail die alleen deze computer heeft: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} map is verwijderd omdat de mailserver deze niet meer heeft: {names}"
+msgstr[1] "{n} mappen zijn verwijderd omdat de mailserver ze niet meer heeft: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -31471,6 +31487,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "{n} regel die hier is verwijderd, staat nog op de server tot MailCraft de regels van de server mag wijzigen (Bestand › Info › Opnieuw vragen)."
 msgstr[1] "{n} regels die hier zijn verwijderd, staan nog op de server tot MailCraft de regels van de server mag wijzigen (Bestand › Info › Opnieuw vragen)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} regel is uitgezet omdat de map waarin deze opbergt niet meer op de mailserver staat: {names}"
+msgstr[1] "{n} regels zijn uitgezet omdat de mappen waarin ze opbergen niet meer op de mailserver staan: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

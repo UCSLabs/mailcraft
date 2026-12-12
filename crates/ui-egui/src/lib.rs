@@ -5056,6 +5056,8 @@ impl MailApp {
                 return Err(why);
             }
         };
+        // A run that died without its last piece left its sums: this one starts from none (#2208).
+        self.sync_totals = Default::default();
         self.sync_rx = Some(MailRun::Imap { account, opening, rx });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account}))
@@ -6219,6 +6221,7 @@ impl MailApp {
                     self.logged_problems.end_run(*whose, "mail");
                     self.session.end_run_unfinished(*whose);
                     (self.sync_rx, self.sync_password) = (None, None);
+                    self.sync_totals = Default::default();
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -6376,7 +6379,7 @@ impl MailApp {
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
             self.status(summary);
             self.note_pushed(account);
-            self.graph_switch_after_sync(account, totals.errors.is_empty() && !totals.stopped);
+            self.graph_switch_after_sync(account, !totals.failed() && !totals.stopped);
             // (Not after the owner stopped the run.)
             if refused && !retried && !called_off && !totals.stopped {
                 self.retry_refused_token(account, quiet);

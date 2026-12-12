@@ -31464,6 +31464,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} mappa"
 msgstr[1] "{n} mappa"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} mappa már nincs a levelezőkiszolgálóján; ezen a számítógépen marad itt: \"{kept}\", azokkal a levelekkel, amelyek csak ezen a számítógépen vannak meg: {names}"
+msgstr[1] "{n} mappa már nincs a levelezőkiszolgálóján; ezen a számítógépen marad itt: \"{kept}\", azokkal a levelekkel, amelyek csak ezen a számítógépen vannak meg: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} mappa eltávolítva, mert a levelezőkiszolgálón már nincs meg: {names}"
+msgstr[1] "{n} mappa eltávolítva, mert a levelezőkiszolgálón már nincsenek meg: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32101,6 +32117,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
 msgstr[1] "{n} itt törölt szabály addig megmarad a kiszolgálón, amíg a MailCraft nem kap engedélyt a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} szabály ki lett kapcsolva, mert a mappa, amelybe iktat, már nincs a levelezőkiszolgálón: {names}"
+msgstr[1] "{n} szabály ki lett kapcsolva, mert a mappák, amelyekbe iktatnak, már nincsenek a levelezőkiszolgálón: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

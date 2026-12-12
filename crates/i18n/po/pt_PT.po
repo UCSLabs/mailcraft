@@ -31501,6 +31501,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} pasta"
 msgstr[1] "{n} pastas"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} pasta já não está no servidor de correio; é mantida neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+msgstr[1] "{n} pastas já não estão no servidor de correio; são mantidas neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} pasta foi removida porque o servidor de correio já não a tem: {names}"
+msgstr[1] "{n} pastas foram removidas porque o servidor de correio já não as tem: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32138,6 +32154,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "{n} regra eliminada aqui ainda está no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
 msgstr[1] "{n} regras eliminadas aqui ainda estão no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} regra foi desativada porque a pasta para onde move já não está no servidor de correio: {names}"
+msgstr[1] "{n} regras foram desativadas porque as pastas para onde movem já não estão no servidor de correio: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
