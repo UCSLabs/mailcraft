@@ -6699,11 +6699,26 @@ impl Mailbox {
             // an Exchange account's calendar of that group is a mirror: an account of another
             // kind can have a calendar group of its server named like the label (#1365 review).)
             let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
-            let public_cals: HashSet<Id> =
-                self.calendars.iter().filter(|c| c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account)).map(|c| c.id).collect();
+            // (Named by number and owner together: an ordinary calendar may hold a mirror's
+            // number under another account, and its queued edit follows its own account —
+            // only the mirror's own edits are the ones a public folder may not carry
+            // (#1270 review).)
+            let public_cals: HashSet<(Id, Id)> = self
+                .calendars
+                .iter()
+                .filter(|c| c.group == crate::PUBLIC_GROUP && exchange.contains(&c.origin.account))
+                .map(|c| (c.id, c.origin.account))
+                .collect();
+            // (The owner is asked for as it stands NOW: a kept copy still names the number the
+            // file saved, which this very repair is about to replace below.)
+            let owner_now = |a: Id| account_renamed.get(&a).copied().unwrap_or(a);
             for c in &mut self.event_changes {
-                let calendar = self.events.get(&c.event).map(|e| e.calendar).or_else(|| c.base.as_ref().map(|b| b.calendar));
-                if calendar.is_some_and(|cal| public_cals.contains(&cal)) {
+                let mirror = match (self.events.get(&c.event), c.base.as_ref()) {
+                    (Some(e), _) => (e.calendar, e.origin.account),
+                    (None, Some(b)) => (b.calendar, owner_now(b.origin.account)),
+                    (None, None) => continue,
+                };
+                if public_cals.contains(&mirror) {
                     continue;
                 }
                 if let Some(new) = account_renamed.get(&c.account).copied() {
@@ -6727,6 +6742,15 @@ impl Mailbox {
             for check in &mut self.event_checks {
                 if let Some(new) = account_renamed.get(&check.account).copied() {
                     check.account = new;
+                }
+                // (The copy the check keeps names its account too: the split below looks the
+                // calendar up by the number and the owner it names now, so a base left under
+                // the abandoned number would keep the stale calendar id and its whole read
+                // could no longer confirm the deletion (#1270 review).)
+                if let Some(base) = check.base.as_mut()
+                    && let Some(new) = account_renamed.get(&base.origin.account).copied()
+                {
+                    base.origin.account = new;
                 }
                 if let Some(new) = account_renamed.get(&check.copy_account).copied() {
                     check.copy_account = new;
@@ -6806,17 +6830,31 @@ impl Mailbox {
         }
         let mut shared: Vec<Id> = cal_count.iter().filter(|(_, n)| **n > 1).map(|(number, _)| *number).collect();
         shared.sort_unstable();
+        // (Both questions indexed once over the whole mailbox: a saved file may bring many
+        // shared numbers and a hundred thousand events within the loader's limits, and asking
+        // the calendar and the event map again for every number would hold the owner at the
+        // door for minutes (#1270 review).)
+        let mut places: HashMap<Id, Vec<(usize, Id)>> = HashMap::new();
+        for (i, c) in self.calendars.iter().enumerate() {
+            if cal_count.get(&c.id).is_some_and(|n| *n > 1) {
+                places.entry(c.id).or_default().push((i, c.origin.account));
+            }
+        }
+        let mut owners: HashMap<Id, Vec<Id>> = HashMap::new();
+        for e in self.events.values() {
+            if cal_count.get(&e.calendar).is_some_and(|n| *n > 1) {
+                owners.entry(e.calendar).or_default().push(e.origin.account);
+            }
+        }
         let mut split: HashMap<(Id, Id), Id> = HashMap::new();
+        let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         for number in shared {
-            let cals: Vec<(usize, Id)> =
-                self.calendars.iter().enumerate().filter(|(_, c)| c.id == number).map(|(i, c)| (i, c.origin.account)).collect();
+            let Some(cals) = places.get(&number) else { continue };
             let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
-            let told_apart =
-                accounts.len() == cals.len() && self.events.values().filter(|e| e.calendar == number).all(|e| accounts.contains(&e.origin.account));
+            let told_apart = accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| accounts.contains(a)));
             if !told_apart {
                 continue;
             }
-            let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
             for (place, account) in cals.iter().skip(1) {
                 while self.next_id < Id::MAX
                     && (used.contains(&self.next_id) || bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id))

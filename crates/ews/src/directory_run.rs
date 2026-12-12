@@ -1381,7 +1381,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let mut changed_kind = Vec::new();
-        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted).await?;
+        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new()).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1492,7 +1492,8 @@ impl<E: HttpExchange> Run<'_, E> {
             room.give_back(&stepped);
         }
         download.events = rest;
-        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &|_| true).await?;
+        let mut answered: Vec<String> = Vec::new();
+        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &[], &mut Vec::new(), &|_| true, &mut answered).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -1578,10 +1579,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // (A kind change told from the listing's read is the id's answer only while the stretch
         // didn't bring it: a single that moved into the stretch between the two reads stands
         // here as this download's own newer copy, and the earlier removal must not take that
-        // copy back — the merge would apply it and delete it again. One that stayed outside
-        // keeps its removal (#1270 review).)
+        // copy back — the merge would apply it and delete it again. The view's answer counts
+        // even where the room couldn't pay for the copy: the server has the appointment and a
+        // later read brings it, while the removal would delete it meanwhile. One that stayed
+        // outside keeps its removal (#1270 review).)
         if !download.gone.is_empty() {
-            let held: std::collections::HashSet<&str> = download.events.iter().map(|event| event.id.as_str()).collect();
+            let held: std::collections::HashSet<&str> =
+                download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
@@ -1597,6 +1601,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
     /// every series id the engine holds for this read: an answer naming an expected id as
     /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
+    /// `answered` collects the ids of every wanted item the server returned, before the room
+    /// decides whether the copy fits: an answer is the server saying it has the appointment,
+    /// whoever gets to keep a copy of it.
     async fn read_whole(
         &mut self,
         ids: &[String],
@@ -1605,6 +1612,7 @@ impl<E: HttpExchange> Run<'_, E> {
         expected: &[String],
         changed_kind: &mut Vec<String>,
         wanted: &dyn Fn(&RemoteEvent) -> bool,
+        answered: &mut Vec<String>,
     ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
@@ -1621,7 +1629,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, changed_kind, room, by_name, expected, wanted),
+                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -1645,7 +1653,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, changed_kind, room, by_name, expected, wanted);
+                                whole &= took(one.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted);
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1901,7 +1909,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true).await?;
+        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut Vec::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -1996,6 +2004,7 @@ fn took(
     items: Vec<directory::Got>,
     out: &mut Vec<RemoteEvent>,
     gone: &mut Vec<String>,
+    answered: &mut Vec<String>,
     changed_kind: &mut Vec<String>,
     room: &mut EventsRoom,
     by_name: &[String],
@@ -2017,6 +2026,10 @@ fn took(
                     }
                     continue;
                 }
+                // (The server has this appointment, whether or not this run still has room for
+                // the copy: a caller that asked because it holds the id clears its own removal
+                // from this answer even where the copy doesn't fit (#1270 review).)
+                answered.push(id.clone());
                 if !room.spend(&event) {
                     // (The run has read enough: this and the rest are not kept.)
                     return false;

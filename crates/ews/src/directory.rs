@@ -315,6 +315,11 @@ pub struct ContactsPage {
     /// check of a run compares these two, since the step back re-lists the page's last item
     /// whatever it was (#1365 review).
     pub last_listed: Option<String>,
+    /// `TotalItemsInView` as the server said it: how many items the whole listing holds. A
+    /// page that ends the listing while naming a listing fuller than what it reached is no
+    /// evidence of what the book holds, the folder walk's reason for the same page (#1270
+    /// review).
+    pub total: Option<u32>,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -406,6 +411,7 @@ impl FindContacts {
             }
         }
         page.last = includes_last(root);
+        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
         Ok(page)
     }
 }

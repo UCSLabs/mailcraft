@@ -633,6 +633,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
         }
+        // (The room spent in the last round's own read: the rounds are over, and a book that
+        // still waits for its turn never got a listing pass — a contact the server deleted
+        // since this run listed the book would stand in it unseen. The same bounded listing
+        // pass a spent room at a round's top gets, before the run reports on itself
+        // (#1270 review).)
+        if room.spent() && !reconciled {
+            self.reconcile_books(request.account, out, &waiting, room).await?;
+        }
         // (A picked book the run couldn't finish shows only part of itself, and the owner must
         // know it's a part: nothing of it is taken for gone, and the next run reads on. Only
         // what still waits is said — a retry that finished the book says nothing (#1270 review).)
@@ -849,7 +857,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 // worth another round; an empty page that says it is the last stays whole
                 // (#1365 review).)
                 junk |= moved == 0 && !page.last;
-                listed = page.last;
+                // (A terminal page counting a fuller listing than the walk reached, counting
+                // the one entry back in: the server holds entries it didn't put in front of
+                // the walk, so this page says nothing of what the book holds — the folder
+                // walk's reason for the same page. The contacts stand, and nothing they were
+                // in is refunded (#1270 review).)
+                let promises_more = page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX)));
+                listed = page.last && !promises_more;
                 stopped_early = true;
                 break;
             }

@@ -610,7 +610,14 @@ fn baseless_changes_are_dropped_while_the_mirrors_appointments_can_still_recogni
     mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: 46, origin: origin("e-90"), ..Default::default() }));
     mb.events.insert(91, std::sync::Arc::new(Event { id: 91, calendar: 46, origin: origin("e-91"), ..Default::default() }));
     mb.events.insert(92, std::sync::Arc::new(Event { id: 92, calendar: 47, origin: origin("e-92"), ..Default::default() }));
-    mb.event_changes.push(EventChange { account: 7, kind: EventChangeKind::Create, event: 90, base: None, ..Default::default() });
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Forward,
+        event: 90,
+        remote: "e-90".into(),
+        base: None,
+        ..Default::default()
+    });
     mb.event_changes.push(EventChange {
         account: 7,
         kind: EventChangeKind::Delete,
@@ -1301,4 +1308,121 @@ fn two_calendars_sharing_a_number_each_take_their_own_account_s_remap() {
     mb.calendars.retain(|c| c.id != ada_cal);
     let live: Vec<Id> = mb.events.iter().filter(|(_, e)| mb.calendars.iter().any(|c| c.id == e.calendar)).map(|(id, _)| *id).collect();
     assert_eq!(live, [eb], "the other mirror keeps exactly its own cache");
+}
+
+/// An ordinary calendar that shares a mirror's local number is not that mirror: its queued edit
+/// follows the account that got renumbered, while the mirror's own edit is no edit a public
+/// folder may carry (#1270 review).
+#[test]
+fn an_ordinary_calendar_under_a_mirrors_number_keeps_its_queued_edit_own() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account: ALSO_OUT_OF_RANGE, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        90,
+        std::sync::Arc::new(Event {
+            id: 90,
+            calendar: 40,
+            origin: Origin { account: OUT_OF_RANGE, id: "e-90".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.events.insert(
+        91,
+        std::sync::Arc::new(Event {
+            id: 91,
+            calendar: 40,
+            origin: Origin { account: ALSO_OUT_OF_RANGE, id: "e-91".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    // (The first change sits on the mirror's own event, the second on Bob's ordinary calendar's —
+    // both calendars answer to number 40.)
+    mb.event_changes.push(EventChange { account: OUT_OF_RANGE, kind: EventChangeKind::Update, event: 90, base: None, ..Default::default() });
+    mb.event_changes.push(EventChange { account: ALSO_OUT_OF_RANGE, kind: EventChangeKind::Update, event: 91, base: None, ..Default::default() });
+    mb.repair();
+    let ada_new = mb.accounts.iter().find(|a| a.email == "ada@example.org").expect("ada stands").id;
+    let bob_new = mb.accounts.iter().find(|a| a.email == "bob@example.org").expect("bob stands").id;
+    let work = mb.calendars.iter().find(|c| c.origin.id == "cal-work").expect("the ordinary calendar stands");
+    assert_ne!(work.id, 40, "the shared number was split and the ordinary calendar moved");
+    let mine = mb.event_changes.iter().find(|c| c.event == 91).expect("Bob's edit waits on");
+    assert_eq!(
+        mine.account, bob_new,
+        "the ordinary calendar's edit follows its account — sharing a number with the mirror did not pass it for a public edit"
+    );
+    let mirror_edit = mb.event_changes.iter().find(|c| c.event == 90);
+    assert!(mirror_edit.is_none_or(|c| c.account != ada_new), "the mirror's own edit is no edit to remap: {mirror_edit:?}");
+}
+
+/// A deletion check kept a copy of the appointment under the number and the owner the file
+/// saved: when the account is renumbered and the number split, the check looks its calendar up
+/// by the repaired owner too — a base left under the abandoned number keeps the stale calendar
+/// id, and the whole read under the new one can no longer confirm the deletion (#1270 review).
+#[test]
+fn a_deletion_check_finds_its_split_calendar_by_the_repaired_owner() {
+    use crate::remote::{EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account: ALSO_OUT_OF_RANGE, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        91,
+        std::sync::Arc::new(Event {
+            id: 91,
+            calendar: 40,
+            origin: Origin { account: ALSO_OUT_OF_RANGE, id: "e-91".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.event_checks.push(EventCheck {
+        account: ALSO_OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "e-92".into(),
+        base: Some(Box::new(Event {
+            id: 92,
+            calendar: 40,
+            origin: Origin { account: ALSO_OUT_OF_RANGE, id: "e-92".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let bob_new = mb.accounts.iter().find(|a| a.email == "bob@example.org").expect("bob stands").id;
+    let work = mb.calendars.iter().find(|c| c.origin.id == "cal-work").expect("the ordinary calendar stands");
+    let check = mb.event_checks.iter().find(|c| c.event == 92).expect("the check waits on");
+    assert_eq!(check.account, bob_new, "the check follows its account");
+    let base = check.base.as_ref().expect("the kept copy stands");
+    assert_eq!(base.origin.account, bob_new, "and so does the owner the copy names");
+    assert_eq!(base.calendar, work.id, "the copy's calendar is the number that calendar holds now: a whole read of it can confirm the deletion");
 }
