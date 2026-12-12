@@ -104,9 +104,9 @@ pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
-    BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS, Missing,
-    Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy, Stays,
-    TaskFilter, TaskSort, ViewState, WordIndex,
+    AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
+    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, Scope, SelectedEvent, Selection, Session, SignatureEdit, SortBy,
+    Stays, TaskFilter, TaskSort, ViewState, WordIndex,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -437,6 +437,8 @@ pub mod p {
     }
 }
 
+#[cfg(test)]
+mod account_oauth_tests;
 #[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]

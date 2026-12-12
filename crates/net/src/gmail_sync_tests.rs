@@ -315,7 +315,7 @@ fn a_lasting_403_refuses_every_move_left_and_a_rate_limit_403_only_waits() {
     assert_eq!(api.requests().len(), 2, "the second batch isn't tried after a lasting 403");
     assert!(result.gmail_moved.is_empty());
     assert_eq!(result.gmail_refused.len(), 2);
-    assert!(result.errors.iter().any(|e| e.contains("may not move mail")), "{:?}", result.errors);
+    assert!(result.errors.iter().any(|e| e.contains("isn't switched on")), "{:?}", result.errors);
 }
 
 #[test]

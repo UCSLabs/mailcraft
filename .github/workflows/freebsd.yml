@@ -2,14 +2,13 @@
 # (GitHub has no FreeBSD runners). GPU tests skip themselves when the VM has no adapter.
 name: FreeBSD
 
-# The VM build is slow, so it runs nightly on main and on a pushed release tag (`v*`), not on
-# every push or dependency change: a drifted dependency still shows up within a day, and always
-# when a release is tagged. PRs that change the FreeBSD packaging itself still run it.
+# The VM build is slow, so it runs nightly on main, not on every push or dependency change: a
+# drifted dependency still shows up within a day, and a release run builds FreeBSD itself
+# (release.yml). No tag starts it: a release's tag is made when it is published. PRs that change
+# the FreeBSD packaging itself still run it.
 on:
   schedule:
     - cron: "37 4 * * *"
-  push:
-    tags: ["v*"]
   pull_request:
     paths:
       - .github/workflows/freebsd.yml

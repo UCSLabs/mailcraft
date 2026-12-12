@@ -10,6 +10,8 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod after_removal_tests;
+#[cfg(test)]
 mod agent_leaves_compose_tests;
 #[cfg(test)]
 mod agent_owners_message_tests;
@@ -455,12 +457,25 @@ pub(crate) fn with_rule_work(s: &mut Session, take_in: impl FnOnce(&mut Session)
     Ok(taken)
 }
 
+/// The id of the mailbox's newest message (0: none), to find what is made after it
+/// ([`made_after`]).
+pub(crate) fn last_message(mb: &mailcraft_model::Mailbox) -> Id {
+    mb.messages.last_key_value().map_or(0, |(id, _)| *id)
+}
+
+/// The messages made since `last` was the newest ([`last_message`]): a new message takes the
+/// mailbox's next id, which is past every id it has given (a rule's copies, #2616).
+pub(crate) fn made_after(mb: &mailcraft_model::Mailbox, last: Id) -> impl Iterator<Item = Id> + '_ {
+    mb.messages.range(last.saturating_add(1)..).map(|(id, _)| *id)
+}
+
 /// The rules that wait for mail here whole have their say, the oldest first, while there is
 /// work left ([`mailcraft_model::Mailbox::run_rules_due`]): a body kept on disk is brought in
 /// first. Returns the messages a rule marked for a desktop alert.
 fn rules_due(s: &mut Session) -> Vec<Id> {
     let clock = s.rule_clock();
     let (mut ran, mut alerted, mut moved) = (false, Vec::new(), false);
+    let last = last_message(&s.mailbox);
     for id in s.mailbox.rules_due() {
         if s.mailbox.rule_work.is_some_and(|w| w.left == 0 && !w.fresh) {
             break;
@@ -470,14 +485,22 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         if !s.mailbox.rules_may_read(id) {
             continue;
         }
-        let Some((account, alert, kept)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.body_is_kept())) else {
+        let Some((account, alert, load_bytes)) = s.mailbox.message(id).map(|m| (m.account, m.rule_alert, m.kept_body_bytes())) else {
             continue;
         };
-        // (One that can't be brought in now waits on.)
-        if kept && s.load_where(id, |_| false).is_err() {
+        let loaded = load_bytes.is_none() || s.load_where(id, |_| false).is_ok();
+        if loaded {
+            s.mailbox.run_rules_due(id, &clock);
+        }
+        // The disk read counts even if it failed or no rule read the text. Charge it after the
+        // rules have run so the first message still has its turn whatever its body costs.
+        if let (Some(bytes), Some(work)) = (load_bytes, &mut s.mailbox.rule_work) {
+            work.left = work.left.saturating_sub(bytes);
+            work.fresh &= bytes == 0;
+        }
+        if !loaded {
             continue;
         }
-        s.mailbox.run_rules_due(id, &clock);
         let now = s.mailbox.message(id);
         ran |= now.is_none_or(|m| m.rules_waiting.is_none());
         moved |= now.is_none_or(|m| m.account != account);
@@ -485,6 +508,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
             alerted.push(id);
         }
     }
+    // What the rules copied: whole bodies again, counted against the memory budget (#2616).
+    let copies: Vec<Id> = made_after(&s.mailbox, last).collect();
+    s.took_whole(&copies);
     if ran {
         s.mailbox_changed();
     }
@@ -497,7 +523,9 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 }
 
 /// After messages left the list (deleted, moved): select the row that took the place of the
-/// first one, as mail programs do, so Delete, Delete, Delete walks down the list.
+/// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
+/// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
+/// the first row when none is left above it, so the list is walked up.
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
@@ -539,30 +567,29 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
     // the window's list read, and the window builds its list again after.)
     let rows = crate::list::rows_read_before(s, before);
     // Where each message is listed now: its own row under its open conversation, and the row it
-    // is one of.
+    // is one of. A message under two categories is one of two rows (#327), each of its copies.
     let mut now: HashMap<(Id, bool), usize> = HashMap::new();
+    let mut copies: HashMap<(Id, u16), usize> = HashMap::new();
     for (i, r) in rows.iter().enumerate() {
         if r.under.is_some() {
             now.entry((r.id, true)).or_insert(i);
         } else {
             for m in &r.members {
                 now.entry((*m, false)).or_insert(i);
+                copies.entry((*m, r.copy)).or_insert(i);
             }
         }
     }
-    // The first row from its place down that is still listed: a conversation's row with messages
-    // left shows the newest of those now; one under a conversation that closed is gone with it
-    // (#503).
-    let next = first.map(|i| {
-        before
-            .iter()
-            .skip(i)
-            .find_map(|r| match r.under {
-                Some(_) => now.get(&(r.id, true)).copied(),
-                None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| now.get(&(*m, false)).copied()),
-            })
-            .and_then(|j| rows.get(j))
-            .or_else(|| rows.last())
+    // The first row from its place down (or up) that is still listed: a conversation's row with
+    // messages left shows the newest of those now; one under a conversation that closed is gone
+    // with it (#503). A row of a message listed twice is the same copy of it, if still listed.
+    let listed = |r: &Row| match r.under {
+        Some(_) => now.get(&(r.id, true)).copied(),
+        None => r.members.iter().filter(|m| !gone.contains(m)).find_map(|m| copies.get(&(*m, r.copy)).or_else(|| now.get(&(*m, false))).copied()),
+    };
+    let next = first.map(|i| match s.prefs.after_removal {
+        crate::session::AfterRemoval::Below => before.iter().skip(i).find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.last()),
+        crate::session::AfterRemoval::Above => before.iter().take(i).rev().find_map(listed).and_then(|j| rows.get(j)).or_else(|| rows.first()),
     });
     if let Some(row) = next.flatten() {
         s.sel.messages = vec![row.id];
@@ -571,8 +598,11 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
         // switch that expands the group and stands for no message (#929): the focus goes there,
         // so the keyboard carries on from it, and no command acts on it.
         s.sel.whole = if row.conversation() && row.folded.is_none() { vec![row.id] } else { Vec::new() };
-        if row.under.is_some() {
+        // The row it is on, which a Shift range then runs from: its own row under its open
+        // conversation, or the copy of it found.
+        if row.under.is_some() || row.copy != 0 {
             s.sel.focus_row = Some((row.id, row.copy));
+            s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
     }
