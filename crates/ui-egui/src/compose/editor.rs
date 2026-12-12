@@ -1025,10 +1025,16 @@ pub(crate) fn html_signature(app: &MailApp) -> Option<&str> {
     app.session.compose.as_ref()?.signature_html_shown()
 }
 
+/// Whether the signature is drawn under the text as its HTML, not laid out in the text: the one
+/// test for it, so that the room kept under the text and the signature drawn there agree.
+pub(crate) fn signature_below_text(app: &MailApp) -> bool {
+    html_signature(app).is_some()
+}
+
 /// Whether the message being written has a signature laid out in its text (not one drawn under it
 /// as its HTML).
 pub(crate) fn signature_in_text(app: &MailApp) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && html_signature(app).is_none()
+    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && !signature_below_text(app)
 }
 
 /// The signature's own HTML while it is still unedited: an HTML signature that ends an HTML
@@ -1081,7 +1087,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         if let Some((b, _)) = body(app, which) {
             let all = b.text().paragraphs();
             // An HTML signature drawn as it goes out is not in the text laid out here.
-            let html = which == Which::Message && html_signature(app).is_some();
+            let html = which == Which::Message && signature_below_text(app);
             let end = if html { all.iter().position(|p| p.signature).unwrap_or(all.len()) } else { all.len() };
             layout.sync(&ctx, all.get(..end).unwrap_or(all), &shown, key, &t, width);
         }

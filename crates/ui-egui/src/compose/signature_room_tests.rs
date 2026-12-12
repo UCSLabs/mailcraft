@@ -156,6 +156,29 @@ fn a_reply_under_the_simpler_copy_of_an_html_signature_ends_with_it() {
     assert!(next - back.max.y <= LINE, "what follows the link is within a line: {back:?} next {next}");
 }
 
+/// A new message whose HTML signature is edited as its simpler copy: the copy is in the text, so
+/// nothing is drawn under it as HTML and the message fills the window like any other, and the two
+/// tests for "a signature is drawn below the text" agree.
+#[test]
+fn a_new_message_under_the_simpler_copy_of_an_html_signature_fills_the_window() {
+    let mut a = app();
+    a.execute("signature.html", json!({"name": "Standard", "html": "<p><b>Avery Quinn</b><br>Lumen Studio</p>", "default": true})).unwrap();
+    a.execute("mail.new", json!({"to": "maya@lumen.example"})).unwrap();
+    a.execute("compose.signatureAsText", json!({"value": true})).unwrap();
+    let mut h = window(a);
+    h.run_steps(3);
+    assert!(super::editor::unedited_html_signature(h.state()).is_some(), "the copy is unedited");
+    assert!(!super::editor::signature_below_text(h.state()), "the HTML is not drawn");
+    assert!(super::editor::signature_in_text(h.state()), "the copy is in the text");
+    assert!(h.state().hit.rect("composeSignature", 0).is_none());
+    assert!(
+        rect(&h, "composeSignatureAsHtml").max.y <= 800.0,
+        "the link back to the HTML stays in the window: {:?}",
+        rect(&h, "composeSignatureAsHtml")
+    );
+    assert!(rect(&h, "composeBody").height() > 2.0 * ROOM, "{:?}", rect(&h, "composeBody"));
+}
+
 #[test]
 fn a_new_message_still_fills_the_window() {
     let mut a = app();
