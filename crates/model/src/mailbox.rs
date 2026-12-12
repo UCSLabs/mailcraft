@@ -162,7 +162,8 @@ pub struct Folder {
     /// An IMAP account's folder whose mailbox (`remote`) the server's last complete listing
     /// didn't name: deleted or renamed there by another program (#653). Its mail is not taken
     /// for the server's, and keeps its text here, which may be all there is of it. `false` again
-    /// once a listing names it.
+    /// once a listing names it. Left out of the next complete listing too, it goes (#2208),
+    /// unless it holds mail that is only here.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub unlisted: bool,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept

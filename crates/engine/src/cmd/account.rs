@@ -2262,8 +2262,14 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     places_finished(mb, account, &mut on_server, &result.placed, &result.unplaced);
     on_server.expect(mb, account);
     adopt_listed(mb, account, &mut on_server, &result.listed);
+    // Left out of the listing before this one too (#2208): not a listing that was wrong once.
+    let mut twice_unlisted = HashSet::new();
     if !result.listed.is_empty() {
+        let before: HashSet<Id> = mb.folders.iter().filter(|f| f.account == account && f.unlisted).map(|f| f.id).collect();
         mark_unlisted(mb, account, result);
+        if result.listed_all {
+            twice_unlisted = mb.folders.iter().filter(|f| f.unlisted && before.contains(&f.id)).map(|f| f.id).collect();
+        }
     }
     // What comes whole, and what the rules copy of it, is counted once the rules have had it
     // (#2616): one they deleted for good counts as nothing.
@@ -2272,6 +2278,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         take_in(mb, account, &mut on_server, delta, (gmail_moves, &moved_now), &mut counts, &clock);
     }
     counts.took.extend(super::made_after(mb, last));
+    drop_gone_folders(mb, account, &twice_unlisted);
     // No mailbox for a copy to come down from.
     for moved in result.moved.iter().filter(|m| m.gone) {
         if mb.folder(moved.to_folder).is_some_and(|f| f.remote.is_empty()) {
@@ -3455,6 +3462,36 @@ fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
             f.unlisted = true;
         }
     }
+}
+
+/// Remove the folders of `account` that two complete listings in a row left out (`twice`):
+/// renamed or deleted on the server by another program (#2208), as a Microsoft account's
+/// folder its server no longer lists goes. Their mail went with them there (a renamed folder's
+/// comes down under its new name), so it goes here too. Never one with mail that is only here
+/// (a message the server was never given, one moved in or waiting to go up, one put back after
+/// a refused copy), nor one a change waiting for the server is out of, nor a standard folder,
+/// nor one with a folder under it that stays: such a folder stays as it is, not the server's.
+fn drop_gone_folders(mb: &mut Mailbox, account: Id, twice: &HashSet<Id>) {
+    if twice.is_empty() {
+        return;
+    }
+    let waiting = waiting_messages(mb, account);
+    let only_here: HashSet<Id> = mb.messages.values().filter(|m| m.uid == 0 || m.returned > 0 || waiting.contains(&m.id)).map(|m| m.folder).collect();
+    // A change made here to mail the server had in it is still owed: the folder keeps it.
+    let owed: HashSet<&str> = mb.pending.iter().filter(|p| p.account() == account).map(|p| p.source().0).collect();
+    let can_go = |f: &Folder| {
+        f.account == account
+            && f.kind == FolderKind::Custom
+            && twice.contains(&f.id)
+            && !only_here.contains(&f.id)
+            && !owed.contains(f.remote.as_str())
+    };
+    let gone: Vec<Id> = twice.iter().copied().filter(|id| mb.subtree(*id).iter().all(|f| mb.folder(*f).is_some_and(can_go))).collect();
+    if gone.is_empty() {
+        return;
+    }
+    log::info!("{} folders the server no longer lists are removed here", gone.len());
+    mb.remove_folders(&gone);
 }
 
 /// Take in what changed in one server mailbox. `gmail_moves`: moves between Gmail's categories
