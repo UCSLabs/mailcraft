@@ -32,8 +32,12 @@ use std::ops::{Bound, Range, RangeBounds};
 
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 
-use crate::words::{self, ATTACHMENT, BODY, CC, FROM, SUBJECT, TO};
+use crate::words::{self, ATTACHMENT, ATTACHMENT_TEXT, BODY, CC, FROM, SUBJECT, TO};
 use crate::{Address, Category, FlagStatus, Importance, Message, Rgb, contains_ci};
+
+/// What `attachment:` looks in: the attachments' names and, where it was extracted (#2166), the
+/// text of their contents. A server is asked for it as its attachment field.
+const ATTACHMENTS: u8 = ATTACHMENT | ATTACHMENT_TEXT;
 
 pub mod advanced;
 pub use advanced::{Advanced, Field, Reading};
@@ -325,7 +329,7 @@ fn keyword_kind(body: &str) -> Option<Kind> {
         "category" | "categories" => Kind::Category(v),
         "gmail" => Kind::Gmail(crate::GmailCategory::parse(&v)?),
         "label" | "labels" => Kind::Label(v),
-        "attachment" | "attachments" => words_in(ATTACHMENT, &v),
+        "attachment" | "attachments" => words_in(ATTACHMENTS, &v),
         "has" | "hasattachment" | "hasattachments" => match v.to_ascii_lowercase().as_str() {
             "attachment" | "attachments" | "yes" | "true" => Kind::HasAttachment,
             _ => return None,
@@ -936,7 +940,7 @@ impl Query {
                         CC => Some(Some(ServerField::Cc)),
                         SUBJECT => Some(Some(ServerField::Subject)),
                         BODY => Some(Some(ServerField::Body)),
-                        ATTACHMENT => Some(Some(ServerField::Attachment)),
+                        ATTACHMENT | ATTACHMENTS => Some(Some(ServerField::Attachment)),
                         _ => None,
                     };
                     field.map(|field| ServerTerm::Words { field, words: raw.clone() })
@@ -1048,17 +1052,39 @@ impl Query {
         known: impl Fn(usize) -> Option<bool>,
         body: impl FnOnce() -> Option<std::borrow::Cow<'m, str>>,
     ) -> Option<bool> {
-        let first = self.decide(m, &offset, &known, None);
+        self.matches_within_full(m, offset, known, body, &[])
+    }
+
+    /// [`Query::matches_within`], with `attexts` the text read of `m`'s attachments' contents
+    /// (#2166), each looked at on its own: a word or phrase in one of them is found there, and
+    /// a phrase doesn't run from one file into the next.
+    pub fn matches_within_full<'m>(
+        &self,
+        m: &'m Message,
+        offset: impl Fn(Timestamp) -> i32,
+        known: impl Fn(usize) -> Option<bool>,
+        body: impl FnOnce() -> Option<std::borrow::Cow<'m, str>>,
+        attexts: &[String],
+    ) -> Option<bool> {
+        let first = self.decide(m, &offset, &known, None, attexts);
         if first.is_some() {
             return first;
         }
         let text = body()?;
-        self.decide(m, &offset, &known, Some(&text))
+        self.decide(m, &offset, &known, Some(&text), attexts)
     }
 
     /// Whether `m` matches every term, its body's shown text being `body` (`None`: not read; a
-    /// term that turns on it is not known, and neither is the answer, unless another term fails).
-    fn decide(&self, m: &Message, offset: &impl Fn(Timestamp) -> i32, known: &impl Fn(usize) -> Option<bool>, body: Option<&str>) -> Option<bool> {
+    /// term that turns on it is not known, and neither is the answer, unless another term fails),
+    /// and `attexts` the text read of its attachments' contents.
+    fn decide(
+        &self,
+        m: &Message,
+        offset: &impl Fn(Timestamp) -> i32,
+        known: &impl Fn(usize) -> Option<bool>,
+        body: Option<&str>,
+        attexts: &[String],
+    ) -> Option<bool> {
         let local = |at: Timestamp| DateTime::from_timestamp(at, offset(at)).date;
         let day = || local(m.date);
         // When it came in; a message that doesn't say is taken to have come in when it was sent.
@@ -1074,7 +1100,8 @@ impl Query {
                 None => match &t.kind {
                     Kind::Words { fields, words, .. } => {
                         // Every other part first: the body's text is read only when they don't have it.
-                        let elsewhere = words::texts(m, "", |field, text| field & fields != 0 && words::starts_in(text, words));
+                        let elsewhere =
+                            words::texts_full(m, "", &m.hidden_text, attexts, |field, text| field & fields != 0 && words::starts_in(text, words));
                         if elsewhere || fields & BODY == 0 { Some(elsewhere) } else { body.map(|body| words::starts_in(body, words)) }
                     }
                     other => Some(match other {

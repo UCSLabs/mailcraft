@@ -2849,7 +2849,8 @@ impl Session {
         let mut decided = std::collections::HashMap::new();
         let query = self.search_query();
         let Some(words) = self.words.as_ref().filter(|_| !query.is_empty()) else { return (decided, 0) };
-        let mut verify: Vec<Id> = Vec::new();
+        let mut verify: Vec<(Id, bool)> = Vec::new();
+        let attext = words.attext();
         {
             let guard = words.lock();
             let Some(index) = guard.as_ref() else { return (decided, 0) };
@@ -2885,6 +2886,11 @@ impl Session {
                             unread_phrase.set(true);
                             return Some(true);
                         }
+                        // In an attachment's text: looked for in the text read of each file.
+                        if fields & mailcraft_model::words::ATTACHMENT_TEXT != 0 && attext && !m.attachments.is_empty() {
+                            unread_phrase.set(true);
+                            return Some(true);
+                        }
                         None
                     },
                     || m.shown_within(budget).map(|shown| shown.text),
@@ -2892,21 +2898,66 @@ impl Session {
                 // Said to be there before it was looked at: the whole query is looked at on
                 // the text as it is (a phrase that is there may make a `-` term fail).
                 if unread_phrase.get() {
-                    verify.push(m.id);
+                    // Looked at again whole: with its attachments' text where the index reads it,
+                    // so a word found only there still counts (#2166 review).
+                    verify.push((m.id, attext && !m.attachments.is_empty()));
                 } else if let Some(hit) = hit {
                     decided.insert(m.id, hit);
                 }
             }
         }
         let mut unread = 0;
-        for id in verify {
+        for (id, with_attachments) in verify {
             // (Within the search's budget too: what the pane shows of it is worked out to look.)
             let hit = if (budget.out_of_time)() {
                 None
             } else {
-                match self.loaded_message_where(id, |_| false) {
-                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, || m.shown_within(budget).map(|shown| shown.text)),
-                    Err(_) => Some(false),
+                // The attachments first: a phrase in one of them settles the message without
+                // reading its body at all (#2166 review). Only when the query still needs the
+                // body is the message loaded with it; a missing body file then doesn't undo a
+                // hit the attachments already gave.
+                let Some(m) = self.mailbox.messages.get(&id) else {
+                    decided.insert(id, false);
+                    unread += 1;
+                    continue;
+                };
+                let attexts = match (with_attachments, words.attachment_texts_within(m, budget.out_of_time)) {
+                    (true, Some(texts)) => texts,
+                    (true, None) => {
+                        unread += 1;
+                        decided.insert(id, false);
+                        continue;
+                    }
+                    (false, _) => Vec::new(),
+                };
+                let needs_body = std::cell::Cell::new(false);
+                let hit = query.matches_within_full(
+                    m,
+                    |at| self.offset_at(at),
+                    |_| None,
+                    || {
+                        if m.body_is_kept() {
+                            needs_body.set(true);
+                            None
+                        } else {
+                            m.shown_within(budget).map(|shown| shown.text)
+                        }
+                    },
+                    &attexts,
+                );
+                match (hit, needs_body.get()) {
+                    (Some(hit), _) => Some(hit),
+                    (None, true) if !(budget.out_of_time)() => match self.loaded_message_where(id, |_| false) {
+                        Ok(m) => query.matches_within_full(
+                            &m,
+                            |at| self.offset_at(at),
+                            |_| None,
+                            || m.shown_within(budget).map(|shown| shown.text),
+                            &attexts,
+                        ),
+                        Err(_) => Some(false),
+                    },
+                    _ => None,
                 }
             };
             unread += usize::from(hit.is_none());

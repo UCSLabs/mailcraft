@@ -311,3 +311,5 @@ mod address_tests;
 
 #[cfg(test)]
 mod auth_verdict_tests;
+#[cfg(test)]
+mod words_tests;
