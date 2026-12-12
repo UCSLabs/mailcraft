@@ -313,6 +313,57 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
     assert!(next.messages.contains(&MessageChange::Delete { id: "D1".into() }), "{:?}", next.messages);
 }
 
+/// The draft the server still has after its send (the takeaway failed) is listed by the same run's
+/// read of Drafts: the message that went must not come back to the owner as a draft again, where
+/// it can be sent a second time.
+#[test]
+fn a_draft_left_on_the_server_after_its_send_does_not_come_back_as_a_draft() {
+    let (mut s, account, ..) = setup();
+    s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "Hello"})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let up = ews_mail_request(&s, account, false).unwrap().drafts[0].clone();
+    let done = DraftDone {
+        change: up,
+        id: "D1".into(),
+        folder: "F3".into(),
+        change_key: "CK2".into(),
+        fields: true,
+        attachments: Some(vec![]),
+        ..Default::default()
+    };
+    took(&mut s, account, mailcraft_model::sync::EwsMailResult { drafts: vec![done], partial: true, ..piece(account) });
+    s.run("compose.send", &json!({})).unwrap();
+    let request = ews_mail_request(&s, account, false).unwrap();
+    crate::cmd::graph_send::note_sends(&mut s, &request.sends);
+    let [send] = request.sends.as_slice() else { panic!("{:?}", request.sends) };
+    let queued = send.message;
+    let message_id = s.mailbox.message(queued).unwrap().message_id.clone();
+    // It went, the draft could not be taken away, and the read of Drafts that follows in the same
+    // run still lists it.
+    let sent = SendDone { message: queued, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), blind_sent: Vec::new() };
+    let left = GraphMessage {
+        server: ServerMessage { id: "D1".into(), folder: "F3".into(), change_key: "CK2".into(), ..Default::default() },
+        message_id,
+        subject: "Hello".into(),
+        from: Address::new("Ada", ME),
+        to: vec![Address::new("Kit", "kit@example.org")],
+        draft: Some(true),
+        sent: 900,
+        received: 1_000,
+        ..Default::default()
+    };
+    let page = EwsMessagePage { folder: "F3".into(), messages: vec![left], afresh: true, last: true, state: "S3".into(), ..Default::default() };
+    took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], pages: vec![page], partial: true, ..piece(account) });
+    let drafts = s.mailbox.folder_of_kind(account, FolderKind::Drafts).unwrap();
+    let back: Vec<(Id, String)> = s.mailbox.messages.values().filter(|m| m.folder == drafts).map(|m| (m.id, m.subject.clone())).collect();
+    assert!(back.is_empty(), "the message that went is a draft again: {back:?}");
+    let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    assert!(s.mailbox.message(queued).is_some_and(|m| m.folder == sent_items), "it stays in Sent Items");
+    // The takeaway of the server's copy is still asked for.
+    let next = ews_mail_request(&s, account, false).unwrap();
+    assert!(next.messages.contains(&MessageChange::Delete { id: "D1".into() }), "{:?}", next.messages);
+}
+
 #[test]
 fn the_inbox_pass_goes_up_with_nothing() {
     let (s, account, ..) = setup();
