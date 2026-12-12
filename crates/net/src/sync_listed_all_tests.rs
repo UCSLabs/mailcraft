@@ -50,4 +50,7 @@ fn a_list_cut_at_its_cap_is_not_every_folder() {
     let cut = run(&Fake::imap(world(12_000)));
     assert!(!cut.listed.iter().any(|f| f.remote == "Projects"));
     assert!(!cut.listed_all);
+    // What it kept is listed, and the owner is told that more was left out.
+    assert!(cut.listed.iter().any(|f| f.remote == "INBOX"));
+    assert!(cut.errors.iter().any(|e| e.contains("folders")), "{:?}", cut.errors);
 }

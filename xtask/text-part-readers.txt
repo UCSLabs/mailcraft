@@ -38,7 +38,7 @@ crates/engine/src/cmd/graph_down.rs 10  # a character that couldn't be read (rep
 crates/engine/src/cmd/imap_again.rs 2  # a character that couldn't be read (repair)
 
 # The text part once it is what the reading pane shows (decided by shows_html / as_shown).
-crates/engine/src/cmd/compose.rs 12  # quote as text when the pane showed the text part; stricter HTML choice; own drafts; a draft's body made; a mailto link's body
+crates/engine/src/cmd/compose.rs 14  # quote as text when the pane showed the text part; stricter HTML choice; own drafts; a draft's body made and paired with its inline signature parts; a mailto link's body
 crates/engine/src/cmd/item_from_message.rs 1  # the text part when as_shown says the pane showed it
 crates/engine/src/list.rs 2  # preview: no HTML, or the text part that shows_html chose
 crates/ui-egui/src/reading.rs 3  # the MARK check when the text part is shown; a layout key (length)
@@ -81,7 +81,7 @@ crates/proto/src/imap/status.rs 1  # IMAP command parts
 crates/ui-egui/src/mail_view.rs 8  # inline tests making bodies; test messages made
 crates/ui-egui/src/platform.rs 1  # a notification's body (not a message's)
 crates/ui-egui/src/reading/select.rs 1  # a selection zone named Body (not a message body)
-crates/ui-egui/src/signatures.rs 1  # a signature's body
+crates/ui-egui/src/signatures.rs 2  # signature preview bodies, including embedded HTML-signature pictures
 crates/net/src/fake.rs 4  # the fake IMAP server's stored bytes; its messages compared and sent
 crates/net/src/gmail/standin.rs 2  # the fake Gmail server's request body; its error reply
 crates/net/src/graph/standin/drafts.rs 5  # the fake Graph server's draft; its drafts made and quoted

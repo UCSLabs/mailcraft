@@ -1646,6 +1646,8 @@ fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSe
                 marker: format!("mailcraft-place-{:x}-u-{source:016x}", c.id),
                 copy: false,
                 from: None,
+                tries: 0,
+                stored: false,
             });
             if first {
                 said.queued.push(Queued::DeleteMessage { account: c.account, id: placed.id.clone(), kept: None });

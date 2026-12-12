@@ -3079,7 +3079,7 @@ pub fn load_all(path: &Path, mailbox: &mut Mailbox) -> Result<usize, String> {
                 n += 1;
             }
             a.kept = None;
-            a.meeting_when_kept = false;
+            a.kept_meeting = None;
         }
         // An original that can't be read leaves the copy without one (#30): the message is whole
         // without it, and is written from its parts.
@@ -3451,10 +3451,10 @@ fn prepare(
     Ok(Prepared { of: Arc::downgrade(m), fp, parts, json, refs })
 }
 
-/// Remember what the message-list paperclip needs to know before putting the bytes on disk.
+/// Remember what the message list's marks need to know before putting the bytes on disk.
 pub(crate) fn note_kept_meeting(a: &mut mailcraft_model::Attachment) {
     if !a.data.is_empty() {
-        a.meeting_when_kept = a.is_calendar() && crate::columns::is_meeting_mail(&a.data);
+        a.kept_meeting = crate::columns::meeting_mail(a);
     }
 }
 

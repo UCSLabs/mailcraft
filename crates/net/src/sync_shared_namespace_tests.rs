@@ -280,7 +280,7 @@ fn odd_namespaces_and_deep_paths_are_bounded() {
     assert_eq!(kinds.first(), Some(&("INBOX", FolderKind::Inbox)));
     assert!(kinds.contains(&("Sent", FolderKind::Sent)), "{kinds:?}");
     assert!(kinds.iter().filter(|(name, _)| name.starts_with('x')).all(|(_, kind)| *kind == FolderKind::Custom));
-    let listed = listed(&plan, &others);
+    let listed = listed(&plan, &others, false);
     assert!(listed.len() <= names.len() + MAX_HOLDER_LEVELS + 1, "{}", listed.len());
     let leaf = listed.iter().find(|f| f.remote == deep);
     assert_eq!(leaf.map(|f| f.name.as_str()), Some("leaf"));
@@ -311,7 +311,7 @@ fn holders_never_take_a_listing_past_its_cap() {
     // Every one of them deep under paths not listed: no room for any holder.
     let hostile: Vec<Mailbox> = (0..MAX_FOLDERS).map(|n| own(format!("shared/u{n}/a/a/a/INBOX"))).collect();
     let plan = planned(&hostile, &[], false, &others);
-    let made = listed(&plan, &others);
+    let made = listed(&plan, &others, false);
     check(&made, &hostile);
     assert_eq!(made.len(), MAX_FOLDERS);
     // Each names its parent by the path, which isn't made: it is shown at the top under its path.
@@ -322,7 +322,7 @@ fn holders_never_take_a_listing_past_its_cap() {
     let mut tight = vec![own("shared/alice@example.org/Team/INBOX".into()), own("shared/bob@example.org/INBOX".into())];
     tight.extend((0..MAX_FOLDERS - 5).map(|n| own(format!("F{n}"))));
     let plan = planned(&tight, &[], false, &others);
-    let made = listed(&plan, &others);
+    let made = listed(&plan, &others, false);
     check(&made, &tight);
     assert_eq!(made.len(), MAX_FOLDERS);
     let at = |remote: &str| made.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str()));
@@ -442,7 +442,7 @@ fn a_prefix_without_its_delimiter_takes_in_only_what_is_under_it() {
     assert_eq!(kind("#flat.Junk"), Some(Custom));
     assert_eq!(kind("#flatter"), Some(Junk));
     // `shared/bob` is made to hold Bob's folder; nothing is made above the account's `shared2/x`.
-    let listed = listed(&plan, &others);
+    let listed = listed(&plan, &others, false);
     let at = |remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str()));
     assert_eq!(at("shared/bob/Sent"), Some(("shared/bob", "Sent")));
     assert_eq!(at("shared/bob"), Some(("shared", "bob")));
@@ -505,7 +505,7 @@ fn a_part_with_spaces_around_it_is_held_once() {
     let one = |name: &str| Mailbox { name: name.into(), raw: name.into(), delimiter: Some('/'), flags: Vec::new() };
     let mailboxes = [one("INBOX"), one("shared/u/Team /x"), one("shared/u/Team /x/sub"), one("shared/u/Team /y/z"), one("shared/v/  /w")];
     let plan = planned(&mailboxes, &[], false, &others);
-    let listed = listed(&plan, &others);
+    let listed = listed(&plan, &others, false);
     assert_whole(&listed, '/');
     let at = |remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str()));
     assert_eq!(at("shared/u/Team "), Some(("shared/u", "Team")), "{:?}", tree(&listed));
@@ -535,7 +535,7 @@ fn a_listed_folder_is_not_taken_for_one_spelt_with_spaces() {
     let one = |name: &str| Mailbox { name: name.into(), raw: name.into(), delimiter: Some('/'), flags: Vec::new() };
     let mailboxes = [one("INBOX"), one("shared/u/Team"), one("shared/u/Team /missing/x"), one("shared/u/Team /y"), one("shared/u/Team/z")];
     let plan = planned(&mailboxes, &[], false, &others);
-    let listed = listed(&plan, &others);
+    let listed = listed(&plan, &others, false);
     assert_whole(&listed, '/');
     let at = |remote: &str| listed.iter().find(|f| f.remote == remote).map(|f| (f.parent.as_str(), f.name.as_str()));
     assert_eq!(at("shared/u/Team"), Some(("shared/u", "Team")), "{:?}", tree(&listed));
@@ -558,4 +558,24 @@ fn namespaces_read_in_part_are_not_said() {
     let whole = Namespaces { personal: vec![one("")], other_users: vec![one("shared/")], ..Default::default() };
     assert!(namespaces_said(&whole).is_some());
     assert!(namespaces_said(&Namespaces { incomplete: true, ..whole }).is_none());
+}
+
+/// #2208: a folder is said to be the account's own only when the server's namespaces show it
+/// in a personal one and in no other: never when others' take in every name, or when the server
+/// has no NAMESPACE.
+#[test]
+fn a_folder_is_the_accounts_own_only_when_the_namespaces_say_so() {
+    let theirs = |world: ImapWorld| {
+        let result = sync(&request(&Fake::imap(world)));
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        result.listed.iter().find(|f| f.remote == "Archiv").map(|f| f.theirs)
+    };
+    for (others, own) in [("((\"shared/\" \"/\")) NIL", true), ("NIL ((\"\" \"/\"))", false)] {
+        let mut world = dovecot('/');
+        world.namespace_others = others.into();
+        assert_eq!(theirs(world), Some(!own), "{others}");
+    }
+    let mut world = dovecot('/');
+    world.namespace = None;
+    assert_eq!(theirs(world), Some(true), "no NAMESPACE");
 }

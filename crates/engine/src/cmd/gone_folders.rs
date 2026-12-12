@@ -56,10 +56,10 @@ const MAX_ALIKE: usize = 8;
 ///   it would file the server's new mail out of the account, or nowhere.
 ///
 /// Returns the lines that tell the owner, and whether anything changed.
-pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) -> (Vec<String>, bool) {
+pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) -> (Vec<String>, Option<HashMap<Id, Id>>) {
     let gone: HashSet<Id> = mb.folders.iter().filter(|f| f.account == account && f.unlisted_runs >= GONE_AFTER).map(|f| f.id).collect();
     if gone.is_empty() {
-        return (Vec::new(), false);
+        return (Vec::new(), None);
     }
     // One pass over the folders and one over the messages (#991: thousands of folders).
     let owed: HashSet<&str> = mb.pending.iter().filter(|p| p.account() == account).map(|p| p.source().0).collect();
@@ -98,7 +98,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         }
     }
     if !caught_up {
-        return (Vec::new(), false);
+        return (Vec::new(), None);
     }
     // Not in Deleted Items or Junk, nor anywhere under them (a folder deleted here goes under
     // Deleted Items as it is): what is there is on its way out.
@@ -123,6 +123,15 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             _ => None,
         })
         .collect();
+    // A message waiting to be placed on another server goes back to the folder it came from
+    // when that server refuses it: that folder is still needed, empty or not.
+    for q in &mb.queued {
+        if let mailcraft_model::Queued::PlaceMessage { from: Some(from), .. } = q
+            && gone.contains(from)
+        {
+            stuck.insert(*from);
+        }
+    }
     let mut by_gmail: HashMap<u64, Id> = HashMap::new();
     let mut by_message_id: HashMap<&str, Vec<Id>> = HashMap::new();
     let mut held: HashMap<Id, Vec<Id>> = HashMap::new();
@@ -252,7 +261,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
             // No folder to keep them in: nothing is settled, as what was promised the copies
             // counted on these trees too.
             if kept_in.is_none() {
-                return (Vec::new(), false);
+                return (Vec::new(), None);
             }
             renamed.insert(top, free);
             staying.extend(tree);
@@ -340,7 +349,7 @@ pub(super) fn settle(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang) 
         }
     }
     let kept_name = kept_in.and_then(|k| mb.folder(k.folder)).map(|f| f.name.clone()).unwrap_or_default();
-    (said(lang, &removed, &kept, &kept_name, &off), changed)
+    (said(lang, &removed, &kept, &kept_name, &off), changed.then_some(moved_to))
 }
 
 /// The lines that tell the owner what [`settle`] did.
@@ -395,11 +404,72 @@ fn same_mail(m: &Message, c: &Message) -> bool {
     if files(m) != files(c) {
         return false;
     }
-    if m.unfetched || c.unfetched {
+    // Only a preview of the copy says nothing of the rest of a whole message here.
+    if c.unfetched && !m.unfetched {
+        return false;
+    }
+    if m.unfetched {
         let preview = |x: &Message| if x.unfetched { x.body.text.clone() } else { crate::list::preview(x, PREVIEW_CHARS) };
         return preview(m) == preview(c);
     }
-    m.size() == c.size()
+    match (content(m), content(c)) {
+        (Some(mine), Some(theirs)) => mine.len() == theirs.len() && mine.into_iter().zip(theirs).all(|(a, b)| a.same(b)),
+        _ => false,
+    }
+}
+
+/// A part of a message: its bytes, or the SHA-256 they are kept under outside memory.
+#[derive(Clone, Copy)]
+enum Part<'a> {
+    Here(&'a [u8]),
+    Kept([u8; 32]),
+}
+
+impl Part<'_> {
+    fn same(self, other: Part<'_>) -> bool {
+        match (self, other) {
+            (Part::Here(a), Part::Here(b)) => a == b,
+            (Part::Kept(a), Part::Kept(b)) => a == b,
+            (Part::Here(bytes), Part::Kept(hash)) | (Part::Kept(hash), Part::Here(bytes)) => sha256(bytes).is_some_and(|h| h == hash),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+    Some(crate::words::sha256(bytes))
+}
+
+// lean: the browser build keeps nothing outside memory, so this never decides there; a hash
+// there would need a dependency for it.
+#[cfg(target_arch = "wasm32")]
+fn sha256(_: &[u8]) -> Option<[u8; 32]> {
+    None
+}
+
+/// What a whole message says, part by part: text, HTML, hidden text, the original of a signed or
+/// encrypted one, and each attachment. `None` when a part couldn't be brought in.
+fn content(m: &Message) -> Option<Vec<Part<'_>>> {
+    let kept = m.kept.as_deref();
+    if kept.is_some_and(|k| k.failed) {
+        return None;
+    }
+    fn part(bytes: &[u8], kept: Option<mailcraft_model::ContentRef>) -> Part<'_> {
+        match kept {
+            Some(k) if bytes.is_empty() => Part::Kept(k.sha256),
+            _ => Part::Here(bytes),
+        }
+    }
+    let mut out = vec![
+        part(m.body.text.as_bytes(), kept.and_then(|k| k.text)),
+        part(m.body.html.as_deref().unwrap_or_default().as_bytes(), kept.and_then(|k| k.html)),
+        part(m.hidden_text.as_bytes(), kept.and_then(|k| k.hidden)),
+    ];
+    if let Some(original) = &m.original {
+        out.push(part(&original.data, original.kept));
+    }
+    out.extend(m.attachments.iter().map(|a| part(&a.data, a.kept)));
+    Some(out)
 }
 
 /// What a message keeps on this computer alone, that its server isn't told of (an IMAP server

@@ -227,7 +227,7 @@ msgid "(no recipients)"
 msgstr "(მიმღების გარეშე)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(უთემო)"
@@ -2437,6 +2437,12 @@ msgstr "მოითხოვეთ თქვენი To Do სიების�
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "მოითხოვეთ საერთო საფოსტო ყუთების წაკითხვისა და მათგან გაგზავნის, ასევე თქვენთვის გაზიარებული კალენდრების წაკითხვის ნებართვა: ბრაუზერში Microsoft-ის გვერდი გაიხსნება. მის გარეშე მათგან არაფერი იკითხება და არაფერი იგზავნება."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "ითხოვეთ ნებართვა ამ ანგარიშის ფოსტის Outlook.com-ის ფოსტის სერვერით გასაგზავნად: Microsoft-ის გვერდი ბრაუზერში გაიხსნება. მის გარეშე ფოსტა «გასაგზავნებში» ელოდება."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4749,6 +4755,18 @@ msgstr "ვერ შემოწმდა"
 msgid "Couldn't check for new mail"
 msgstr "ახალი ფოსტის შემოწმება ვერ მოხერხდა"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "ვერ დადასტურდა, რომ სერვერზე არის „{subject}“-ის ასლი, და ხელახლა ცდა აღარ იქნება: შეტყობინება აქ რჩება."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "ვერ დადასტურდა, შეინახა თუ არა სერვერმა „{subject}“-ის ასლი გაგზავნილებში; თუ შეინახა, იქ გამოჩნდება. ხელახლა აღარ ვცდით."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4780,7 +4798,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "ვერ გავარკვიეთ, გამოვიდა თუ არა ახალი ვერსია: {why}."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "წერილის „{subject}“ ასლი სერვერზე ვერ შეინახა: {error}"
@@ -4940,6 +4958,12 @@ msgstr "ფოსტა ვერ გაიგზავნა"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "ფოსტა ვერ გაიგზავნა: ანგარიშს გამავალი სერვერი არ აქვს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "Outlook.com-ის ფოსტის სერვერით გაგზავნა ვერ მოხერხდა"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10373,6 +10397,36 @@ msgstr "ოფლაინ შესანახი ფოსტა"
 msgid "Mail to keep offline:"
 msgstr "ოფლაინ შესანახი ფოსტა:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "ფოსტა ჯერჯერობით «გასაგზავნებში» ელოდება: {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "ფოსტა «გასაგზავნებში» ელოდება: გაგზავნას თქვენი ნებართვა სჭირდება. ფაილი › ინფორმაცია › ხელახლა მოთხოვნა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "ფოსტა გაგზავნას ელოდება: მისი მონახაზი სერვერზე ვერ მოიძებნა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "ფოსტა გაგზავნას ელოდება: ამჯერად Outlook.com-ის ფოსტის სერვერით გაგზავნის ნებართვა არ არის"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "ფოსტა მიწოდების დადასტურების გარეშე წავიდა: Outlook.com-ის ფოსტის სერვერი მათ არ გვთავაზობს"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -11220,6 +11274,18 @@ msgstr "Microsoft-ის აპლიკაციის ID"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft-მა ამ ანგარიშისთვის ფოსტის მოქმედი ავტორიზაცია არ დააბრუნა"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft-მა MailCraft-ს არ მისცა ამ ანგარიშის ფოსტის გაგზავნის ნება: ის «გასაგზავნებში» ელოდება"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft არ აძლევს MailCraft-ს ამ საფოსტო ყუთის Outlook-თან სინქრონიზაციის ნებას"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17314,6 +17380,12 @@ msgstr "მოგვიანებით გაგზავნა…"
 msgid "Send Local Tasks to To Do"
 msgstr "ლოკალური დავალებების გაგზავნა To Do-ში"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "ფოსტის გაგზავნა"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17691,6 +17763,18 @@ msgid "Sending in {n} s"
 msgstr "გაიგზავნება {n} წამში"
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "ფოსტის გაგზავნა: თქვენი ნებართვის თხოვნა…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "ფოსტის გაგზავნა: თქვენს ნებართვას ელოდება"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Sending the report…"
@@ -17767,8 +17851,8 @@ msgstr "გაგზავნილები"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "იგზავნება ისე, როგორც დაწერილია, ყოველგვარი გაშვებადი ან მეთვალყურე ელემენტის გარეშე. სურათები მოდის თავიანთი ვებმისამართიდან და მიმღებთა პროგრამები წყვეტენ, ჩატვირთონ თუ არა. თქვენ მიერ დაწერილ წერილში ამ ხელმოწერის გამარტივებული ასლი ჩანს; თუ მას იქ შეცვლით, ნაცვლად ის ასლი გაიგზავნება."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "იგზავნება დაწერილი სახით, შესრულებადი ან თვალთვალის შემცველობის გარეშე. შედის მაქსიმუმ 32 ჩაშენებული PNG, JPEG, GIF ან WebP სურათი; დამატებითი ან მხარდაუჭერელი სურათები გამოტოვებულია. ვებიდან სურათების ჩატვირთვას მიმღების პროგრამა წყვეტს. ხელმოწერის ტექსტად რედაქტირებისას მის ნაცვლად გამარტივებული ასლი გაიგზავნება."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21492,6 +21576,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "იგივე გვერდი ითხოვს ნებართვას, რომ MailCraft-მა წაიკითხოს და გააგზავნოს იმ საერთო საფოსტო ყუთებიდან, რომლებზეც წვდომა გაქვთ, და წაიკითხოს თქვენთვის გაზიარებული კალენდრები, რათა ხელახლა კითხვა აღარ დასჭირდეს."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "იგივე გვერდი ითხოვს თქვენი ფოსტის გაგზავნას Outlook.com-ის ფოსტის სერვერით, რომლითაც Microsoft მას აწვდის."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
@@ -22944,8 +23034,8 @@ msgstr "ეს საქაღალდე"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "ეს საქაღალდე მხოლოდ სხვა ადამიანების საქაღალდეებს შეიცავს: ფოსტა და ახალი საქაღალდეები მის შიგნით არსებულ საქაღალდეებში თავსდება"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "ეს საქაღალდე მხოლოდ სხვა საქაღალდეების დასაჯგუფებლად გამოიყენება. ფოსტა და ახალი საქაღალდეები მის ერთ-ერთ ქვესაქაღალდეში მოათავსეთ."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23794,6 +23884,18 @@ msgstr ""
 "იმ საერთო საფოსტო ყუთების წასაკითხად და მათგან გასაგზავნად, რომლებსაც ანგარიშით {address} ხსნით, ასევე თქვენთვის გაზიარებული კალენდრების საჩვენებლად MailCraft-ს თქვენი ნებართვა სჭირდება. ბრაუზერში გაიხსნება Microsoft-ის გვერდი, რომელიც ერთხელ გკითხავთ ყველაფერზე, რასაც MailCraft იყენებს და რისი ნებართვაც ჯერ არ მიგიციათ.\n"
 "\n"
 "სანამ ნებართვას არ მისცემთ, იმ საფოსტო ყუთებიდან და კალენდრებიდან არაფერი იკითხება, საერთო საფოსტო ყუთიდან გასაგზავნი წერილები და შეხვედრებზე პასუხები ამ კომპიუტერზე ელოდება, ხოლო მათ ნაცვლად თქვენი საკუთარი მისამართიდან არაფერი იგზავნება."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"{address}-ის ფოსტის გასაგზავნად MailCraft-ს სჭირდება თქვენი ნებართვა, რომ გაგზავნოს ის Outlook.com-ის ფოსტის სერვერით, რომლითაც Microsoft მას აწვდის. Microsoft-ის გვერდი ბრაუზერში გაიხსნება, რომ ერთხელ გკითხოთ.\n"
+"\n"
+"სანამ არ დაუშვებთ, თქვენი ფოსტა «გასაგზავნებში» ელოდება და არაფერი იგზავნება."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27580,6 +27682,12 @@ msgstr "ყოველი"
 msgid "on"
 msgstr "დღეები:"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "ასე მხოლოდ Microsoft-ის შესვლა აგზავნის"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -28843,6 +28951,12 @@ msgstr "ონლაინ არქივში არის ცვლილე
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "დედანი ზედმეტად დიდია, რომ ტექსტად ჩასწორდეს"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "ორიგინალი ხელმოწერილი ბაიტები აკლია"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -32234,6 +32348,18 @@ msgstr "{phase} {time}"
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} ხელახლა ცდა აღარ იქნება."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}. ხელახლა ცდა აღარ იქნება."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -32511,6 +32637,13 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "იგზავნება ისე, როგორც დაწერილია, ყოველგვარი გაშვებადი ან მეთვალყურე ელემენტის გარეშე. სურათები მოდის თავიანთი ვებმისამართიდან და მიმღებთა პროგრამები წყვეტენ, ჩატვირთონ თუ არა. თქვენ მიერ დაწერილ წერილში ამ ხელმოწერის გამარტივებული ასლი ჩანს; თუ მას იქ შეცვლით, ნაცვლად ის ასლი გაიგზავნება."
+
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "ეს საქაღალდე მხოლოდ სხვა ადამიანების საქაღალდეებს შეიცავს: ფოსტა და ახალი საქაღალდეები მის შიგნით არსებულ საქაღალდეებში თავსდება"
+
+#, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "ავტომატური პასუხები საფოსტო სერვერზე ინახება და MailCraft-ს ჯერჯერობით მათი დაყენება მხოლოდ იმ ანგარიშებისთვის შეუძლია, რომლებიც Microsoft-ით შედიან: IMAP-ს მათი დაყენების სტანდარტული გზა არ აქვს (Sieve-ის შვებულების პასუხები შეიძლება მოგვიანებით დაემატოს)"
 
@@ -32548,6 +32681,7 @@ msgstr "−სტრ."
 #~ msgstr[0] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი გვერდი: დანარჩენი გამოტოვებულია"
 #~ msgstr[1] "{printer}-ზე იბეჭდება {n} გვერდი. იბეჭდება მხოლოდ პირველი {n} გვერდი: დანარჩენი გამოტოვებულია"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "ასევე იყო ტექსტი და ფაილები, რომლებიც დაშიფრული არ იყო და არავის მოუწერია მათზე ხელი. ისინი აქ არ ჩანს."
 

@@ -102,6 +102,18 @@ impl std::fmt::Debug for ContentRef {
     }
 }
 
+/// What a calendar part that came by mail is to its meeting: the mark its row wears in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MeetingMail {
+    /// A request, a counter-proposal, or an answer that says none of the below.
+    Request,
+    Cancelled,
+    Accepted,
+    Declined,
+    Tentative,
+}
+
 /// A file carried by a message.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -115,9 +127,10 @@ pub struct Attachment {
     /// Shown inside the body rather than in the attachment list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inline: bool,
-    /// The saved classification of a calendar part while its bytes are kept outside memory.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub meeting_when_kept: bool,
+    /// What meeting mail a calendar part is, noted while its bytes are kept outside memory.
+    /// `None` when it is none, or nobody has noted it.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub kept_meeting: Option<MeetingMail>,
     /// The bytes, when they are in memory. Empty for a file that is kept outside (`kept`) until
     /// something asks for it.
     #[serde(with = "crate::b64")]
@@ -529,6 +542,11 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// It went off its IMAP account while the copy of what was sent waited to go up only as the
+    /// Digitally signed bytes it went as ([`crate::sync::SENT_SIGNED_COPY_MARKER`]): back in that
+    /// account, the copy goes up so again, or not at all (#2657 review).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_signed: bool,
     /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
     /// was no longer where it was to be moved from (#1884). Another program may have moved it to
     /// the same folder; once that has been read whole without its copy, it is kept on this

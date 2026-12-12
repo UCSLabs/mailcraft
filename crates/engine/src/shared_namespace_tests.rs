@@ -448,3 +448,66 @@ fn a_folder_that_only_holds_others_takes_no_mail_and_no_new_folder() {
     s.run("mail.move", &json!({"ids": [mail], "folder": holds_carol})).unwrap();
     assert_eq!(s.mailbox.message(mail).map(|m| m.folder), Some(holds_carol));
 }
+
+#[test]
+fn a_wide_legacy_gmail_label_tree_moves_under_its_grouping_folder() {
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let added = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.gmail.com"}})).unwrap();
+    let a = added["id"].as_u64().unwrap();
+    let remote = "Home/Finances";
+    let old = [listed(remote, FolderKind::Custom, "", "Finances")];
+    let children = (0..mailcraft_model::MAX_FOLDER_DEPTH + 4).map(|n| {
+        let name = format!("Year {n}");
+        listed(&format!("{remote}/{name}"), FolderKind::Custom, remote, &name)
+    });
+    let mut listing: Vec<_> = old.into_iter().chain(children).collect();
+    cmd::account::apply_sync(&mut s, SyncResult { account: a, listed: listing.clone(), listed_all: true, ..Default::default() }).unwrap();
+    let id = s.mailbox.folders.iter().find(|f| f.account == a && f.remote == remote).unwrap().id;
+    let before = s.mailbox.subtree(id);
+    assert!(s.mailbox.folder(id).unwrap().parent.is_none());
+    assert!(before.len() > mailcraft_model::MAX_FOLDER_DEPTH);
+
+    listing[0].parent = "Home".into();
+    listing.push(holder("Home", "", "Home"));
+    cmd::account::apply_sync(&mut s, SyncResult { account: a, listed: listing, listed_all: true, ..Default::default() }).unwrap();
+    assert_eq!(s.mailbox.folder_path(id), "Home/Finances");
+    assert_eq!(s.mailbox.subtree(id), before);
+    assert!(s.mailbox.subtree(id).iter().all(|&child| s.mailbox.depth(child) <= 3));
+    let home = s.mailbox.folder(s.mailbox.folder(id).unwrap().parent.unwrap()).unwrap();
+    assert!(home.holds_only && !home.unlisted);
+
+    let mut deepest = None;
+    for level in 1..mailcraft_model::MAX_FOLDER_DEPTH {
+        deepest = Some(s.mailbox.add_folder(a, deepest, &format!("Level {level}")).unwrap());
+    }
+    assert!(s.mailbox.move_folder(id, deepest).unwrap_err().to_string().contains("nested too deeply"));
+    assert_eq!(s.mailbox.folder_path(id), "Home/Finances");
+}
+
+#[test]
+fn a_deleted_gmail_label_with_cached_mail_stays_unlisted_under_its_name() {
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let added = s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.gmail.com"}})).unwrap();
+    let a = added["id"].as_u64().unwrap();
+    let parent = listed("Home", FolderKind::Custom, "", "Home");
+    let child = listed("Home/Finances", FolderKind::Custom, "Home", "Finances");
+    let listed = vec![parent.clone(), child.clone()];
+    let folders = vec![FolderDelta { new: vec![sent_copy(1)], uid_seen: 1, ..delta("Home", FolderKind::Custom) }];
+    cmd::account::apply_sync(&mut s, SyncResult { account: a, listed, listed_all: true, folders, ..Default::default() }).unwrap();
+    let id = s.mailbox.folders.iter().find(|f| f.account == a && f.remote == "Home").unwrap().id;
+    let mail = s.mailbox.messages_in(id).next().unwrap().id;
+
+    let only_child = vec![holder("Home", "", "Home"), child.clone()];
+    for listed_all in [true, false, true] {
+        cmd::account::apply_sync(&mut s, SyncResult { account: a, listed: only_child.clone(), listed_all, ..Default::default() }).unwrap();
+        let home = s.mailbox.folder(id).unwrap();
+        assert!(home.unlisted && !home.holds_only);
+        assert_eq!(s.mailbox.message(mail).unwrap().folder, id);
+        let leaf = s.mailbox.folders.iter().find(|f| f.account == a && f.remote == "Home/Finances").unwrap();
+        assert_eq!(leaf.parent, Some(id));
+        assert!(!leaf.unlisted);
+    }
+
+    cmd::account::apply_sync(&mut s, SyncResult { account: a, listed: vec![parent, child], listed_all: true, ..Default::default() }).unwrap();
+    assert!(!s.mailbox.folder(id).unwrap().unlisted);
+}

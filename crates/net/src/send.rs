@@ -184,9 +184,11 @@ pub(crate) fn open_smtp_configured<'a>(
 /// Greet the server as `name`. A server that refuses a name for the account's own domain
 /// ("550 Bad HELO - Host impersonating domain name", #2632) is greeted with [`CLIENT_LITERAL`]
 /// instead, which names nothing; the refusal it gave first is what the owner sees if that fails too.
+/// Only a refusal for good (5xx): after a "later" (4xx) the mail waits, since a server that takes
+/// the literal may throw away what comes after it (#1885).
 fn greet<S: std::io::Read + std::io::Write>(smtp: &mut Smtp<S>, name: &str) -> Result<mailcraft_proto::smtp::Extensions, ProtoError> {
     match smtp.hello(name) {
-        Err(first @ ProtoError::Rejected(_)) if name != CLIENT_LITERAL => smtp.hello(CLIENT_LITERAL).map_err(|_| first),
+        Err(first @ ProtoError::Rejected(_)) if name != CLIENT_LITERAL && smtp.refused_for_good() => smtp.hello(CLIENT_LITERAL).map_err(|_| first),
         other => other,
     }
 }

@@ -8,6 +8,50 @@ use proptest::prelude::*;
 
 use super::*;
 
+#[test]
+fn html_signature_parts_keep_only_visible_raster_images_and_strip_active_content() {
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let html = format!(
+        "<script>alert(1)</script><p style=\"color:#35559A\">Avery</p>\
+         <img src=\"{png}\" width=\"179\" height=\"38\" onerror=\"alert(2)\">\
+         <img src=\"{png}\" hidden><img src=\"{png}\" width=\"1\">\
+         <img src=\"data:image/svg+xml;base64,PHN2Zy8+\">\
+         <img src=\"data:image/png;base64,bm90IGEgcGljdHVyZQ==\">\
+         <img src=\"file:///signature.png\"><img src=\"signature.png\">"
+    );
+    let (html, pictures) = html_signature_parts(&html, &|n| format!("sig-{n}.html@example.invalid"));
+    assert_eq!(pictures.len(), 1);
+    assert!(pictures[0].inline);
+    assert_eq!(pictures[0].data.as_slice(), b"\x89PNG\r\n\x1a\n");
+    assert_eq!(pictures[0].mime, "image/png");
+    assert!(html.contains("src=\"cid:sig-1.html@example.invalid\""));
+    assert!(html.contains("color:#35559A") && html.contains("width=\"179\"") && html.contains("height=\"38\""));
+    for gone in ["data:", "script", "alert", "onerror", "file:", "signature.png"] {
+        assert!(!html.contains(gone), "{gone} in {html}");
+    }
+}
+
+#[test]
+fn html_signature_parts_drop_orphaned_pictures_and_obey_the_image_count_limit() {
+    let image = "<img src=\"data:image/png;base64,iVBORw0KGgo=\">";
+    let (html, pictures) = html_signature_parts(&format!("{image}<body><p>Avery</p></body>"), &|n| format!("p{n}"));
+    assert!(pictures.is_empty(), "a picture discarded before body must not be attached: {html}");
+    let (html, pictures) = html_signature_parts(&image.repeat(mailcraft_html::MAX_DATA_PICTURES + 1), &|n| format!("p{n}"));
+    assert_eq!(pictures.len(), mailcraft_html::MAX_DATA_PICTURES);
+    assert_eq!(html.matches("src=\"cid:").count(), pictures.len());
+}
+
+#[test]
+fn html_signature_parts_detect_the_attachment_type_from_its_bytes() {
+    // The address says PNG, but the bytes are a JPEG or WebP: the MIME part must say so.
+    for (data, mime, extension) in [("/9j/4AAA", "image/jpeg", "jpg"), ("UklGRgAAAABXRUJQVlA4IA==", "image/webp", "webp")] {
+        let (html, pictures) = html_signature_parts(&format!("<img src=\"data:image/png;base64,{data}\">"), &|_| "p1".into());
+        assert_eq!(pictures.len(), 1, "{html}");
+        assert_eq!(pictures[0].mime, mime);
+        assert!(pictures[0].name.ends_with(extension));
+    }
+}
+
 /// Every tag in `html` is one the set writes, with only the attributes it writes, and no `<`
 /// stands alone in text. The whole check of "nothing outside the set".
 fn assert_in_set(html: &str) {

@@ -50,6 +50,10 @@ impl Rig {
             password: PASSWORD.into(),
             can_move: true,
             uidplus: true,
+            // Whose each folder is comes from the server's namespaces: without them, nothing is
+            // known to be the account's own, and nothing is settled.
+            namespace: Some((String::new(), "/".into())),
+            namespace_others: "((\"shared/\" \"/\")) NIL".into(),
             mailboxes: vec![
                 mailbox("INBOX", 11, vec![message(1, "Hello")]),
                 mailbox("Home", 12, Vec::new()),

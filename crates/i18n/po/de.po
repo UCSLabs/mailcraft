@@ -218,7 +218,7 @@ msgid "(no recipients)"
 msgstr "(keine Empfänger)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr "(kein Betreff)"
 
@@ -2334,6 +2334,12 @@ msgstr "Bitten Sie um die Berechtigung, Ihre To-Do-Listen und Aufgaben zu lesen 
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "Um Erlaubnis bitten, freigegebene Postfächer zu lesen und aus ihnen zu senden und die für Sie freigegebenen Kalender zu lesen: Die Seite von Microsoft öffnet sich in Ihrem Browser. Ohne sie wird nichts davon gelesen oder gesendet."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "Um Erlaubnis bitten, die Mail dieses Kontos über den Mailserver von Outlook.com zu senden: Die Seite von Microsoft öffnet sich im Browser. Ohne sie wartet die Mail im Postausgang."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4537,6 +4543,18 @@ msgstr "Konnte nicht überprüft werden"
 msgid "Couldn't check for new mail"
 msgstr "Neue E-Mails konnten nicht abgerufen werden"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "Es ließ sich nicht bestätigen, dass der Server eine Kopie von „{subject}“ hat, und es wird nicht erneut versucht: Die Nachricht bleibt hier."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "Es ließ sich nicht bestätigen, dass der Server eine Kopie von „{subject}“ in „Gesendete Elemente“ behalten hat; falls ja, wird sie dort angezeigt. Es wird nicht erneut versucht."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4568,7 +4586,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Es konnte nicht festgestellt werden, ob eine neue Version verfügbar ist: {why}."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Eine Kopie von „{subject}“ konnte nicht auf dem Server behalten werden: {error}"
@@ -4726,6 +4744,12 @@ msgstr "E-Mails konnten nicht gesendet werden"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "E-Mails konnten nicht gesendet werden: Das Konto hat keinen Postausgangsserver"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "Senden über den Mailserver von Outlook.com nicht möglich"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -9825,6 +9849,36 @@ msgstr "Offline verfügbare E-Mails"
 msgid "Mail to keep offline:"
 msgstr "Offline verfügbare E-Mails:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "Mail wartet vorerst im Postausgang: {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "Mail wartet im Postausgang: Zum Senden ist Ihre Erlaubnis nötig. Datei › Informationen › Erneut fragen"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "Mail wartet auf den Versand: Ihr Entwurf auf dem Server wurde nicht gefunden"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "Mail wartet auf den Versand: Für diesen Durchlauf gibt es keine Erlaubnis, sie über den Mailserver von Outlook.com zu senden"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "Mail ging ohne Übermittlungsbestätigung: Der Mailserver von Outlook.com bietet keine an"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -10624,6 +10678,18 @@ msgstr "Microsoft-Anwendungs-ID"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft hat keine gültige E-Mail-Autorisierung für dieses Konto zurückgegeben"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft hat MailCraft nicht erlaubt, die Mail dieses Kontos zu senden: Sie wartet im Postausgang"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft erlaubt MailCraft nicht, dieses Postfach mit Outlook abzugleichen"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -16410,6 +16476,12 @@ msgstr "Später senden…"
 msgid "Send Local Tasks to To Do"
 msgstr "Lokale Aufgaben an To Do senden"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "Mail senden"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -16769,6 +16841,18 @@ msgid "Sending in {n} s"
 msgstr "Senden in {n} s"
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "Mail senden: Ihre Erlaubnis wird erfragt…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "Mail senden: wartet auf Ihre Erlaubnis"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "Sending the report…"
 msgstr "Bericht wird gesendet…"
@@ -16842,8 +16926,9 @@ msgstr "Gesendete Elemente"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
+#, fuzzy
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Wird wie geschrieben gesendet, ohne ausführbare oder nachverfolgende Inhalte. Bis zu 32 eingebettete PNG-, JPEG-, GIF- oder WebP-Bilder werden eingefügt; weitere oder nicht unterstützte Bilder werden weggelassen. Die Programme der Empfänger entscheiden, ob Bilder aus dem Web geladen werden. Wird die Signatur als Text bearbeitet, wird stattdessen eine vereinfachte Kopie gesendet."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -20386,6 +20471,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "Dieselbe Seite bittet darum, freigegebene Postfächer, auf die Sie Zugriff haben, zu lesen und aus ihnen zu senden und die für Sie freigegebenen Kalender zu lesen, damit MailCraft nicht noch einmal fragen muss."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "Dieselbe Seite bittet darum, Ihre Mail über den Mailserver von Outlook.com zu senden, über den Microsoft sie zustellt."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
 msgstr "Die Suche nach Ihrem Exchange-Server fordert dazu auf, mit einer Adresse in einer anderen Domäne, {host}, erneut zu beginnen."
@@ -21758,8 +21849,8 @@ msgstr "Dieser Ordner"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Dieser Ordner enthält nur Ordner anderer Personen: E-Mails und neue Ordner kommen in die Ordner darin"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Dieser Ordner gruppiert nur andere Ordner. Legen Sie E-Mails und neue Ordner in einem seiner Unterordner ab."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -22573,6 +22664,18 @@ msgstr ""
 "Um aus den freigegebenen Postfächern, die Sie mit {address} öffnen, zu lesen und zu senden und die für Sie freigegebenen Kalender anzuzeigen, braucht MailCraft Ihre Erlaubnis. Die Seite von Microsoft öffnet sich in Ihrem Browser und fragt Sie einmal nach allem, was MailCraft nutzt und Sie noch nicht erlaubt haben.\n"
 "\n"
 "Bis Sie es erlauben, wird nichts aus diesen Postfächern und Kalendern gelesen, E-Mails und Antworten auf Besprechungen aus einem freigegebenen Postfach warten auf diesem Computer, und nichts wird stattdessen von Ihrer eigenen Adresse gesendet."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"Um die Mail von {address} zu senden, braucht MailCraft Ihre Erlaubnis, sie über den Mailserver von Outlook.com zu senden, über den Microsoft sie zustellt. Die Seite von Microsoft öffnet sich im Browser und fragt Sie einmal.\n"
+"\n"
+"Bis Sie es erlauben, wartet Ihre Mail im Postausgang, und nichts davon wird gesendet."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26190,6 +26293,12 @@ msgstr "jedes"
 msgid "on"
 msgstr "am"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "nur eine Microsoft-Anmeldung sendet auf diese Weise"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "only a message you sent can be sent again"
@@ -27406,6 +27515,12 @@ msgstr "das Onlinearchiv hat Änderungen, die den Server noch nicht erreicht hab
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "das Original ist zu groß, um es als Text zu bearbeiten"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "die ursprünglichen signierten Daten fehlen"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -30657,6 +30772,18 @@ msgstr "{phase} {time}"
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} Es wird nicht erneut versucht."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}. Es wird nicht erneut versucht."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -30919,6 +31046,13 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
+
+#, fuzzy, fuzzy
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Dieser Ordner enthält nur Ordner anderer Personen: E-Mails und neue Ordner kommen in die Ordner darin"
 
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Automatische Antworten werden auf dem Mailserver gespeichert. MailCraft kann sie derzeit nur für Konten einrichten, bei denen die Anmeldung über Microsoft erfolgt: Für IMAP gibt es keine standardisierte Möglichkeit, sie einzurichten (Sieve-Abwesenheitsantworten könnten später hinzukommen)"

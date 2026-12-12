@@ -73,7 +73,8 @@ impl Rig {
         let mut listed: Vec<ListedFolder> =
             kinds.iter().map(|(n, kind)| ListedFolder { remote: (*n).into(), name: (*n).into(), kind: *kind, ..Default::default() }).collect();
         listed.extend(names.iter().map(|n| ListedFolder { remote: (*n).into(), name: (*n).into(), ..Default::default() }));
-        let mut result = SyncResult { account: self.account, email: "ada@mail.example".into(), listed, listed_all: all, ..Default::default() };
+        let mut result =
+            SyncResult { account: self.account, email: "ada@mail.example".into(), listed, listed_all: all, read_through: true, ..Default::default() };
         change(&mut result);
         super::account::apply_sync(&mut self.s, result).unwrap()
     }
@@ -186,7 +187,15 @@ fn anything_still_owed_to_the_server_keeps_the_folder_as_it_is() {
             // A move into it, waiting to go up.
             0 => r.s.mailbox.pending.push(Pending::Move { account, message: m, from: "INBOX".into(), uid: 9, synced: None, to: r.old }),
             // A message put there from elsewhere, waiting to go up.
-            1 => r.s.mailbox.queued.push(Queued::PlaceMessage { account, message: m, marker: "x".into(), copy: false, from: None }),
+            1 => r.s.mailbox.queued.push(Queued::PlaceMessage {
+                account,
+                message: m,
+                marker: "x".into(),
+                copy: false,
+                from: None,
+                tries: 0,
+                stored: false,
+            }),
             // A copy made there, waiting to go up.
             2 => r.s.mailbox.queued.push(Queued::CopyMessage { account, id: "x".into(), to: "Old".into(), copy: m, marker: "x".into() }),
             // Being moved out of its account.
@@ -510,7 +519,7 @@ fn a_snoozed_message_has_no_copy_to_go_to() {
     let f = r.s.mailbox.folder_mut(r.old).unwrap();
     (f.unlisted, f.unlisted_runs) = (true, 2);
     let (said, changed) = super::gone_folders::settle(&mut r.s.mailbox, r.account, mailcraft_i18n::Lang::English);
-    assert!(changed && r.kept_here(), "{said:?}");
+    assert!(changed.is_some() && r.kept_here(), "{said:?}");
     assert!(r.s.mailbox.message(m).is_some());
 }
 
@@ -559,7 +568,7 @@ fn the_listing_and_the_last_piece_of_a_run_may_come_apart() {
     r.server_mail(r.new, 5, "a");
     let account = r.account;
     let piece = |listing: bool| {
-        let mut result = SyncResult { account, email: "ada@mail.example".into(), partial: listing, ..Default::default() };
+        let mut result = SyncResult { account, email: "ada@mail.example".into(), partial: listing, read_through: !listing, ..Default::default() };
         if listing {
             let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted), ("Spam", FolderKind::Junk)];
             result.listed =
@@ -749,6 +758,113 @@ fn a_gmail_category_changed_here_and_not_sent_has_no_copy() {
     let m = r.server_mail(r.old, 1, "a");
     r.s.mailbox.message_mut(m).unwrap().gmail_category = Some(mailcraft_model::GmailCategory::ALL[1]);
     r.server_mail(r.new, 5, "a");
+    r.gone_twice();
+    assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
+}
+
+#[test]
+fn a_run_that_didnt_read_the_folders_settles_nothing() {
+    // A run that only told the server what changed here lists the folders and reads none.
+    let mut r = rig();
+    r.server_mail(r.old, 1, "a");
+    r.server_mail(r.new, 5, "a");
+    for _ in 0..3 {
+        r.listing_with(&[], true, |result| result.read_through = false);
+    }
+    assert!(r.untouched());
+}
+
+#[test]
+fn a_reading_that_wasnt_taken_in_settles_nothing() {
+    use super::account::{SyncTotals, apply_sync_part};
+    let mut r = rig();
+    r.server_mail(r.old, 1, "a");
+    r.server_mail(r.new, 5, "a");
+    r.listing(&[], true);
+    let (account, new) = (r.account, r.new);
+    let delta = |id: Id, complete: bool| mailcraft_model::sync::FolderDelta { id: Some(id), remote: "New".into(), complete, ..Default::default() };
+    // `New` read in part, then to its end against a folder that is gone by now: not taken in.
+    let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted), ("Spam", FolderKind::Junk)];
+    let listed = kinds.iter().map(|(n, kind)| ListedFolder { remote: (*n).into(), name: (*n).into(), kind: *kind, ..Default::default() }).collect();
+    let mut totals = SyncTotals::default();
+    let first = SyncResult { account, listed, listed_all: true, partial: true, folders: vec![delta(new, false)], ..Default::default() };
+    apply_sync_part(&mut r.s, &mut totals, first).unwrap();
+    let last = SyncResult { account, read_through: true, folders: vec![delta(987_654, true)], ..Default::default() };
+    apply_sync_part(&mut r.s, &mut totals, last).unwrap();
+    assert!(r.untouched());
+}
+
+#[test]
+fn what_settling_says_is_no_failure_of_the_run() {
+    use super::account::{SyncTotals, apply_sync_part};
+    let mut r = rig();
+    r.listing(&[], true);
+    let mut totals = SyncTotals::default();
+    let kinds = [("INBOX", FolderKind::Inbox), ("New", FolderKind::Custom), ("Trash", FolderKind::Deleted), ("Spam", FolderKind::Junk)];
+    let listed = kinds.iter().map(|(n, kind)| ListedFolder { remote: (*n).into(), name: (*n).into(), kind: *kind, ..Default::default() }).collect();
+    let mut listed = SyncResult { account: r.account, listed, listed_all: true, read_through: true, ..Default::default() };
+    apply_sync_part(&mut r.s, &mut totals, listed.clone()).unwrap();
+    assert!(r.s.mailbox.folder(r.old).is_none());
+    assert!(!totals.errors.is_empty() && !totals.failed(), "{:?}", totals.errors);
+    // A problem of the run's own is one.
+    let mut totals = SyncTotals::default();
+    listed.errors.push("Couldn't read \"New\"".into());
+    apply_sync_part(&mut r.s, &mut totals, listed).unwrap();
+    assert!(totals.failed());
+}
+
+#[test]
+fn a_folder_a_waiting_placing_may_put_its_message_back_in_stays() {
+    let mut r = rig();
+    let m = r.server_mail(r.new, 9, "elsewhere");
+    let (account, old) = (r.account, r.old);
+    r.s.mailbox.queued.push(Queued::PlaceMessage { account, message: m, marker: "x".into(), copy: false, from: Some(old), tries: 0, stored: false });
+    r.gone_twice();
+    assert!(r.untouched());
+}
+
+#[test]
+fn a_reply_being_written_answers_the_copy() {
+    let mut r = rig();
+    let old_mail = r.server_mail(r.old, 1, "a");
+    let also = r.server_mail(r.old, 2, "b");
+    let copy = r.server_mail(r.new, 5, "a");
+    let also_copy = r.server_mail(r.new, 6, "b");
+    let writing = crate::session::Compose { source: Some(old_mail), also: vec![also], ..Default::default() };
+    r.s.compose = Some(writing.clone());
+    r.s.composing.push(writing);
+    r.gone_twice();
+    assert!(r.s.mailbox.folder(r.old).is_none());
+    for c in r.s.compose.iter().chain(&r.s.composing) {
+        assert_eq!((c.source, c.also.clone()), (Some(copy), vec![also_copy]));
+    }
+}
+
+#[test]
+fn a_copy_that_only_starts_the_same_is_none() {
+    // A whole message here, and only a preview of the other: what comes after it is unknown.
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    r.s.mailbox.message_mut(m).unwrap().body.text = "Pay 10 now".into();
+    let c = r.server_mail(r.new, 5, "a");
+    let c = r.s.mailbox.message_mut(c).unwrap();
+    (c.body.text, c.unfetched) = ("Pay 10 now".into(), true);
+    r.gone_twice();
+    assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
+    // As long and not the same.
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    r.s.mailbox.message_mut(m).unwrap().body.text = "Pay 10".into();
+    let c = r.server_mail(r.new, 5, "a");
+    r.s.mailbox.message_mut(c).unwrap().body.text = "Pay 90".into();
+    r.gone_twice();
+    assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
+    // An attachment as long and not the same.
+    let mut r = rig();
+    let m = r.server_mail(r.old, 1, "a");
+    r.s.mailbox.message_mut(m).unwrap().attachments = vec![Attachment::new("a.txt", "text/plain", b"one".to_vec())];
+    let c = r.server_mail(r.new, 5, "a");
+    r.s.mailbox.message_mut(c).unwrap().attachments = vec![Attachment::new("a.txt", "text/plain", b"two".to_vec())];
     r.gone_twice();
     assert!(r.kept_here() && r.s.mailbox.message(m).is_some());
 }

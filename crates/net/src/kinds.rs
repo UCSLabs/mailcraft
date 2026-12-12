@@ -65,17 +65,19 @@ pub(crate) fn is_inbox(mailbox: &Mailbox) -> bool {
     mailbox.raw.eq_ignore_ascii_case("INBOX")
 }
 
-/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job.
-const JOBS: [(&str, FolderKind); 5] = [
+/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job;
+/// `\Spam` is what older servers wrote for junk before RFC 6154 named it `\Junk`.
+const JOBS: [(&str, FolderKind); 6] = [
     ("\\Sent", FolderKind::Sent),
     ("\\Drafts", FolderKind::Drafts),
     ("\\Trash", FolderKind::Deleted),
     ("\\Junk", FolderKind::Junk),
+    ("\\Spam", FolderKind::Junk),
     ("\\Archive", FolderKind::Archive),
 ];
 
 /// The kind the server says the mailbox is.
-fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
+pub(crate) fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
     JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
 }
 

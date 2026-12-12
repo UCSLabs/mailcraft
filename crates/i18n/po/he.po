@@ -226,7 +226,7 @@ msgid "(no recipients)"
 msgstr "(ללא נמענים)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(ללא נושא)"
@@ -2436,6 +2436,12 @@ msgstr "בקשת הרשאה לקריאה ולשינוי של רשימות המש
 #, fuzzy
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
 msgstr "בקשת הרשאה לקרוא תיבות דואר משותפות ולשלוח מהן ולקרוא את לוחות השנה המשותפים: הדף של Microsoft ייפתח בדפדפן. בלעדיה, דבר מהם לא נקרא או נשלח."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "בקשת הרשאה לשלוח את הדואר של חשבון זה דרך שרת הדואר של Outlook.com: הדף של Microsoft נפתח בדפדפן. בלעדיה הדואר ממתין ב'דואר יוצא'."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4749,6 +4755,18 @@ msgstr "לא ניתן היה לבדוק"
 msgid "Couldn't check for new mail"
 msgstr "לא ניתן לבדוק אם התקבל דואר חדש"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "לא ניתן היה לאשר שבשרת יש עותק של '{subject}', ולא ייעשה ניסיון נוסף: ההודעה נשארת כאן."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "לא ניתן היה לאשר שהשרת שמר עותק של '{subject}' ב'פריטים שנשלחו'; אם כן, הוא יופיע שם. לא יתבצע ניסיון נוסף."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4780,7 +4798,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "לא ניתן לבדוק אם זמינה גרסה חדשה: {why}."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בשרת: {error}"
@@ -4940,6 +4958,12 @@ msgstr "לא ניתן לשלוח דואר"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "לא ניתן לשלוח דואר: לא הוגדר לחשבון שרת דואר יוצא"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "לא ניתן לשלוח דרך שרת הדואר של Outlook.com"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -10373,6 +10397,36 @@ msgstr "דואר לשמירה במצב לא מקוון"
 msgid "Mail to keep offline:"
 msgstr "דואר לשמירה במצב לא מקוון:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "הדואר ממתין לעת עתה ב'דואר יוצא': {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "הדואר ממתין ב'דואר יוצא': שליחתו דורשת את הרשאתך. קובץ › מידע › שאל שוב"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "הדואר ממתין לשליחה: הטיוטה שלו בשרת לא נמצאה"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "הדואר ממתין לשליחה: הפעם אין הרשאה לשלוח אותו דרך שרת הדואר של Outlook.com"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "הדואר נשלח ללא אישור מסירה: שרת הדואר של Outlook.com אינו מציע אותם"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -11220,6 +11274,18 @@ msgstr "מזהה יישום של Microsoft"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "Microsoft לא החזירה הרשאת דואר תקפה לחשבון זה"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "Microsoft לא אפשרה ל-MailCraft לשלוח את הדואר של חשבון זה: הוא ממתין ב'דואר יוצא'"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "Microsoft לא מאפשרת ל-MailCraft לסנכרן תיבת דואר זו עם Outlook"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -17315,6 +17381,12 @@ msgstr "שליחה מאוחרת…"
 msgid "Send Local Tasks to To Do"
 msgstr "שליחת משימות מקומיות אל To Do"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "שליחת דואר"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17692,6 +17764,18 @@ msgid "Sending in {n} s"
 msgstr "נשלח בעוד {n} שנ׳"
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "שליחת דואר: מבקש את הרשאתך…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "שליחת דואר: ממתין להרשאתך"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Sending the report…"
@@ -17768,8 +17852,8 @@ msgstr "פריטים שנשלחו"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "החתימה נשלחת כפי שנכתבה, ללא רכיבים פעילים או מעקב. התמונות מגיעות מכתובות האינטרנט שלהן, ותוכנת הדוא״ל של הנמען קובעת אם לטעון אותן. בזמן כתיבת הודעה מוצג עותק פשוט יותר של החתימה; אם תערכו אותו בהודעה, העותק הערוך הוא שיישלח."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "נשלחת כפי שנכתבה, ללא תוכן שמריץ קוד או מבצע מעקב. נכללות עד 32 תמונות PNG, JPEG, GIF או WebP מוטמעות; תמונות נוספות או לא נתמכות מושמטות. התוכנות של הנמענים מחליטות אם לטעון תמונות מהאינטרנט. עריכת החתימה כטקסט שולחת במקומה עותק פשוט יותר."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -21494,6 +21578,12 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr "אותו הדף מבקש הרשאה לקרוא ולשלוח מתיבות הדואר המשותפות שיש אליהן גישה ולקרוא את לוחות השנה המשותפים, כדי ש־MailCraft לא יצטרך לשאול שוב."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "אותו דף מבקש לשלוח את הדואר שלך דרך שרת הדואר של Outlook.com, שבו Microsoft מוסרת אותו."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
@@ -22946,8 +23036,8 @@ msgstr "תיקייה זו"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "תיקייה זו מכילה רק תיקיות של אנשים אחרים: דואר ותיקיות חדשות נכנסים לתיקיות שבתוכה"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "תיקייה זו משמשת רק לקיבוץ תיקיות אחרות. יש להכניס דואר ותיקיות חדשות לאחת מתיקיות המשנה שלה."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23796,6 +23886,18 @@ msgstr ""
 "כדי לקרוא ולשלוח מתיבות הדואר המשותפות הנפתחות באמצעות {address}, וכדי להציג את לוחות השנה המשותפים, נדרשת ל־MailCraft הרשאה. הדף של Microsoft ייפתח בדפדפן כדי לבקש פעם אחת אישור לכל מה ש־MailCraft משתמש בו ועדיין לא אושר.\n"
 "\n"
 "עד למתן האישור, דבר מתיבות דואר ומלוחות שנה אלה אינו נקרא, הודעות ותשובות לפגישות מתיבת דואר משותפת ממתינות במחשב זה, ודבר אינו נשלח מהכתובת הראשית במקומן."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"כדי לשלוח את הדואר של {address}, MailCraft זקוק להרשאתך לשלוח אותו דרך שרת הדואר של Outlook.com, שבו Microsoft מוסרת אותו. הדף של Microsoft נפתח בדפדפן כדי לשאול אותך, פעם אחת.\n"
+"\n"
+"עד שתאשר, הדואר שלך ממתין ב'דואר יוצא' ושום דבר ממנו לא נשלח."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -27580,6 +27682,12 @@ msgstr "בכל"
 msgid "on"
 msgstr "בתאריך"
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "רק כניסה של Microsoft שולחת כך"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -28843,6 +28951,12 @@ msgstr "בארכיון המקוון יש שינויים שטרם הגיעו לש
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "המקור גדול מדי מכדי לערוך אותו כטקסט"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "הבתים המקוריים החתומים חסרים"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -32234,6 +32348,18 @@ msgstr "{phase} · משך: {time}"
 msgid "{phase}: {detail}"
 msgstr "{phase} — פרטים: {detail}"
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} לא ייעשה ניסיון נוסף."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}. לא ייעשה ניסיון נוסף."
+
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
@@ -32511,6 +32637,13 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "החתימה נשלחת כפי שנכתבה, ללא רכיבים פעילים או מעקב. התמונות מגיעות מכתובות האינטרנט שלהן, ותוכנת הדוא״ל של הנמען קובעת אם לטעון אותן. בזמן כתיבת הודעה מוצג עותק פשוט יותר של החתימה; אם תערכו אותו בהודעה, העותק הערוך הוא שיישלח."
+
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "תיקייה זו מכילה רק תיקיות של אנשים אחרים: דואר ותיקיות חדשות נכנסים לתיקיות שבתוכה"
+
+#, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "תשובות אוטומטיות נשמרות בשרת הדואר, ונכון לעכשיו MailCraft יכול להגדיר אותן רק לחשבונות שמתחברים באמצעות Microsoft: ל-IMAP אין דרך תקנית להגדיר אותן (תמיכה בתשובות היעדרות של Sieve עשויה להתווסף בהמשך)"
 
@@ -32548,6 +32681,7 @@ msgstr "−שורות"
 #~ msgstr[0] "הדפסת עמוד {n} במדפסת {printer}. רק העמוד הראשון מודפס: השאר מושמט"
 #~ msgstr[1] "הדפסת {n} עמודים במדפסת {printer}. רק {n} העמודים הראשונים מודפסים: השאר מושמט"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "היו גם טקסט וקבצים שלא הוצפנו ושאף אחד לא חתם עליהם. הם לא מוצגים כאן."
 

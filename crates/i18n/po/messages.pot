@@ -189,7 +189,7 @@ msgid "(no recipients)"
 msgstr ""
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr ""
 
@@ -2023,6 +2023,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 msgid "Ask for permission to read and send from shared mailboxes and to read the calendars shared with you: Microsoft's page opens in your browser. Without it, nothing of them is read or sent."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
 msgstr ""
 
 #. interface
@@ -3944,6 +3949,16 @@ msgstr ""
 msgid "Couldn't check for new mail"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 msgid "Couldn't delete messages from \"{name}\""
@@ -3970,7 +3985,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr ""
 
@@ -4102,6 +4117,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "Couldn't send mail: the account has no outgoing server"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+msgid "Couldn't send through Outlook.com's mail server"
 msgstr ""
 
 #. interface
@@ -8604,6 +8624,31 @@ msgstr ""
 msgid "Mail to keep offline:"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 msgid "Mail, accounts and sign-ins on this phone"
@@ -9304,6 +9349,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/server_search.rs
 msgid "Microsoft did not return valid mail authorization for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
 msgstr ""
 
 #. android
@@ -14345,6 +14400,11 @@ msgstr ""
 msgid "Send Local Tasks to To Do"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Send Mail"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -14657,6 +14717,16 @@ msgid "Sending in {n} s"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Sending mail: asking for your permission…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Sending mail: waiting for your permission"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "Sending the report…"
 msgstr ""
@@ -14720,7 +14790,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
 msgstr ""
 
 #. name
@@ -17815,6 +17885,11 @@ msgid "The same page asks to read and send from the shared mailboxes you have ac
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 msgid "The search for your Exchange server asks to start again with an address in another domain, {host}."
 msgstr ""
@@ -19029,7 +19104,7 @@ msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
 msgstr ""
 
 #. interface
@@ -19723,6 +19798,14 @@ msgid ""
 "To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n"
 "\n"
 "Until you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
 msgstr ""
 
 #. interface
@@ -22877,6 +22960,11 @@ msgstr ""
 msgid "on"
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+msgid "only a Microsoft sign-in sends this way"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 msgid "only a message you sent can be sent again"
@@ -23929,6 +24017,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/quote_edit.rs
 msgid "the original is too large to edit as text"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "the original signed bytes are missing"
 msgstr ""
 
 #. what a command says
@@ -26804,6 +26897,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{phase}: {detail}"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "{problem} It won't be tried again."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "{problem}. It won't be tried again."
 msgstr ""
 
 #. interface

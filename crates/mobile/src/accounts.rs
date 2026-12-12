@@ -524,7 +524,8 @@ impl Core {
             // (The page of a phone's sign-in asks for nothing of the to-dos, the rules, the automatic
             // replies and the categories: the to-dos are asked for by themselves, and the rest the
             // phone doesn't keep in step, #661.)
-            Some(o) => self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail)),
+            // (A personal account's page asks for sending over SMTP too, #2603.)
+            Some(o) => self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail).for_hint(&o, &hint, Resource::GraphMail)),
             None => return Ok(Err(failed("this build of MailCraft has no Microsoft sign-in set up"))),
         };
         let page = self.page(endpoints, hint, Why::Account, place.cancel_flag()).await;
