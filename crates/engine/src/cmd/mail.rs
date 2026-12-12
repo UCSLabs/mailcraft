@@ -1186,7 +1186,7 @@ fn save_attachment(s: &mut Session, v: &Value) -> CmdResult {
     // A message can name its attachment anything: the name is made safe as for opening it.
     let name = crate::opening::save_name(&a.name);
     // The file's bytes, from where the mailbox keeps them when they aren't in memory.
-    let bytes = s.content(id, crate::Part::Attachment(index))?;
+    let bytes = s.read_attachment(id, index)?;
     // (Marked as from the Internet where it is written, as everything from mail is.)
     deliver(v, &name, bytes.as_ref().clone())
 }

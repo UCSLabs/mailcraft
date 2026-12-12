@@ -18,8 +18,9 @@
 //!
 //! An HTML signature also keeps the owner's own HTML ([`Signature::html`]), at most [`MAX_HTML`]
 //! bytes, as they wrote it: it is cleaned when a message goes out, never here. Its text is then a
-//! stand-in, what a message being written shows of it. It has no pictures of its own: those it
-//! shows are on the web, and the recipient's program decides whether to load them.
+//! stand-in, what a message being written shows of it. Pictures embedded in the HTML as `data:`
+//! are carried as inline message parts when it is cleaned; pictures on the web stay as links,
+//! and the recipient's program decides whether to load them.
 
 use std::sync::Arc;
 

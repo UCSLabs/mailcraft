@@ -689,6 +689,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         thread: mailcraft_model::sync::thread_id(text(value, "conversationId")),
         thread_asked: false,
         thread_tries: 0,
+        refused_move: None,
     };
     Some(Entry::Message(Box::new(GraphMessage {
         server,
