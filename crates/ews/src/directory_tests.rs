@@ -452,3 +452,107 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
 }
+
+/// A dictionary member the contact leaves empty — a key no entry takes, a value that cleans to
+/// nothing, or one part of an address that is there — is cleared with a `DeleteItemField` on its
+/// indexed field URI, never written as an empty value through a `SetItemField`, which a strict
+/// server may refuse (#2301). What the contact has stays a `SetItemField` with its value.
+#[test]
+fn an_empty_dictionary_member_is_deleted_not_written_empty() {
+    let deleted =
+        |uri: &str, key: &str| format!(r#"<t:DeleteItemField><t:IndexedFieldURI FieldURI="{uri}" FieldIndex="{key}"/></t:DeleteItemField>"#);
+    let set = |uri: &str, key: &str, holder: &str| {
+        format!(r#"<t:SetItemField><t:IndexedFieldURI FieldURI="{uri}" FieldIndex="{key}"/><t:Contact>{holder}</t:Contact></t:SetItemField>"#)
+    };
+    let fields = [ContactField::Emails, ContactField::Phones, ContactField::Addresses].into_iter().collect();
+    let contact = RemoteContact {
+        display_name: "Grace Hopper".into(),
+        // The home e-mail and number are only a control character: each takes a key, but its
+        // value cleans to nothing.
+        emails: vec![Labeled::new("work", "grace@navy.example"), Labeled::new("home", "\u{7}")],
+        phones: vec![Labeled::new("business", "+1 555 0101"), Labeled::new("home", "\u{7}")],
+        addresses: vec![
+            PostalAddress {
+                label: "business".into(),
+                street: "1 Navy Yard".into(),
+                city: "Washington".into(),
+                region: " ".into(),
+                postal_code: "\n".into(),
+                ..Default::default()
+            },
+            // A home address with no part filled in.
+            PostalAddress { label: "home".into(), ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    // What the contact has is written, with its value.
+    assert!(
+        written.contains(&set(
+            "contacts:EmailAddress",
+            "EmailAddress1",
+            r#"<t:EmailAddresses><t:Entry Key="EmailAddress1">grace@navy.example</t:Entry></t:EmailAddresses>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhoneNumber",
+            "BusinessPhone",
+            r#"<t:PhoneNumbers><t:Entry Key="BusinessPhone">+1 555 0101</t:Entry></t:PhoneNumbers>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhysicalAddress:Street",
+            "Business",
+            r#"<t:PhysicalAddresses><t:Entry Key="Business"><t:Street>1 Navy Yard</t:Street></t:Entry></t:PhysicalAddresses>"#
+        )),
+        "{written}"
+    );
+    assert!(
+        written.contains(&set(
+            "contacts:PhysicalAddress:City",
+            "Business",
+            r#"<t:PhysicalAddresses><t:Entry Key="Business"><t:City>Washington</t:City></t:Entry></t:PhysicalAddresses>"#
+        )),
+        "{written}"
+    );
+    // Every other key is deleted: the keys nothing takes, the home e-mail's and number's, and the
+    // five of the empty home address.
+    for key in EMAIL_KEYS.iter().filter(|key| **key != "EmailAddress1") {
+        assert!(written.contains(&deleted("contacts:EmailAddress", key)), "{key}: {written}");
+    }
+    for key in PHONE_KEYS.iter().filter(|key| **key != "BusinessPhone") {
+        assert!(written.contains(&deleted("contacts:PhoneNumber", key)), "{key}: {written}");
+    }
+    for key in ADDRESS_KEYS.iter().filter(|key| **key != "Business") {
+        for (uri, _) in ADDRESS_PARTS {
+            assert!(written.contains(&deleted(uri, key)), "{key} {uri}: {written}");
+        }
+    }
+    // The parts the business address leaves empty (a blank state and a postal code that is only a
+    // line break among them) are deleted too.
+    for uri in ["contacts:PhysicalAddress:State", "contacts:PhysicalAddress:PostalCode", "contacts:PhysicalAddress:Country"] {
+        assert!(written.contains(&deleted(uri, "Business")), "{uri}: {written}");
+    }
+    // Nothing else: the four values above are the only ones set, so none is set empty.
+    assert_eq!(written.matches("<t:SetItemField>").count(), 4, "{written}");
+    assert_eq!(
+        written.matches("<t:DeleteItemField>").count(),
+        (EMAIL_KEYS.len() - 1) + (PHONE_KEYS.len() - 1) + (ADDRESS_KEYS.len() - 1) * ADDRESS_PARTS.len() + 3,
+        "{written}"
+    );
+
+    // A contact left with no address, number or e-mail: every key is deleted, nothing is set.
+    let written = update_contact(&fields, &RemoteContact { display_name: "Grace Hopper".into(), ..Default::default() }, "c-1", "k-1")
+        .expect("a version is named")
+        .write();
+    assert!(!written.contains("<t:SetItemField>"), "{written}");
+    assert_eq!(
+        written.matches("<t:DeleteItemField>").count(),
+        EMAIL_KEYS.len() + PHONE_KEYS.len() + ADDRESS_KEYS.len() * ADDRESS_PARTS.len(),
+        "{written}"
+    );
+}
