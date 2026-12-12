@@ -9410,6 +9410,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr "{count} Nachrichten aus „{name}“ werden ausgelassen, weil der Download in {tries} Durchläufen fehlschlug; „Übersprungene Nachrichten erneut versuchen“ holt sie wieder"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Let me set up my account manually"

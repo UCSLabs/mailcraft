@@ -9952,6 +9952,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr "Pominięto {count} wiadomości z „{name}”, których nie udało się pobrać w {tries} przebiegach; Ponów pominięte wiadomości próbuje ich ponownie"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Let me set up my account manually"

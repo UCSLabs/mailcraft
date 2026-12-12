@@ -9916,6 +9916,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr "Se omiten {count} mensajes de «{name}» que no se pudieron descargar en {tries} ejecuciones; Reintentar mensajes omitidos los vuelve a intentar"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Let me set up my account manually"

@@ -9909,6 +9909,11 @@ msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tr
 msgstr "「{name}」の{count} 通のメッセージが{tries} 回の実行でダウンロードに失敗したため除外しています。「スキップしたメッセージを再試行」で再度試します"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Let me set up my account manually"

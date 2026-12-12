@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("file.exportMessage", "Save Message As", "File › Save As", export_message).pure().params(r#"{"id"?: number, "path"?: string} — one message as .eml"#),
         CommandSpec::new("file.print", "Print", "File › Print", print).pure().key("Mod+P").params(
-            r#"{"what"?: "messages" | "calendar" | "contacts" | "tasks" (default the module in view; with `id` or `ids` and no `what`, messages whatever is in view), "ids"?: [number] (messages, default the selected, at most 100; contacts or tasks, default what the list shows), "from"?, "to"?: "YYYY-MM-DD" (calendar, default the days in view), "style"?: "month" | "agenda" (calendar), "path"?: string, "paper"?: "a4" | "letter" (default the region's), "labels"?: {"from"?, "page"? (with {n} and {m}), …: the words of the print}} — laid out for printing, as a PDF written to `path` (without one, answered as base64 `data`), with {"pages", "messages"} (and `"truncated": true`, `"maxPages"` when the print stopped at the most pages with the rest left out). The window shows the Print dialog and prints on the printer the owner picks"#,
+            r#"{"what"?: "messages" | "calendar" | "contacts" | "tasks" (default the module in view; with `id` or `ids` and no `what`, messages whatever is in view), "ids"?: [number] (messages, default the selected, at most 100; contacts or tasks, default what the list shows), "from"?, "to"?: "YYYY-MM-DD" (calendar, default the days in view), "style"?: "month" | "agenda" (calendar), "path"?: string, "paper"?: "a4" | "letter" | "legal" | "a5" (default the region's), "labels"?: {"from"?, "page"? (with {n} and {m}), …: the words of the print}} — laid out for printing, as a PDF written to `path` (without one, answered as base64 `data`), with {"pages", "messages"} (and `"truncated": true`, `"maxPages"` when the print stopped at the most pages with the rest left out). The window shows the Print dialog and prints on the printer the owner picks"#,
         ),
         CommandSpec::new("file.saveAsPdf", "Save as PDF", "File › Save As", save_as_pdf).pure().params(
             r#"{"what"?, "ids"?, "from"?, "to"?, "style"?, "path"?, "paper"?, "labels"? as file.print} — what the module in view prints, as .pdf"#,
@@ -428,9 +428,10 @@ pub fn print_request(s: &Session, v: &Value) -> Result<crate::print::Request, cr
     };
     let paper = match p::str(v, "paper") {
         None => None,
-        Some(p) if p.eq_ignore_ascii_case("a4") => Some(mailcraft_print::Paper::A4),
-        Some(p) if p.eq_ignore_ascii_case("letter") => Some(mailcraft_print::Paper::LETTER),
-        Some(other) => return Err(bad(format!("unknown paper {other:?}; expected a4 or letter"))),
+        Some(name) => match mailcraft_print::Paper::named(name) {
+            Some(paper) => Some(paper),
+            None => return Err(bad(format!("unknown paper {name:?}; expected a4, letter, legal or a5"))),
+        },
     };
     let what = match what {
         What::Calendar { .. } => {
