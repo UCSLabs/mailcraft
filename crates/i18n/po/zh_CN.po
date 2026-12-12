@@ -2473,6 +2473,12 @@ msgstr "请求在邮件被阅读时通知我"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "请求在邮件到达收件人邮箱时通知我。JMAP 帐户尚不能请求"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "询问是否让任务、规则和设置与 Outlook 保持同步"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9653,6 +9659,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "保留发送内容的副本"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "保持同步"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12860,6 +12872,12 @@ msgid "No window shows a message file"
 msgstr "没有窗口显示邮件文件"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "否，不再询问"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12966,6 +12984,12 @@ msgstr "普通重要性"
 #, fuzzy
 msgid "Not Junk"
 msgstr "不是垃圾邮件"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "暂不"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -24934,6 +24958,12 @@ msgid "When opened"
 msgstr "打开时"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "当此账户的登录没有该权限时，MailCraft 会请求授权。关闭后不再询问；文件 › 信息 › 再次询问 仍会询问。"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26120,6 +26150,12 @@ msgstr "共享邮箱不能打开另一个共享邮箱：请指定打开它所用
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "共享邮箱没有“已暂缓”文件夹"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "共享邮箱与 Outlook 的同步方式与打开它的账户相同：请改为更改该账户的“询问是否让任务、规则和设置与 Outlook 保持同步”设置"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32396,6 +32432,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "共享邮箱的同步方式与打开它的账户相同：请更改该账户的设置"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "按原样发送，不包含可运行内容或跟踪内容。图片来自其网络地址，由收件人的程序决定是否加载。您撰写的邮件显示此签名的简化副本；如果您在邮件中编辑该副本，发送时将使用编辑后的版本。"
 

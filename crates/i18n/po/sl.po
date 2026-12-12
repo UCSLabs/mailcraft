@@ -2490,6 +2490,12 @@ msgstr "Prosi za obvestilo, ko je sporočilo prebrano"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Prosi za obvestilo, ko sporočilo doseže nabiralnik prejemnika. Račun JMAP tega še ne zahteva"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Vprašaj, ali naj se opravila, pravila in nastavitve usklajujejo z Outlookom"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9723,6 +9729,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Shranjevanje kopije poslanega"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Usklajevanje"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12941,6 +12953,12 @@ msgid "No window shows a message file"
 msgstr "Nobeno okno ne prikazuje datoteke sporočila"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Ne, ne sprašuj več"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13047,6 +13065,12 @@ msgstr "Običajna pomembnost"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Ni neželena pošta"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Ne zdaj"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -25120,6 +25144,12 @@ msgid "When opened"
 msgstr "Ob odpiranju"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Če prijava tega računa nima dovoljenja, ga MailCraft zahteva. Izklopite, da vas ne bo več spraševal; Datoteka › Informacije › Vprašaj znova vseeno vpraša."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26306,6 +26336,12 @@ msgstr "skupni poštni predal ne more odpreti drugega: navedite račun, prek kat
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "skupni poštni predal nima mape Odloženo"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "skupni nabiralnik se z Outlookom usklajuje kot račun, prek katerega je odprt: namesto tega spremenite nastavitev »Vprašaj, ali naj se opravila, pravila in nastavitve usklajujejo z Outlookom« tega računa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -33028,6 +33064,13 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "skupni nabiralnik se usklajuje kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Pošlje se, kot je napisano, brez vsega, kar se zažene ali sledi. Slike pridejo s svojega spletnega naslova, programi prejemnikov pa odločijo, ali jih naložijo. Sporočilo, ki ga pišete, pokaže preprostejšo kopijo tega podpisa; če jo tam uredite, se namesto tega pošlje ta kopija."
 

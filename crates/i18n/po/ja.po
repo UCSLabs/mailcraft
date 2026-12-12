@@ -2475,6 +2475,12 @@ msgstr "メッセージが開封されたときに通知を要求する"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "メッセージが受信者のメールボックスに届いたときに通知を要求する。JMAP アカウントはまだ要求しない"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "タスク、ルール、設定を Outlook と同期するかどうかを確認する"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9657,6 +9663,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "送信したメッセージのコピーを保存中"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "同期の維持"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12866,6 +12878,12 @@ msgid "No window shows a message file"
 msgstr "メッセージ ファイルを表示しているウィンドウはありません"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "いいえ、今後確認しない"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12972,6 +12990,12 @@ msgstr "標準の重要度"
 #, fuzzy
 msgid "Not Junk"
 msgstr "迷惑メールではない"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "今はしない"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -24944,6 +24968,12 @@ msgid "When opened"
 msgstr "開いたとき"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。ファイル › 情報 › アクセス許可を求める では引き続き確認されます。"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26126,6 +26156,12 @@ msgstr "共有メールボックスから別の共有メールボックスを開
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "共有メールボックスには「再通知」フォルダーがありません"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "共有メールボックスは、それを開いているアカウントと同じように Outlook と同期されます。代わりにそのアカウントの設定「タスク、ルール、設定を Outlook と同期するかどうかを確認する」を変更してください"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32401,6 +32437,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "共有メールボックスは、それを開いているアカウントと同じように同期されます。そのアカウントの設定を変更してください"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "書いたとおりに送信され、実行されるものや追跡するものは含まれません。画像は Web アドレスから読み込まれ、読み込むかどうかは受信者のプログラムが決めます。メッセージの作成画面では、この署名の簡易版が表示されます。そこで編集すると、その版が代わりに送信されます。"
 

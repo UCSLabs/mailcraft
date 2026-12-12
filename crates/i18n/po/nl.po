@@ -2408,6 +2408,12 @@ msgstr "Laten weten wanneer het bericht is gelezen"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Laten weten wanneer het bericht de postbus van de ontvanger bereikt. Een JMAP-account vraagt dat nog niet"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Vragen of taken, regels en instellingen gelijk gehouden worden met Outlook"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9366,6 +9372,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Een kopie bewaren van wat is verzonden"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Gelijkhouden"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12490,6 +12502,12 @@ msgid "No window shows a message file"
 msgstr "Geen venster toont een berichtbestand"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nee, niet meer vragen"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12595,6 +12613,12 @@ msgstr "Normaal belang"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
 msgstr "Geen ongewenste e-mail"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Niet nu"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -24366,6 +24390,12 @@ msgid "When opened"
 msgstr "Bij openen"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Als de aanmelding van dit account de machtiging mist, vraagt MailCraft erom. Zet uit om niet meer te worden gevraagd; Bestand › Info › Opnieuw vragen vraagt het toch."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -25532,6 +25562,12 @@ msgstr "een gedeeld postvak kan geen ander openen: noem het account waarmee het 
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "een gedeelde postbus heeft geen map Uitgesteld"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "een gedeelde mailbox wordt gelijkgehouden met Outlook zoals het account waarmee hij wordt geopend: wijzig in plaats daarvan de instelling „Vragen of taken, regels en instellingen gelijk gehouden worden met Outlook” van dat account"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31943,6 +31979,13 @@ msgid "−Lines"
 msgstr "−Regels"
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "een gedeelde mailbox wordt gelijkgehouden zoals het account waarmee hij wordt geopend: wijzig de instelling van dat account"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Verzonden zoals geschreven, zonder iets dat wordt uitgevoerd of u volgt. Afbeeldingen komen van hun webadres, en de programma's van de ontvangers bepalen of ze worden geladen. Een bericht dat u schrijft, toont een eenvoudigere kopie van deze handtekening; als u die daar bewerkt, wordt die kopie in plaats daarvan verzonden."
 

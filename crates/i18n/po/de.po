@@ -2376,6 +2376,12 @@ msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht gelesen
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht das Postfach des Empfängers erreicht. Ein JMAP-Konto fragt das noch nicht an"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Nachfragen, ob Aufgaben, Regeln und Einstellungen mit Outlook abgeglichen werden sollen"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9164,6 +9170,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Kopie des Gesendeten wird gespeichert"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Abgleich"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "Kept Public key"
 msgstr "Gespeicherter öffentlicher Schlüssel"
@@ -12218,6 +12230,12 @@ msgid "No window shows a message file"
 msgstr "In keinem Fenster wird eine Nachrichtendatei angezeigt."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nein, nicht mehr fragen"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12321,6 +12339,12 @@ msgstr "Normale Wichtigkeit"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
 msgstr "Keine Junk-E-Mail"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Jetzt nicht"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -23738,6 +23762,12 @@ msgid "When opened"
 msgstr "Beim Öffnen"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Fehlt der Anmeldung dieses Kontos die Berechtigung, fragt MailCraft danach. Ausschalten, damit nicht mehr gefragt wird; Datei › Informationen › Erneut fragen fragt trotzdem."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -24862,6 +24892,12 @@ msgstr "ein freigegebenes Postfach kann kein anderes öffnen: Geben Sie das Kont
 #: crates/model/src/mailbox_snooze.rs
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "ein freigegebenes Postfach hat keinen Ordner für zurückgestellte Nachrichten"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "Ein freigegebenes Postfach wird wie das Konto mit Outlook abgeglichen, über das es geöffnet wird: Ändern Sie stattdessen die Einstellung „Nachfragen, ob Aufgaben, Regeln und Einstellungen mit Outlook abgeglichen werden sollen“ dieses Kontos"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31022,6 +31058,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "Ein freigegebenes Postfach wird wie das Konto abgeglichen, über das es geöffnet wird: Ändern Sie dessen Einstellung"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."
