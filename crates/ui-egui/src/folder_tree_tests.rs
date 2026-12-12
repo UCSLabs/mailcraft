@@ -388,3 +388,76 @@ fn enter_with_a_click_that_closes_a_folder_never_chooses_a_hidden_one() {
     assert_eq!(close_and_enter(&t, "Projects", t.projects), Some(t.projects), "Projects, still shown, is chosen");
     assert_eq!(close_and_enter(&t, "Projects", t.invoices), Some(t.invoices), "a folder elsewhere, still shown, is chosen");
 }
+
+/// Two accounts' folders, each tree under its account's name: the local one's, and Work's with
+/// four and a half thousand cases in a hundred years, each case with its letters: more folders
+/// than a search looks through in two frames.
+fn two_accounts() -> (Mailbox, Id) {
+    use mailcraft_model::Account;
+    let mut mb = Mailbox::with_local_account("", "");
+    let local = mb.accounts[0].id;
+    let kept = mb.add_folder(local, None, "Kept cases").unwrap();
+    mb.add_folder(local, Some(kept), "Case 7").unwrap();
+    let work = mb.add_account(Account { name: "Work".into(), email: "me@work.example".into(), ..Default::default() });
+    let mut last = 0;
+    for p in 0..100 {
+        let year = mb.add_folder(work, None, &format!("Year {p:02}")).unwrap();
+        for i in 0..45 {
+            let case = mb.add_folder(work, Some(year), &format!("Case {p:02}-{i:02}")).unwrap();
+            last = mb.add_folder(work, Some(case), "Letters").unwrap();
+        }
+    }
+    (mb, last)
+}
+
+/// A search adds to the lines shown as it looks through the next folders: after every frame they
+/// are the lines made afresh from what it has found, the accounts' names in their places (#2376
+/// review).
+#[test]
+fn the_lines_a_search_adds_frame_by_frame_are_the_lines_made_afresh() {
+    let (mb, last) = two_accounts();
+    let (rows, several) = crate::ribbon::account_folder_rows(&mb, mb.accounts.iter().collect());
+    assert!(several && rows.len() > 2 * crate::folder_tree::SCAN_PER_FRAME);
+    for text in ["case", "letters", "7", "year 29", "case 03-1", "case 99-44", "nothing like it", "e"] {
+        let mut tree = FolderTree::new(rows.clone(), Opened::Down(Some(last)), Some(last), Default::default());
+        tree.search(text);
+        let mut frames = 0;
+        loop {
+            let more = tree.scan();
+            let (added, afresh) = tree.lines_afresh();
+            assert_eq!(added, afresh, "{text:?}, frame {frames}");
+            frames += 1;
+            if !more {
+                break;
+            }
+        }
+        assert!(frames >= 3, "{text:?}: {frames}");
+    }
+}
+
+/// While a search looks through the folders, making the lines shown goes through no row it
+/// hasn't just looked at: a frame's work goes with the folders it looks at, not with all of them.
+#[test]
+fn a_search_never_goes_through_every_folder_at_each_frame() {
+    let (mb, _, last) = bulk();
+    let mut tree = bulk_tree(&mb, Opened::Down(Some(last)), Some(last), &[]);
+    let rows = tree.listed().len();
+    tree.shown_folders();
+    let before = tree.walked();
+    tree.search("case");
+    let mut frames = 0;
+    while tree.scan() {
+        tree.shown_folders();
+        frames += 1;
+    }
+    let shown = tree.shown_folders();
+    assert!(frames >= 2, "{frames}");
+    assert_eq!(shown.len(), 10_100, "every case and every year above one");
+    assert_eq!(tree.walked() - before, 0, "the lines were added to, never made again");
+    // Opening a folder while searching makes them again, from the folders looked at only.
+    tree.search("year 001");
+    tree.scan();
+    tree.set_open(last, false);
+    tree.shown_folders();
+    assert!(tree.walked() - before <= rows);
+}

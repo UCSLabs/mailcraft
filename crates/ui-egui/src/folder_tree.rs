@@ -63,6 +63,8 @@ pub(crate) struct FolderTree {
     parent: Vec<Option<usize>>,
     /// Whether a row has subfolders.
     kids: Vec<bool>,
+    /// Each row's account heading: the nearest row at or above it that has one.
+    section: Vec<Option<usize>>,
     /// The folders whose subfolders are shown (when nothing is searched for).
     open: HashSet<Id>,
     /// Folders shown but not to be chosen (a move into the folder in view).
@@ -81,7 +83,9 @@ pub(crate) struct FolderTree {
     /// The folder the keyboard is on. It may be one of `fixed` (to open or close it), but then it
     /// isn't the folder chosen: [`FolderTree::marked`] is.
     marked: Option<Id>,
-    /// The lines shown, made again when the tree or the search changes.
+    /// The lines shown: made again when the tree changes or a search starts, and added to as a
+    /// search looks through the next folders, so that a frame's work goes with the folders it
+    /// looks at, never with all of them (#2376 review).
     lines: Vec<Line>,
     stale: bool,
     /// Scroll to the folder the keyboard is on at the next frame (it went there, or the tree opened).
@@ -96,6 +100,9 @@ pub(crate) struct FolderTree {
     several: bool,
     /// The search box takes the keyboard at the first frame, so that typing searches at once.
     focus: bool,
+    /// Rows [`FolderTree::refresh`] went through to make the lines shown again, for tests.
+    #[cfg(test)]
+    walked: usize,
 }
 
 impl FolderTree {
@@ -122,6 +129,14 @@ impl FolderTree {
         let kids: Vec<bool> =
             (0..n).map(|i| rows.get(i + 1).is_some_and(|next| next.heading.is_none() && parent.get(i + 1).copied().flatten() == Some(i))).collect();
         let several = rows.first().is_some_and(|f| rows.iter().any(|r| r.account != f.account));
+        let mut section = Vec::with_capacity(n);
+        let mut heading = None;
+        for (i, r) in rows.iter().enumerate() {
+            if r.heading.is_some() {
+                heading = Some(i);
+            }
+            section.push(heading);
+        }
         let open: HashSet<Id> = match opened {
             Opened::All => rows.iter().enumerate().filter(|(i, _)| kids.get(*i).copied().unwrap_or(false)).map(|(_, r)| r.id).collect(),
             Opened::Down(to) => {
@@ -143,6 +158,7 @@ impl FolderTree {
             rows,
             parent,
             kids,
+            section,
             open,
             fixed,
             query: String::new(),
@@ -158,6 +174,8 @@ impl FolderTree {
             view: (0.0, 0.0),
             several,
             focus: true,
+            #[cfg(test)]
+            walked: 0,
         }
     }
 
@@ -253,8 +271,12 @@ impl FolderTree {
                 open_above(&self.rows, &self.parent, i, &mut self.open);
             }
             self.reveal = self.marked.is_some();
+            self.stale = true;
+        } else {
+            // (Nothing is looked at yet, so nothing is shown: the frames that look add the lines.)
+            self.lines.clear();
+            self.stale = false;
         }
-        self.stale = true;
     }
 
     /// Looks through the next folders for the search, at most [`SCAN_PER_FRAME`] of them. Whether
@@ -264,6 +286,7 @@ impl FolderTree {
             return false;
         }
         let end = self.scanned.saturating_add(SCAN_PER_FRAME).min(self.rows.len());
+        let mut newly = Vec::new();
         for i in self.scanned..end {
             let Some(r) = self.rows.get(i) else { break };
             if r.matches(&self.wanted, &self.words) {
@@ -271,6 +294,7 @@ impl FolderTree {
                     *h = true;
                 }
                 // Shown, and the folders above it (they come before it, so they are looked at).
+                newly.clear();
                 let mut at = Some(i);
                 for _ in 0..=self.rows.len() {
                     let Some(j) = at else { break };
@@ -278,64 +302,127 @@ impl FolderTree {
                         Some(s) if !*s => *s = true,
                         _ => break,
                     }
+                    newly.push(j);
                     at = self.parent.get(j).copied().flatten();
+                }
+                // They go after every line shown: the topmost of them had nothing shown under it
+                // yet, and what comes after its folders hasn't been looked at. (A list made again
+                // at the next frame anyway is left to that.)
+                if !self.stale {
+                    for j in newly.iter().rev() {
+                        self.push_line(*j);
+                    }
                 }
             }
         }
         self.scanned = end;
-        self.stale = true;
         if self.searched() && std::mem::take(&mut self.mark_first) {
             let first = (0..self.rows.len())
                 .find(|&i| self.hit.get(i).copied().unwrap_or(false) && self.rows.get(i).is_some_and(|r| !self.fixed.contains(&r.id)));
             self.marked = first.and_then(|i| self.rows.get(i)).map(|r| r.id);
             self.reveal = true;
         }
+        if self.searched() && !self.stale {
+            self.drop_hidden_mark();
+        }
         !self.searched()
     }
 
-    /// Makes the lines shown again, when something changed.
+    /// Makes the lines shown again, when something changed. While searching, only the folders
+    /// looked at so far are gone through.
     fn refresh(&mut self) {
         if !self.stale {
             return;
         }
         self.stale = false;
         self.lines.clear();
-        let searching = !self.wanted.is_empty();
-        let mut closed_at: Option<usize> = None;
-        let mut heading: Option<usize> = None;
-        let mut headed = false;
-        for (i, r) in self.rows.iter().enumerate() {
-            if r.heading.is_some() {
-                heading = Some(i);
-                headed = false;
-                closed_at = None;
-            }
-            if searching {
-                if i >= self.scanned || !self.shown.get(i).copied().unwrap_or(false) {
-                    continue;
+        if !self.wanted.is_empty() {
+            for i in 0..self.scanned.min(self.rows.len()) {
+                #[cfg(test)]
+                {
+                    self.walked += 1;
                 }
-            } else {
+                if self.shown.get(i).copied().unwrap_or(false) {
+                    self.push_line(i);
+                }
+            }
+        } else {
+            let mut closed_at: Option<usize> = None;
+            for i in 0..self.rows.len() {
+                #[cfg(test)]
+                {
+                    self.walked += 1;
+                }
+                let Some(r) = self.rows.get(i) else { break };
+                if r.heading.is_some() {
+                    closed_at = None;
+                }
                 if closed_at.is_some_and(|d| r.depth > d) {
                     continue;
                 }
                 closed_at = (self.kids.get(i).copied().unwrap_or(false) && !self.open.contains(&r.id)).then_some(r.depth);
+                self.push_line(i);
             }
-            if self.several
-                && !headed
-                && let Some(h) = heading
-            {
-                self.lines.push(Line::Heading(h));
-                headed = true;
-            }
-            self.lines.push(Line::Folder(i));
         }
-        // A folder that is no longer shown isn't marked (once the search has looked everywhere).
+        self.drop_hidden_mark();
+    }
+
+    /// Adds row `i` after the lines shown, under its account's name when the tree has several
+    /// and the line before it is another account's (or there is none).
+    fn push_line(&mut self, i: usize) {
+        let section = self.section.get(i).copied().flatten();
+        if self.several
+            && let Some(h) = section
+        {
+            let last = match self.lines.last() {
+                Some(Line::Heading(at)) => Some(*at),
+                Some(Line::Folder(at)) => self.section.get(*at).copied().flatten(),
+                None => None,
+            };
+            if last != Some(h) {
+                self.lines.push(Line::Heading(h));
+            }
+        }
+        self.lines.push(Line::Folder(i));
+    }
+
+    /// A folder that is no longer shown isn't marked (once the search has looked everywhere).
+    fn drop_hidden_mark(&mut self) {
         if self.searched()
             && let Some(m) = self.marked
             && !self.lines.iter().any(|l| matches!(l, Line::Folder(i) if self.rows.get(*i).is_some_and(|r| r.id == m)))
         {
             self.marked = None;
         }
+    }
+
+    /// The lines as [`FolderTree::refresh`] makes them afresh, the lines shown then put back,
+    /// for tests: what a search added frame by frame must be the same.
+    /// Rows [`FolderTree::refresh`] went through so far, for tests.
+    #[cfg(test)]
+    pub(crate) fn walked(&self) -> usize {
+        self.walked
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lines_afresh(&mut self) -> (Vec<(bool, usize)>, Vec<(bool, usize)>) {
+        let flat = |lines: &[Line]| {
+            lines
+                .iter()
+                .map(|l| match l {
+                    Line::Heading(h) => (true, *h),
+                    Line::Folder(i) => (false, *i),
+                })
+                .collect::<Vec<_>>()
+        };
+        self.refresh();
+        let added = flat(&self.lines);
+        let (kept, marked) = (std::mem::take(&mut self.lines), self.marked);
+        self.stale = true;
+        self.refresh();
+        let afresh = flat(&self.lines);
+        (self.lines, self.marked) = (kept, marked);
+        (added, afresh)
     }
 
     /// The search box and the tree, at most `height` high. `enter` is the frame's Enter for the
