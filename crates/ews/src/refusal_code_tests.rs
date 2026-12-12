@@ -7,6 +7,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::sync::Once;
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
@@ -47,9 +48,14 @@ impl log::Log for Kept {
 /// What this thread logs from here on is kept.
 fn keep_log() {
     static KEPT: Kept = Kept;
-    if log::set_logger(&KEPT).is_ok() {
-        log::set_max_level(log::LevelFilter::Trace);
-    }
+    // (Both in one `Once`: a test that comes here while another is between the two waits for the
+    // level too, so a warn of its own is never dropped at the level `Off` the log starts at.)
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        if log::set_logger(&KEPT).is_ok() {
+            log::set_max_level(log::LevelFilter::Trace);
+        }
+    });
     LOGGED.with(|logged| logged.borrow_mut().clear());
 }
 
