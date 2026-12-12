@@ -2701,6 +2701,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Atașamentele nu pot fi deschise aici: salvați-l cu Salvare ca."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Atașamente, calendare și contacte"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5989,10 +5995,22 @@ msgid "Downloaded automatically"
 msgstr "Descărcate automat"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Imagini descărcate"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Imaginile descărcate și atașamentele deschise nu pot fi separate pe conturi: Fișier › Informații › Eliminare date MailCraft de pe acest computer le șterge."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Actualizări descărcate"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7736,7 +7754,7 @@ msgid "Get Task"
 msgstr "Obținere sarcină"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Se pregătește…"
@@ -10134,6 +10152,12 @@ msgid "Location"
 msgstr "Locație"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Jurnale"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10817,6 +10841,12 @@ msgstr "Înregistrarea Google Desktop a MailCraft nu este încă configurată pe
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "Datele MailCraft"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "Datele MailCraft au fost deja eliminate"
 
@@ -10825,6 +10855,12 @@ msgstr "Datele MailCraft au fost deja eliminate"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Datele MailCraft au fost eliminate: nu se trimite și nu se primește nimic"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "Datele MailCraft se șterg acum"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14284,6 +14320,12 @@ msgstr "Deschideți {name}? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "Cheie OpenPGP"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Atașamente deschise"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18056,6 +18098,12 @@ msgstr "Configurarea contului s-a oprit neașteptat"
 msgid "Settings"
 msgstr "Setări"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Setări și alte fișiere"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18805,6 +18853,12 @@ msgstr "Adresă de conectare"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Conectare anulată"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Autentificările din depozitul de credențiale al sistemului"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21114,6 +21168,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "E-mailurile, contactele, calendarul, sarcinile și notele unui fișier .pst, pe acest computer"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Cutia poștală"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21655,6 +21715,12 @@ msgstr "Căutarea serverului Exchange a fost trimisă mai departe la {host}, car
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "Căutarea a găsit {host} în domeniul dvs. de e-mail. Nu este serverul dvs. de e-mail și poate fi un site web, nu un server de calendare. Trimiteți parola acolo?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Indexul de căutare"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22930,6 +22996,12 @@ msgstr "Acest calendar este o copie a unuia de pe web. Dezabonați-vă pentru a-
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Acest calendar nu este încă conectat la contul dvs. Ce se schimbă în altă parte nu apare aici, iar ce schimbați aici rămâne pe acest computer."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Nu se poate opri. La final, MailCraft spune ce nu a putut fi șters, dacă e cazul, și se închide."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29104,6 +29176,12 @@ msgid "the reminder time must be in the future"
 msgstr "ora mementoului trebuie să fie în viitor"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "ștergerea s-a oprit înainte de a se termina"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31596,6 +31674,15 @@ msgid_plural "{n} files or folders are left out: not mailbox files, links, or ov
 msgstr[0] "{n} fișier sau dosar este omis: nu e fișier de cutie poștală, e link sau depășește o limită"
 msgstr[1] "{n} fișiere sau dosare sunt omise: nu sunt fișiere de cutie poștală, sunt linkuri sau depășesc o limită"
 msgstr[2] "{n} de fișiere sau dosare sunt omise: nu sunt fișiere de cutie poștală, sunt linkuri sau depășesc o limită"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} fișier sau folder șters"
+msgstr[1] "{n} fișiere și foldere șterse"
+msgstr[2] "{n} de fișiere și foldere șterse"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

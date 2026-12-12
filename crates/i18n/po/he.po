@@ -2696,6 +2696,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "לא ניתן לפתוח כאן קבצים מצורפים. יש להשתמש ב״שמירה בשם״."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "קבצים מצורפים, לוחות שנה ואנשי קשר"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5984,10 +5990,22 @@ msgid "Downloaded automatically"
 msgstr "הורדה אוטומטית"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "תמונות שהורדו"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "לא ניתן להבחין בין תמונות שהורדו לקבצים מצורפים שנפתחו לפי חשבון: קובץ › מידע › הסרת הנתונים של MailCraft ממחשב זה מנקה אותם."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "עדכונים שהורדו"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7722,7 +7740,7 @@ msgid "Get Task"
 msgstr "אחזר משימה"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "מתכונן…"
@@ -10116,6 +10134,12 @@ msgid "Location"
 msgstr "מיקום"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "יומנים"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10798,6 +10822,12 @@ msgstr "רישום ה־Google Desktop של MailCraft עדיין אינו מוג�
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "הנתונים של MailCraft"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "הנתונים של MailCraft כבר הוסרו"
 
@@ -10806,6 +10836,12 @@ msgstr "הנתונים של MailCraft כבר הוסרו"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "הנתונים של MailCraft הוסרו: דבר אינו נשלח או מתקבל"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "הנתונים של MailCraft נמחקים כעת"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14262,6 +14298,12 @@ msgstr "לפתוח את {name}? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "מפתח OpenPGP"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "קבצים מצורפים שנפתחו"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18029,6 +18071,12 @@ msgstr "הגדרת החשבון הופסקה באופן בלתי צפוי"
 msgid "Settings"
 msgstr "הגדרות"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "הגדרות וקבצים אחרים"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18778,6 +18826,12 @@ msgstr "כתובת כניסה"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "הכניסה בוטלה"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "כניסות באחסון האישורים של המערכת"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21084,6 +21138,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "הדואר, אנשי הקשר, לוח השנה, המשימות וההערות מקובץ .pst, אל מחשב זה"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "תיבת הדואר"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21624,6 +21684,12 @@ msgstr "החיפוש אחר שרת ה־Exchange הופנה אל {host}, שאינ
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "החיפוש מצא את {host} בדומיין הדואר שלכם. זה לא שרת הדואר שלכם, ואולי זה אתר אינטרנט ולא שרת לוחות שנה. לשלוח לשם את הסיסמה?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "אינדקס החיפוש"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22892,6 +22958,12 @@ msgstr "לוח שנה זה הוא עותק של לוח שנה באינטרנט. 
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "לוח שנה זה עדיין אינו מחובר לחשבון. שינויים המתרחשים במקום אחר אינם מוצגים כאן, ושינויים שנעשים כאן נשארים במחשב זה."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "לא ניתן לעצור זאת. בסיום MailCraft יאמר מה לא ניתן היה להסיר, אם יש, וייסגר."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29049,6 +29121,12 @@ msgid "the reminder time must be in the future"
 msgstr "זמן התזכורת חייב להיות בעתיד"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "ההסרה נעצרה לפני שהסתיימה"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31495,6 +31573,14 @@ msgid "{n} file or folder is left out: not a mailbox file, a link, or over a lim
 msgid_plural "{n} files or folders are left out: not mailbox files, links, or over a limit"
 msgstr[0] "{n} קובץ או תיקייה הושמט: אינו קובץ תיבת דואר, מהווה קישור, או חורג ממגבלה"
 msgstr[1] "{n} קבצים או תיקיות הושמטו: אינם קובצי תיבת דואר, מהווים קישורים, או חורגים ממגבלה"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} קובץ או תיקייה הוסרו"
+msgstr[1] "{n} קבצים ותיקיות הוסרו"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

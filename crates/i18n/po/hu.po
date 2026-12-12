@@ -2696,6 +2696,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "A mellékleteket nem lehet itt megnyitni: mentse el a Mentés As-el."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Mellékletek, naptárak és névjegyek"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5975,10 +5981,22 @@ msgid "Downloaded automatically"
 msgstr "Automatikusan letöltve"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Letöltött képek"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Letöltött képek és megnyitott mellékleteket nem lehet külön-külön a fiók: File › Info › Távolítsa el MailCraft adatait ebből a számítógépből."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Letöltött frissítések"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7703,7 +7721,7 @@ msgid "Get Task"
 msgstr "Feladatok"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Készülök…"
@@ -10097,6 +10115,12 @@ msgid "Location"
 msgstr "Hely"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Naplók"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10779,6 +10803,12 @@ msgstr "A MailCraft Google Desktop regisztrációja még nincs beállítva ehhez
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "A MailCraft adatai"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "MailCraft adatait már eltávolították."
 
@@ -10787,6 +10817,12 @@ msgstr "MailCraft adatait már eltávolították."
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "A MailCraft adatai eltűntek: nem küldtünk vagy kaptunk semmit"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "A MailCraft adatai eltávolítása folyamatban van"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14239,6 +14275,12 @@ msgstr "Megnyitja ezt: „{name}”? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "OpenPGP-kulcs"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Megnyitott mellékletek"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -17997,6 +18039,12 @@ msgstr "A fiók beállítása váratlanul megszakadt"
 msgid "Settings"
 msgstr "Beállítások"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Beállítások és egyéb fájlok"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18744,6 +18792,12 @@ msgstr "Bejelentkezési cím"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "A bejelentkezés törlése"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Bejelentkezések a rendszer hitelesítőadat-tárolójában"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21050,6 +21104,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "A .pst fájl levele, elérhetőségei, naptára, feladatai és jegyzetei, ezen a számítógépen"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "A postafiók"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21590,6 +21650,12 @@ msgstr "Az Exchange-kiszolgáló keresését átirányították ide: {host}. Ez 
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "A keresés a levelezési tartományában talált egy {host} nevű gépet. Ez nem a levelezési kiszolgálója, és lehet, hogy weboldal, nem naptárkiszolgáló. Elküldi oda a jelszavát?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "A keresési index"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22858,6 +22924,12 @@ msgstr "Ez a naptár egy weben lévő naptár másolata. Az eltávolításához 
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Ez a naptár még nincs összekapcsolva a fiókjával. A máshol végzett módosítások itt nem jelennek meg, az itteni módosítások pedig ezen a számítógépen maradnak."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Ez nem állítható le. Ha kész, a MailCraft megmondja, mit nem sikerült eltávolítani, ha volt ilyen, majd kilép."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29009,6 +29081,12 @@ msgid "the reminder time must be in the future"
 msgstr "az emlékeztető időpontjának a jövőben kell lennie"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "az eltávolítás megszakadt, mielőtt végzett volna"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31455,6 +31533,14 @@ msgid "{n} file or folder is left out: not a mailbox file, a link, or over a lim
 msgid_plural "{n} files or folders are left out: not mailbox files, links, or over a limit"
 msgstr[0] "{n} fájl vagy mappa kimaradt: nem postafiókfájl, hivatkozás, vagy túllépi a korlátot"
 msgstr[1] "{n} fájl vagy mappa kimaradt: nem postafiókfájl, hivatkozás, vagy túllépi a korlátot"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "{n} fájl vagy mappa eltávolítva"
+msgstr[1] "{n} fájl és mappa eltávolítva"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

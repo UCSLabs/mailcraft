@@ -2240,6 +2240,11 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Attachments, calendars and contacts"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 msgid "Attachments:"
 msgstr ""
@@ -4971,8 +4976,18 @@ msgid "Downloaded automatically"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Downloaded pictures"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Downloaded updates"
 msgstr ""
 
 #. interface
@@ -6407,7 +6422,7 @@ msgid "Get Task"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 msgid "Getting ready…"
 msgstr ""
 
@@ -8390,6 +8405,11 @@ msgid "Location"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Logs"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 msgid "Look Again"
 msgstr ""
@@ -8958,12 +8978,22 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
+msgid "MailCraft's data"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
 msgid "MailCraft's data has been removed already"
 msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "MailCraft's data has been removed: nothing is sent or received"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+msgid "MailCraft's data is being removed"
 msgstr ""
 
 #. interface
@@ -11825,6 +11855,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
 msgid "OpenPGP key"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Opened attachments"
 msgstr ""
 
 #. interface
@@ -14938,6 +14973,11 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Settings and other files"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 msgid "Settings…"
@@ -15553,6 +15593,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Sign-in cancelled"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "Sign-ins in the system's credential store"
 msgstr ""
 
 #. android, command label, interface, ribbon
@@ -17473,6 +17518,11 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "The mailbox"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
 msgstr ""
@@ -17922,6 +17972,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_find.rs
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "The search index"
 msgstr ""
 
 #. interface
@@ -18981,6 +19036,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
 msgstr ""
 
 #. what a command says
@@ -24100,6 +24160,11 @@ msgid "the reminder time must be in the future"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "the removal stopped before it was done"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 msgid "the request was lost"
 msgstr ""
@@ -26153,6 +26218,13 @@ msgstr[1] ""
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} file or folder is left out: not a mailbox file, a link, or over a limit"
 msgid_plural "{n} files or folders are left out: not mailbox files, links, or over a limit"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
 msgstr[0] ""
 msgstr[1] ""
 

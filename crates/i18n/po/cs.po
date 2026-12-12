@@ -2701,6 +2701,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Přílohy zde nelze otevřít: uložte ji pomocí Uložit jako."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Přílohy, kalendáře a kontakty"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5989,10 +5995,22 @@ msgid "Downloaded automatically"
 msgstr "Staženo automaticky"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Stažené obrázky"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Stažené obrázky a otevřené přílohy nelze rozlišit podle účtu: vymaže je Soubor › Informace › Odstranit data MailCraftu z tohoto počítače."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Stažené aktualizace"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7738,7 +7756,7 @@ msgid "Get Task"
 msgstr "Získat úkol"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Připravuji…"
@@ -10136,6 +10154,12 @@ msgid "Location"
 msgstr "Místo"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Protokoly"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10819,6 +10843,12 @@ msgstr "Registrace desktopové aplikace Google pro MailCraft zatím není pro to
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "Data MailCraftu"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "Data MailCraftu už byla odstraněna"
 
@@ -10827,6 +10857,12 @@ msgstr "Data MailCraftu už byla odstraněna"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Data MailCraftu byla odstraněna: nic se neodesílá ani nepřijímá"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "Data MailCraftu se právě odstraňují"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14286,6 +14322,12 @@ msgstr "Otevřít {name}? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "Klíč OpenPGP"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Otevřené přílohy"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18058,6 +18100,12 @@ msgstr "Nastavení účtu se nečekaně zastavilo"
 msgid "Settings"
 msgstr "Nastavení"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Nastavení a další soubory"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18807,6 +18855,12 @@ msgstr "Adresa pro přihlášení"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Přihlášení zrušeno"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Přihlášení v úložišti pověření systému"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21116,6 +21170,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "Pošta, kontakty, kalendář, úkoly a poznámky ze souboru .pst do tohoto počítače"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Poštovní schránka"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21657,6 +21717,12 @@ msgstr "Hledání vašeho serveru Exchange bylo předáno na {host}, který nen�
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "Hledání našlo ve vaší poštovní doméně {host}. Není to váš poštovní server a může jít spíše o web než o server kalendářů. Poslat tam heslo?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Vyhledávací index"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22932,6 +22998,12 @@ msgstr "Tento kalendář je kopie kalendáře na webu. Chcete-li ho odstranit, z
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Tento kalendář zatím není připojen k vašemu účtu. Co se změní jinde, se zde neprojeví, a co změníte zde, zůstane v tomto počítači."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Nelze to zastavit. Po dokončení MailCraft případně oznámí, co se nepodařilo odstranit, a zavře se."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29110,6 +29182,12 @@ msgid "the reminder time must be in the future"
 msgstr "čas připomenutí musí být v budoucnosti"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "odstranění se zastavilo před dokončením"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31602,6 +31680,15 @@ msgid_plural "{n} files or folders are left out: not mailbox files, links, or ov
 msgstr[0] "{n} soubor nebo složka se vynechává: není to soubor poštovní schránky, je to odkaz, nebo překračuje limit"
 msgstr[1] "{n} soubory nebo složky se vynechávají: nejsou to soubory poštovních schránek, jsou to odkazy, nebo překračují limit"
 msgstr[2] "{n} souborů nebo složek se vynechává: nejsou to soubory poštovních schránek, jsou to odkazy, nebo překračují limit"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "Odstraněn {n} soubor nebo složka"
+msgstr[1] "Odstraněny {n} soubory a složky"
+msgstr[2] "Odstraněno {n} souborů a složek"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

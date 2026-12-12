@@ -2689,6 +2689,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "无法在此处打开附件，请使用“另存为”保存。"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "附件、日历和联系人"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5976,10 +5982,22 @@ msgid "Downloaded automatically"
 msgstr "自动下载"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "已下载的图片"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "下载的图片和已打开的附件无法按账户区分：使用“文件 › 信息 › 从此计算机移除 MailCraft 数据”会将其清除。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "已下载的更新"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7701,7 +7719,7 @@ msgid "Get Task"
 msgstr "获取任务"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "正在准备…"
@@ -10091,6 +10109,12 @@ msgid "Location"
 msgstr "位置"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "日志"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10772,6 +10796,12 @@ msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "MailCraft 的数据"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "MailCraft 的数据已被删除"
 
@@ -10780,6 +10810,12 @@ msgstr "MailCraft 的数据已被删除"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "MailCraft 的数据已被移除：无法发送或接收邮件"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "正在删除 MailCraft 的数据"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14231,6 +14267,12 @@ msgstr "打开 {name}？{why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "OpenPGP 密钥"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "已打开的附件"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -17989,6 +18031,12 @@ msgstr "账户设置意外中断"
 msgid "Settings"
 msgstr "设置"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "设置和其他文件"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18734,6 +18782,12 @@ msgstr "登录地址"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "登录已取消"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "系统凭据存储中的登录信息"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21037,6 +21091,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "将 .pst 文件中的邮件、联系人、日历、任务和备注导入本机"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "邮箱"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21576,6 +21636,12 @@ msgstr "查找 Exchange 服务器的请求被重定向到 {host}，它不属于�
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "搜索在您的邮件域中找到了 {host}。它不是您的邮件服务器，可能是网站而不是日历服务器。要将密码发送到那里吗？"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "搜索索引"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22837,6 +22903,12 @@ msgstr "该日历是网络上某个日历的副本。取消订阅即可将其删
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "此日历尚未连接到您的账户。其他位置的更改不会显示在此处，您在此处所做的更改也只保存在这台计算机上。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "无法停止。完成后,MailCraft 会说明未能删除的内容(如有),然后退出。"
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -28977,6 +29049,12 @@ msgid "the reminder time must be in the future"
 msgstr "提醒时间必须在将来"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "删除在完成前中止"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31377,6 +31455,13 @@ msgstr[0] "已跳过 {n} 个文件"
 msgid "{n} file or folder is left out: not a mailbox file, a link, or over a limit"
 msgid_plural "{n} files or folders are left out: not mailbox files, links, or over a limit"
 msgstr[0] "已跳过 {n} 个文件或文件夹：它们不是邮箱文件、是链接或超出了限制"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "已删除 {n} 个文件和文件夹"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs

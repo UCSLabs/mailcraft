@@ -2709,6 +2709,12 @@ msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Prilog tukaj ni mogoče odpreti: namesto tega jo shranite z ukazom Shrani kot."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Priponke, koledarji in stiki"
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Attachments:"
@@ -5999,10 +6005,22 @@ msgid "Downloaded automatically"
 msgstr "Samodejno preneseno"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Prenesene slike"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Prenesenih slik in odprtih prilog ni mogoče ločiti po računu: Datoteka › Informacije › Odstrani podatke MailCraft iz tega računalnika jih počisti."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Prenesene posodobitve"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -7759,7 +7777,7 @@ msgid "Get Task"
 msgstr "Pridobi opravilo"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Pripravljanje…"
@@ -10161,6 +10179,12 @@ msgid "Location"
 msgstr "Mesto"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Dnevniki"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
@@ -10845,6 +10869,12 @@ msgstr "Registracija MailCrafta za Google Desktop za to gradnjo še ni nastavlje
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "Podatki MailCraft"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "Podatki MailCrafta so že odstranjeni"
 
@@ -10853,6 +10883,12 @@ msgstr "Podatki MailCrafta so že odstranjeni"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Podatki MailCrafta so odstranjeni: nič se ne pošilja in ne prejema"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "Podatki MailCraft se odstranjujejo"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -14315,6 +14351,12 @@ msgstr "Odpreti {name}? {why}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "Ključ OpenPGP"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Odprte priponke"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -18094,6 +18136,12 @@ msgstr "Nastavljanje računa se je nepričakovano ustavilo"
 msgid "Settings"
 msgstr "Nastavitve"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Nastavitve in druge datoteke"
+
 #. name
 #: crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -18843,6 +18891,12 @@ msgstr "Naslov za prijavo"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Prijava preklicana"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Prijave v shrambi poverilnic sistema"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -21155,6 +21209,12 @@ msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this c
 msgstr "Pošta, stiki, koledar, opravila in zapiski iz datoteke .pst na ta računalnik"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Poštni predal"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "The mailbox at {address} can't be reached through Microsoft Graph."
@@ -21697,6 +21757,12 @@ msgstr "Iskanje vašega strežnika Exchange je bilo preusmerjeno na {host}, ki n
 #, fuzzy
 msgid "The search found {host} in your mail domain. It isn't your mail server, and may be a web site rather than a calendar server. Send your password there?"
 msgstr "Iskanje je v vaši poštni domeni našlo {host}. To ni vaš poštni strežnik in je morda spletno mesto, ne strežnik za koledarje. Pošljem geslo tja?"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Iskalni indeks"
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -22979,6 +23045,12 @@ msgstr "Ta koledar je kopija koledarja na spletu. Če ga želite odstraniti, se 
 #, fuzzy
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Ta koledar še ni povezan z vašim računom. Spremembe drugje se tukaj ne prikažejo, spremembe tukaj pa ostanejo v tem računalniku."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Tega ni mogoče ustaviti. Ko konča, MailCraft sporoči, česa ni bilo mogoče odstraniti, če kaj, in se zapre."
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs
@@ -29174,6 +29246,12 @@ msgid "the reminder time must be in the future"
 msgstr "čas opomnika mora biti v prihodnosti"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "odstranjevanje se je ustavilo, preden je bilo končano"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "the request was lost"
@@ -31712,6 +31790,16 @@ msgstr[0] "{n} datoteka ali mapa je izpuščena: ni datoteka poštnega predala, 
 msgstr[1] "{n} datoteki ali mapi sta izpuščeni: nista datoteki poštnega predala, sta povezavi ali presegata omejitev"
 msgstr[2] "{n} datoteke ali mape so izpuščene: niso datoteke poštnega predala, so povezave ali presegajo omejitev"
 msgstr[3] "{n} datotek ali map je izpuščenih: niso datoteke poštnega predala, so povezave ali presegajo omejitev"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "Odstranjena {n} datoteka ali mapa"
+msgstr[1] "Odstranjeni {n} datoteki ali mapi"
+msgstr[2] "Odstranjene {n} datoteke ali mape"
+msgstr[3] "Odstranjenih {n} datotek in map"
 
 #. interface
 #: crates/ui-egui/src/import_tree.rs
