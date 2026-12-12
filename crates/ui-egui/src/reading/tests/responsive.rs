@@ -69,7 +69,9 @@ fn the_look_is_worked_out_once_per_message_width_class_and_theme() {
 
     // Panes of other widths, and back, again and again: a class is made once.
     let mut classes = std::collections::HashSet::from([wide]);
-    for w in [900.0, 1400.0, 1100.0, 700.0, 1400.0, 900.0, 700.0, 1100.0] {
+    // (The folder pane and the message list keep the widths the owner set, #2547, so the middle
+    // class of pane comes in windows a little wider than it did when they followed the window.)
+    for w in [900.0, 1400.0, 1000.0, 1100.0, 1150.0, 1200.0, 1250.0, 1300.0, 700.0, 900.0, 1400.0] {
         harness.set_size(egui::vec2(w, 900.0));
         frames(&mut harness, responsive, 12, &mut seen);
         classes.insert(view::current_look(&harness.ctx, Place::Pane, responsive).unwrap());
@@ -79,7 +81,7 @@ fn the_look_is_worked_out_once_per_message_width_class_and_theme() {
     // Dragging the edge by a few points, inside one class, makes nothing.
     let before = view::docs_made(&harness.ctx);
     let class = view::current_look(&harness.ctx, Place::Pane, responsive).unwrap();
-    for w in [1101.0, 1103.0, 1104.0, 1102.0] {
+    for w in [1401.0, 1403.0, 1404.0, 1402.0] {
         harness.set_size(egui::vec2(w, 900.0));
         frames(&mut harness, responsive, 4, &mut seen);
     }

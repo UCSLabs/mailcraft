@@ -197,8 +197,8 @@ pub enum Taken {
     /// The run is over. `errors` are lines for the owner's log (never a secret or a message).
     Done { account: Id, errors: Vec<String> },
     /// The run is over and the owner has to sign in again (`consent`: Microsoft wants the owner's
-    /// say-so first).
-    SignInAgain { account: Id, consent: bool },
+    /// say-so first). `errors` are what else the run had to say, as [`Taken::Done`]'s.
+    SignInAgain { account: Id, consent: bool, errors: Vec<String> },
     /// The tokens were somebody else's: the run is over and they were not kept.
     WrongPerson { account: Id },
 }
@@ -735,7 +735,7 @@ impl SendReceive {
         }
         // No token for the mail: Microsoft wants the owner's say-so, or the sign-in has run out.
         if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
-            return Taken::SignInAgain { account, consent: result.consent_needed };
+            return Taken::SignInAgain { account, consent: result.consent_needed, errors };
         }
         if let Some(mail) = result.mail.take() {
             match mailcraft_engine::cmd::graph_mail::apply_graph_mail(session, mail) {
@@ -747,6 +747,12 @@ impl SendReceive {
                 ),
                 Err(e) => errors.push(e.to_string()),
             }
+        }
+        // A personal account's mail to send waits for the owner's permission to go over SMTP
+        // (#2603): what the run read is taken in, and the owner is asked to sign in, whose page
+        // asks for it. Nothing of it was sent.
+        if result.smtp_consent_needed {
+            return Taken::SignInAgain { account, consent: true, errors };
         }
         Taken::Done { account, errors }
     }

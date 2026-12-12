@@ -211,13 +211,13 @@ const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()])
+    quote(html, None, &[Env::default()], false)
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs)
+    quote(html, None, envs, false)
 }
 
 /// [`quotable`], with the pictures written into the message (`data:`) carried as parts of their
@@ -237,10 +237,17 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs)
+    quote(html, Some(written), envs, false)
 }
 
-fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> String {
+/// Clean the owner's signature with the same bounds as quoted mail, keeping picture
+/// descriptions for its plain-text stand-in. Only pictures the reader draws are carried.
+/// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
+pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
+    quote(html, written, &[Env::default()], true)
+}
+
+fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env], keep_picture_alt: bool) -> String {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
     // read as far as the pane reads it.
@@ -259,7 +266,7 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q = Quoter { written, ..Quoter::default() };
+    let mut q = Quoter { written, keep_picture_alt, ..Quoter::default() };
     // The message's style sheets are read to see what the sender hid with them; they are not
     // carried.
     let mut sheet = Sheet::read_in(html, env);
@@ -293,6 +300,8 @@ fn quote(html: &str, written: Option<&mut WrittenPicture<'_>>, envs: &[Env]) -> 
 
 #[derive(Default)]
 struct Quoter<'a, 'w> {
+    /// The owner's signature retains descriptions for plain text; quoted mail does not.
+    keep_picture_alt: bool,
     /// Where the pictures written into the message go, when they are carried.
     written: Option<&'a mut WrittenPicture<'w>>,
     /// The `<img>` being written was drawn by the reading pane, with the picture written into the
@@ -322,9 +331,9 @@ impl Quoter<'_, '_> {
         {
             // What is before the body is the head, or out of place: only the body is carried.
             if !self.body {
-                // (Where the pictures go stays.)
+                // Where the pictures go and the signature's description policy stay.
                 let written = self.written.take();
-                *self = Quoter { body: true, written, ..Quoter::default() };
+                *self = Quoter { body: true, written, keep_picture_alt: self.keep_picture_alt, ..Quoter::default() };
             }
             return;
         }
@@ -431,7 +440,7 @@ impl Quoter<'_, '_> {
             let value = match (&picture, attr.as_str()) {
                 (Some(src), "src") => src.clone(),
                 // A picture in the message is drawn; its description is not shown.
-                (Some(src), "alt") if !web(src) => continue,
+                (Some(src), "alt") if !self.keep_picture_alt && !web(src) => continue,
                 _ if attribute_kept(kept, &attr, &value) => value,
                 _ => continue,
             };

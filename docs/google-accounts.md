@@ -1,6 +1,6 @@
 # Gmail and Google Workspace on the desktop
 
-> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-07 · **Change:** minor
+> **Status:** desktop implementation; official MailCraft registration and public Google verification remain release requirements · **Written:** 2026-11-03 · **Last updated:** 2026-12-10 · **Change:** patch
 
 MailCraft offers **Sign in with Google** first for new Google accounts when its Desktop OAuth
 registration is configured. **Use an app password instead** is a separate alternative. An
@@ -100,10 +100,13 @@ it does not silently switch to an app password or clear another account's creden
 ## Removing an account
 
 Removing a Google account (**File → Info → Remove Account**) revokes its sign-in at Google
-before the credential is forgotten: MailCraft sends the account's refresh token (and nothing
-else: no client secret, no cookies) to Google's revocation endpoint
+before the credential is forgotten: MailCraft sends the account's refresh token, and the access
+token it holds in memory, each in a request of its own (and nothing else: no client secret, no
+cookies), to Google's revocation endpoint
 (`https://oauth2.googleapis.com/revoke`, RFC 7009) over TLS, on a background thread, with a
-capped wait and a capped answer. A grant Google already reports as invalid counts as revoked.
+capped wait and a capped answer. A token Google already reports as invalid (an access token that
+has run out, say) counts as revoked; if one request fails, the other is still sent, and the
+message below still comes.
 
 The local removal never waits for Google and is never undone by it: the account, its
 messages, its remembered sign-in and everything held in memory go at once. If you are offline,
@@ -125,7 +128,12 @@ another account in the mailbox signs in as the same Google user: revoking would 
 out too. Google ends MailCraft's whole access to that Google account, not one computer's: other
 computers and other mailbox files signed in to the same Google account with MailCraft will ask
 you to sign in again. Microsoft offers no such revocation endpoint, so a Microsoft account is removed
-locally only.
+locally only: a line above the status bar then says that MailCraft has forgotten the sign-in on
+this computer and that Microsoft keeps it until it expires, with a button that opens Microsoft's
+page to remove MailCraft's access (for a personal account, the account's app permissions page;
+for a work or school account, My Apps, where the organisation lets its people remove access themselves). The page opens only when you press the button; a
+removal by a script or an agent only shows the line. The line isn't shown while another account
+in the mailbox signs in as the same Microsoft user.
 
 ## Remembering sign-ins
 
@@ -373,6 +381,7 @@ sign-in is not public-app approval. See [release readiness](releasing.md#google-
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-10 | patch | #2633: removing a Google account revokes its access token too; removing a Microsoft account offers Microsoft's page to end MailCraft's access there |
 | 2026-12-07 | patch | #2427: removing a Google account signs MailCraft out of that Google account on every computer; a sign-in switching or reconnecting a removed account is revoked too |
 | 2026-12-01 | minor | #2196: removing an account revokes its Google sign-in at Google; what happens offline or when Google refuses |
 | 2026-11-17 | minor | #911: moving mail between Gmail's categories is switched on |

@@ -989,11 +989,27 @@ impl<S: Read + Write> Imap<S> {
     /// A mailbox the server names twice (Dovecot names another user's Inbox twice when it has
     /// mailboxes inside) is listed once, where it first came, with the flags of both
     /// ([`merge_flags`]): one named once as `\Noselect` and once as a mailbox can be opened.
+    ///
+    /// A server that offers `SPECIAL-USE` (as it said once signed in) is asked for its special-use
+    /// flags (`RETURN (SPECIAL-USE)`): RFC 6154 lets it leave them out of a plain LIST, and then
+    /// its Sent, Trash and Junk would be known by their names alone (#1700). One that refuses the
+    /// question is listed plainly, as before.
     pub fn list_counted(&mut self) -> Result<(Vec<Mailbox>, usize), ProtoError> {
+        if self.offers("SPECIAL-USE") {
+            match self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\"").arg("RETURN (SPECIAL-USE)")) {
+                Err(ProtoError::Rejected(_)) => log::debug!("LIST RETURN (SPECIAL-USE) refused: listed plainly"),
+                listed => return listed,
+            }
+        }
+        self.list_with(Command::new("LIST").arg("\"\"").arg("\"*\""))
+    }
+
+    /// [`list_counted`](Self::list_counted) with the LIST command `command`.
+    fn list_with(&mut self, command: Command<'_>) -> Result<(Vec<Mailbox>, usize), ProtoError> {
         let mut out: Vec<Mailbox> = Vec::new();
         let mut seen: HashMap<String, usize> = HashMap::new();
         let (mut kept, mut dropped) = (0usize, 0usize);
-        self.run(Command::new("LIST").arg("\"\"").arg("\"*\""), &mut |values| {
+        self.run(command, &mut |values| {
             let full = out.len() >= MAX_MAILBOXES || kept >= MAX_LIST_BYTES;
             // Past either cap, nothing is kept.
             let Some(mailbox) = mailbox_from(values) else { return };
