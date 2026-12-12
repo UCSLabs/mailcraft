@@ -7133,6 +7133,16 @@ msgstr "წერილზე დროშის დასმა და შე�
 msgid "Flagged"
 msgstr "დროშით მონიშნული"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on long edge"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on short edge"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -9779,6 +9789,11 @@ msgstr "Keychain"
 msgid "Label"
 msgstr "იარლიყი"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9928,6 +9943,11 @@ msgstr "საქაღალდის „{name}“ 1 წერილი, რო
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "საქაღალდის „{name}“ {count} წერილი, რომლებიც {tries} მცდელობის შემდეგაც ვერ ჩამოიტვირთა, გამოტოვებულია; „გამოტოვებული წერილების ხელახლა ცდა“ მათ კიდევ სცდის"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10915,6 +10935,11 @@ msgstr "მარ"
 msgid "March"
 msgstr "მარტი"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11486,6 +11511,11 @@ msgid "Minimize"
 msgstr "ჩაკეცვა"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11976,6 +12006,11 @@ msgstr "სახელები და ფერები ფოსტის, �
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "სახელები ან მისამართები, გამოყოფილი ;-ით"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -13448,6 +13483,11 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "არაფერი გაკეთებულა: ის, რაზეც გკითხეთ, მას შემდეგ შეიცვალა. სცადეთ თავიდან."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Nothing was printed: the system's print dialog was closed."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -14413,6 +14453,11 @@ msgstr "ორგანიზატორი: თქვენი საკუთ
 msgid "Organizer: {name}"
 msgstr "ორგანიზატორი: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15022,6 +15067,11 @@ msgid "Pop Out"
 msgstr "ცალკე გამოტანა"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Postal code"
@@ -15158,6 +15208,11 @@ msgstr "ფერადად ბეჭდვა"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "ორივე მხარეს ბეჭდვა"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Print using the system dialog"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -17895,6 +17950,11 @@ msgstr "ვის გაეგზავნა"
 #, fuzzy
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "იგზავნება MailCraft-ის გუნდთან კონფიდენციალურად. თუ ეს ნამდვილი პრობლემაა, შესაძლოა GitHub-ზე საჯარო გავხადოთ, თქვენ მიერ დაწერილთან და დიაგნოსტიკასთან ერთად, რომ თვალი ვადევნოთ. პირადი არაფერი ჩაწეროთ."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Sent to the printer from the system's print dialog."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32573,6 +32633,21 @@ msgstr "{why}. მასში აქ შეტანილი ცვლილ�
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: გაგზავნეთ ეს შეტყობინება სხვა ანგარიშიდან ან შეინახეთ მონახაზად"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

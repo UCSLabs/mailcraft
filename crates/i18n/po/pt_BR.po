@@ -7134,6 +7134,16 @@ msgstr "Sinalizar a mensagem e lembrar-me:"
 msgid "Flagged"
 msgstr "Sinalizado"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on long edge"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Flip on short edge"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
 #, fuzzy
@@ -9778,6 +9788,11 @@ msgstr "Chaveiro"
 msgid "Label"
 msgstr "Rótulo"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Landscape"
+msgstr ""
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9927,6 +9942,11 @@ msgstr "Deixando de fora 1 mensagem de \"{name}\" que falhou ao baixar em {tries
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "Deixando de fora {count} mensagens de \"{name}\" que falharam ao baixar em {tries} execuções; Tentar Mensagens Ignoradas tenta de novo"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Legal"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10914,6 +10934,11 @@ msgstr "mar."
 msgid "March"
 msgstr "março"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Margins"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
 #, fuzzy
@@ -11485,6 +11510,11 @@ msgid "Minimize"
 msgstr "Minimizar"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Minimum"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Mobile"
@@ -11975,6 +12005,11 @@ msgstr "Nomes e cores para organizar email, eventos, pessoas e tarefas"
 #, fuzzy
 msgid "Names or addresses, separated by ;"
 msgstr "Nomes ou endereços, separados por ;"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Narrow"
+msgstr ""
 
 #. ribbon location
 #: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/view.rs
@@ -13447,6 +13482,11 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nada foi feito: o que lhe perguntaram mudou desde então. Pergunte de novo."
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Nothing was printed: the system's print dialog was closed."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -14412,6 +14452,11 @@ msgstr "Organizador: seu próprio calendário"
 msgid "Organizer: {name}"
 msgstr "Organizador: {name}"
 
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Orientation"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -15021,6 +15066,11 @@ msgid "Pop Out"
 msgstr "Abrir em Janela"
 
 #. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Portrait"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Postal code"
@@ -15157,6 +15207,11 @@ msgstr "Imprimir em cores"
 #, fuzzy
 msgid "Print on both sides"
 msgstr "Imprimir nos dois lados"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Print using the system dialog"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -17895,6 +17950,11 @@ msgstr "Enviado para"
 #, fuzzy
 msgid "Sent to the MailCraft team privately. If it's a real problem we may make it public on GitHub, with what you wrote and the diagnostics, so we can track it. Leave out anything private."
 msgstr "Enviado em privado à equipe do MailCraft. Se for um problema real podemos torná-lo público no GitHub, com o que você escreveu e os diagnósticos, para acompanhar. Deixe de fora qualquer coisa privada."
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "Sent to the printer from the system's print dialog."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32570,6 +32630,21 @@ msgstr "{why}. {n} alterações feitas nele aqui esperam neste computador."
 #, fuzzy
 msgid "{why}: send this message from another account, or save it as a draft"
 msgstr "{why}: envie esta mensagem de outra conta ou salve como rascunho"
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¼ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "½ inch"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/printing.rs
+msgid "¾ inch"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/credits.rs

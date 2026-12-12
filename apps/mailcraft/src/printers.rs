@@ -30,7 +30,24 @@ const MAX_PRINTERS: usize = 200;
 /// Printing through CUPS, when the system has it.
 #[cfg(unix)]
 pub fn host(opened: &'static crate::opened_files::Opened) -> Option<mailcraft_ui_egui::printing::Host> {
-    Some(Host { printers: Arc::new(printers), submit: Arc::new(move |job| submit(opened, job)) })
+    Some(Host { printers: Arc::new(printers), submit: Arc::new(move |job| submit(opened, job)), system: system_dialog(opened) })
+}
+
+/// The desktop's own print dialog, through the XDG desktop portal (#32): where the session bus
+/// has one (Linux and the BSDs).
+#[cfg(unix)]
+fn system_dialog(
+    opened: &'static crate::opened_files::Opened,
+) -> Option<Arc<dyn Fn(String, Vec<u8>) -> Result<(), mailcraft_ui_egui::printing::PrintError> + Send + Sync>> {
+    #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
+    {
+        Some(Arc::new(move |title: String, pdf: Vec<u8>| crate::print_portal::print(opened, &title, &pdf)))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly")))]
+    {
+        let _ = opened;
+        None
+    }
 }
 
 /// No printing of our own on Windows yet: the window opens the PDF in the system's viewer.
@@ -176,7 +193,12 @@ pub fn lp_args(job: &mailcraft_ui_egui::printing::Job, path: &str) -> Vec<String
         args.extend(["-P".to_string(), pages.clone()]);
     }
     args.extend(["-o".to_string(), format!("media={}", job.paper)]);
-    args.extend(["-o".to_string(), if job.two_sided { "sides=two-sided-long-edge".into() } else { "sides=one-sided".into() }]);
+    let sides = match (job.two_sided, job.short_edge) {
+        (false, _) => "sides=one-sided",
+        (true, false) => "sides=two-sided-long-edge",
+        (true, true) => "sides=two-sided-short-edge",
+    };
+    args.extend(["-o".to_string(), sides.to_string()]);
     if !job.color {
         args.extend(["-o".to_string(), "print-color-mode=monochrome".into(), "-o".into(), "ColorModel=Gray".into()]);
     }
