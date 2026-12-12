@@ -1533,12 +1533,18 @@ const EMAIL_KEYS: &[&str] = &["EmailAddress1", "EmailAddress2", "EmailAddress3"]
 /// The keys an Exchange server has for one contact's postal addresses.
 const ADDRESS_KEYS: &[&str] = &["Business", "Home", "Other"];
 
-/// A `SetItemField` of one dictionary member, written through its indexed field URI. An empty
-/// value clears the member; an entry all of whose parts are empty doesn't stay on the server.
+/// A `SetItemField` of one dictionary member, written through its indexed field URI, with the
+/// value the contact has: a member left empty is deleted ([`delete_indexed`]), never written empty.
 fn set_indexed(uri: &str, index: &str, holder: Element) -> Element {
     Element::new("t:SetItemField")
         .child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
         .child(Element::new("t:Contact").child(holder))
+}
+
+/// A `DeleteItemField` of one dictionary member, named by its indexed field URI: how a member the
+/// contact leaves empty is cleared, as a strict server may refuse an empty `SetItemField`.
+fn delete_indexed(uri: &str, index: &str) -> Element {
+    Element::new("t:DeleteItemField").child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
 }
 
 /// The five parts of a postal address: the dictionary URI the server writes each under, and the
@@ -1555,9 +1561,11 @@ const ADDRESS_PARTS: [(&str, &str); 5] = [
 /// never written, so what another client put on the server between two reads stands. A field the
 /// owner emptied is cleared — but only one this side read from the server: a dictionary is
 /// rewritten whole from the places [`crate::contact_sync::ews_places`] gives, so a number the
-/// server never returned isn't cleared by an unrelated edit. Made to the version `change_key`
-/// names: `NeverOverwrite` holds the write to it, and a newer copy on the server is refused
-/// (`ErrorIrresolvableConflict`) rather than buried. `None` without a version to name.
+/// server never returned isn't cleared by an unrelated edit; a member it leaves empty (a key no
+/// entry takes, a value that cleans to nothing, a part of an address) is deleted, not written
+/// empty. Made to the version `change_key` names: `NeverOverwrite` holds the write to it, and a
+/// newer copy on the server is refused (`ErrorIrresolvableConflict`) rather than buried. `None`
+/// without a version to name.
 pub fn update_contact(
     fields: &std::collections::BTreeSet<mailcraft_model::contact_sync::ContactField>,
     contact: &RemoteContact,
@@ -1619,31 +1627,38 @@ pub fn update_contact(
             None => put(delete_field("contacts:BusinessHomePage")),
         }
     }
-    let email_holder =
-        |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
-    let phone_holder =
-        |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(&line(value, MAX_LINE)));
+    let email_holder = |key: &str, value: &str| Element::new("t:EmailAddresses").child(Element::new("t:Entry").attr("Key", key).text(value));
+    let phone_holder = |key: &str, value: &str| Element::new("t:PhoneNumbers").child(Element::new("t:Entry").attr("Key", key).text(value));
     if named(ContactField::Emails) {
         for (at, key) in &places.emails {
             if let Some(email) = contact.emails.get(*at) {
-                put(set_indexed("contacts:EmailAddress", key, email_holder(key, &email.value)));
+                // A value made only of control characters takes a key but cleans to nothing.
+                let value = line(&email.value, MAX_LINE);
+                match value.is_empty() {
+                    true => put(delete_indexed("contacts:EmailAddress", key)),
+                    false => put(set_indexed("contacts:EmailAddress", key, email_holder(key, &value))),
+                }
             }
         }
         for key in EMAIL_KEYS {
             if !places.emails.iter().any(|(_, place)| place == key) {
-                put(set_indexed("contacts:EmailAddress", key, email_holder(key, "")));
+                put(delete_indexed("contacts:EmailAddress", key));
             }
         }
     }
     if named(ContactField::Phones) {
         for (at, key) in &places.phones {
             if let Some(phone) = contact.phones.get(*at) {
-                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &phone.value)));
+                let value = line(&phone.value, MAX_LINE);
+                match value.is_empty() {
+                    true => put(delete_indexed("contacts:PhoneNumber", key)),
+                    false => put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, &value))),
+                }
             }
         }
         for key in PHONE_KEYS {
             if !places.phones.iter().any(|(_, place)| place == key) {
-                put(set_indexed("contacts:PhoneNumber", key, phone_holder(key, "")));
+                put(delete_indexed("contacts:PhoneNumber", key));
             }
         }
     }
@@ -1653,16 +1668,19 @@ pub fn update_contact(
             let parts =
                 [address.street.as_str(), address.city.as_str(), address.region.as_str(), address.postal_code.as_str(), address.country.as_str()];
             for ((uri, element), value) in ADDRESS_PARTS.into_iter().zip(parts) {
-                let holder = Element::new("t:PhysicalAddresses")
-                    .child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&text(value, MAX_LINE))));
-                put(set_indexed(uri, key, holder));
+                let value = text(value, MAX_LINE);
+                let holder =
+                    || Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element).text(&value)));
+                match value.trim().is_empty() {
+                    true => put(delete_indexed(uri, key)),
+                    false => put(set_indexed(uri, key, holder())),
+                }
             }
         }
         for key in ADDRESS_KEYS {
             if !places.addresses.iter().any(|(_, place)| place == key) {
-                for (uri, element) in ADDRESS_PARTS {
-                    let holder = Element::new("t:PhysicalAddresses").child(Element::new("t:Entry").attr("Key", key).child(Element::new(element)));
-                    put(set_indexed(uri, key, holder));
+                for (uri, _) in ADDRESS_PARTS {
+                    put(delete_indexed(uri, key));
                 }
             }
         }
