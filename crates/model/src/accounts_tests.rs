@@ -341,7 +341,7 @@ fn of<T>(account: Account, see: impl Fn(&AccountRow<'_>) -> T) -> T {
 
 /// What stands for a check of the kind says what the kind says, for an account that is read and
 /// has what it sends with: a server keeps it, it sends its mail, and its mail kept in full can be
-/// limited.
+/// limited. A shared mailbox's is limited as its owner's is: it has no limit of its own to set.
 #[test]
 fn the_checks_of_the_kind_say_what_the_kind_says() {
     for kind in KINDS {
@@ -357,6 +357,7 @@ fn the_checks_of_the_kind_say_what_the_kind_says() {
     assert!(!mb.account_row(shared).unwrap().can_send_mail(), "its owner has no sign-in");
     mb.account_mut(owner).unwrap().oauth = work();
     assert!(mb.account_row(shared).unwrap().can_send_mail());
+    assert!(mb.account_row(owner).unwrap().can_limit_offline_mail() && !mb.account_row(shared).unwrap().can_limit_offline_mail());
     mb.account_mut(shared).unwrap().shared_of = Some(424_242);
     assert!(!mb.account_row(shared).unwrap().can_send_mail(), "its owner is gone");
     // A shared mailbox of another kind, as only a file may have one, isn't read: nor sent.
@@ -633,6 +634,32 @@ fn a_jmap_accounts_contacts_are_kept_once_it_has_an_address_book() {
     assert!(alone_with(AccountKind::Imap, |a| a.dav = contacts_server()).is_empty());
 }
 
+/// A JMAP account's calendar is kept in step with its server once the server has listed a calendar
+/// of it (#1072), and nothing else comes with it. A calendar of this computer's, or one of an
+/// account of another kind, isn't enough, and a JMAP account a file calls a shared mailbox keeps
+/// none of its own.
+#[test]
+fn a_jmap_accounts_calendar_is_kept_once_its_server_lists_one() {
+    let mut mb = Mailbox::default();
+    let jmap = mb.add_account(account("ada@example.org", AccountKind::Jmap));
+    let other = mb.add_account(account("bea@example.org", AccountKind::Imap));
+    let listed = |account, remote: &str| Calendar {
+        name: "Calendar".into(),
+        origin: Origin { account, id: remote.into(), ..Default::default() },
+        ..Default::default()
+    };
+    let kept = |mb: &Mailbox, id| mb.account_row(id).unwrap().can_sync_calendar();
+    assert!(!kept(&mb, jmap));
+    mb.calendars.push(Calendar { name: "Calendar".into(), ..Default::default() });
+    assert!(!kept(&mb, jmap), "a calendar of this computer's");
+    mb.calendars.push(listed(other, "cal-2"));
+    assert!(!kept(&mb, jmap) && !kept(&mb, other), "another account's");
+    mb.calendars.push(listed(jmap, "cal-1"));
+    assert_eq!(can(&mb, jmap), ["calendar"]);
+    mb.account_mut(jmap).unwrap().shared_of = Some(other);
+    assert!(!kept(&mb, jmap), "a shared mailbox");
+}
+
 /// An account linked through GNOME Online Accounts doesn't sign in with Microsoft here, whatever
 /// its file says: GNOME keeps its sign-in, and main reads nothing of it through Microsoft (its
 /// rules, a shared mailbox under it, a Graph run).
@@ -646,4 +673,160 @@ fn an_account_gnome_signs_in_for_does_nothing_through_microsoft() {
     let id = mb.add_account(Account { oauth: work(), goa: goa(), ..account("ada@example.org", AccountKind::Microsoft) });
     assert_eq!(mb.account_row(id).unwrap().can_sync_rules(), mb.keeps_rules(id));
     assert!(mb.add_shared_mailbox(id, "team@example.org").is_err() && !mb.account_row(id).unwrap().can_open_shared_mailbox());
+}
+
+/// Every account has rules, signatures and settings of its own here, but an account a newer
+/// MailCraft added has none of them, and a shared mailbox has no rules, nor has an online archive,
+/// whose rules are its owner's.
+#[test]
+fn rules_signatures_and_settings_are_for_accounts_this_version_knows() {
+    let (mut mb, owner, shared) = with_shared();
+    let newer = mb.add_account(account("newer@example.org", AccountKind::Unknown));
+    let exchange = mb.add_account(account("archived@example.org", AccountKind::Exchange));
+    let archive = mb.add_archive(exchange).unwrap();
+    assert_eq!(mb.rules_owner(archive), exchange);
+    assert!(!mb.account_row(archive).unwrap().can_have_rules() && mb.account_row(exchange).unwrap().can_have_rules());
+    for kind in KINDS.into_iter().filter(|kind| *kind != AccountKind::Unknown) {
+        let id = mb.add_account(account(&format!("{kind:?}@example.org"), kind));
+        let row = mb.account_row(id).unwrap();
+        assert!(row.can_have_rules() && row.can_have_signatures() && row.can_change_settings(), "{kind:?}");
+    }
+    let row = |id: Id| mb.account_row(id).unwrap();
+    assert!(row(owner).can_have_rules() && row(owner).can_have_signatures() && row(owner).can_change_settings());
+    assert!(!row(shared).can_have_rules() && row(shared).can_have_signatures() && row(shared).can_change_settings());
+    assert!(!row(newer).can_have_rules() && !row(newer).can_have_signatures() && !row(newer).can_change_settings());
+}
+
+/// Accounts of every kind, with no sign-in and with each, as a mailbox file may hold them; and
+/// beside them as the window makes them: an IMAP account with no outgoing server, Gmail accounts
+/// signed in with Google, with a password, and with the owner's switches off (no categories shown,
+/// no desktop alerts, Primary only), an Exchange server account that can be used with its online
+/// archive, and a work account with a shared mailbox. The mailbox and the ids of every account,
+/// the archive included.
+fn every_account() -> (Mailbox, Vec<Id>) {
+    let mut mb = Mailbox::default();
+    for (n, kind) in KINDS.into_iter().enumerate() {
+        for (m, oauth) in [None, work(), signed(OAuthProvider::Google, Directory::Unknown)].into_iter().enumerate() {
+            mb.add_account(Account { oauth, outgoing: smtp(), ..account(&format!("k{n}s{m}@example.org"), kind) });
+        }
+    }
+    let incoming = Some(Server { host: "imap.example.org".into(), port: 993, security: Security::Tls });
+    mb.add_account(Account { incoming, ..account("receives@example.org", AccountKind::Imap) });
+    let gmail = || Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls });
+    for (n, oauth) in [signed(OAuthProvider::Google, Directory::Unknown), None].into_iter().enumerate() {
+        mb.add_account(Account { oauth, incoming: gmail(), outgoing: smtp(), ..account(&format!("g{n}@example.org"), AccountKind::Imap) });
+    }
+    let oauth = signed(OAuthProvider::Google, Directory::Unknown);
+    let quiet = Account {
+        oauth,
+        incoming: gmail(),
+        outgoing: smtp(),
+        hide_gmail_categories: true,
+        mute_desktop_mail: true,
+        alert_primary_only: true,
+        ..account("g2@example.org", AccountKind::Imap)
+    };
+    mb.add_account(quiet);
+    let ews = Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    let exchange = mb.add_account(Account { ews, ..account("ex@example.org", AccountKind::Exchange) });
+    mb.add_archive(exchange).unwrap();
+    let owner = mb.add_account(Account { oauth: work(), ..account("work@example.org", AccountKind::Microsoft) });
+    mb.add_shared_mailbox(owner, "team@example.org").unwrap();
+    let ids = mb.accounts.iter().map(|a| a.id).collect();
+    (mb, ids)
+}
+
+/// The checks that stand for main's own code say what it says, of each of those accounts: with
+/// main's function where the model has one (whether it may have a calendar and contacts server,
+/// sender addresses of its own, whether the rules act on its mail and whose they are, whether it
+/// can be the default account, whether it can have an online archive), and else with main's
+/// condition written out (Gmail's categories and moves between them, whether its new mail is the
+/// owner's, signing, encrypting, reactions, the mail to keep offline, signatures and settings).
+#[test]
+fn the_checks_say_what_mains_functions_say() {
+    let (mb, ids) = every_account();
+    assert_eq!(ids.len(), 29);
+    for id in ids {
+        let row = mb.account_row(id).unwrap();
+        let a = row.account();
+        assert_eq!(row.can_have_dav_server(), a.may_have_dav(), "{}", a.email);
+        assert_eq!(row.can_have_sender_addresses(), a.takes_sender_addresses(), "{}", a.email);
+        assert_eq!(row.has_gmail_categories(), !a.is_shared() && a.is_gmail(), "{}", a.email);
+        assert_eq!(row.can_move_gmail_categories(), !a.is_shared() && a.moves_gmail_categories(), "{}", a.email);
+        assert_eq!(row.can_run_rules(), mb.rules_reach(id), "{}", a.email);
+        assert_eq!(row.rules_owner(), mb.rules_owner(id), "{}", a.email);
+        assert_eq!(row.can_be_default(), mb.default_refusal(a).is_none(), "{}", a.email);
+        let alerts = !a.is_shared() && a.kind.has_server() && mb.counts_as_new_mail(id);
+        assert_eq!(row.can_alert_new_mail(), alerts, "{}", a.email);
+        assert_eq!(row.can_have_online_archive(), mb.clone().add_archive(id).is_ok(), "{}", a.email);
+        // (Main's conditions written out: `signing::can_sign`, `react::why_not`, the window's for
+        // the mail to keep offline, the signature commands and `account.edit`; an online archive's
+        // edit is refused as its account has its address.)
+        let signs = matches!(a.kind, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange);
+        assert_eq!((row.can_sign(), row.can_encrypt()), (signs, signs), "{}", a.email);
+        assert_eq!(row.can_send_reactions(), matches!(a.kind, AccountKind::Local | AccountKind::Imap | AccountKind::Jmap), "{}", a.email);
+        let own = !a.is_shared() && !a.is_archive();
+        assert_eq!(row.can_limit_offline_mail(), a.kind.has_offline_window() && own, "{}", a.email);
+        let known = a.kind != AccountKind::Unknown;
+        assert_eq!((row.can_have_signatures(), row.can_change_settings()), (known, known && !a.is_archive()), "{}", a.email);
+    }
+}
+
+/// An online archive has no settings to change here: its address is its account's, so
+/// `account.edit` finds it taken, and File › Info doesn't list it. Nor is its mail to keep offline
+/// set here.
+#[test]
+fn an_online_archive_has_no_settings_to_change() {
+    let mut mb = Mailbox::default();
+    let ews = Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    let exchange = mb.add_account(Account { ews, ..account("ex@example.org", AccountKind::Exchange) });
+    let archive = mb.add_archive(exchange).unwrap();
+    let a = mb.account(archive).unwrap();
+    // (What `account.edit` refuses it by: another account, not its own archive, has its address.)
+    assert!(mb.accounts.iter().any(|x| x.id != archive && x.archive_of != Some(archive) && x.email.eq_ignore_ascii_case(&a.email)));
+    let row = mb.account_row(archive).unwrap();
+    assert!(!row.can_change_settings() && !row.can_limit_offline_mail());
+    assert!(row.can_have_signatures(), "as main's signature commands say");
+    let owner = mb.account_row(exchange).unwrap();
+    assert!(owner.can_change_settings() && owner.can_limit_offline_mail());
+}
+
+/// A shared mailbox, whatever server, sign-in or kind its file gives it, has no Gmail categories
+/// and no online archive of its own.
+#[test]
+fn a_shared_mailbox_has_no_gmail_categories_nor_an_archive() {
+    let (mut mb, owner, shared) = with_shared();
+    let a = mb.account_mut(shared).unwrap();
+    a.incoming = Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls });
+    a.oauth = signed(OAuthProvider::Google, Directory::Unknown);
+    let row = mb.account_row(shared).unwrap();
+    assert!(row.account().is_gmail() && row.account().moves_gmail_categories());
+    assert!(!row.has_gmail_categories() && !row.can_move_gmail_categories());
+    let desk = mb.add_account(Account { shared_of: Some(owner), ..account("desk@example.org", AccountKind::Exchange) });
+    assert!(mb.clone().add_archive(desk).is_err());
+    assert!(!mb.account_row(desk).unwrap().can_have_online_archive());
+}
+
+/// What depends on how an account sends: a Digitally signed or Encrypted message goes from an
+/// IMAP, Microsoft or Exchange server account, and a reaction from one of this computer's, an
+/// IMAP or a JMAP account. An Exchange server account's organisation address list is searched
+/// while its server can be used, and an online archive's through its account's.
+#[test]
+fn what_an_account_sends_and_searches_goes_by_its_kind() {
+    for kind in KINDS {
+        let said = of(account("ada@example.org", kind), |row| (row.can_sign(), row.can_encrypt(), row.can_send_reactions()));
+        let signs = matches!(kind, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange);
+        let reacts = matches!(kind, AccountKind::Local | AccountKind::Imap | AccountKind::Jmap);
+        assert_eq!(said, (signs, signs, reacts), "{kind:?}");
+    }
+    let ews = || Some(EwsServer { url: "https://mail.example.org/EWS/Exchange.asmx".into(), ..Default::default() });
+    let mut mb = Mailbox::default();
+    let exchange = mb.add_account(Account { ews: ews(), ..account("ada@example.org", AccountKind::Exchange) });
+    let archive = mb.add_archive(exchange).unwrap();
+    let imap = mb.add_account(Account { ews: ews(), ..account("bea@example.org", AccountKind::Imap) });
+    let searched = |mb: &Mailbox, id| mb.account_row(id).unwrap().has_address_list();
+    assert!(searched(&mb, exchange) && searched(&mb, archive));
+    assert!(!searched(&mb, imap), "not an Exchange server account");
+    mb.account_mut(exchange).unwrap().ews = Some(EwsServer::default());
+    assert!(!searched(&mb, exchange) && !searched(&mb, archive), "a server that can't be used");
 }
