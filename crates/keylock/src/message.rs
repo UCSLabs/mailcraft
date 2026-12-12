@@ -77,7 +77,11 @@ pub fn check_message_headers(bytes: &[u8], subkeys: &[Fingerprint]) -> Result<()
 /// `max_len` bounds the encrypted input too: one longer than `2 * max_len` + 128 KiB is refused
 /// before anything in it is read. That leaves room for whatever [`encrypt`] writes for `max_len`
 /// bytes, and for another writer's smallest chunks (a 16-byte tag for every 64 bytes), so pass the
-/// real limit, not `usize::MAX`.
+/// real limit, not `usize::MAX`. A message split into very small partial-length segments can pass
+/// that bound on framing alone, and is refused too.
+///
+/// Besides the message and `max_len`, rPGP takes a buffer of two encryption chunks at once, whatever
+/// the message's length: about 8 MiB for the largest chunk size allowed (4 MiB).
 pub fn decrypt(key: &SecretKey, bytes: &[u8], max_len: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
     if bytes.len() > max_len.saturating_mul(2).saturating_add(OVERHEAD) {
         return Err(Error::TooLarge);

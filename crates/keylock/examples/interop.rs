@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: interop make|check <dir>".into());
     };
     let dir = Path::new(dir);
-    let mut rng = rand::rngs::StdRng::from_entropy();
+    let mut rng = rand::rngs::StdRng::from_rng(rand::rngs::OsRng)?;
     match step {
         "make" => {
             std::fs::create_dir_all(dir)?;
@@ -36,6 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let signer = make_key(&mut rng, CREATED)?;
             let locked = make_key(&mut rng, CREATED)?;
             std::fs::write(dir.join("key.pub"), key.public().to_bytes()?)?;
+            // A throwaway key for this exchange only, so the file needs no protection.
             std::fs::write(dir.join("key.sec"), key.to_bytes()?.as_slice())?;
             std::fs::write(dir.join("signer.pub"), signer.public().to_bytes()?)?;
             std::fs::write(dir.join("locked.pub"), locked.public().to_bytes()?)?;

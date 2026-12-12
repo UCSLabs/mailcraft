@@ -160,6 +160,8 @@ impl Shape {
 /// A generator of our own, seeded by one fallible draw from `rng`. rPGP's builders draw from the
 /// generator they are given with no way to fail, so one that can fail (`OsRng` with no entropy)
 /// would panic inside them; the draw is made here, where a failure is an error.
+/// lean: the seed is wiped here, the generator's own state is not (`rand_chacha` 0.3 has no
+/// `zeroize`). Upgrade path: a generator on this `rand_core` that wipes itself.
 pub(crate) fn local_rng<R: RngCore + CryptoRng>(rng: &mut R) -> Result<rand_chacha::ChaCha20Rng, Error> {
     use rand_core::SeedableRng;
     let mut seed = Zeroizing::new([0u8; 32]);

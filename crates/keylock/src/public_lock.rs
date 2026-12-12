@@ -15,8 +15,9 @@
 //!    4 + n   message: its length, then an OpenPGP message (v6 PKESK to the recipient's
 //!            subkey, SEIPD v2) holding the locked transferable secret key
 //!    2 + n   signature: its length, then one v6 OpenPGP signature packet: type 0x00 (binary),
-//!            SLH-DSA-SHAKE-256s (34) over SHA3-512 (14), the signer's fingerprint as a hashed
-//!            Issuer Fingerprint subpacket, and no unhashed subpackets
+//!            SLH-DSA-SHAKE-256s (34) over SHA3-512 (14), with one Signature Creation Time and the
+//!            signer's fingerprint as one Issuer Fingerprint, both hashed, no Issuer Key ID,
+//!            and no unhashed subpackets
 //! ```
 //!
 //! The signature is over the bound fields: `"MailCraft public-key lock v1\0"`, then everything
@@ -232,11 +233,16 @@ pub fn open<R: RngCore + CryptoRng>(
 }
 
 /// The one issuer of a lock signature, from its hashed subpackets: exactly one Issuer Fingerprint
-/// there, and no unhashed subpacket at all (an unhashed area isn't signed, so anyone could add to
-/// it).
+/// there, with exactly one creation time (RFC 9580 §5.2.3.11) and no Issuer Key ID (forbidden for a
+/// v6 key, §5.2.3.12), neither of which rPGP checks. No unhashed subpacket at all (an unhashed area
+/// isn't signed, so anyone could add to it).
 fn hashed_issuer(signature: &pgp::packet::Signature) -> Option<Fingerprint> {
     let config = signature.config()?;
     if !config.unhashed_subpackets.is_empty() {
+        return None;
+    }
+    let count = |is: fn(&SubpacketData) -> bool| config.hashed_subpackets.iter().filter(|p| is(&p.data)).count();
+    if count(|d| matches!(d, SubpacketData::SignatureCreationTime(_))) != 1 || count(|d| matches!(d, SubpacketData::IssuerKeyId(_))) != 0 {
         return None;
     }
     let mut issuers = config.hashed_subpackets.iter().filter_map(|p| match &p.data {

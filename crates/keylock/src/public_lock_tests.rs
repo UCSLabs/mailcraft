@@ -28,14 +28,17 @@ fn expected(t: &Three, generation: u32) -> Expected<'static> {
 
 /// A lock of `head` and `message` with a good signature by `t.signer` over them.
 fn signed(t: &Three, head: &[u8], message: &[u8]) -> Vec<u8> {
-    signed_with(t, head, message, vec![SubpacketData::IssuerFingerprint(t.signer.key.primary_key.fingerprint())], vec![])
+    signed_with(t, head, message, vec![created(), SubpacketData::IssuerFingerprint(t.signer.key.primary_key.fingerprint())], vec![])
 }
 
-/// The same, with these hashed subpackets after the creation time, and these unhashed ones.
+fn created() -> SubpacketData {
+    SubpacketData::SignatureCreationTime(Timestamp::from_secs(CREATED))
+}
+
+/// The same, with these hashed subpackets and these unhashed ones.
 fn signed_with(t: &Three, head: &[u8], message: &[u8], hashed: Vec<SubpacketData>, unhashed: Vec<SubpacketData>) -> Vec<u8> {
     let bound = bound_bytes(head, message);
-    let mut all = vec![Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::from_secs(CREATED))).unwrap()];
-    all.extend(hashed.into_iter().map(|d| Subpacket::regular(d).unwrap()));
+    let hashed = hashed.into_iter().map(|d| Subpacket::regular(d).unwrap()).collect();
     let unhashed = unhashed.into_iter().map(|d| Subpacket::regular(d).unwrap()).collect();
     let sig = DetachedSignature::sign_binary_data_with_subpackets(
         rng(314),
@@ -43,7 +46,7 @@ fn signed_with(t: &Three, head: &[u8], message: &[u8], hashed: Vec<SubpacketData
         &Password::empty(),
         pgp::crypto::hash::HashAlgorithm::Sha3_512,
         bound.as_slice(),
-        SubpacketConfig::UserDefined { hashed: all, unhashed },
+        SubpacketConfig::UserDefined { hashed, unhashed },
     )
     .unwrap();
     let sig = pgp::ser::Serialize::to_bytes(&sig).unwrap();
@@ -207,7 +210,7 @@ fn the_signature_is_verified_before_the_message_is_read() {
 
 /// The issuer comes from the hashed subpackets only, and a signature with anything unhashed is
 /// refused: an issuer (another's, or the signer's own again), or any other subpacket. So is a
-/// signature with no hashed issuer, or two.
+/// signature with no hashed issuer, or two; with no creation time, or two; or with an Issuer Key ID.
 #[test]
 fn only_a_canonical_signature_opens() {
     let t = three(335);
@@ -218,16 +221,20 @@ fn only_a_canonical_signature_opens() {
     let r = &mut rng(337);
     let ours = SubpacketData::IssuerFingerprint(t.signer.key.primary_key.fingerprint());
     let theirs = SubpacketData::IssuerFingerprint(t.recipient.key.primary_key.fingerprint());
+    let key_id = SubpacketData::IssuerKeyId(t.signer.key.primary_key.legacy_key_id());
     // The control: the same signature, built here, opens.
     let good = signed(&t, head, message);
     open(&good, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap();
     for (hashed, unhashed) in [
-        (vec![ours.clone()], vec![theirs.clone()]),
-        (vec![ours.clone()], vec![ours.clone()]),
-        (vec![ours.clone()], vec![SubpacketData::SignatureCreationTime(Timestamp::from_secs(CREATED))]),
-        (vec![], vec![ours.clone()]),
-        (vec![ours.clone(), ours.clone()], vec![]),
-        (vec![ours.clone(), theirs.clone()], vec![]),
+        (vec![created(), ours.clone()], vec![theirs.clone()]),
+        (vec![created(), ours.clone()], vec![ours.clone()]),
+        (vec![created(), ours.clone()], vec![created()]),
+        (vec![created()], vec![ours.clone()]),
+        (vec![created(), ours.clone(), ours.clone()], vec![]),
+        (vec![created(), ours.clone(), theirs.clone()], vec![]),
+        (vec![ours.clone()], vec![]),
+        (vec![created(), created(), ours.clone()], vec![]),
+        (vec![created(), ours.clone(), key_id], vec![]),
     ] {
         let lock = signed_with(&t, head, message, hashed.clone(), unhashed.clone());
         assert_eq!(open(&lock, expected(&t, 3), &t.recipient, roster(&t.signer), r).unwrap_err(), Error::LockSignature, "{hashed:?} {unhashed:?}");
