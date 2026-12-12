@@ -18364,6 +18364,12 @@ msgstr "Tamamlanan görevleri göster"
 msgid "Show details"
 msgstr "Ayrıntıları göster"
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show fewer recipients"
+msgstr "Daha az alıcı göster"
+
 #. command label
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -18393,6 +18399,12 @@ msgstr "Daha az göster"
 #, fuzzy
 msgid "Show messages on a light background in the dark theme"
 msgstr "Koyu temada iletileri açık arka plan üzerinde göster"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Show more recipients"
+msgstr "Daha fazla alıcı göster"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt
