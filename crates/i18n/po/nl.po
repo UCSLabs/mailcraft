@@ -25566,8 +25566,8 @@ msgstr "een gedeelde postbus heeft geen map Uitgesteld"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "een gedeelde mailbox wordt gelijkgehouden zoals het account waarmee hij wordt geopend: wijzig de instelling van dat account"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "een gedeelde mailbox wordt gelijkgehouden met Outlook zoals het account waarmee hij wordt geopend: wijzig in plaats daarvan de instelling „Vragen of taken, regels en instellingen gelijk gehouden worden met Outlook” van dat account"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31977,6 +31977,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "een gedeelde mailbox wordt gelijkgehouden zoals het account waarmee hij wordt geopend: wijzig de instelling van dat account"
 
 #, fuzzy
 #~ msgid "Outlook"

@@ -1909,6 +1909,9 @@ impl AccountSetup {
                 self.error = e;
                 return false;
             }
+            if ask {
+                app.sync_question_back_on(id);
+            }
             self.ask_sync = Some((ask, ask));
         }
         if let Some((command, params)) = self.senders.as_ref().and_then(|x| x.command(id)) {

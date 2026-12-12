@@ -24896,8 +24896,8 @@ msgstr "ein freigegebenes Postfach hat keinen Ordner für zurückgestellte Nachr
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "Ein freigegebenes Postfach wird wie das Konto abgeglichen, über das es geöffnet wird: Ändern Sie dessen Einstellung"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "Ein freigegebenes Postfach wird wie das Konto mit Outlook abgeglichen, über das es geöffnet wird: Ändern Sie stattdessen die Einstellung „Nachfragen, ob Aufgaben, Regeln und Einstellungen mit Outlook abgeglichen werden sollen“ dieses Kontos"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31058,6 +31058,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "Ein freigegebenes Postfach wird wie das Konto abgeglichen, über das es geöffnet wird: Ändern Sie dessen Einstellung"
 
 #, fuzzy
 #~ msgid "Outlook"

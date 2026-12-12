@@ -24971,7 +24971,7 @@ msgstr "開いたとき"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。ファイル › 情報 › 再度確認 では引き続き確認されます。"
+msgstr "このアカウントのサインインに権限がない場合、MailCraft が許可を求めます。オフにすると確認されなくなります。ファイル › 情報 › アクセス許可を求める では引き続き確認されます。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26160,8 +26160,8 @@ msgstr "共有メールボックスには「再通知」フォルダーがあり
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "共有メールボックスは、それを開いているアカウントと同じように同期されます。そのアカウントの設定を変更してください"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "共有メールボックスは、それを開いているアカウントと同じように Outlook と同期されます。代わりにそのアカウントの設定「タスク、ルール、設定を Outlook と同期するかどうかを確認する」を変更してください"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32435,6 +32435,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "共有メールボックスは、それを開いているアカウントと同じように同期されます。そのアカウントの設定を変更してください"
 
 #, fuzzy
 #~ msgid "Outlook"

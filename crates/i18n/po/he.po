@@ -25030,7 +25030,7 @@ msgstr "בעת הפתיחה"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "כשלכניסה של חשבון זה אין את ההרשאה, MailCraft מבקש אותה. כבו כדי להפסיק לשאול; קובץ › מידע › לשאול שוב עדיין שואל."
+msgstr "כשלכניסה של חשבון זה אין את ההרשאה, MailCraft מבקש אותה. כבו כדי להפסיק לשאול; קובץ › מידע › שאל שוב עדיין שואל."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26223,8 +26223,8 @@ msgstr "לתיבת דואר משותפת אין תיקיית הודעות שנד
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "תיבת דואר משותפת מסונכרנת כמו החשבון שדרכו היא נפתחת: שנו את ההגדרה של אותו חשבון"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "תיבת דואר משותפת מסונכרנת עם Outlook כמו החשבון שדרכו היא נפתחת: שנו במקום זאת את ההגדרה ״לשאול אם לסנכרן משימות, כללים והגדרות עם Outlook״ של אותו חשבון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32647,6 +32647,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "תיבת דואר משותפת מסונכרנת כמו החשבון שדרכו היא נפתחת: שנו את ההגדרה של אותו חשבון"
 
 #, fuzzy
 #~ msgid "Outlook"

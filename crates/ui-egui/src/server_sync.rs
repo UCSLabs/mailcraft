@@ -232,6 +232,32 @@ impl MailApp {
         true
     }
 
+    /// The owner turned the question back on for `account` (Account Settings, #1129): a no given
+    /// in this run, or a Declined that waits, no longer holds it back. What is allowed is left.
+    pub(crate) fn sync_question_back_on(&mut self, account: Id) {
+        use crate::{auto_replies, rule_sync, task_sync};
+        self.sync_declined.remove(&account);
+        let driver = &mut self.session.driver;
+        if driver.tasks.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            driver.tasks.perm.insert(account, task_sync::Permission::Needed);
+        }
+        if driver.rules.perm.get(&account) == Some(&rule_sync::Permission::Declined) {
+            driver.rules.perm.insert(account, rule_sync::Permission::Needed);
+        }
+        if driver.auto_replies.perm.get(&account) == Some(&auto_replies::Permission::Declined) {
+            driver.auto_replies.perm.insert(account, auto_replies::Permission::Needed);
+        }
+        if self.category_sync.perm.get(&account) == Some(&task_sync::Permission::Declined) {
+            self.category_sync.perm.insert(account, task_sync::Permission::Needed);
+        }
+        for shared in self.shared_of(account) {
+            let perm = &mut self.session.driver.calendar.shared_perm;
+            if matches!(perm.get(&shared), Some(mailcraft_engine::sync_driver::SharedPermission::Declined)) {
+                perm.insert(shared, mailcraft_engine::sync_driver::SharedPermission::Needed);
+            }
+        }
+    }
+
     /// The owner said no, and no again: kept with the account, so that the question isn't put at
     /// the next start (#1129). Account Settings has the switch, File › Info Ask again asks.
     pub(crate) fn decline_sync(&mut self, account: Id) -> Result<Value, String> {

@@ -21740,7 +21740,7 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
 msgstr ""
 
 #. what a command says

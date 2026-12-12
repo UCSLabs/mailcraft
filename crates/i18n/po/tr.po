@@ -26224,8 +26224,8 @@ msgstr "paylaşılan bir posta kutusunda Ertelenenler klasörü yoktur"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "paylaşılan bir posta kutusu, açıldığı hesap gibi eşit tutulur: o hesabın ayarını değiştirin"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "paylaşılan bir posta kutusu, açıldığı hesap gibi Outlook ile eşit tutulur: bunun yerine o hesabın “Görevlerin, kuralların ve ayarların Outlook ile eşit tutulmasını sor” ayarını değiştirin"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32647,6 +32647,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "paylaşılan bir posta kutusu, açıldığı hesap gibi eşit tutulur: o hesabın ayarını değiştirin"
 
 #, fuzzy
 #~ msgid "Outlook"

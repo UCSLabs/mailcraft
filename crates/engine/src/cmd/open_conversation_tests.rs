@@ -1073,3 +1073,23 @@ fn a_no_to_keeping_in_step_with_outlook_is_kept_with_the_account_settings() {
     assert!(!junk.skip_sync_question);
     assert!(s.run("account.edit", &json!({"id": owner, "askToKeepInStep": "no"})).is_err());
 }
+
+#[test]
+fn a_shared_mailbox_lists_its_owners_answer_to_keeping_in_step() {
+    let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+    let owner = s.mailbox.accounts[0].id;
+    s.mailbox.accounts[0].kind = AccountKind::Microsoft;
+    s.mailbox.accounts.push(Account {
+        id: 900,
+        email: "team@example.org".into(),
+        kind: AccountKind::Microsoft,
+        shared_of: Some(owner),
+        ..Default::default()
+    });
+    run(&mut s, "account.edit", json!({"id": owner, "askToKeepInStep": false}));
+    let list = run(&mut s, "account.list", json!({}));
+    let of = |id: u64| list["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).map(|a| a["askToKeepInStep"].clone());
+    assert_eq!(of(owner), Some(json!(false)));
+    assert_eq!(of(900), Some(json!(false)));
+    assert!(s.run("account.edit", &json!({"id": 900, "askToKeepInStep": true})).is_err());
+}

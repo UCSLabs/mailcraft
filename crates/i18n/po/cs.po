@@ -26279,8 +26279,8 @@ msgstr "sdílená poštovní schránka nemá složku Odložené"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "sdílená schránka se udržuje v souladu stejně jako účet, přes který se otevírá: změňte nastavení toho účtu"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "sdílená schránka se udržuje v souladu s Outlookem stejně jako účet, přes který se otevírá: změňte místo toho nastavení „Zeptat se, zda udržovat úkoly, pravidla a nastavení v souladu s Outlookem“ toho účtu"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32853,6 +32853,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "sdílená schránka se udržuje v souladu stejně jako účet, přes který se otevírá: změňte nastavení toho účtu"
 
 #, fuzzy
 #~ msgid "Outlook"

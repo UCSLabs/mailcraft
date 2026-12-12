@@ -24993,7 +24993,7 @@ msgstr "Megnyitáskor"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "Ha a fiók bejelentkezése nem rendelkezik az engedéllyel, a MailCraft elkéri azt. Kapcsolja ki, hogy ne kérdezzen többet; a Fájl › Információ › Kérdezzen újra ettől függetlenül kérdez."
+msgstr "Ha a fiók bejelentkezése nem rendelkezik az engedéllyel, a MailCraft elkéri azt. Kapcsolja ki, hogy ne kérdezzen többet; a Fájl › Információ › Újbóli engedélykérés ettől függetlenül kérdez."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26182,8 +26182,8 @@ msgstr "egy megosztott postafiókban nincs Snoozed mappa"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "a megosztott postafiók úgy marad szinkronban, mint a fiók, amelyen keresztül megnyitották: annak a fióknak a beállítását módosítsa"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "a megosztott postafiók úgy marad szinkronban az Outlookkal, mint a fiók, amelyen keresztül megnyitották: helyette annak a fióknak a „Rákérdezés a feladatok, szabályok és beállítások Outlookkal való szinkronban tartására” beállítását módosítsa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32607,6 +32607,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "a megosztott postafiók úgy marad szinkronban, mint a fiók, amelyen keresztül megnyitották: annak a fióknak a beállítását módosítsa"
 
 #, fuzzy
 #~ msgid "Outlook"

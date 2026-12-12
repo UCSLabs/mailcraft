@@ -26154,8 +26154,8 @@ msgstr "共享邮箱没有“已暂缓”文件夹"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "共享邮箱的同步方式与打开它的账户相同：请更改该账户的设置"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "共享邮箱与 Outlook 的同步方式与打开它的账户相同：请改为更改该账户的“询问是否让任务、规则和设置与 Outlook 保持同步”设置"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32430,6 +32430,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "共享邮箱的同步方式与打开它的账户相同：请更改该账户的设置"
 
 #, fuzzy
 #~ msgid "Outlook"

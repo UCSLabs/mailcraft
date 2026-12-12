@@ -24996,7 +24996,7 @@ msgstr "Al abrir"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "Cuando el inicio de sesión de esta cuenta no tiene el permiso, MailCraft lo solicita. Desactívelo para dejar de recibir la pregunta; Archivo › Información › Preguntar de nuevo la hace igualmente."
+msgstr "Cuando el inicio de sesión de esta cuenta no tiene el permiso, MailCraft lo solicita. Desactívelo para dejar de recibir la pregunta; Archivo › Información › Volver a preguntar la hace igualmente."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26188,8 +26188,8 @@ msgstr "un buzón compartido no tiene carpeta de pospuestos"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "un buzón compartido se mantiene sincronizado como la cuenta a través de la que se abre: cambie el ajuste de esa cuenta"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "un buzón compartido se mantiene sincronizado con Outlook como la cuenta a través de la que se abre: cambie en su lugar el ajuste «Preguntar si se mantienen las tareas, reglas y ajustes sincronizados con Outlook» de esa cuenta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32607,6 +32607,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Líneas"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "un buzón compartido se mantiene sincronizado como la cuenta a través de la que se abre: cambie el ajuste de esa cuenta"
 
 #, fuzzy
 #~ msgid "Outlook"

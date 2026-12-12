@@ -25561,8 +25561,8 @@ msgstr "une boîte aux lettres partagée n'a pas de dossier Reportés"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "une boîte partagée est synchronisée comme le compte par lequel elle est ouverte : modifiez le réglage de ce compte"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "une boîte partagée est synchronisée avec Outlook comme le compte par lequel elle est ouverte : modifiez plutôt le réglage « Demander à garder les tâches, règles et paramètres synchronisés avec Outlook » de ce compte"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31963,6 +31963,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "une boîte partagée est synchronisée comme le compte par lequel elle est ouverte : modifiez le réglage de ce compte"
 
 #, fuzzy
 #~ msgid "Outlook"

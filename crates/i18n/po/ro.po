@@ -25082,7 +25082,7 @@ msgstr "La deschidere"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "Când autentificarea acestui cont nu are permisiunea, MailCraft o cere. Dezactivați pentru a nu mai fi întrebat; Fișier › Informații › Întreabă din nou tot întreabă."
+msgstr "Când autentificarea acestui cont nu are permisiunea, MailCraft o cere. Dezactivați pentru a nu mai fi întrebat; Fișier › Informații › Întrebați din nou tot întreabă."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26275,8 +26275,8 @@ msgstr "o cutie poștală partajată nu are folder Amânate"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "o căsuță partajată este sincronizată ca și contul prin care se deschide: schimbați setarea acelui cont"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "o căsuță partajată este sincronizată cu Outlook ca și contul prin care se deschide: schimbați în schimb setarea „Întreabă dacă sarcinile, regulile și setările se mențin sincronizate cu Outlook” a acelui cont"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32847,6 +32847,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "o căsuță partajată este sincronizată ca și contul prin care se deschide: schimbați setarea acelui cont"
 
 #, fuzzy
 #~ msgid "Outlook"

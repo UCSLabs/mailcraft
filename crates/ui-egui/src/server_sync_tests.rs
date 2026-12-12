@@ -361,3 +361,24 @@ fn not_now_and_a_closed_question_are_not_kept() {
     app.tasks_tick_at(4.0);
     assert!(app.session.mailbox.account(owner).is_some_and(|a| !a.skip_sync_question));
 }
+
+#[test]
+fn turning_the_question_back_on_lifts_this_runs_no_and_keeps_what_is_allowed() {
+    let (mut app, owner, _, _) = window();
+    both_need_it(&mut app, owner);
+    app.dialog = None;
+    app.tasks_tick_at(4.0);
+    app.categories_tick_at(4.0);
+    assert!(app.sync_declined.contains(&owner));
+    assert_eq!(app.session.driver.tasks.perm.get(&owner), Some(&Permission::Declined));
+    // Rules were allowed already: that stays.
+    app.session.driver.rules.perm.insert(owner, crate::rule_sync::Permission::Given);
+    app.sync_question_back_on(owner);
+    assert!(!app.sync_declined.contains(&owner));
+    assert_eq!(app.session.driver.tasks.perm.get(&owner), Some(&Permission::Needed));
+    assert_eq!(app.category_sync.perm.get(&owner), Some(&Permission::Needed));
+    assert_eq!(app.session.driver.rules.perm.get(&owner), Some(&crate::rule_sync::Permission::Given));
+    // The next look asks.
+    app.tasks_tick_at(60_000.0);
+    assert!(app.dialog.is_some());
+}

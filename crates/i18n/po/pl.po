@@ -26281,8 +26281,8 @@ msgstr "udostępniona skrzynka pocztowa nie ma folderu Uśpione"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "udostępniona skrzynka jest synchronizowana tak jak konto, przez które jest otwierana: zmień ustawienie tego konta"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "udostępniona skrzynka jest synchronizowana z Outlookiem tak jak konto, przez które jest otwierana: zmień zamiast tego ustawienie „Pytaj o synchronizowanie zadań, reguł i ustawień z Outlookiem” tego konta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32855,6 +32855,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "udostępniona skrzynka jest synchronizowana tak jak konto, przez które jest otwierana: zmień ustawienie tego konta"
 
 #, fuzzy
 #~ msgid "Outlook"

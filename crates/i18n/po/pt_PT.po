@@ -25027,7 +25027,7 @@ msgstr "Ao abrir"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "Quando o início de sessão desta conta não tem a permissão, o MailCraft pede-a. Desative para deixar de ser questionado; Ficheiro › Informações › Perguntar novamente pergunta na mesma."
+msgstr "Quando o início de sessão desta conta não tem a permissão, o MailCraft pede-a. Desative para deixar de ser questionado; Ficheiro › Informações › Perguntar de novo pergunta na mesma."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26220,8 +26220,8 @@ msgstr "uma caixa partilhada não tem pasta Adiados"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "uma caixa partilhada é mantida em sincronia como a conta através da qual é aberta: altere a definição dessa conta"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "uma caixa partilhada é mantida em sincronia com o Outlook como a conta através da qual é aberta: altere, em vez disso, a definição “Perguntar se tarefas, regras e definições são mantidas em sincronia com o Outlook” dessa conta"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32644,6 +32644,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "uma caixa partilhada é mantida em sincronia como a conta através da qual é aberta: altere a definição dessa conta"
 
 #, fuzzy
 #~ msgid "Outlook"

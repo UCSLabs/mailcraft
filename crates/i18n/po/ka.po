@@ -25029,7 +25029,7 @@ msgstr "გახსნისას"
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
-msgstr "თუ ამ ანგარიშის შესვლას ნებართვა არ აქვს, MailCraft მოითხოვს მას. გამორთეთ, რომ აღარ გკითხოთ; ფაილი › ინფორმაცია › კვლავ კითხვა მაინც იკითხავს."
+msgstr "თუ ამ ანგარიშის შესვლას ნებართვა არ აქვს, MailCraft მოითხოვს მას. გამორთეთ, რომ აღარ გკითხოთ; ფაილი › ინფორმაცია › ხელახლა მოთხოვნა მაინც იკითხავს."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26222,8 +26222,8 @@ msgstr "საერთო საფოსტო ყუთს გადადე
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "გაზიარებული საფოსტო ყუთი ისევე სინქრონიზდება, როგორც ანგარიში, რომლითაც იხსნება: შეცვალეთ იმ ანგარიშის პარამეტრი"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "გაზიარებული საფოსტო ყუთი Outlook-თან ისევე სინქრონიზდება, როგორც ანგარიში, რომლითაც იხსნება: ამის ნაცვლად შეცვალეთ იმ ანგარიშის პარამეტრი „ვკითხო, სინქრონიზებული იყოს თუ არა ამოცანები, წესები და პარამეტრები Outlook-თან“"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32647,6 +32647,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "გაზიარებული საფოსტო ყუთი ისევე სინქრონიზდება, როგორც ანგარიში, რომლითაც იხსნება: შეცვალეთ იმ ანგარიშის პარამეტრი"
 
 #, fuzzy
 #~ msgid "Outlook"

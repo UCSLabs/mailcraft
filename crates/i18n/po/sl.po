@@ -26340,8 +26340,8 @@ msgstr "skupni poštni predal nima mape Odloženo"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
-msgstr "skupni nabiralnik se usklajuje kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "skupni nabiralnik se z Outlookom usklajuje kot račun, prek katerega je odprt: namesto tega spremenite nastavitev »Vprašaj, ali naj se opravila, pravila in nastavitve usklajujejo z Outlookom« tega računa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -33062,6 +33062,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "skupni nabiralnik se usklajuje kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
 
 #, fuzzy
 #~ msgid "Outlook"
