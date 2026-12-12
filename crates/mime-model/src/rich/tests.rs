@@ -683,6 +683,24 @@ fn pictures_of_a_draft_come_back_in_their_places() {
 }
 
 #[test]
+fn stored_cid_references_are_decoded_once_in_drafts_and_quotes() {
+    let html = concat!(
+        "<p><img src='CID:a&amp;b'><img src='cid:c&#38;d'><img src='cid:e&#x26;f'>",
+        "<img src='cid:g&amp;amp;h'><img src='c&#105;d:a&amp;b'></p>",
+    );
+    let mut claim = |img: &ImgRef| match img.cid.as_str() {
+        "a&b" => Some(1),
+        "c&d" => Some(2),
+        "e&f" => Some(3),
+        "g&amp;h" => Some(4),
+        _ => None,
+    };
+    assert_eq!(from_html_with_pictures(html, &mut claim).pictures(), [1, 2, 3, 4]);
+    let quote = from_quote_with_pictures(html, &mut claim).expect("the short quote fits");
+    assert_eq!(quote.pictures(), [1, 2, 3, 4]);
+}
+
+#[test]
 fn only_pictures_claimed_and_never_a_stray_object_character() {
     let html = format!(
         "<div>a{}b<img src=\"https://x.example/p.png\">c<IMG SRC='CID:q@x' width=5>d<imgx src=\"cid:q@x\"></div>",
@@ -763,6 +781,16 @@ fn a_cid_written_into_pasted_html_is_dropped_and_never_stands_for_a_picture() {
     assert_eq!(found[0].cid, "pasted-0");
     assert_eq!(out.to_ascii_lowercase().matches("cid:").count(), 1, "{out}");
     assert!(!out.contains("CID:") && out.contains("<p>ab<img src=\"cid:pasted-0\""), "{out}");
+}
+
+#[test]
+fn a_pasted_cid_with_a_character_reference_cannot_claim_a_generated_id() {
+    let data = "<img src='data:image/png;base64,AAAA'>".repeat(MAX_DATA_IMGS);
+    let html = format!("<p>{data}<img src='cid:pasted&#45;0'></p>");
+    let (rewritten, found) = data_pictures_as_cid(&html);
+    assert_eq!(found.len(), MAX_DATA_IMGS);
+    let text = from_html_with_pasted_pictures(&rewritten, true, &mut |img| (img.cid == found[0].cid).then_some(7));
+    assert_eq!(text.pictures(), [7], "only the generated tag names the first picture");
 }
 
 #[test]
