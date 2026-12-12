@@ -915,3 +915,139 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     other.body.html = Some("<p>Dinner?</p>".into());
     assert_ne!(fingerprint(&other), fingerprint(&m));
 }
+
+type Files = Vec<(mailcraft_model::ContentRef, Vec<u8>)>;
+
+/// A message whose HTML (and, when given, text) is kept on disk, with what is in those files.
+fn on_disk_message(id: u64, text: Option<&str>, html: &str) -> (Message, Files) {
+    let mut m = message(id, &format!("Offer {id}"), "Shop", "");
+    let mut files = Files::new();
+    let mut keep = |bytes: &[u8]| {
+        let r = mailcraft_model::ContentRef { sha256: sha256(bytes), len: bytes.len() as u64 };
+        files.push((r, bytes.to_vec()));
+        r
+    };
+    let text = text.map(|t| keep(t.as_bytes()));
+    let html = keep(html.as_bytes());
+    m.body.html = None;
+    if text.is_some() {
+        m.body.text.clear();
+    }
+    m.kept = Some(Box::new(mailcraft_model::KeptBody { text, html: Some(html), ..Default::default() }));
+    (m, files)
+}
+
+fn found_in(files: &Files, asked: &mailcraft_model::ContentRef) -> Option<Vec<u8>> {
+    files.iter().find(|(r, _)| r == asked).map(|(_, b)| b.clone())
+}
+
+const ONE_LOOK: &str = "<p>Quokka 2150 single look</p>";
+const TWO_LOOKS: &str = "<style>@media (max-width:600px){.c{color:#123}}</style><p class=c>Quokka 2150 two looks</p>";
+
+/// #2150: each look at HTML read from disk is charged, as for HTML in memory: a body with two
+/// looks costs twice its bytes, one with a single look once.
+#[test]
+fn html_read_from_disk_is_charged_once_per_look() {
+    let spent = |html: &str| {
+        let (m, files) = on_disk_message(7, None, html);
+        let mut budget = ShownBudget::of(1 << 30);
+        let text = body_text_within(&m, &|asked| found_in(&files, asked), &mut budget);
+        assert!(text.is_some_and(|t| t.contains("Quokka")));
+        (1u64 << 30) - budget.work
+    };
+    assert_eq!(spent(ONE_LOOK), ONE_LOOK.len() as u64);
+    assert_eq!(spent(TWO_LOOKS), TWO_LOOKS.len() as u64 * 2);
+}
+
+/// A text kept on disk is charged by its size beside the HTML, whatever the HTML's looks.
+#[test]
+fn a_text_read_from_disk_is_charged_beside_its_html() {
+    let text = "Quokka 2150 text part kept on disk";
+    let (m, files) = on_disk_message(9, Some(text), "<p>Quokka 2150 beside a text</p>");
+    let mut budget = ShownBudget::of(1 << 30);
+    assert!(body_text_within(&m, &|asked| found_in(&files, asked), &mut budget).is_some());
+    let html = "<p>Quokka 2150 beside a text</p>";
+    assert_eq!((1u64 << 30) - budget.work, (text.len() + html.len()) as u64);
+}
+
+/// A read that fails is charged as one that worked, and leaves the body empty.
+#[test]
+fn a_failed_read_from_disk_is_charged() {
+    let (m, _) = on_disk_message(10, None, TWO_LOOKS);
+    let mut budget = ShownBudget::of(1 << 30);
+    assert_eq!(body_text_within(&m, &|_| None, &mut budget).as_deref(), Some(""));
+    assert_eq!((1u64 << 30) - budget.work, TWO_LOOKS.len() as u64);
+}
+
+/// What would be read from disk is checked against the budget before anything is read: a body
+/// that doesn't fit, or a spent budget, reads nothing.
+#[test]
+fn nothing_is_read_from_disk_that_the_budget_cannot_hold() {
+    let (m, _) = on_disk_message(8, Some("Quokka 2150 text"), &format!("<p>Quokka 2150 {}</p>", "x".repeat(100)));
+    let reads = std::cell::Cell::new(0usize);
+    let counting = |_: &mailcraft_model::ContentRef| {
+        reads.set(reads.get() + 1);
+        Some(b"<p>Quokka</p>".to_vec())
+    };
+    for work in [0, 10, 100, 125] {
+        let mut budget = ShownBudget::of(work);
+        assert!(body_text_within(&m, &counting, &mut budget).is_none(), "work {work}");
+        assert_eq!((reads.get(), budget.work), (0, work), "work {work}");
+    }
+}
+
+/// The index reads into itself, for mail that came, only as much HTML read from disk as
+/// [`READ_NOW_WORK`] holds, each look counting: bodies of two looks fit half as often as bodies of
+/// one, and the rest is left to the background.
+#[test]
+fn in_step_charges_each_look_of_a_body_read_from_disk() {
+    let tmp = Temp::new("in-step-looks");
+    let path = tmp.0.join("mailbox.mailcraft");
+    let mut mb = Mailbox::with_local_account("Avery", "avery@mail.example");
+    let (account, folder) = (mb.accounts[0].id, mb.folders.iter().find(|f| f.kind == mailcraft_model::FolderKind::Inbox).unwrap().id);
+    let filler = "<p class=c>Autumn offers on everything in store, this week only.</p>".repeat((1 << 18) / 66);
+    let mut files = Files::new();
+    for i in 0..40u64 {
+        let html = format!("<style>@media (max-width:600px){{.c{{color:#123}}}}</style><p>Quokkaoffer {i}</p>{filler}");
+        let (mut m, f) = on_disk_message(i + 1, None, &html);
+        (m.folder, m.account) = (folder, account);
+        files.extend(f);
+        mb.add_message(m).unwrap();
+    }
+    let mut words = Words::open(&path, Vec::new());
+    words.wait();
+    let step = words.in_step(&mb, &|m, budget| body_text_within(m, &|asked| found_in(&files, asked), budget));
+    words.wait();
+    assert!((31..=34).contains(&step.read), "{} of 40 read at once", step.read);
+    assert_eq!(step.read + step.left, 40);
+}
+
+/// A body whose shown text is remembered is still read from disk, and charged its size once.
+#[test]
+fn a_remembered_body_read_from_disk_is_still_charged() {
+    let html = "<p>Quokka 2150 remembered body</p>";
+    let (m, files) = on_disk_message(11, None, html);
+    let spent = || {
+        let mut budget = ShownBudget::of(1 << 30);
+        assert!(body_text_within(&m, &|asked| found_in(&files, asked), &mut budget).is_some_and(|t| t.contains("Quokka")));
+        (1u64 << 30) - budget.work
+    };
+    assert_eq!(spent(), html.len() as u64);
+    assert_eq!(spent(), html.len() as u64, "worked out before, read again");
+}
+
+/// A text on disk beside HTML in memory is not read when the HTML will not fit anyway.
+#[test]
+fn a_text_on_disk_is_not_read_when_the_html_in_memory_does_not_fit() {
+    let (mut m, _) = on_disk_message(12, Some("Quokka 2150 text"), "<p>unused</p>");
+    m.kept.as_mut().unwrap().html = None;
+    m.body.html = Some(format!("<p>Quokka 2150 {}</p>", "y".repeat(119)));
+    let reads = std::cell::Cell::new(0usize);
+    let counting = |_: &mailcraft_model::ContentRef| {
+        reads.set(reads.get() + 1);
+        Some(b"Quokka".to_vec())
+    };
+    let mut budget = ShownBudget::of(50);
+    assert!(body_text_within(&m, &counting, &mut budget).is_none());
+    assert_eq!((reads.get(), budget.work), (0, 50));
+}

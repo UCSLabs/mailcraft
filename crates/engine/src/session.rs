@@ -2802,7 +2802,7 @@ impl Session {
         };
         // Also once the background is done: what came while it read is looked at then.
         if search || words.account_gone(&self.mailbox) || (!words.building() && !words.complete()) {
-            words.in_step(&self.mailbox, &|m| self.kept_text(m));
+            words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
         }
         self.words = Some(words);
     }
@@ -2936,12 +2936,12 @@ impl Session {
         self.words.as_ref()
     }
 
-    /// The text of message `m` the word index reads ([`crate::words::body_text`]), its text and HTML
-    /// read from where they are kept outside memory (also when reading the text failed before,
-    /// and the message says so in its place).
+    /// The text of message `m` the word index reads ([`crate::words::body_text_within`]), its text
+    /// and HTML read from where they are kept outside memory (also when reading the text failed
+    /// before, and the message says so in its place); `None` when `budget` is spent.
     #[cfg(not(target_arch = "wasm32"))]
-    fn kept_text(&self, m: &Message) -> Option<String> {
-        Some(crate::words::body_text(m, &|r| self.fetch(r).ok().map(|bytes| bytes.to_vec())))
+    fn kept_text_within(&self, m: &Message, budget: &mut mailcraft_model::shown::ShownBudget<'_>) -> Option<String> {
+        crate::words::body_text_within(m, &|r| self.fetch(r).ok().map(|bytes| bytes.to_vec()), budget)
     }
 
     // ---- content that isn't in memory ----

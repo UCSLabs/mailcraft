@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
+use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{Id, Mailbox, Message, words};
 
 /// The format of the file: another number is another version, thrown away and built again.
@@ -218,6 +219,45 @@ pub fn body_on_disk(m: &Message) -> bool {
 /// aren't in memory (a text that can't be read is taken to be empty, and so is the body when its
 /// HTML can't be: never its text part instead, which the pane may not show).
 pub fn body_text(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Option<Vec<u8>>) -> String {
+    let (text, html) = match kept_parts(m, read) {
+        Some(parts) => parts,
+        None => return String::new(),
+    };
+    m.shown_text_of(html.as_deref(), &text).into_owned()
+}
+
+/// [`body_text`] within `budget` ([`Message::shown_text_of_within`]). What it would read from disk
+/// (and the HTML in memory beside a text kept on disk) must fit in what is left of the budget,
+/// checked from sizes before any read. Then a text kept on disk is charged by its size, an HTML
+/// kept on disk by its size for each look it is worked out in, and by its size once when its shown
+/// text is remembered; a read that fails is charged the size of what it was to read, once.
+/// `None`: it doesn't fit (nothing was read from disk), or the time is up.
+pub fn body_text_within(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Option<Vec<u8>>, budget: &mut ShownBudget<'_>) -> Option<String> {
+    let kept = m.kept.as_deref();
+    let capped = |len: u64| len.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64);
+    let text_len = kept.and_then(|k| k.text).filter(|_| text_kept(m)).map_or(0, |r| r.len);
+    let html_len = kept.and_then(|k| k.html).filter(|_| html_kept(m)).map_or(0, |r| capped(r.len));
+    let html_in_memory = if html_kept(m) { 0 } else { m.body.html.as_deref().map_or(0, |h| capped(h.len() as u64)) };
+    let to_read = text_len.saturating_add(html_len).saturating_add(html_in_memory);
+    if budget.work == 0 || to_read > budget.work || (budget.out_of_time)() {
+        return None;
+    }
+    let Some((text, html)) = kept_parts(m, read) else {
+        budget.work = budget.work.saturating_sub(text_len.saturating_add(html_len));
+        return Some(String::new());
+    };
+    budget.work = budget.work.saturating_sub(text_len);
+    let before = budget.work;
+    let shown = m.shown_text_of_within(html.as_deref(), &text, budget).map(std::borrow::Cow::into_owned);
+    if shown.is_some() && budget.work == before {
+        budget.work = budget.work.saturating_sub(html_len);
+    }
+    shown
+}
+
+/// The text and HTML of `m`'s body, read with `read` from where they are kept when they aren't in
+/// memory; `None` when its HTML can't be read.
+fn kept_parts(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Option<Vec<u8>>) -> Option<(String, Option<String>)> {
     let kept = m.kept.as_deref();
     let bring = |r: mailcraft_model::ContentRef| read(&r).map(|b| crate::store::text_of_bytes(&b));
     let text = match kept.and_then(|k| k.text).filter(|_| text_kept(m)) {
@@ -225,13 +265,10 @@ pub fn body_text(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Opt
         None => m.body.text.clone(),
     };
     let html = match kept.and_then(|k| k.html).filter(|_| html_kept(m)) {
-        Some(r) => match bring(r) {
-            Some(html) => Some(html),
-            None => return String::new(),
-        },
+        Some(r) => Some(bring(r)?),
         None => m.body.html.clone(),
     };
-    m.shown_text_of(html.as_deref(), &text).into_owned()
+    Some((text, html))
 }
 
 /// The words of one message, worked out without the index at hand (so that reading many
@@ -1078,7 +1115,7 @@ impl Words {
     /// read (a whole account downloaded), they are left out of the index (taken out, if it had
     /// them otherwise) for the background, and counted in [`InStep::left`]: a search reads those
     /// itself, as it would without an index.
-    pub fn in_step(&mut self, mb: &Mailbox, read: &dyn Fn(&Message) -> Option<String>) -> InStep {
+    pub fn in_step(&mut self, mb: &Mailbox, read: &dyn Fn(&Message, &mut ShownBudget<'_>) -> Option<String>) -> InStep {
         let gone_account = self.account_gone(mb);
         self.accounts = mb.accounts.iter().map(|a| a.id).collect();
         let mut out = InStep::default();
@@ -1130,7 +1167,7 @@ impl Words {
                     later = left.into_iter().map(|(m, _)| m.clone()).collect();
                 }
             } else {
-                let mut budget = mailcraft_model::shown::ShownBudget::of(READ_NOW_WORK);
+                let mut budget = ShownBudget::of(READ_NOW_WORK);
                 for (m, fp) in left {
                     // What the sender hid, kept on disk, is read by the background beside the text.
                     if m.kept.as_deref().is_some_and(|k| k.hidden.is_some()) && m.hidden_text.is_empty() {
@@ -1140,12 +1177,7 @@ impl Words {
                     }
                     // Past the budget, left to the background (and out of the index meanwhile).
                     let text = if body_on_disk(m) {
-                        // lean: one read of what is kept (and of HTML in memory beside a text
-                        // kept on disk) counted, not each look; the background reads the rest.
-                        let html = m.body.html.as_deref().map_or(0, str::len) as u64;
-                        let size = m.kept.as_deref().map_or(0, |k| k.len()).saturating_add(html);
-                        budget.work = budget.work.saturating_sub(size);
-                        (budget.work > 0).then(|| std::borrow::Cow::Owned(read(m).unwrap_or_default()))
+                        read(m, &mut budget).map(std::borrow::Cow::Owned)
                     } else {
                         m.shown_within(&mut budget).map(|shown| shown.text)
                     };

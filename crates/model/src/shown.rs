@@ -327,6 +327,16 @@ impl Message {
         }
     }
 
+    /// [`Message::shown_text_of`], when the body is remembered, has no HTML, or working it out
+    /// fits in `budget` (which it then spends, as [`Message::shown_within`] does); `None`
+    /// otherwise: for the HTML of a body read from where it is kept.
+    pub fn shown_text_of_within<'a>(&self, html: Option<&str>, text: &'a str, budget: &mut ShownBudget<'_>) -> Option<Cow<'a, str>> {
+        match html {
+            Some(html) => self.shown_html(html, text, Some(budget)).map(|shown| shown.text),
+            None => Some(Cow::Borrowed(text)),
+        }
+    }
+
     fn shown_of<'a>(&self, html: Option<&str>, text: &'a str) -> mailcraft_html::Shown<'a> {
         let Some(html) = html else { return mailcraft_html::Shown { text: Cow::Borrowed(text), withheld: None } };
         self.shown_html(html, text, None).unwrap_or(mailcraft_html::Shown { text: Cow::Borrowed(""), withheld: None })
