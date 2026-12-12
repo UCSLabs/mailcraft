@@ -289,3 +289,76 @@ fn parts_brought_in_for_waiting_rules_are_charged_and_counted() {
     }
     assert!(s.resident_bytes() <= 2 * s.loaded_budget, "{}", s.resident_bytes());
 }
+
+/// Two messages whose rules wait, opened again with everything on disk, `change` made to the
+/// second and `rules` in place of the usual ones; then the files of the second gone from the disk,
+/// its small body being in the mailbox file. The folder the second is in once its rules had a turn,
+/// `None` while they still wait.
+fn filed_without_its_files(tag: &str, rules: &[serde_json::Value], change: impl Fn(&mut Message)) -> Option<String> {
+    let tmp = Temp::new(tag);
+    let path = tmp.file();
+    let mut two = mail(tag);
+    two.truncate(2);
+    two[1].attachments.clear();
+    change(&mut two[1]);
+    let mut s = arrived(&path, two, 1);
+    let id = s.mailbox.messages.values().find(|m| m.subject == "invitation").unwrap().id;
+    assert!(s.mailbox.message(id).unwrap().rules_waiting.is_some());
+    s.mailbox.rules.clear();
+    for rule in rules {
+        s.run("rules.add", rule).unwrap();
+    }
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    let m = s.mailbox.message(id).unwrap();
+    assert!(!m.body_is_kept() && m.attachments.iter().all(|a| !a.is_loaded()));
+    fs::remove_dir_all(blob_dir(&path)).unwrap();
+    s.rule_period = Duration::ZERO;
+    s.rules_tick();
+    let m = s.mailbox.message(id).unwrap();
+    m.rules_waiting.is_none().then(|| s.mailbox.folder(m.folder).unwrap().name.clone())
+}
+
+/// A picture that can't be read holds only rules that turn on it: those that read words or
+/// attachments, and only when the body asks for it (#2616).
+#[test]
+fn a_missing_picture_the_body_doesnt_show_holds_no_rule() {
+    let delete = |condition: serde_json::Value| [json!({"name": "Bin", "conditions": [condition], "actions": [{"type": "delete"}]})];
+    let words = delete(json!({"type": "bodyContains", "value": "quixotic"}));
+    let files = delete(json!({"type": "hasAttachment"}));
+    let with = |tag: &'static str, body: &'static str| {
+        move |m: &mut Message| {
+            m.body.html = Some(format!("<!-- {tag} --><p>quixotic</p>{body}"));
+            m.attachments.push(picture(b"\x89PNG\r\n\x1a\n", "image/png"));
+        }
+    };
+    let bin = Some("Deleted Items".to_string());
+    assert_eq!(filed_without_its_files("pic-words", &words, with("pic-words", "")), bin);
+    assert_eq!(filed_without_its_files("pic-files", &files, with("pic-files", "")), bin);
+    let img = "<img src=\"cid:pic@example.org\">";
+    assert_eq!(filed_without_its_files("pic-words-shown", &words, with("pic-words-shown", img)), None);
+    assert_eq!(filed_without_its_files("pic-files-shown", &files, with("pic-files-shown", img)), None);
+}
+
+/// A calendar part that can't be read holds only a rule that may turn on it: not one another
+/// condition or exception leaves the message out of, nor one after a rule that takes it and stops.
+#[test]
+fn a_missing_calendar_part_holds_only_rules_that_may_turn_on_it() {
+    let from = |who: &str| json!({"type": "fromContains", "value": who});
+    let meeting = json!({"type": "meetingRequest"});
+    let rule = |conditions: Vec<serde_json::Value>, exceptions: Vec<serde_json::Value>, action: &str, stop: bool| json!({"name": action, "conditions": conditions, "exceptions": exceptions, "actions": [{"type": action}], "stop": stop});
+    let bin = |stop| rule(vec![from("zoe")], vec![], "delete", stop);
+    let held = |tag: &str, rules: &[serde_json::Value]| {
+        filed_without_its_files(tag, rules, |m| m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10))))
+            .is_none()
+    };
+    assert!(!held("ics-other-sender", &[rule(vec![from("bob"), meeting.clone()], vec![], "flag", false), bin(false)]));
+    assert!(!held("ics-excepted", &[rule(vec![meeting.clone()], vec![from("zoe")], "flag", false), bin(false)]));
+    assert!(!held("ics-stopped", &[bin(true), rule(vec![meeting.clone()], vec![], "flag", false)]));
+    assert!(held("ics-may", &[rule(vec![from("zoe"), meeting.clone()], vec![], "flag", false), bin(false)]));
+    assert!(held("ics-before", &[rule(vec![meeting.clone()], vec![], "flag", true), bin(true)]));
+    // What a rule before it changes may let one take it after all.
+    let mark = json!({"name": "Mark", "conditions": [from("zoe")], "actions": [{"type": "flag"}]});
+    assert!(held("ics-flagged", &[mark, rule(vec![json!({"type": "flagged"}), meeting], vec![], "markRead", false)]));
+}

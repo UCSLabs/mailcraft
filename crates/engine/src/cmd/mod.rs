@@ -475,16 +475,18 @@ fn rules_held(s: &Session, m: &Message) -> bool {
     s.rules_unread.contains(&m.id) && s.mailbox.rule_parts(m).bytes > 0
 }
 
-/// Bring in what the rules that wait for message `id` read of it (`parts`). An error when some of
-/// it can't be read (why, for the log): the rules can't tell then. Answers what `rules::let_go_of_header` takes, once
-/// they have run.
-fn bring_in_for_rules(s: &mut Session, id: Id, parts: &mailcraft_model::RuleParts) -> Result<Option<rules::Brought>, String> {
+/// Bring in what the rules that wait for message `id` read of it, its body first, which says which
+/// pictures count. An error when some of it can't be read (why, for the log): the rules can't tell
+/// then. Answers what `rules::let_go_of_header` takes, once they have run.
+fn bring_in_for_rules(s: &mut Session, id: Id, words: bool) -> Result<Option<rules::Brought>, String> {
+    // (A body comes in without hidden text that can't be read, as if it had none.)
+    if words {
+        s.content(id, crate::session::Part::Hidden).map_err(|e| e.to_string())?;
+    }
+    s.load_where(id, |_| false).map_err(|e| e.to_string())?;
+    let Some(parts) = s.mailbox.message(id).map(|m| s.mailbox.rule_parts_shown(m)) else { return Ok(None) };
     if parts.files > mailcraft_model::MAX_RULE_FILES {
         return Err("its files are too large".into());
-    }
-    // (A body comes in without hidden text that can't be read, as if it had none.)
-    if parts.words {
-        s.content(id, crate::session::Part::Hidden).map_err(|e| e.to_string())?;
     }
     s.load_where(id, |a| parts.wants(a)).map_err(|e| e.to_string())?;
     if !parts.header {
@@ -516,7 +518,7 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
         else {
             continue;
         };
-        let brought = bring_in_for_rules(s, id, &parts);
+        let brought = bring_in_for_rules(s, id, parts.words);
         let loaded = brought.is_ok();
         match brought {
             Ok(header) => {
@@ -535,7 +537,8 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
                 s.rules_unread.insert(id);
             }
         }
-        // The disk read counts even if it failed or no rule read the text. Charge it after the
+        // The disk read counts even if it failed or no rule read the text, and as `parts` has it,
+        // with pictures the body turned out not to show: never less than was read. Charge it after the
         // rules have run so the first message still has its turn whatever its body costs.
         if let Some(work) = &mut s.mailbox.rule_work {
             work.left = work.left.saturating_sub(parts.bytes);

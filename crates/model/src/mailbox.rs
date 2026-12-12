@@ -4375,16 +4375,48 @@ impl Mailbox {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        work.fresh || most.saturating_add(self.rule_parts(m).bytes) <= work.left
+        // (The body first, without a look at the rules.)
+        let fits = |bytes: u64| most.saturating_add(bytes) <= work.left;
+        work.fresh || (fits(m.kept_body_bytes().unwrap_or(0)) && fits(self.rule_parts(m).bytes))
     }
 
     /// What the rules that wait for message `m` read of it that isn't in memory: those
-    /// [`Mailbox::run_rules_due`] runs. Of one with none waiting, its body.
+    /// [`Mailbox::run_rules_due`] runs. Of one with none waiting, its body. Any picture its HTML
+    /// may show is among it: at least what [`Mailbox::rule_parts_shown`] says.
     pub fn rule_parts(&self, m: &Message) -> crate::RuleParts {
-        let waiting = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account));
-        let on = |r: &&Rule| r.server.as_ref().filter(|s| !s.id.is_empty()).map_or(r.enabled, |s| s.synced_enabled);
-        let waits = |r: &&Rule| waiting.is_some_and(|w| w.deferred || w.rules.iter().any(|one| one.rule == r.id));
-        crate::RuleParts::of(m, self.rules.iter().filter(|r| r.is_for(m.account)).filter(on).filter(waits))
+        crate::RuleParts::of(m, &self.rules_to_tell(m), None)
+    }
+
+    /// [`Mailbox::rule_parts`] of `m` with its body in memory: of its pictures, those its HTML asks
+    /// for, as no other changes what a rule reads.
+    pub fn rule_parts_shown(&self, m: &Message) -> crate::RuleParts {
+        let shown = crate::shown::shown_ids(m.body.html.as_deref().unwrap_or(""));
+        crate::RuleParts::of(m, &self.rules_to_tell(m), Some(shown))
+    }
+
+    /// The rules that wait for message `m` and may turn on what is kept of it outside memory: not
+    /// one it is out of whatever that says, nor those after one that surely stops them.
+    fn rules_to_tell(&self, m: &Message) -> Vec<&Rule> {
+        let mut out = Vec::new();
+        let Some(waiting) = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account)) else { return out };
+        let order: Vec<&Rule> = if waiting.deferred {
+            self.rules_in_order(m.account).into_iter().filter_map(|i| self.rules.get(i)).collect()
+        } else {
+            waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
+        };
+        for rule in order {
+            // (One its server has is on as the server last had it, as when it runs.)
+            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+                continue;
+            }
+            let zone = crate::Matching::default().zone;
+            match rule.settled_in(m, &self.rule_matching(rule, m.account, zone)) {
+                Some(true) if rule.stop => break,
+                Some(_) => {}
+                None => out.push(rule),
+            }
+        }
+        out
     }
 
     /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:

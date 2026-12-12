@@ -158,7 +158,7 @@ pub const MAX_RULE_FILES: u64 = 160 << 20;
 
 /// What the rules that wait for a message ([`RulesWaiting`]) read of it that is kept outside
 /// memory, to be brought in first: without it they would decide otherwise than as it arrived.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RuleParts {
     /// They look for words in its body, what its sender hid included.
     pub words: bool,
@@ -170,13 +170,16 @@ pub struct RuleParts {
     pub bytes: u64,
     calendars: bool,
     pictures: bool,
+    /// The parts its HTML asks for, once read: no other picture is wanted. `None`: any may be.
+    shown: Option<crate::shown::ShownIds>,
 }
 
 impl RuleParts {
-    /// What `rules` read of `m`. Its body is brought in whatever they read.
-    pub(crate) fn of<'a>(m: &Message, rules: impl Iterator<Item = &'a Rule>) -> RuleParts {
-        let mut parts = RuleParts::default();
-        for c in rules.flat_map(|r| r.conditions.iter().chain(&r.exceptions)) {
+    /// What `rules` read of `m`, whose HTML asks for the parts `shown` (`None`: not looked at).
+    /// Its body is brought in whatever they read.
+    pub(crate) fn of(m: &Message, rules: &[&Rule], shown: Option<crate::shown::ShownIds>) -> RuleParts {
+        let mut parts = RuleParts { shown, ..Default::default() };
+        for c in rules.iter().flat_map(|r| r.conditions.iter().chain(&r.exceptions)) {
             // (Every kind is named, so that a new one says here what it reads.)
             match c {
                 // What the pane shows turns on which parts are pictures ([`Message::shown_text`]).
@@ -190,7 +193,7 @@ impl RuleParts {
                 Condition::MeetingRequest => parts.calendars = true,
                 // A picture the body shows is no attachment, and is one by its bytes: read unless
                 // another file is listed whatever they are ([`Message::listed_attachments`]).
-                Condition::HasAttachment => parts.pictures |= m.attachments.iter().all(|a| a.inline && !a.content_id.is_empty()),
+                Condition::HasAttachment => parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.may_show(a)),
                 Condition::FromContains(_)
                 | Condition::ToContains(_)
                 | Condition::SubjectContains(_)
@@ -218,15 +221,17 @@ impl RuleParts {
 
     /// Whether `a` is a file to bring in.
     pub fn wants(&self, a: &Attachment) -> bool {
-        !a.is_loaded() && ((self.calendars && a.is_calendar()) || (self.pictures && may_be_shown(a)))
+        !a.is_loaded()
+            && ((self.calendars && a.is_calendar())
+            // (One the body drew as it came is marked inline, whatever it was called; any other is
+            // a picture only by what it was called, `crate::shown::is_picture_part`.)
+            || (self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))))
     }
-}
 
-/// Whether the body may show `a` in place, which its bytes say ([`crate::shown::is_picture_part`]):
-/// a part it drew as it came is marked inline, whatever it was called; any other is a picture only
-/// by what it was called.
-fn may_be_shown(a: &Attachment) -> bool {
-    !a.content_id.is_empty() && (a.inline || crate::shown::declares_picture(a))
+    /// Whether the body may show `a` in place, if it is a picture.
+    fn may_show(&self, a: &Attachment) -> bool {
+        !a.content_id.is_empty() && self.shown.as_ref().is_none_or(|ids| ids.shows(&a.content_id))
+    }
 }
 
 /// The clock a rule runs by: when "today" is for a flag it sets, and the hour its due day ends.
@@ -885,6 +890,35 @@ impl Rule {
             && self.conditions.iter().all(|c| open(c) || c.holds_in(m, how))
             && !self.exceptions.iter().any(spares)
             && (self.conditions.iter().any(open) || self.exceptions.iter().any(|c| c.untold_in(m, how)))
+    }
+
+    /// Whether it applies to `m`, when that turns neither on what may be kept outside memory nor
+    /// on what a rule before it changes; `None` when it may ([`RuleParts`]). (The days of
+    /// [`Condition::ReceivedBetween`] are by a clock not asked for here.)
+    pub(crate) fn settled_in(&self, m: &Message, how: &Matching<'_>) -> Option<bool> {
+        let told = |c: &Condition| {
+            let fixed = matches!(
+                c,
+                Condition::FromContains(_)
+                    | Condition::ToContains(_)
+                    | Condition::SubjectContains(_)
+                    | Condition::From(_)
+                    | Condition::SentTo(_)
+                    | Condition::SentOnlyToMe
+                    | Condition::ToMe
+                    | Condition::CcMe
+                    | Condition::ToOrCcMe
+                    | Condition::NotToMe
+                    | Condition::Sensitivity(_)
+                    | Condition::SizeBetween { .. }
+            );
+            (fixed && !c.untold_in(m, how)).then(|| c.matches_in(m, how))
+        };
+        if self.conditions.iter().any(|c| told(c) == Some(false)) || self.exceptions.iter().any(|c| told(c) == Some(true)) {
+            return Some(false);
+        }
+        let holds = self.known() && !self.conditions.is_empty() && self.conditions.iter().all(|c| told(c) == Some(true));
+        (holds && self.exceptions.iter().all(|c| told(c) == Some(false))).then_some(true)
     }
 
     /// Whether it is on and its conditions hold, exceptions aside.
