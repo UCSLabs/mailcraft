@@ -31236,14 +31236,14 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} 个文件夹"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgstr[0] "{n} 个文件夹已不在其邮件服务器上；它们与仅此计算机拥有的邮件一起保留在此计算机的 \"{kept}\" 中：{names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -31810,6 +31810,13 @@ msgstr[0] "在 {scope} 中找到 {n} 个结果"
 msgid "{n} rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "此处删除的 {n} 条规则仍保留在服务器上，直到 MailCraft 获准更改服务器规则（文件 › 信息 › 再次询问）。"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "已关闭 {n} 条规则，因为它们归档到的文件夹已不在邮件服务器上：{names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

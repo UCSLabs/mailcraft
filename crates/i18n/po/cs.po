@@ -31463,7 +31463,7 @@ msgstr[1] "{n} složky"
 msgstr[2] "{n} složek"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -31472,7 +31472,7 @@ msgstr[1] "{n} složky už na poštovním serveru nejsou; zůstávají v tomto p
 msgstr[2] "{n} složek už na poštovním serveru není; zůstávají v tomto počítači v \"{kept}\" s poštou, kterou má jen tento počítač: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -32193,6 +32193,15 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} pravidlo odstraněné zde je stále na serveru, dokud MailCraft nesmí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
 msgstr[1] "{n} pravidla odstraněná zde jsou stále na serveru, dokud MailCraft nesmí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
 msgstr[2] "{n} pravidel odstraněných zde je stále na serveru, dokud MailCraft nesmí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} pravidlo bylo vypnuto, protože složka, do které třídí, už na poštovním serveru není: {names}"
+msgstr[1] "{n} pravidla byla vypnuta, protože složky, do kterých třídí, už na poštovním serveru nejsou: {names}"
+msgstr[2] "{n} pravidel bylo vypnuto, protože složky, do kterých třídí, už na poštovním serveru nejsou: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

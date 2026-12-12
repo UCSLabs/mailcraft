@@ -31465,7 +31465,7 @@ msgstr[1] "{n} foldery"
 msgstr[2] "{n} folderów"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -31474,7 +31474,7 @@ msgstr[1] "{n} foldery nie są już na swoim serwerze poczty; zostają na tym ko
 msgstr[2] "{n} folderów nie ma już na ich serwerze poczty; zostają na tym komputerze w \"{kept}\" z pocztą, którą ma tylko ten komputer: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -32195,6 +32195,15 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} reguła usunięta tutaj nadal jest na serwerze, dopóki MailCraft nie będzie mógł zmieniać reguł serwera (Plik › Informacje › Zapytaj ponownie)."
 msgstr[1] "{n} reguły usunięte tutaj nadal są na serwerze, dopóki MailCraft nie będzie mógł zmieniać reguł serwera (Plik › Informacje › Zapytaj ponownie)."
 msgstr[2] "{n} reguł usuniętych tutaj nadal jest na serwerze, dopóki MailCraft nie będzie mógł zmieniać reguł serwera (Plik › Informacje › Zapytaj ponownie)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "Wyłączono {n} regułę, bo folderu, do którego przenosi, nie ma już na serwerze poczty: {names}"
+msgstr[1] "Wyłączono {n} reguły, bo folderów, do których przenoszą, nie ma już na serwerze poczty: {names}"
+msgstr[2] "Wyłączono {n} reguł, bo folderów, do których przenoszą, nie ma już na serwerze poczty: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

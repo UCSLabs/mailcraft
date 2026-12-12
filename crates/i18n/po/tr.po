@@ -31356,7 +31356,7 @@ msgstr[0] "{n} klasör"
 msgstr[1] "{n} klasör"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -31364,7 +31364,7 @@ msgstr[0] "{n} klasör artık posta sunucusunda değil; yalnızca bu bilgisayard
 msgstr[1] "{n} klasör artık posta sunucusunda değil; yalnızca bu bilgisayarda olan postalarla birlikte bu bilgisayarda \"{kept}\" içinde tutuluyor: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -32007,6 +32007,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
 msgstr[1] "Burada silinen {n} kural, MailCraft'ın sunucu kurallarını değiştirmesine izin verilene kadar sunucuda kalmaya devam eder (Dosya › Bilgi › Yeniden sor)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "Taşıdığı klasör artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
+msgstr[1] "Taşıdıkları klasörler artık posta sunucusunda olmadığı için {n} kural kapatıldı: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

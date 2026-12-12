@@ -31355,7 +31355,7 @@ msgstr[0] "{n} תיקייה"
 msgstr[1] "{n} תיקיות"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -31363,7 +31363,7 @@ msgstr[0] "תיקייה {n} כבר לא נמצאת בשרת הדואר שלה; �
 msgstr[1] "{n} תיקיות כבר לא נמצאות בשרת הדואר שלהן; הן נשמרות במחשב זה ב-\"{kept}\", עם הדואר שיש רק במחשב זה: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -32007,6 +32007,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "{n} כלל שנמחק כאן עדיין קיים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
 msgstr[1] "{n} כללים שנמחקו כאן עדיין קיימים בשרת עד ש־MailCraft יורשה לשנות את כללי השרת (קובץ › מידע › שאל שוב)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "כלל {n} כובה כי התיקייה שאליה הוא מתייק כבר לא נמצאת בשרת הדואר: {names}"
+msgstr[1] "{n} כללים כובו כי התיקיות שאליהן הם מתייקים כבר לא נמצאות בשרת הדואר: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

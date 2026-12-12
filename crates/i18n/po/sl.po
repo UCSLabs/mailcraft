@@ -31574,7 +31574,7 @@ msgstr[2] "{n} mape"
 msgstr[3] "{n} map"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -31584,7 +31584,7 @@ msgstr[2] "{n} mape niso več na poštnem strežniku; ostanejo v tem računalnik
 msgstr[3] "{n} map ni več na poštnem strežniku; ostanejo v tem računalniku v \"{kept}\", s pošto, ki jo ima samo ta računalnik: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -32382,6 +32382,16 @@ msgstr[0] "{n} pravilo, izbrisano tukaj, je še na strežniku, dokler MailCraft 
 msgstr[1] "{n} pravili, izbrisani tukaj, sta še na strežniku, dokler MailCraft ne sme spreminjati pravil strežnika (Datoteka › Informacije › Vprašaj znova)."
 msgstr[2] "{n} pravila, izbrisana tukaj, so še na strežniku, dokler MailCraft ne sme spreminjati pravil strežnika (Datoteka › Informacije › Vprašaj znova)."
 msgstr[3] "{n} pravil, izbrisanih tukaj, je še na strežniku, dokler MailCraft ne sme spreminjati pravil strežnika (Datoteka › Informacije › Vprašaj znova)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} pravilo je bilo izklopljeno, ker mape, v katero premika, ni več na poštnem strežniku: {names}"
+msgstr[1] "{n} pravili sta bili izklopljeni, ker map, v katere premikata, ni več na poštnem strežniku: {names}"
+msgstr[2] "{n} pravila so bila izklopljena, ker map, v katere premikajo, ni več na poštnem strežniku: {names}"
+msgstr[3] "{n} pravil je bilo izklopljenih, ker map, v katere premikajo, ni več na poštnem strežniku: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs

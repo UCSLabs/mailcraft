@@ -29819,7 +29819,7 @@ msgstr[0] "{n} Ordner"
 msgstr[1] "{n} Ordner"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
 msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
@@ -29827,7 +29827,7 @@ msgstr[0] "{n} Ordner ist nicht mehr auf seinem Mailserver; er wird auf diesem C
 msgstr[1] "{n} Ordner sind nicht mehr auf ihrem Mailserver; sie werden auf diesem Computer in \"{kept}\" behalten, mit den Nachrichten, die nur dieser Computer hat: {names}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs
+#: crates/engine/src/cmd/gone_folders.rs
 #, fuzzy
 msgid "{n} folder was removed because its mail server no longer has it: {names}"
 msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
@@ -30437,6 +30437,14 @@ msgid "{n} rule deleted here is still on the server until MailCraft may change t
 msgid_plural "{n} rules deleted here are still on the server until MailCraft may change the server's rules (File › Info › Ask again)."
 msgstr[0] "{n} hier gelöschte Regel ist weiterhin auf dem Server vorhanden, bis MailCraft die Serverregeln ändern darf (Datei › Informationen › Erneut fragen)."
 msgstr[1] "{n} hier gelöschte Regeln sind weiterhin auf dem Server vorhanden, bis MailCraft die Serverregeln ändern darf (Datei › Informationen › Erneut fragen)."
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} Regel wurde ausgeschaltet, weil der Ordner, in den sie ablegt, nicht mehr auf dem Mailserver ist: {names}"
+msgstr[1] "{n} Regeln wurden ausgeschaltet, weil die Ordner, in die sie ablegen, nicht mehr auf dem Mailserver sind: {names}"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
