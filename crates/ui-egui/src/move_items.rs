@@ -23,7 +23,6 @@
 
 use egui::Ui;
 
-#[cfg(test)]
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
