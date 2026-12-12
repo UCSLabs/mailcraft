@@ -176,6 +176,8 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+#[cfg(test)]
+mod forward_public_refusal_tests;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -280,6 +282,7 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod public_folders;
 mod read_delay;
 pub mod reading;
 mod recent_attachments;
@@ -2509,6 +2512,10 @@ pub struct MailApp {
     /// A Send/Receive that waits for the "sending" marks of what it sends to be written to the
     /// mailbox file before it is handed to the host ([`sending`], AU3-26).
     pub(crate) send_gate: Option<sending::Waiting>,
+    /// The Public Folders dialog asked for the Send/Receive that brings its listing (#1263):
+    /// started once the dialog's frame is over ([`crate::dialogs::after_show`]), so that a
+    /// password question it opens isn't restored over by the dialog.
+    pub(crate) public_folders_sync: Option<Id>,
 }
 
 /// A Send/Receive of one account in flight, its pieces to come. A JMAP account's run takes the place
@@ -2519,8 +2526,9 @@ pub(crate) enum MailRun {
     Imap { account: Id, opening: u64, rx: Receiver<SyncResult> },
     /// `opening`: the mailbox opening it was started under ([`Session::openings`]).
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
-    /// An Exchange server account's run ([`ews_mail`]).
-    Ews { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// An Exchange server account's run ([`ews_mail`]). `browse`: its request carries the listing
+    /// of the public folders the owner asked for — only this run can read it (#1270 review).
+    Ews { account: Id, opening: u64, browse: bool, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
 }
 
 impl MailApp {
@@ -2739,6 +2747,7 @@ impl MailApp {
             reading_ahead: None,
             swapping: false,
             send_gate: None,
+            public_folders_sync: None,
         }
     }
 
@@ -3023,7 +3032,10 @@ impl MailApp {
             self.set_dialog(dialog);
             // Folder Properties asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
+            // Forward likewise: for an item of a public folder the dialog stays shut (it is only
+            // read here), and the command's own refusal is said instead of a silent nothing
+            // (#1270 review).
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting") {
                 return Ok(json!({"pending": name}));
             }
         }

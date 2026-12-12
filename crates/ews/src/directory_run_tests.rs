@@ -182,6 +182,64 @@ fn an_overlapping_long_event_does_not_hide_the_next_appointment() {
     assert!(main.events.iter().any(|e| e.id == "short"));
 }
 
+/// The stand-in an appointment turns recurring in: the listing still names it single, the view
+/// read brings it back a series master.
+struct TurnedSeries(crate::standin::StandIn);
+
+impl crate::http::HttpExchange for TurnedSeries {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") {
+            let whole = r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-2"/><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+             <t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End>\
+             <t:Recurrence><t:DailyRecurrence><t:DaysInterval>1</t:DaysInterval></t:DailyRecurrence><t:NoEndRecurrence/></t:Recurrence></t:CalendarItem>"#;
+            let messages = format!(
+                r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{whole}</m:Items></m:GetItemResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()));
+        }
+        if body.contains("<m:FindItem") && body.contains("000100") {
+            // (000100 is this stand-in's Calendar folder id.)
+            let items = if body.contains("<m:CalendarView") {
+                // The view names the series' master by now.
+                r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-2"/></t:CalendarItem>"#
+            } else {
+                // The listing was taken before it turned.
+                r#"<t:CalendarItem><t:ItemId Id="e-1" ChangeKey="k-1"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem>"#
+            };
+            let reply = crate::standin::response(
+                "FindItem",
+                &format!(
+                    r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+                ),
+            );
+            return Ok(crate::http::HttpResponse::new(200, reply.into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// A master that came in between the listing and the view is no part of this download — and
+/// dropping it whole may not leave the download complete, or the merge would take the
+/// appointment for gone (#1365 review).
+#[test]
+fn a_master_the_listing_missed_leaves_the_download_incomplete() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = TurnedSeries(crate::standin::StandIn::new());
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        calendars: true,
+        from: mailcraft_time::iso_to_timestamp("2026-11-01T00:00:00Z", 0).unwrap(),
+        to: mailcraft_time::iso_to_timestamp("2026-11-03T00:00:00Z", 0).unwrap(),
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.is_empty(), "{}", result.errors.join("; "));
+    let main = result.events.iter().find(|d| d.calendar.is_empty()).expect("the calendar was read");
+    assert!(!main.complete, "a master the listing missed would make the merge delete — the download stays incomplete");
+    assert!(!main.events.iter().any(|e| e.kind == RemoteEventKind::SeriesMaster), "the master is still the listing's to bring");
+}
+
 /// The stand-in, with every request about the calendar refused.
 struct CalendarRefused(crate::standin::StandIn);
 
@@ -771,12 +829,12 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
     };
     assert!(event_bytes(&invited(500)) > event_bytes(&invited(0)) + 500 * 200, "attendees spend the budget");
     // One that doesn't fit spends the room whole: nothing more is read in the run.
-    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small) };
+    let mut room = EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() };
     assert!(!room.spend(&invited(1)) && room.spent() && !room.spend(&small));
     // Room left for no event at all is spent: no more is asked for (CodeRabbit on #2450).
-    assert!(EventsRoom { events: 10, bytes: 0 }.spent());
-    assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1 }.spent());
-    assert!(!EventsRoom { events: 10, bytes: event_bytes(&small) }.spent());
+    assert!(EventsRoom { events: 10, bytes: 0, ..EventsRoom::new() }.spent());
+    assert!(EventsRoom { events: 10, bytes: event_bytes(&small) - 1, ..EventsRoom::new() }.spent());
+    assert!(!EventsRoom { events: 10, bytes: event_bytes(&small), ..EventsRoom::new() }.spent());
 }
 
 /// A contact that doesn't fit the run's bytes spends the room whole, as an event does: no later
@@ -785,11 +843,44 @@ fn the_event_budget_counts_events_and_everything_kept_of_them() {
 fn a_contact_that_does_not_fit_spends_the_room_whole() {
     let small = RemoteContact::default();
     let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
-    let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&small) };
-    assert!(!room.spend(&big) && room.spent() && !room.spend(&small));
+    let mut room = ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) };
+    assert!(!room.spend(&big, true) && room.spent() && !room.spend(&small, true));
     // Room left for no contact at all is spent.
-    assert!(ContactsRoom { contacts: 10, bytes: kept_bytes(&small) - 1 }.spent());
-    assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small) }.spent());
+    assert!(ContactsRoom { contacts: 10, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) }.spent());
+    assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) }.spent());
+}
+
+/// What a handed-back contact leaves shows in `spare`: a retry round that brought no contact of
+/// its own sees the room grow and keeps going, so a waiting book whose contact now fits gets
+/// its turn in the next round instead of standing behind a room the loop took for gone
+/// (#1270 review).
+#[test]
+fn a_handed_back_contact_grows_the_rooms_spare() {
+    let small = RemoteContact::default();
+    let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
+    let mut room = ContactsRoom { contacts: 0, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) };
+    assert!(room.spent(), "the round starts with a spent room");
+    let before = room.spare();
+    room.free(&big);
+    let after = room.spare();
+    assert!(after > before, "the handed-back bytes stand spare: {before:?} -> {after:?}");
+    assert!(!room.spent(), "and a contact fits the room again");
+}
+
+/// A replacement that only hands bytes back is progress for the retry rounds too: the slot
+/// count stands still and `spare` grows anyway — a loop that only watched the count would stop
+/// while a smaller copy was freeing room for a waiting book (#1270 review).
+#[test]
+fn a_smaller_replacement_grows_the_spare_without_a_slot() {
+    let contact = |notes: usize| RemoteContact { id: "c-1".into(), change_key: "k2".into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact(1_000)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    let mut room = ContactsRoom { contacts: 0, bytes: 5, ..ContactsRoom::new(0) };
+    let before = room.spare();
+    room.adopt(&mut kept, &old, vec![contact(10)], true);
+    let after = room.spare();
+    assert_eq!(after.0, before.0, "no contact slot comes back from a replacement");
+    assert!(after.1 > before.1, "the bytes the smaller copy gives back stand spare: {before:?} -> {after:?}");
 }
 
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is
@@ -891,4 +982,1099 @@ fn a_list_that_cant_tell_what_is_deleted_is_not_whole() {
     assert!(!list.complete);
     assert!(list.calendars.iter().any(|calendar| calendar.name == "TeamDiary"));
     assert!(result.contact_listed.is_empty(), "no whole set of books is said");
+}
+
+#[test]
+fn the_own_books_leave_the_picked_public_books_their_half() {
+    // (A run that reads picked public books keeps half its room for them: the account's own
+    // books read up to it, no further (#1270 review).)
+    let mut room = ContactsRoom::new(1);
+    let small = RemoteContact { id: "c-1".into(), ..Default::default() };
+    let mut kept = 0usize;
+    while room.spend(&small, true) {
+        kept = kept.saturating_add(1);
+    }
+    assert_eq!(kept, MAX_CONTACTS_RUN / 2);
+    assert!(!room.spent());
+    // (The kept half is the public books' to use.)
+    assert!(room.spend(&small, false));
+    // (Without picks nothing is kept back.)
+    let mut plain = ContactsRoom::new(0);
+    assert!(plain.spend(&small, true));
+}
+
+#[test]
+fn each_picked_book_gets_its_share_of_the_room() {
+    let room = ContactsRoom::new(2);
+    assert_eq!(room.share(2), (MAX_CONTACTS_RUN / 2, MAX_CONTACT_BYTES_RUN / 2));
+    assert_eq!(room.share(1), (MAX_CONTACTS_RUN, MAX_CONTACT_BYTES_RUN));
+    // (One book of zero books left still gets what stands, not nothing.)
+    assert_eq!(room.share(0), (MAX_CONTACTS_RUN, MAX_CONTACT_BYTES_RUN));
+}
+
+#[test]
+fn an_own_book_past_the_reserve_knows_it_is_done() {
+    // (Once the own books have taken all their books may take, another one must not even be
+    // listed: the requests would fetch contacts the run can't keep (#1270 review).)
+    let mut room = ContactsRoom::new(1);
+    let small = RemoteContact { id: "c-1".into(), ..Default::default() };
+    assert!(!room.own_spent());
+    while room.spend(&small, true) {}
+    assert!(room.own_spent(), "the own reads are done at the reserve");
+    assert!(!room.spent(), "the reserve still stands for the picked books");
+    // (Without picks the own reads are done only when the room is.)
+    let mut plain = ContactsRoom::new(0);
+    assert!(!plain.own_spent());
+    while plain.spend(&small, true) {}
+    assert!(plain.own_spent());
+    assert!(plain.spent());
+}
+
+/// Full own calendars leave the picked public ones their quarter of the run's events.
+#[test]
+fn the_own_calendars_leave_the_picked_public_ones_a_quarter() {
+    let small = RemoteEvent::default();
+    let mut room = EventsRoom::keeping_back(1);
+    let mut kept = 0usize;
+    while room.spend(&small) {
+        kept += 1;
+    }
+    assert_eq!(kept, MAX_EVENTS_RUN - MAX_EVENTS_RUN / 4);
+    assert!(room.spent(), "the own reads are done at the reserve");
+    room.release();
+    assert!(!room.spent() && room.spend(&small));
+    // An own event too big for what isn't kept back doesn't take the reserve with it.
+    let mut room = EventsRoom { bytes: MAX_EVENT_BYTES_RUN / 4 + 1, ..EventsRoom::keeping_back(1) };
+    assert!(!room.spend(&small) && room.spent());
+    room.release();
+    assert!(room.spend(&small));
+}
+
+/// What a plain list's items turn out to be: one that is neither a series nor in the stretch is
+/// neither kept nor counted against the run's room.
+#[test]
+fn an_old_single_item_read_to_know_it_takes_no_room() {
+    let old = RemoteEvent { id: "old".into(), start: 10, end: 20, ..Default::default() };
+    let now = RemoteEvent { id: "now".into(), start: 1_000, end: 1_100, ..Default::default() };
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let ids = ["old".to_owned(), "now".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500));
+    assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
+    assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert!(changed.is_empty(), "and nobody's a kind change");
+}
+
+/// A series the engine still holds that the server turned into an out-of-window single: keeping
+/// quiet about it would leave the cached occurrences standing forever — a recurring series is
+/// never removed for standing outside the stretch. The read says the server no longer has it as
+/// a series (#1270 review).
+#[test]
+fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
+    let single = RemoteEvent { id: "s-1".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom::new();
+    let ids = ["s-1".to_owned()];
+    let known = ["s-1".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(single))];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &known, &known, &|e| e.kind
+        == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
+    assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
+    assert_eq!(changed, ["s-1"]);
+}
+
+/// A picked public calendar is scanned by id first: the id of a known series stands in that
+/// listing even after the server turned the series into an out-of-window single, and the read
+/// then didn't ask by name. The kind change must still be reported: the merge can't see it, and
+/// the cached recurrence would stand forever (#1270 review).
+#[test]
+fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too() {
+    let single = RemoteEvent { id: "s-2".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom::new();
+    let ids = ["s-2".to_owned()];
+    let expected = ["s-2".to_owned()];
+    let items = vec![directory::Got::Item(Box::new(single))];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
+    // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
+    // change rides the full expected set.)
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
+        == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
+    assert!(out.is_empty());
+    assert_eq!(changed, ["s-2"], "the kind change is reported though the listing named the id");
+    assert!(gone.is_empty(), "and a plain gone would still not be this id's answer");
+}
+
+/// An id the listing named that the server doesn't have any more: `expected` covers it, `by_name`
+/// doesn't — the narrower rule stands on `by_name` alone, and a listed id that came back gone
+/// means the listing shifted under the read: the read isn't whole (#1270 review).
+#[test]
+fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
+    let mut room = EventsRoom::new();
+    let ids = ["s-3".to_owned()];
+    let expected = ["s-3".to_owned()];
+    let items = vec![directory::Got::Gone];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(
+        !took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.start < 2_000 && e.end >= 500),
+        "an expected id that isn't `by_name` doesn't answer with a gone of its own"
+    );
+    assert_eq!(gone, ["s-3"], "it is still told as gone — for the caller that reads a whole answer");
+}
+
+/// The own books are done when no contact's bytes fit before the public books' share either.
+#[test]
+fn the_own_reads_stop_at_the_byte_reserve_too() {
+    let small = RemoteContact::default();
+    let room = ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small) - 1, ..ContactsRoom::new(1) };
+    assert!(room.own_spent() && !room.spent());
+    assert!(!ContactsRoom { bytes: MAX_CONTACT_BYTES_RUN / 2 + kept_bytes(&small), ..ContactsRoom::new(1) }.own_spent());
+}
+
+/// A contact read again takes its old copy's place and room, and no other's.
+#[test]
+fn a_contact_read_again_takes_its_old_copys_place_only() {
+    let contact =
+        |id: &str, key: &str, notes: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact("a", "k1", 0), contact("b", "k1", 0)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    // One that comes replaces its copy and counts only the difference; one a read with a hole
+    // didn't bring keeps its copy and its room.
+    let mut room = ContactsRoom { contacts: 0, bytes: 5, ..ContactsRoom::new(0) };
+    assert!(!room.adopt(&mut kept, &old, vec![contact("a", "k2", 3)], false));
+    assert_eq!((room.contacts, room.bytes), (0, 2));
+    assert_eq!(kept.iter().map(|c| c.change_key.as_str()).collect::<Vec<_>>(), ["k2", "k1"]);
+    // One too big for what is free keeps the old copy.
+    assert!(!room.adopt(&mut kept, &old, vec![contact("b", "k2", 100)], false));
+    assert_eq!(kept[1].change_key, "k1");
+    // With the read whole, one that didn't come is gone and frees its place.
+    let b_bytes = kept_bytes(&kept[1]);
+    assert!(room.adopt(&mut kept, &[("b".to_owned(), b_bytes)].into(), Vec::new(), true));
+    assert_eq!(kept.len(), 1);
+    assert_eq!((room.contacts, room.bytes), (1, 2 + b_bytes));
+}
+
+/// Each picked public calendar gets its share, and what one didn't use is still there.
+#[test]
+fn each_picked_public_calendar_gets_a_share_of_the_events_left() {
+    let mut room = EventsRoom::new();
+    let mut share = room.share(2);
+    let small = RemoteEvent::default();
+    let mut taken = Vec::new();
+    while share.spend(&small) {
+        taken.push(small.clone());
+    }
+    assert_eq!(taken.len(), MAX_EVENTS_RUN / 2);
+    room.take(&taken);
+    assert!(!room.spent(), "the second one's half stands");
+}
+
+/// An event too big for the bytes left stops the reading, and takes no event places with it.
+#[test]
+fn an_event_that_does_not_fit_leaves_the_places_for_later_reads() {
+    let small = RemoteEvent::default();
+    let mut room = EventsRoom { events: 3, bytes: event_bytes(&small), ..EventsRoom::new() };
+    let big = RemoteEvent { description: "n".repeat(10), ..Default::default() };
+    assert!(!room.spend(&big) && room.spent() && !room.spend(&small));
+    room.give_back(std::slice::from_ref(&small));
+    assert!(!room.spent());
+    assert_eq!(room.events, 4);
+}
+
+/// A replacement that shrinks makes the room one that grows needs, whatever order they come in.
+#[test]
+fn a_shrinking_replacement_makes_room_for_a_growing_one() {
+    let contact =
+        |id: &str, key: &str, notes: usize| RemoteContact { id: id.into(), change_key: key.into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact("a", "k1", 0), contact("b", "k1", 20)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    let mut room = ContactsRoom { contacts: 0, bytes: 10, ..ContactsRoom::new(0) };
+    assert!(room.adopt(&mut kept, &old, vec![contact("a", "k2", 20), contact("b", "k2", 0)], true));
+    assert_eq!(room.bytes, 10);
+}
+
+/// A directory run over `server`, for reading one account's folders and calendars.
+fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, server: &'a E) -> crate::run::Run<'a, E> {
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    crate::run::Run {
+        client,
+        exchange: server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    }
+}
+
+fn calendar_client() -> crate::Client {
+    crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap()
+}
+
+fn find_ok(items: &str, last: bool) -> String {
+    crate::standin::response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    )
+}
+
+/// As [`find_ok`], with the server's count of the whole listing alongside.
+fn find_ok_total(items: &str, last: bool, total: u32) -> String {
+    crate::standin::response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}" TotalItemsInView="{total}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    )
+}
+
+fn get_ok(item: &str) -> String {
+    crate::standin::response(
+        "GetItem",
+        &format!(
+            r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+        ),
+    )
+}
+
+/// The series master, with a body of `body` bytes: the tests size the run's room by it.
+fn master(body: usize) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="k-1"/><t:UID>uid-1</t:UID><t:Subject>Stand-up</t:Subject><t:Body BodyType="Text">{}</t:Body><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#,
+        "m".repeat(body)
+    )
+}
+
+/// One appointment of a calendar view, read whole, with a body of `body` bytes.
+fn appointment(id: &str, body: usize) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k-{id}"/><t:Subject>Review</t:Subject><t:Body BodyType="Text">{}</t:Body><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#,
+        "b".repeat(body)
+    )
+}
+
+/// A stand-in with two calendars of its own: `FirstDiary` holds a series when
+/// `first_lists_series` and one appointment in its view, `SecondDiary` one appointment, the
+/// account's own calendar nothing; `refuse_first_view` answers the first calendar's view with a
+/// refusal the run recovers from. The folders and everything else the stand-in answers.
+struct CalendarReads {
+    stand_in: crate::standin::StandIn,
+    first_lists_series: bool,
+    refuse_first_view: bool,
+}
+
+impl CalendarReads {
+    fn new(first_lists_series: bool, refuse_first_view: bool) -> Self {
+        let stand_in = crate::standin::StandIn::new();
+        {
+            let mut state = stand_in.state();
+            let top = state.folders.iter().find(|folder| folder.distinguished == "msgfolderroot").map(|folder| folder.id.clone()).unwrap();
+            let folder = |name: &str| crate::standin::Folder {
+                distinguished: String::new(),
+                id: format!("AAMk{name}AAA="),
+                name: name.to_owned(),
+                total: 0,
+                unread: 0,
+                parent: top.clone(),
+                class: "IPF.Appointment".to_owned(),
+            };
+            state.folders.extend([folder("FirstDiary"), folder("SecondDiary")]);
+        }
+        Self { stand_in, first_lists_series, refuse_first_view }
+    }
+}
+
+impl crate::http::HttpExchange for CalendarReads {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            if body.contains("<m:CalendarView") {
+                let items = if body.contains("FirstDiary") {
+                    if self.refuse_first_view {
+                        return reply(crate::standin::response(
+                            "FindItem",
+                            r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+                        ));
+                    }
+                    find_ok(&appointment("o-1", 0), true)
+                } else if body.contains("SecondDiary") {
+                    find_ok(&appointment("o-2", 2_000), true)
+                } else {
+                    find_ok("", true)
+                };
+                return reply(items);
+            }
+            return reply(if self.first_lists_series && body.contains("FirstDiary") { find_ok(&master(1_000), true) } else { find_ok("", true) });
+        }
+        if body.contains("<m:GetItem") {
+            if body.contains(r#"Id="s-1""#) {
+                return reply(get_ok(&master(1_000)));
+            }
+            if body.contains(r#"Id="o-1""#) {
+                return reply(get_ok(&appointment("o-1", 0)));
+            }
+            if body.contains(r#"Id="o-2""#) {
+                return reply(get_ok(&appointment("o-2", 2_000)));
+            }
+        }
+        self.stand_in.exchange(request).await
+    }
+}
+
+/// One calendar item as its `GetItem` answer gives it, in the bytes the run keeps of it.
+fn item_bytes(xml: String, id: &str) -> usize {
+    let reply = crate::reply::Reply::parse(xml.as_bytes()).unwrap();
+    let event = crate::directory::GetCalendarItems::new(&[id.to_owned()])
+        .answer(&reply)
+        .unwrap()
+        .into_iter()
+        .next()
+        .and_then(crate::directory::Got::event)
+        .unwrap();
+    event_bytes(&event)
+}
+
+/// The last calendar read is complete and the run's room is spent right there: every calendar is
+/// on the list and the list is whole — room spent by kept downloads says nothing about the list
+/// itself (#1365 review).
+#[test]
+fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
+    let exchange = CalendarReads::new(false, false);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    // Room for exactly the two appointments the two calendars hold.
+    let mut room = EventsRoom { events: 2, ..EventsRoom::new() };
+    let mut cut = Vec::new();
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+        panic!("the calendars weren't read")
+    };
+    let list = out.calendars.unwrap();
+    assert!(cut.is_empty(), "nothing was cut short: {}", cut.len());
+    assert!(list.complete, "a room spent after the last kept read leaves the list whole: {:?}", out.errors);
+    assert!(out.events.iter().all(|download| download.complete), "{:?}", out.events.iter().map(|d| (&d.calendar, d.complete)).collect::<Vec<_>>());
+    // (The whole claim is about the last read: its download has to stand here, complete, with
+    // its appointment in it — a reader that charged the room and then dropped the download
+    // would leave the list just as whole and this test just as green (#1270 review).)
+    let second = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the last calendar keeps its download");
+    assert!(second.complete, "the last read came whole");
+    assert!(
+        second.events.iter().any(|e| e.id == "o-2"),
+        "and holds the appointment it read: {:?}",
+        second.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    );
+    assert_eq!(room.events, 0, "and the room stands spent right here: the test read up to the boundary it describes");
+}
+
+/// What a read asked for and then lost — the series came down, the view refused — comes back to
+/// the run: the next calendar still has the room the failed read had taken (#1365 review).
+#[test]
+fn a_read_that_keeps_no_download_gives_its_room_back() {
+    let exchange = CalendarReads::new(true, true);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let series = item_bytes(get_ok(&master(1_000)), "s-1");
+    let second = item_bytes(get_ok(&appointment("o-2", 2_000)), "o-2");
+    let smallest = event_bytes(&RemoteEvent::default());
+    assert!(series > smallest && second > series, "the sizes this test leans on: {series} {second} {smallest}");
+    // Room for the second calendar's appointment, the smallest event and a hair more: enough to
+    // read the series and still ask the view, but once the series is spent the appointment
+    // doesn't fit any more — unless the refused read gives its room back.
+    let mut room = EventsRoom { events: 4, bytes: second + smallest + 1, ..EventsRoom::new() };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut cut = Vec::new();
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+        panic!("the calendars weren't read")
+    };
+    assert!(out.errors.iter().any(|e| e.contains("calendar")), "{:?}", out.errors);
+    assert!(out.events.iter().all(|d| d.calendar != "AAMkFirstDiaryAAA="), "the refused read keeps no download");
+    let read = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the second calendar was read");
+    assert!(
+        read.complete,
+        "the refused read left its charge where it belongs: {:?}",
+        out.events.iter().map(|d| (&d.calendar, d.complete, d.events.len())).collect::<Vec<_>>()
+    );
+}
+
+/// One day of the series `uid-1`, read whole, with no body: the test sizes the room by it.
+fn view_occurrence(id: &str) -> String {
+    format!(
+        r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k-{id}"/><t:UID>uid-1</t:UID><t:Subject>Stand-up</t:Subject><t:Body BodyType="Text"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Occurrence</t:CalendarItemType><t:ExpandedStart>2026-10-14T09:00:00Z</t:ExpandedStart><t:ExpandedEnd>2026-10-14T10:00:00Z</t:ExpandedEnd></t:CalendarItem>"#
+    )
+}
+
+/// A stand-in for one calendar: the listing brings the series `s-1` (its `uid-1`), the view two
+/// occurrences of it, and every `GetItem` answers without a body.
+struct SeriesOccurrences;
+
+impl crate::http::HttpExchange for SeriesOccurrences {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") { format!("{}{}", view_occurrence("o-1"), view_occurrence("o-2")) } else { master(0) };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            if body.contains(r#"Id="s-1""#) {
+                return reply(get_ok(&master(0)));
+            }
+            // (One response message per asked id, as the schema has it.)
+            let message = |id: &str| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{}</m:Items></m:GetItemResponseMessage>"#,
+                    view_occurrence(id)
+                )
+            };
+            let asked: String = ["o-1", "o-2"].into_iter().filter(|id| body.contains(&format!(r#"Id="{id}""#))).map(message).collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// When the room runs out while the occurrences get their series id, the ones that are dropped
+/// give their room back: what the cut download keeps is exactly what the run paid for, and the
+/// discarded occurrences cost the calendars that come after nothing (#1365 review).
+#[test]
+fn a_cut_occurrence_gives_its_room_back() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let a = item_bytes(get_ok(&view_occurrence("o-1")), "o-1");
+    let mut run = directory_run(&client, &SeriesOccurrences);
+    // (Room for the series and both occurrences — and for the series id of exactly one of them.)
+    let mut room = EventsRoom { events: 10, bytes: m + 2 * a + 3, ..EventsRoom::new() };
+    let Some(Ok((download, _))) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
+    assert_eq!(download.events.iter().filter(|event| event.kind == RemoteEventKind::Occurrence).count(), 1, "the one occurrence that fit is kept");
+    assert_eq!(room.bytes, a, "the dropped occurrence pays for nothing: {} bytes left, one occurrence costs {a}", room.bytes);
+    assert_eq!(room.events, 8, "and gives its event slot back too");
+    assert!(room.spent(), "the cut stays a budget cut: the calendars after this one wait for room handed back (#1365 review)");
+}
+
+/// A stand-in for one calendar whose appointment `s-2` was read whole already: the listing brings
+/// the series `s-1` and `s-2`, the view brings `s-2` again at its old version and two occurrences
+/// of the series; every `GetItem` answers without a body.
+struct SeriesReused;
+
+impl crate::http::HttpExchange for SeriesReused {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        // (The appointment as listing and view know it: id and version, nothing else.)
+        let listed = r#"<t:CalendarItem><t:ItemId Id="s-2" ChangeKey="k-s-2"/></t:CalendarItem>"#;
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") {
+                format!("{listed}{}{}", view_occurrence("o-1"), view_occurrence("o-2"))
+            } else {
+                format!("{}{listed}", master(0))
+            };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            let message = |item: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            // (One response message per asked id, as the schema has it.)
+            let asked: String = ["s-1", "s-2", "o-1", "o-2"]
+                .into_iter()
+                .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                .map(|id| {
+                    message(match id {
+                        "s-1" => master(0),
+                        "s-2" => appointment("s-2", 0),
+                        _ => view_occurrence(id),
+                    })
+                })
+                .collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// A reused event — read already, and unchanged where the view lists it again — is charged just
+/// like one read now: when the cut drops it, it gives its room back too (#1365 review).
+#[test]
+fn a_reused_event_dropped_by_a_cut_gives_its_room_back() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let s = item_bytes(get_ok(&appointment("s-2", 0)), "s-2");
+    let a = item_bytes(get_ok(&view_occurrence("o-1")), "o-1");
+    let mut run = directory_run(&client, &SeriesReused);
+    // (Room for the series, the appointment and both occurrences — and for the series id of
+    // exactly one of them.)
+    let mut room = EventsRoom { events: 10, bytes: m + s + 2 * a + 3, ..EventsRoom::new() };
+    // (A plain read: only one that lists every item has appointment `s-2` read before the view.)
+    let Some(Ok((download, _))) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, true, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the second occurrence lost its series id: the read isn't whole");
+    assert_eq!(download.events.iter().filter(|event| event.kind == RemoteEventKind::Occurrence).count(), 1, "the one occurrence that fit is kept");
+    assert!(
+        download.events.iter().all(|event| event.id != "s-2"),
+        "the appointment stands after the cut, and nothing after a cut is kept: {:?}",
+        download.events.iter().map(|e| (&e.id, e.kind)).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        room.bytes,
+        a + s,
+        "the dropped occurrence and the dropped appointment pay for nothing: {} bytes left, an occurrence costs {a} and the appointment {s}",
+        room.bytes
+    );
+    assert_eq!(room.events, 8, "and both give their event slot back too");
+    assert!(room.spent(), "the cut stays a budget cut: the calendars after this one wait for room handed back");
+}
+
+/// One recurring master as a calendar view brings it: it became one between the listing and
+/// the read, and the test sizes the room by it.
+fn master_a() -> String {
+    r#"<t:CalendarItem><t:ItemId Id="a-1" ChangeKey="k-a"/><t:UID>uid-2</t:UID><t:Subject>Course</t:Subject><t:Body BodyType="Text"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType><t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-14Z</t:StartDate></t:NoEndRecurrence></t:Recurrence></t:CalendarItem>"#.to_string()
+}
+
+/// A stand-in for one calendar whose view holds a master `a-1` (a plain appointment when the
+/// stretch was listed, a series by the time it is read) and one more appointment; every
+/// `GetItem` answers without a body.
+struct MasterInViewer;
+
+impl crate::http::HttpExchange for MasterInViewer {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        let reply = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let items = if body.contains("<m:CalendarView") { format!("{}{}", master_a(), appointment("b-1", 0)) } else { master(0) };
+            return reply(find_ok(&items, true));
+        }
+        if body.contains("<m:GetItem") {
+            let message = |item: String| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items>{item}</m:Items></m:GetItemResponseMessage>"#
+                )
+            };
+            // (One response message per asked id, as the schema has it.)
+            let asked: String = ["s-1", "a-1", "b-1"]
+                .into_iter()
+                .filter(|id| body.contains(&format!(r#"Id="{id}""#)))
+                .map(|id| {
+                    message(match id {
+                        "s-1" => master(0),
+                        "a-1" => master_a(),
+                        _ => appointment(id, 0),
+                    })
+                })
+                .collect();
+            return reply(crate::standin::response("GetItem", &asked));
+        }
+        reply(find_ok("", true))
+    }
+}
+
+/// The room can also be spent while the view's items are read — and a master among them is
+/// dropped at the end, refunding its bytes. The budget-stop signal must survive that refund
+/// too: the readers queue the calendar for its retry on the signal, not on the bytes (#1365
+/// review).
+#[test]
+fn a_view_read_cut_by_the_room_stays_a_budget_cut() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("cal-1").unwrap(),
+        change_key: None,
+        display_name: "Diary".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Appointment".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let m = item_bytes(get_ok(&master(0)), "s-1");
+    let a = item_bytes(get_ok(&master_a()), "a-1");
+    let b = item_bytes(get_ok(&appointment("b-1", 0)), "b-1");
+    let mut run = directory_run(&client, &MasterInViewer);
+    // (Room for the series and the master — but one byte short of the master and the
+    // appointment together: the view's read stops at the appointment.)
+    let mut room = EventsRoom { events: 10, bytes: m + a + b - 1, ..EventsRoom::new() };
+    let Some(Ok((download, _))) = crate::standin::block_on(run.read_events(&folder, "cal-1", 0, 2_000_000_000, false, &[], &mut room)) else {
+        panic!("the events weren't read")
+    };
+    assert!(!download.complete, "the appointment didn't fit: the read isn't whole");
+    assert!(download.events.iter().all(|event| event.id != "a-1"), "the master is not kept, and gives its room back");
+    assert_eq!(room.bytes, m + a + b - 1 - m, "the refund still comes through: {} bytes left", room.bytes);
+    assert!(room.spent(), "the stop stays a budget cut even though the refunded master left usable room behind");
+}
+
+/// What the server did to a two-page contacts listing between its pages.
+#[derive(Clone, Copy)]
+enum Book {
+    /// Each page leads with the entry the page before ended with: nothing moved.
+    Steady,
+    /// The second page leads with the entry after the one the first ended with — what the
+    /// listing looks like when a contact was deleted while it was being read.
+    Shifted,
+    /// The first page ends with a distribution list and the page after leads with it again:
+    /// what a group standing at the page boundary looks like on the server.
+    GroupAtEdge,
+    /// The first page ends with a group the server gave no id and the page after leads with
+    /// it: the overlap it stands for can't be checked against anything.
+    IdlessTail,
+    /// The pages line up, but the page after leads with a group the server gave no id: its
+    /// first listed entry can't be named, so the overlap can't be confirmed either.
+    IdlessLead,
+    /// The first page holds a single entry and isn't the last: it steps whole, and the page
+    /// after it starts after that entry with nothing to check it against.
+    OneEntry,
+    /// The pages line up, but the last one counts the listing fuller than the walk reached:
+    /// entries it never put in front of the walk may still stand in the book.
+    LyingTotal,
+}
+
+/// A contacts listing as two pages, answered as `book` plays out between them.
+struct PagedContacts {
+    book: Book,
+}
+
+impl crate::http::HttpExchange for PagedContacts {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        assert!(body.contains("<m:FindItem"), "{body}");
+        // (The exact offset asked for: three entries listed means a step back to offset 2 —
+        // one page may not quietly ask where it likes. A single-entry page steps whole, so its
+        // page after comes at 1; anything else at 2, and a request without a clean offset is a
+        // fixture failure, not offset 0 (#1365 review).)
+        let offset: u32 = body
+            .split(r#"Offset=""#)
+            .nth(1)
+            .and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok()))
+            .expect("every listing asks for an offset");
+        let expected = if matches!(self.book, Book::OneEntry) { 1 } else { 2 };
+        assert!(
+            offset == 0 || offset == expected,
+            "the page after is asked for at the overlap offset {expected} — or at 0 where the walk starts — not at {offset}"
+        );
+        let item = |id: &str| match id {
+            "g" => "<t:DistributionList/>".to_string(),
+            id if id.starts_with("d-") => format!(r#"<t:DistributionList><t:ItemId Id="{id}" ChangeKey="k"/></t:DistributionList>"#),
+            id => format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#),
+        };
+        let page = |ids: &[&str], last: bool| {
+            let items: String = ids.iter().map(|id| item(id)).collect();
+            find_ok(&items, last)
+        };
+        let xml = match (offset, self.book) {
+            (0, Book::GroupAtEdge) => page(&["c-1", "c-2", "d-1"], false),
+            (0, Book::IdlessTail) => page(&["c-1", "c-2", "g"], false),
+            (0, Book::OneEntry) => page(&["c-1"], false),
+            (0, _) => page(&["c-1", "c-2", "c-3"], false),
+            (_, Book::Steady) => page(&["c-3", "c-4"], true),
+            (_, Book::Shifted) => page(&["c-4", "c-5"], true),
+            (_, Book::GroupAtEdge) => page(&["d-1", "c-3"], true),
+            (_, Book::IdlessTail) => page(&["g", "c-3"], true),
+            (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
+            // (c-2 is gone from the server's list: whoever took its place is never seen.)
+            (_, Book::OneEntry) => page(&["c-3", "c-4"], true),
+            // (The pages hold still, but the terminal one counts five entries where the walk
+            // ended with four: an entry no page brought may still stand in the book.)
+            (_, Book::LyingTotal) => find_ok_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                5,
+            ),
+        };
+        Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
+    }
+}
+
+/// A listing walked page by page is whole only while each page leads with the entry the page
+/// before ended with: after a shift the plain step ahead steps over whoever moved up, and a list
+/// taken over such a shift must not say a live contact is gone (#1365 review).
+#[test]
+fn a_shifted_contacts_listing_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let steady = PagedContacts { book: Book::Steady };
+    let mut run = directory_run(&client, &steady);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(whole, "pages that hold still are whole");
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the stepped-back entry is not kept twice");
+    let shifted = PagedContacts { book: Book::Shifted };
+    let mut run = directory_run(&client, &shifted);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "a listing that shifted between its pages says nothing: {ids:?}");
+}
+
+/// A listing stays whole when a distribution list stands at a page boundary: the step back
+/// re-lists the group itself, the raw page-boundary ids line up, and no contact moved — a
+/// listing checked against the contacts alone would cry shift on every refresh and leave
+/// server-side deletions unapplied (#1365 review).
+#[test]
+fn a_page_ending_with_a_group_is_still_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let steady = PagedContacts { book: Book::GroupAtEdge };
+    let mut run = directory_run(&client, &steady);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(whole, "a group at the boundary is re-listed, not read as a shift: {ids:?}");
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3"], "the group takes no contact's place");
+}
+
+/// A page that ends with a group the server gave no id can't say what its last entry was: the
+/// step back overlaps an entry nobody can name, and the page after it could lead with anything —
+/// a listing walked over that must not say a live contact is gone (#1365 review).
+#[test]
+fn a_page_ending_with_an_idless_group_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let idless = PagedContacts { book: Book::IdlessTail };
+    let mut run = directory_run(&client, &idless);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "the overlap with a nameless group can't be checked: {ids:?}");
+}
+
+/// A page that leads with a group the server gave no id can't confirm its overlap either: the
+/// id of a later item must never stand in for the name of its first listed entry — with one,
+/// the run would take a shifted listing for a steady one (#1365 review).
+#[test]
+fn a_page_leading_with_an_idless_group_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let idless = PagedContacts { book: Book::IdlessLead };
+    let mut run = directory_run(&client, &idless);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "the page's first listed entry stays nameless: {ids:?}");
+}
+
+/// A page of a single entry steps whole: the page after it starts after that entry with nothing
+/// to check it against. When the server deleted the entry between the two requests, its
+/// neighbour moves up and the plain step ahead goes over it — a listing walked over such a
+/// boundary must not say a live contact is gone (#1270 review).
+#[test]
+fn a_page_of_one_entry_leaves_the_next_boundary_unverified() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let one = PagedContacts { book: Book::OneEntry };
+    let mut run = directory_run(&client, &one);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-3", "c-4"], "the walk moves on rather than standing still");
+    assert!(!whole, "the page after a one-entry page can't be checked against anything: {ids:?}");
+}
+
+/// A terminal page whose count promises entries past where the walk ended: an entry the server
+/// counted but never put in front of the walk may still stand in the book unseen, so the listing
+/// may not say what became of what it did bring (#1270 review).
+#[test]
+fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let lying = PagedContacts { book: Book::LyingTotal };
+    let mut run = directory_run(&client, &lying);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
+}
+
+/// Answer every `GetItem` with `c-r-1` as the server now has it: a body far beyond the small
+/// one the run held.
+struct Grower;
+
+impl crate::http::HttpExchange for Grower {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body());
+        if body.contains("<m:GetItem") && body.contains("Id=\"c-r-1\"") {
+            let notes = "x".repeat(10_000);
+            return Ok(crate::http::HttpResponse::new(
+                200,
+                crate::standin::response(
+                    "GetItem",
+                    &format!(
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:Contact><t:ItemId Id=\"c-r-1\" ChangeKey=\"K2\"/><t:DisplayName>Grower</t:DisplayName>\
+                         <t:TextBody>{notes}</t:TextBody></t:Contact></m:Items></m:GetItemResponseMessage>"
+                    ),
+                )
+                .into_bytes(),
+            ));
+        }
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindItem", "").into_bytes()))
+    }
+}
+
+/// A held contact that outgrew its place says so as a capacity cut, not as a finished read:
+/// the listing can be whole while the re-read had no room — and a later round, once other
+/// books hand their bytes back, can hold the grown one (#1270 review).
+#[test]
+fn a_reread_the_room_cannot_hold_reports_a_capacity_cut() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &Grower);
+    let held = RemoteContact { id: "c-r-1".into(), change_key: "K1".into(), ..Default::default() };
+    let changed = [("c-r-1".to_owned(), "K2".to_owned())];
+    let mut kept = vec![held.clone()];
+    // (Room for the contact as it was held — and nothing for the body it grew.)
+    let mut tight = ContactsRoom { contacts: 10, bytes: kept_bytes(&held) + 16, ..ContactsRoom::new(0) };
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut tight)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert!(!whole, "the grown contact isn't in the run yet");
+    assert!(cut, "and the room, not the server, is why: the book is worth another round");
+    // (The same re-read where the room has room to spare stands whole and asks for nothing.)
+    let mut spare = ContactsRoom::new(0);
+    let Some(Ok((whole, cut))) = crate::standin::block_on(run.reread_contacts(&mut kept, &changed, &mut spare)) else {
+        panic!("the re-read didn't answer")
+    };
+    assert!(whole && !cut, "with room the re-read stands whole: {whole}, {cut}");
+}
+
+/// The continuation's mailbox: a contacts root whose one book lists `c-1`, `c-2` and `c-3` on
+/// one last page, and reads them cleanly. `c-9` stood in the first pass's listing and was never
+/// brought — a second listing that steps over it shifted, it did not lose the contact (#1270
+/// review).
+struct StoodOver;
+
+impl crate::http::HttpExchange for StoodOver {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String =
+                ["c-1", "c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        let items: String = ids
+            .iter()
+            .map(|n| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"#))
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, get_ok(&items).into_bytes()))
+    }
+}
+
+/// A continuation whose second listing drops a contact the first listing named but the first
+/// pass never brought must not claim the book whole: the merge would take that contact for gone
+/// on the strength of a listing that only shifted (#1270 review).
+#[test]
+fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole() {
+    let client = calendar_client();
+    let out = |first_listed: Option<Vec<(String, String)>>| {
+        let mut run = directory_run(&client, &StoodOver);
+        let request =
+            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        out.contacts.push(mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: vec![
+                RemoteContact { id: "c-1".into(), change_key: "k".into(), ..Default::default() },
+                RemoteContact { id: "c-2".into(), change_key: "k".into(), ..Default::default() },
+            ],
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        let mut room = ContactsRoom::new(0);
+        let mut listed = std::collections::HashMap::new();
+        listed.insert(String::new(), first_listed);
+        let short = vec![String::new()];
+        let Some(Ok(())) =
+            crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+        else {
+            panic!("the continuation didn't answer")
+        };
+        out.contacts.into_iter().next().expect("the own book is told")
+    };
+    let held = |ids: &[&str]| Some(ids.iter().map(|id| (id.to_string(), "k".to_owned())).collect());
+    let shifted = out(held(&["c-1", "c-2", "c-9"]));
+    assert!(shifted.contacts.iter().any(|c| c.id == "c-3"), "the contact the first pass didn't reach is read now: {:?}", shifted.contacts);
+    assert!(!shifted.complete, "a contact the first listing named that the second stepped over is no deletion the download may authorize");
+    let steady = out(held(&["c-1", "c-2", "c-3"]));
+    assert!(steady.complete, "a second listing that names what the first one did stands whole: {steady:?}");
+    // (The run spent its metadata budget on other books and couldn't retain this listing; the
+    // contacts are still read, but nothing may be taken for gone on a check the run can't make.)
+    let unretained = out(None);
+    assert!(unretained.contacts.iter().any(|c| c.id == "c-3"), "an unretained listing still reads the book on: {:?}", unretained.contacts);
+    assert!(!unretained.complete, "a book the continuation can't check against its first listing isn't whole: {unretained:?}");
+}
+
+/// One contacts book, listed whole; every contact read is refused, so the book stays short.
+struct RefusedPeople;
+
+impl crate::http::HttpExchange for RefusedPeople {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String =
+                ["c-1", "c-2", "c-3"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok(&items, true).into_bytes()));
+        }
+        Ok(crate::http::HttpResponse::new(
+            200,
+            crate::standin::response(
+                "GetItem",
+                r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#,
+            )
+            .into_bytes(),
+        ))
+    }
+}
+
+/// A run without picked public books never reaches the continuation, so it keeps the short
+/// books' listings for nobody: only a run that can merge against them holds them (#1270
+/// review).
+#[test]
+fn a_run_without_public_books_keeps_no_listings_for_a_continuation_it_cannot_make() {
+    let client = calendar_client();
+    let listings = |keep_listings: bool| {
+        let mut run = directory_run(&client, &RefusedPeople);
+        let request =
+            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        let mut room = ContactsRoom::new(0);
+        let Some(Ok((_, listed))) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, keep_listings)) else {
+            panic!("the book didn't answer")
+        };
+        assert!(out.contacts.iter().any(|d| !d.complete), "the book stays half-read: {:?}", out.contacts);
+        listed
+    };
+    let with = listings(true);
+    assert!(
+        with.values().next().is_some_and(|listed| listed.as_ref().is_some_and(|ids| ids.len() == 3)),
+        "a run that may continue keeps the short book's listing to check against: {with:?}"
+    );
+    let without = listings(false);
+    assert!(without.is_empty(), "with no public books the listing would only be held to nothing: {without:?}");
 }

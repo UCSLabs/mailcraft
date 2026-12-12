@@ -452,3 +452,16 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     // No version to name: never written blind.
     assert!(update_contact(&fields, &contact, "c-1", "").is_none());
 }
+
+/// An answer naming an item other than the one that was asked for is no answer for this: that
+/// position fails, so the merge neither replaces the held copy on the strength of it nor drops
+/// anything on the strength of its absence.
+#[test]
+fn an_answer_naming_another_item_than_was_asked_fails() {
+    let reply = answer(
+        "GetItem",
+        "<m:Items><t:Contact><t:ItemId Id=\"c-other\" ChangeKey=\"k-1\"/><t:DisplayName>Someone else</t:DisplayName></t:Contact></m:Items>",
+    );
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Failed), "{got:?}");
+}
