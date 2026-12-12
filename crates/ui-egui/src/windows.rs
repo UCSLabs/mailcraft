@@ -27,8 +27,9 @@
 //! and Review tabs over the same composer as the reading pane's.
 //!
 //! An appointment's window behaves as Outlook's does. Its bar saves and closes (or sends, for a
-//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send; and closing it (Escape, its
-//! close button, Ctrl+W) asks first when something in it was changed and not saved
+//! meeting); Ctrl+S saves and stays, Ctrl+Enter and Alt+S send (on a Mac, Option+S in a text
+//! field types its letter instead, #2697); and closing it (Escape, its close button, Ctrl+W)
+//! asks first when something in it was changed and not saved
 //! ([`crate::dialogs::unsaved_changes`]). A script that closes it (`ui.closeWindow`) is asked
 //! nothing: it said what it meant.
 
@@ -904,22 +905,25 @@ struct Keys {
 
 /// The keys of a window, taken out of what was pressed so that they are nobody else's: Escape
 /// (when it is the window's, [`crate::keys`]) and Ctrl+W close it; in an appointment's, Ctrl+S
-/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment). While a
-/// window asks about its unsaved changes, or its form has a dialog of its own open, Escape and
-/// Enter are that question's or that dialog's, and the others are nobody's. A held key is one
-/// press: its repeats are taken, and do nothing (#406). `layer` is the window's.
+/// saves, and Ctrl+Enter and Alt+S send (a meeting) or save and close (an appointment); on a Mac,
+/// Option+S in a text field is the letter it types, not the key (#2697). While a window asks
+/// about its unsaved changes, or its form has a dialog of its own open, Escape and Enter are that
+/// question's or that dialog's, and the others are nobody's. A held key is one press: its repeats
+/// are taken, and do nothing (#406). `layer` is the window's.
 fn keys_of(ctx: &egui::Context, window: &Open, layer: egui::LayerId) -> Keys {
     let engaged = window.asking || window.what.form().is_some_and(Form::engaged);
     let form = window.what.form().is_some();
     let escape = crate::keys::take_escape(ctx, layer);
+    let typing_mac = crate::keys::on_mac(ctx) && ctx.egui_wants_keyboard_input();
     ctx.input_mut(|i| {
+        let typed = crate::keys::key_typed(typing_mac, &i.events, Key::S);
         let mut keys = Keys { close: take_key(i, Modifiers::COMMAND, Key::W) | escape, ask: None, mine: true };
         if form {
             if take_key(i, Modifiers::COMMAND, Key::S) {
                 keys.ask = Some(Ask::Save);
             }
             // (Taken before a text field could see them.)
-            if take_key(i, Modifiers::COMMAND, Key::Enter) | take_key(i, Modifiers::ALT, Key::S) {
+            if take_key(i, Modifiers::COMMAND, Key::Enter) | (!typed && take_key(i, Modifiers::ALT, Key::S)) {
                 keys.ask = Some(Ask::Send);
             }
         }
