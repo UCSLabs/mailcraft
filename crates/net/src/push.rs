@@ -564,7 +564,23 @@ impl<'a> Push<'a> {
                             Ok(listed) => {
                                 still_there.extend(listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| m.uid));
                             }
-                            Err(ProtoError::Rejected(_)) => {}
+                            Err(ProtoError::Rejected(why)) => {
+                                // The server won't say which messages stayed. STATUS tells whether
+                                // it emptied the mailbox (some servers refuse to look into an empty
+                                // one); anything else leaves the check unproven, which the owner
+                                // should hear, but the completed move stays recorded: a second MOVE
+                                // could make another copy.
+                                let raw = self.listed(remote).map(|mailbox| mailbox.raw.clone());
+                                let status = raw.as_deref().map(|raw| imap.status(raw));
+                                let empty = matches!(&status, Some(Ok(Some(folder))) if folder.messages == 0);
+                                if !empty {
+                                    let error = match status {
+                                        Some(Err(e)) => e,
+                                        _ => ProtoError::Rejected(why),
+                                    };
+                                    result.problem(because(said!("Couldn't read \"{name}\"", name), &error.into()));
+                                }
+                            }
                             Err(e) => {
                                 return Err(stop(result, said!("Couldn't read \"{name}\"", name), &e.into()));
                             }
