@@ -92,8 +92,8 @@ go when a row has several (files, importance, categories) is ours, the reference
 
 Rendering is egui on wgpu (DirectX 12 with an OpenGL fallback on Windows, Metal, Vulkan; WebGPU
 with a WebGL2 fallback in the browser). Verified here: Windows 11 x64 and a Chromium browser.
-High-DPI is handled by egui. With Close to system tray on, the tray uses MailCraft's own icon,
-with Show MailCraft, Send/Receive All Folders and Quit MailCraft; turning it off removes the icon.
+High-DPI is handled by egui. With Close to system tray on, the tray uses MailCraft's own icon
+(on macOS a one-colour envelope drawn for the menu bar), with Show MailCraft, Send/Receive All Folders and Quit MailCraft; turning it off removes the icon.
 File › Options › General › Close to system tray (off by default) keeps the program
 running when the main window is closed; Quit still saves and asks about unsaved work. Without a
 working tray or a window that can be hidden, closing exits normally. Losing the tray restores a
@@ -105,15 +105,18 @@ icon brings the window back too. On Linux and FreeBSD, enabling the option takes
 a restart on Wayland: MailCraft chooses X11/XWayland only with the option on and a reachable X11
 server, because winit 0.30 cannot hide a native Wayland window. Otherwise the usual backend
 selection is kept; on native Wayland the close button exits normally.
-A small red circle at the top left of the tray icon indicates unread mail in the Inboxes of
+On Windows and Linux/BSD, a small red circle at the top left of the tray icon indicates unread
+mail in the Inboxes of
 the owner’s own server accounts, following the account and folder scope of new-mail alerts.
 It clears when the last unread Inbox message is read or removed; reopening the window alone
 does not clear it. The badge works even with desktop alerts off, and is restored from the
 mailbox when the tray is enabled or the app starts. Shared mailboxes, local and imported mail,
-Archive, custom folders, Drafts, Outbox, Sent, Junk and Deleted Items do not count. Windows,
-macOS and Linux/BSD use the same artwork. Numbered unread-count badges are still absent.
+Archive, custom folders, Drafts, Outbox, Sent, Junk and Deleted Items do not count. Windows and
+Linux/BSD use the same artwork. On macOS the menu bar shows a one-colour envelope that follows
+the menu bar's light or dark look, and the same unread mail adds a dot at its top right instead.
+Numbered unread-count badges are still absent.
 
-The generated tray icons at enlarged and 24 px sizes (artwork preview):
+The generated Windows and Linux/BSD tray icons at enlarged and 24 px sizes (artwork preview):
 
 ![Plain and unread MailCraft tray icons on light and dark backgrounds](images/tray-unread-badge.png)
 
