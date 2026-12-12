@@ -3032,6 +3032,16 @@ impl ContentSource for Content {
         let dir = blob_dir(&resolve(mailbox));
         get(&dir, &r, &Folders::new()).map(Arc::new).ok_or_else(|| format!("the file that keeps it is missing from {} or damaged", dir.display()))
     }
+
+    fn gone(&self, mailbox: &Path, r: &ContentRef) -> bool {
+        let r = Ref::from_model(r);
+        let (dir, folders) = (blob_dir(&resolve(mailbox)), Folders::new());
+        match pack::find(&dir, &r.hash) {
+            // (A header block: its pack isn't there, though the content folder is, and whole.)
+            Some(loc) => pack::is_gone(&dir, loc) && blob_path(&dir, &r.hash).is_some_and(|(sub, _)| folders.whole(&dir, &sub)),
+            None => absent_in(&dir, &r, &folders),
+        }
+    }
 }
 
 /// Bring every kept part of every message of `mailbox` into memory from the content folder

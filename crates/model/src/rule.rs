@@ -168,6 +168,8 @@ pub struct RuleParts {
     pub files: u64,
     /// All there is to bring in, in bytes: the body, those files, the header block.
     pub bytes: u64,
+    /// Whether there is anything to bring in, be it empty.
+    pub any: bool,
     calendars: bool,
     pictures: bool,
     /// The parts its HTML asks for, once read: no other picture is wanted. `None`: any may be.
@@ -216,16 +218,27 @@ impl RuleParts {
         parts.files = m.attachments.iter().filter(|a| parts.wants(a)).fold(0, |n, a| n.saturating_add(a.size() as u64));
         let header = if parts.header { m.header_block.size() } else { 0 };
         parts.bytes = m.kept_body_bytes().unwrap_or(0).saturating_add(parts.files).saturating_add(header);
+        parts.any = m.body_is_kept() || parts.header || m.attachments.iter().any(|a| parts.wants(a));
         parts
     }
 
     /// Whether `a` is a file to bring in.
     pub fn wants(&self, a: &Attachment) -> bool {
-        !a.is_loaded()
-            && ((self.calendars && a.is_calendar())
-            // (One the body drew as it came is marked inline, whatever it was called; any other is
-            // a picture only by what it was called, `crate::shown::is_picture_part`.)
-            || (self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))))
+        !a.is_loaded() && ((self.calendars && a.is_calendar()) || self.as_picture(a))
+    }
+
+    /// Whether the rules can do without `a`, one it [wants](RuleParts::wants), should it be gone
+    /// for good: those that read a calendar part then can't tell ([`Condition::unread_in`]). What
+    /// a missing picture would change they can't know.
+    pub fn can_miss(&self, a: &Attachment) -> bool {
+        !self.as_picture(a)
+    }
+
+    /// Whether `a` is read for being a picture or not. (One the body drew as it came is marked
+    /// inline, whatever it was called; any other is a picture only by what it was called,
+    /// `crate::shown::is_picture_part`.)
+    fn as_picture(&self, a: &Attachment) -> bool {
+        self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))
     }
 
     /// Whether the body may show `a` in place, if it is a picture.

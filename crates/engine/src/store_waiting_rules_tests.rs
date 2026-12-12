@@ -290,15 +290,24 @@ fn parts_brought_in_for_waiting_rules_are_charged_and_counted() {
     assert!(s.resident_bytes() <= 2 * s.loaded_budget, "{}", s.resident_bytes());
 }
 
+/// How a part of a message comes to be unreadable.
+#[derive(Clone, Copy, PartialEq)]
+enum Lost {
+    /// Its file isn't in the content folder, which is there.
+    Gone,
+    /// The content folder can't be looked in (a drive not there now).
+    Away,
+}
+
 /// Two messages whose rules wait, opened again with everything on disk, `change` made to the
-/// second and `rules` in place of the usual ones; then the files of the second gone from the disk,
-/// its small body being in the mailbox file. The folder the second is in once its rules had a turn,
-/// `None` while they still wait.
-fn filed_without_its_files(tag: &str, rules: &[serde_json::Value], change: impl Fn(&mut Message)) -> Option<String> {
+/// second and `rules` in place of the usual ones; then what the second keeps on disk lost, its
+/// small body being in the mailbox file. The second once its rules had a turn, and its folder's name.
+fn without_its_files(tag: &str, lost: Lost, rules: &[serde_json::Value], change: impl Fn(&mut Message)) -> (Message, String) {
     let tmp = Temp::new(tag);
     let path = tmp.file();
     let mut two = mail(tag);
     two.truncate(2);
+    two[0].attachments = vec![Attachment::new("notes.txt", "text/plain", vec![b'n'; 4 << 10])];
     two[1].attachments.clear();
     change(&mut two[1]);
     let mut s = arrived(&path, two, 1);
@@ -313,11 +322,27 @@ fn filed_without_its_files(tag: &str, rules: &[serde_json::Value], change: impl 
     let mut s = session_without_bodies(&path);
     let m = s.mailbox.message(id).unwrap();
     assert!(!m.body_is_kept() && m.attachments.iter().all(|a| !a.is_loaded()));
-    fs::remove_dir_all(blob_dir(&path)).unwrap();
+    let dir = blob_dir(&path);
+    match lost {
+        Lost::Away => fs::remove_dir_all(&dir).unwrap(),
+        Lost::Gone => {
+            for r in m.attachments.iter().filter_map(|a| a.kept) {
+                fs::remove_file(blob_path(&dir, &Digest(r.sha256)).unwrap().1).unwrap();
+            }
+            super::headers::packs(&path).iter().for_each(|pack| fs::remove_file(pack).unwrap());
+        }
+    }
     s.rule_period = Duration::ZERO;
     s.rules_tick();
+    assert!(!s.rules_still_waiting);
     let m = s.mailbox.message(id).unwrap();
-    m.rules_waiting.is_none().then(|| s.mailbox.folder(m.folder).unwrap().name.clone())
+    (m.clone(), s.mailbox.folder(m.folder).unwrap().name.clone())
+}
+
+/// The folder the second message of [`without_its_files`] is in, `None` while its rules wait.
+fn filed_without_its_files(tag: &str, lost: Lost, rules: &[serde_json::Value], change: impl Fn(&mut Message)) -> Option<String> {
+    let (m, folder) = without_its_files(tag, lost, rules, change);
+    m.rules_waiting.is_none().then_some(folder)
 }
 
 /// A picture that can't be read holds only rules that turn on it: those that read words or
@@ -334,14 +359,14 @@ fn a_missing_picture_the_body_doesnt_show_holds_no_rule() {
         }
     };
     let bin = Some("Deleted Items".to_string());
-    assert_eq!(filed_without_its_files("pic-words", &words, with("pic-words", "")), bin);
-    assert_eq!(filed_without_its_files("pic-files", &files, with("pic-files", "")), bin);
+    assert_eq!(filed_without_its_files("pic-words", Lost::Gone, &words, with("pic-words", "")), bin);
+    assert_eq!(filed_without_its_files("pic-files", Lost::Gone, &files, with("pic-files", "")), bin);
     let img = "<img src=\"cid:pic@example.org\">";
-    assert_eq!(filed_without_its_files("pic-words-shown", &words, with("pic-words-shown", img)), None);
-    assert_eq!(filed_without_its_files("pic-files-shown", &files, with("pic-files-shown", img)), None);
+    assert_eq!(filed_without_its_files("pic-words-shown", Lost::Gone, &words, with("pic-words-shown", img)), None);
+    assert_eq!(filed_without_its_files("pic-files-shown", Lost::Gone, &files, with("pic-files-shown", img)), None);
 }
 
-/// A calendar part that can't be read holds only a rule that may turn on it: not one another
+/// A calendar part that can't be read now holds only a rule that may turn on it: not one another
 /// condition or exception leaves the message out of, nor one after a rule that takes it and stops.
 #[test]
 fn a_missing_calendar_part_holds_only_rules_that_may_turn_on_it() {
@@ -350,15 +375,116 @@ fn a_missing_calendar_part_holds_only_rules_that_may_turn_on_it() {
     let rule = |conditions: Vec<serde_json::Value>, exceptions: Vec<serde_json::Value>, action: &str, stop: bool| json!({"name": action, "conditions": conditions, "exceptions": exceptions, "actions": [{"type": action}], "stop": stop});
     let bin = |stop| rule(vec![from("zoe")], vec![], "delete", stop);
     let held = |tag: &str, rules: &[serde_json::Value]| {
-        filed_without_its_files(tag, rules, |m| m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10))))
-            .is_none()
+        filed_without_its_files(tag, Lost::Away, rules, |m| {
+            m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10)))
+        })
+        .is_none()
     };
     assert!(!held("ics-other-sender", &[rule(vec![from("bob"), meeting.clone()], vec![], "flag", false), bin(false)]));
     assert!(!held("ics-excepted", &[rule(vec![meeting.clone()], vec![from("zoe")], "flag", false), bin(false)]));
     assert!(!held("ics-stopped", &[bin(true), rule(vec![meeting.clone()], vec![], "flag", false)]));
-    assert!(held("ics-may", &[rule(vec![from("zoe"), meeting.clone()], vec![], "flag", false), bin(false)]));
+    let may = [rule(vec![from("zoe"), meeting.clone()], vec![], "flag", false), bin(false)];
+    assert!(held("ics-may", &may));
+    // Gone for good, it holds none: the one that reads it can't tell, and the other acts.
+    let (m, folder) = without_its_files("ics-may-gone", Lost::Gone, &may, |m| {
+        m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10)));
+    });
+    assert_eq!((folder.as_str(), m.flag, m.rules_waiting), ("Deleted Items", mailcraft_model::FlagStatus::None, None));
     assert!(held("ics-before", &[rule(vec![meeting.clone()], vec![], "flag", true), bin(true)]));
     // What a rule before it changes may let one take it after all.
     let mark = json!({"name": "Mark", "conditions": [from("zoe")], "actions": [{"type": "flag"}]});
     assert!(held("ics-flagged", &[mark, rule(vec![json!({"type": "flagged"}), meeting], vec![], "markRead", false)]));
+}
+
+/// A part that is gone for good holds no rule: those that read it can't tell, and don't act, as a
+/// condition or as an exception; the others do (#2616).
+#[test]
+fn a_part_gone_for_good_leaves_only_the_rules_that_read_it_undecided() {
+    let zoe = json!({"type": "fromContains", "value": "zoe"});
+    let bin = json!({"name": "Bin", "conditions": [zoe], "actions": [{"type": "delete"}]});
+    let reads = [
+        ("ics", json!({"type": "meetingRequest"})),
+        ("header", json!({"type": "headerContains", "value": "x-team-list"})),
+        ("reply", json!({"type": "automaticReply"})),
+    ];
+    let change = |m: &mut Message| {
+        m.attachments.push(Attachment::new("invite.ics", "text/calendar", calendar("REQUEST", 4 << 10)));
+        let line = |at, name: &str, value: &str| HeaderLine { at, name: name.into(), value: value.into() };
+        m.header_block =
+            HeaderBlock::of(&[line(0, "X-Filler", &"f".repeat(2 << 10)), line(1, "X-Team-List", "yes"), line(2, "Auto-Submitted", "auto-replied")]);
+    };
+    for (part, condition) in reads {
+        let flag = json!({"name": "Flag", "conditions": [condition], "actions": [{"type": "flag"}], "stop": true});
+        for (order, rules) in [("before", [flag.clone(), bin.clone()]), ("after", [bin.clone(), flag.clone()])] {
+            let (m, folder) = without_its_files(&format!("gone-{part}-{order}"), Lost::Gone, &rules, change);
+            assert!(m.rules_waiting.is_none(), "{part} {order}");
+            assert_eq!((folder.as_str(), m.flag), ("Deleted Items", mailcraft_model::FlagStatus::None), "{part} {order}");
+            // One that may only not be there now: they wait, or the rule would be passed over for good.
+            let (m, folder) = without_its_files(&format!("away-{part}-{order}"), Lost::Away, &rules, change);
+            assert_eq!((m.rules_waiting.is_some(), folder.as_str()), (true, "Inbox"), "{part} {order}");
+        }
+        let mut spared = bin.clone();
+        spared["exceptions"] = json!([condition]);
+        assert_eq!(filed_without_its_files(&format!("gone-{part}-except"), Lost::Gone, &[spared], change).as_deref(), Some("Inbox"), "{part}");
+    }
+}
+
+/// The content folder, where what `.0` names can't be read just now.
+struct Busy(ContentRef);
+
+impl crate::io::ContentSource for Busy {
+    fn fetch(&self, path: &Path, r: &ContentRef) -> Result<Arc<Vec<u8>>, String> {
+        if *r == self.0 { Err("the file is in use by another program".into()) } else { fetch(path, r) }
+    }
+}
+
+/// The rules of a message wait for a file in use; once the rule that reads it is gone, the others
+/// have their say, with another part of the message still on disk.
+#[test]
+fn a_changed_rule_lets_the_rules_that_wait_for_a_part_try_again() {
+    let tmp = Temp::new("waiting-rule-removed");
+    let path = tmp.file();
+    let mut two = mail("rule-removed");
+    two.truncate(2);
+    two[1].header_block = mail("rule-removed").into_iter().find(|m| m.subject == "listed").unwrap().header_block;
+    let s = arrived(&path, two, 1);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.rule_period = Duration::ZERO;
+    let ics = s.mailbox.messages.values().find_map(|m| m.attachments.first()).unwrap().kept.unwrap();
+    s.content_source = Some(Arc::new(Busy(ics)));
+    for _ in 0..2 {
+        s.rules_tick();
+        assert_eq!(waiting(&s), ["invitation"]);
+    }
+    let rule = s.mailbox.rules.iter().find(|r| r.name == "Meetings").unwrap().id;
+    s.run("rules.remove", &json!({"id": rule})).unwrap();
+    s.rules_tick();
+    assert!(waiting(&s).is_empty());
+    assert_eq!(filed(&s)["invitation"], "Lists");
+}
+
+/// An empty file whose content can't be read is asked for once too, though it has no bytes.
+#[test]
+fn an_empty_part_that_cant_be_read_is_asked_for_once() {
+    let tmp = Temp::new("waiting-empty");
+    let path = tmp.file();
+    let mut two = mail("empty");
+    two.retain(|m| m.subject == "first" || m.subject == "picture");
+    let s = arrived(&path, two, 1);
+    save(&path, &s.mailbox).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.rule_period = Duration::ZERO;
+    let id = s.mailbox.messages.values().find(|m| m.subject == "picture").unwrap().id;
+    let empty = Ref::of(&[]).to_model();
+    Arc::make_mut(s.mailbox.messages.get_mut(&id).unwrap()).attachments[0].kept = Some(empty);
+    s.content_source = Some(Arc::new(Busy(empty)));
+    s.rules_tick();
+    assert_eq!(waiting(&s), ["picture"]);
+    assert!(!s.rules_still_waiting, "the window doesn't come back for it");
+    let loads = s.loads();
+    s.rules_tick();
+    assert_eq!(s.loads(), loads);
 }

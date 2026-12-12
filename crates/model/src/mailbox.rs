@@ -4375,9 +4375,13 @@ impl Mailbox {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        // (The body first, without a look at the rules.)
+        // (The rules are looked at only when their parts may not fit: not when all of it does, nor
+        // when the body alone doesn't.)
         let fits = |bytes: u64| most.saturating_add(bytes) <= work.left;
-        work.fresh || (fits(m.kept_body_bytes().unwrap_or(0)) && fits(self.rule_parts(m).bytes))
+        let body = m.kept_body_bytes().unwrap_or(0);
+        let header = if m.header_block.is_loaded() { 0 } else { m.header_block.size() };
+        let all = m.attachments.iter().filter(|a| !a.is_loaded()).fold(body.saturating_add(header), |n, a| n.saturating_add(a.size() as u64));
+        work.fresh || fits(all) || (fits(body) && fits(self.rule_parts(m).bytes))
     }
 
     /// What the rules that wait for message `m` read of it that isn't in memory: those

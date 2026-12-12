@@ -1625,8 +1625,10 @@ pub struct Session {
     /// window comes back for them.
     pub rules_still_waiting: bool,
     /// Messages whose rules wait for something of them that couldn't be read: not asked for again
-    /// until the mailbox is opened again, as a body that couldn't be.
+    /// until the mailbox is opened again, as a body that couldn't be, or the rules change.
     pub(crate) rules_unread: HashSet<Id>,
+    /// The rules those waited by.
+    pub(crate) rules_unread_by: Vec<mailcraft_model::Rule>,
     /// How long one search spends bringing bodies into memory before it goes with what it has.
     pub search_time: std::time::Duration,
     /// How many bytes brought into messages are kept there ([`LOADED_MAX`]).
@@ -1920,6 +1922,7 @@ impl Session {
             rule_given: None,
             rules_still_waiting: false,
             rules_unread: HashSet::new(),
+            rules_unread_by: Vec::new(),
             search_time: SEARCH_TIME,
             loaded_budget: LOADED_MAX,
             resident: std::collections::VecDeque::new(),
@@ -2974,6 +2977,11 @@ impl Session {
     fn fetch(&self, r: &ContentRef) -> Result<Arc<Vec<u8>>, CmdError> {
         let (path, source) = self.content_origin()?;
         source.fetch(path, r).map_err(CmdError::Failed)
+    }
+
+    /// Whether `r`, which couldn't be fetched, is surely gone for good ([`crate::io::ContentSource::gone`]).
+    pub(crate) fn is_gone(&self, r: &ContentRef) -> bool {
+        self.content_origin().is_ok_and(|(path, source)| source.gone(path, r))
     }
 
     /// Prepare an attachment read that the desktop can execute off the UI thread.
