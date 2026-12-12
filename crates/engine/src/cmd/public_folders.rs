@@ -194,7 +194,9 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
-/// calendar and events, or its address book and contacts. How many events and contacts, and its name.
+/// calendar and events, or its address book and contacts. How many events and contacts, and its
+/// name. A row saved under a local number another row shares leaves alone with its data: what
+/// stands under that number may as well be the other row's (#2754).
 pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
     let owner = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
@@ -248,18 +250,19 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         events = doomed.len();
     }
     // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
-    let books: std::collections::HashSet<Id> = mb
-        .contact_folders
-        .iter()
-        .filter(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == id && f.id != 0)
-        .map(|f| f.id)
-        .collect();
+    let book = |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id;
+    let books: Vec<Id> = mb.contact_folders.iter().filter(|f| book(f) && f.id != 0).map(|f| f.id).collect();
+    // (The same rule as the calendars: contacts under a number another book row keeps belong to
+    // that book as much as to this one (#2754).)
+    let shared_book: std::collections::HashSet<Id> = mb.contact_folders.iter().filter(|f| books.contains(&f.id) && !book(f)).map(|f| f.id).collect();
+    let whole_books: Vec<Id> = books.iter().copied().filter(|n| !shared_book.contains(n)).collect();
     // (Membership is the folder: a contact the file left without an origin still sits in the book
     // and leaves with it, where the origin's account alone would strand it as an
     // On-this-computer contact — unless another account's book shares the number, which makes the
     // link ambiguous and the contact stays with that book. A contact naming another account is
     // not this book's row: it stands and goes to its own account's contacts folder (#1270, #1365
-    // reviews). Id 0 names no book — it is the local folder.)
+    // reviews). And a number another book row still keeps is nobody's to sweep (#2754). Id 0
+    // names no book — it is the local folder.)
     let other_books: std::collections::HashSet<Id> = mb.contact_folders.iter().filter(|f| f.account != account).map(|f| f.id).collect();
     let foreign: Vec<(Id, Id)> = mb
         .contacts
@@ -270,7 +273,9 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     let gone: Vec<Id> = mb
         .contacts
         .values()
-        .filter(|c| books.contains(&c.folder) && (c.origin.account == account || (c.origin.account == 0 && !other_books.contains(&c.folder))))
+        .filter(|c| {
+            whole_books.contains(&c.folder) && (c.origin.account == account || (c.origin.account == 0 && !other_books.contains(&c.folder)))
+        })
         .map(|c| c.id)
         .collect();
     let mut contacts = 0usize;
@@ -285,7 +290,7 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
             c.folder = folder;
         }
     }
-    mb.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
+    mb.contact_folders.retain(|f| !book(f));
     Ok((events, contacts, name))
 }
 
