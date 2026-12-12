@@ -1407,6 +1407,10 @@ fn view_of_any(app: &MailApp) -> Tab {
     if mailcraft_engine::gmail::offered(&app.session).is_none() {
         layout.push(Item::big_menu("gmailCategories", "inbox", "Gmail\nCategories", "Gmail Categories", Menu::GmailCategories).at(0, 3));
     }
+    // All Accounts (#625) at the top of the folder pane, with two mailboxes at least.
+    if mailcraft_engine::unified::offered(&app.session.mailbox) {
+        layout.push(Item::big("inbox", "All\nAccounts", "ui.showAllAccounts", no()).checked(app.ui.show_all_accounts).at(0, 3));
+    }
     layout.push(Item::big_menu("ribbonLayout", "ribbon", "Ribbon\nLayout", "Ribbon Layout", Menu::RibbonLayout).at(3, 4));
     Tab::of(vec![
         g("Current View", vec![Item::big_menu("changeView", "changeView", "Change\nView", "Change View", Menu::ChangeView).at(0, 1)]),

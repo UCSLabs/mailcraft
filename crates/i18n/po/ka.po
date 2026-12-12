@@ -1578,11 +1578,25 @@ msgstr "ტექსტის სწორება"
 msgid "All"
 msgstr "ყველა"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"ყველა\n"
+"ანგარიში"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "ყველა ანგარიში"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "ყველა ანგარიში საქაღალდეების პანელში"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14947,6 +14961,12 @@ msgstr "სურათები: {n} KB / {max} KB"
 msgid "Pin"
 msgstr "ჩამაგრება"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "ზევით მიმაგრება"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24263,6 +24283,12 @@ msgstr "მოუნიშნავები ზემოთ"
 msgid "Unpin"
 msgstr "ჩამაგრების მოხსნა"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "ზევით მიმაგრების მოხსნა"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32671,6 +32697,12 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "რჩეულები თვალსაჩინოდ დარჩეს"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "რჩეულების გადახვევის დაშვება"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

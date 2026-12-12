@@ -1575,11 +1575,25 @@ msgstr "文字の配置"
 msgid "All"
 msgstr "すべて"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"すべての\n"
+"アカウント"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "すべてのアカウント"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "フォルダー ペインにすべてのアカウントを表示"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14922,6 +14936,12 @@ msgstr "画像: {n} KB / {max} KB"
 msgid "Pin"
 msgstr "ピン留め"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "上部に固定"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24213,6 +24233,12 @@ msgstr "マークなしを上に"
 msgid "Unpin"
 msgstr "ピン留めを外す"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "上部の固定を解除"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32456,6 +32482,12 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "お気に入りを表示したままにする"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "お気に入りをスクロールさせる"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

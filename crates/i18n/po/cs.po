@@ -1579,11 +1579,25 @@ msgstr "Zarovnat text"
 msgid "All"
 msgstr "Vše"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Všechny\n"
+"účty"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Všechny účty"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Všechny účty v podokně složek"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14971,6 +14985,12 @@ msgstr "Obrázky: {n} kB z {max} kB"
 msgid "Pin"
 msgstr "Připnout"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Připnout nahoru"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24315,6 +24335,12 @@ msgstr "Neoznačené nahoře"
 msgid "Unpin"
 msgstr "Odepnout"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Odepnout shora"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32880,6 +32906,12 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Ponechat Oblíbené na očích"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Nechat Oblíbené posouvat"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

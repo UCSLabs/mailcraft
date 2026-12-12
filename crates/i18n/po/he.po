@@ -1577,11 +1577,25 @@ msgstr "יישור טקסט"
 msgid "All"
 msgstr "הכול"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"כל\n"
+"החשבונות"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "כל החשבונות"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "כל החשבונות בחלונית התיקיות"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14947,6 +14961,12 @@ msgstr "תמונות: {n} ק״ב מתוך {max} ק״ב"
 msgid "Pin"
 msgstr "הצמדה"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "הצמד למעלה"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24265,6 +24285,12 @@ msgstr "לא מסומנים למעלה"
 msgid "Unpin"
 msgstr "ביטול הצמדה"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "בטל הצמדה למעלה"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32671,6 +32697,12 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "השאר את המועדפים גלויים"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "אפשר למועדפים לגלול"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

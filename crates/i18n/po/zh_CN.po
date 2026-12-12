@@ -1573,11 +1573,25 @@ msgstr "对齐文本"
 msgid "All"
 msgstr "全部"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"所有\n"
+"账户"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "所有账户"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "文件夹窗格中的所有账户"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14916,6 +14930,12 @@ msgstr "图片：{n} KB / {max} KB"
 msgid "Pin"
 msgstr "固定"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "固定到顶部"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24200,6 +24220,12 @@ msgstr "未标记的在上"
 msgid "Unpin"
 msgstr "取消固定"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "取消固定到顶部"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32451,6 +32477,12 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "让收藏夹保持可见"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "让收藏夹随之滚动"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

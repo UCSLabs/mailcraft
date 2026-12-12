@@ -1234,6 +1234,13 @@ pub struct UiState {
     pub sync_panel_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The pin on the Favorites heading: on, All Accounts and the Favorites stay in view at the top
+    /// of the folder pane while the folders under them scroll; off, all scroll together. Kept as
+    /// `pinFavorites`.
+    pub pin_favorites: bool,
+    /// The folder pane lists All Accounts (#625) at its top, with two mailboxes at least. On unless
+    /// the owner turns it off in View › Layout; kept as `showAllAccounts`.
+    pub show_all_accounts: bool,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
@@ -1363,6 +1370,8 @@ impl Default for UiState {
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
             collapsed_folders: Vec::new(),
+            pin_favorites: false,
+            show_all_accounts: true,
             recent: Vec::new(),
             microsoft_client_id: String::new(),
             google_client_id: String::new(),
@@ -1522,6 +1531,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Show Cc",
         "Message",
         r#"{"value"?: bool (default: toggle)} — whether a new message opens with its Cc line shown (off unless turned on; a message with Cc recipients shows it anyway)"#,
+    ),
+    (
+        "ui.showAllAccounts",
+        "All Accounts in the Folder Pane",
+        "View › Layout",
+        r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. Turned off while All Accounts is in view, the list goes back to that folder of the default account"#,
     ),
     (
         "ui.repliesInWindow",
@@ -2856,6 +2871,7 @@ impl MailApp {
         // to put together and a folder of that kind; else the usual folder.
         if let Some(kind) = saved.unified.filter(|k| mailcraft_engine::unified::KINDS.contains(k))
             && mailcraft_engine::unified::offered(mailbox)
+            && self.ui.show_all_accounts
             && let Some(anchor) = mailcraft_engine::unified::anchor(mailbox, kind)
         {
             (v.folder, v.unified) = (anchor, Some(kind));
@@ -3610,6 +3626,18 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            "ui.showAllAccounts" => {
+                let value = match switched(p, self.ui.show_all_accounts) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_all_accounts = value;
+                // Not in the pane, not in view: the folder the list stood for, on its own.
+                if !value && mailcraft_engine::unified::of(&self.session).is_some() {
+                    let _ = self.execute("folder.select", json!({"id": self.session.view.folder}));
+                }
+                Ok(json!({"value": value}))
             }
             "ui.collapseRibbon" => {
                 self.ui.ribbon_collapsed = b("value").unwrap_or(!self.ui.ribbon_collapsed);

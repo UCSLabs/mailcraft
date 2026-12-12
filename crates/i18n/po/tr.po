@@ -1580,11 +1580,25 @@ msgstr "Metni Hizala"
 msgid "All"
 msgstr "Tümü"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Tüm\n"
+"Hesaplar"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Tüm Hesaplar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Klasör bölmesinde Tüm Hesaplar"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14950,6 +14964,12 @@ msgstr "Resimler: {n} KB / {max} KB"
 msgid "Pin"
 msgstr "Sabitle"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Üste sabitle"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24268,6 +24288,12 @@ msgstr "İşaretsizler üstte"
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Üstten sabitlemeyi kaldır"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -32671,6 +32697,12 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Favorileri görünür tut"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Favoriler kaydırılsın"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

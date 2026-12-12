@@ -1505,11 +1505,25 @@ msgstr "Text ausrichten"
 msgid "All"
 msgstr "Alle"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Alle\n"
+"Konten"
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Alle Konten"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr "Alle Konten im Ordnerbereich"
 
 #. interface
 #: crates/ui-egui/src/nav.rs
@@ -14158,6 +14172,12 @@ msgstr "Bilder: {n} KB von {max} KB"
 msgid "Pin"
 msgstr "Anheften"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Oben anheften"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23029,6 +23049,12 @@ msgstr "Nicht markierte zuerst"
 msgid "Unpin"
 msgstr "Lösen"
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Anheften aufheben"
+
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -31114,6 +31140,12 @@ msgstr "−Zeilen"
 #, fuzzy
 #~ msgid "it is a drawing of a kind that isn't shown (SVG)"
 #~ msgstr "es ist eine Zeichnung eines Typs, der nicht angezeigt wird (SVG)"
+
+#~ msgid "Keep Favorites in view"
+#~ msgstr "Favoriten im Blick behalten"
+
+#~ msgid "Let Favorites scroll"
+#~ msgstr "Favoriten mitscrollen lassen"
 
 #~ msgid "Couldn't reach Microsoft to open the calendar of {address}. Try again in a moment."
 #~ msgstr "Microsoft konnte nicht erreicht werden, um den Kalender von {address} zu öffnen. Bitte versuchen Sie es gleich noch einmal."

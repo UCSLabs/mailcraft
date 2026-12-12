@@ -1309,9 +1309,21 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+
 #. command label, interface
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 msgid "All Accounts"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
 msgstr ""
 
 #. interface
@@ -12397,6 +12409,11 @@ msgstr ""
 msgid "Pin"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Pin to the top"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Pin to the top of the list"
@@ -20111,6 +20128,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "Unpin"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Unpin from the top"
 msgstr ""
 
 #. android, interface, name
