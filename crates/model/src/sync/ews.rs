@@ -347,6 +347,11 @@ pub struct EwsMailRequest {
     pub hierarchy: String,
     /// Which folders are read.
     pub scope: EwsScope,
+    /// The folder on screen when the run was asked for (its server id; empty for none): in a run
+    /// of every folder it is read right after the Inbox, as the folder the owner is looking at
+    /// comes first. A host may say a later one while the run is under way.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub on_screen: String,
     /// Where each folder's mail goes on from; a folder that isn't here is read from its start.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<EwsFolderState>,
@@ -920,6 +925,7 @@ impl std::fmt::Debug for EwsMailRequest {
             .field("trusted", &!self.trusted.is_empty())
             .field("list_folders", &self.list_folders)
             .field("scope", &self.scope.describe())
+            .field("on_screen", &!self.on_screen.is_empty())
             .field("changes", &self.changes.len())
             .field("messages", &self.messages.len())
             .field("drafts", &self.drafts.len())

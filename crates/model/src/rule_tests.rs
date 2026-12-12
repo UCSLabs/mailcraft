@@ -669,6 +669,13 @@ fn a_header_line_condition_reads_the_header_block() {
     let rule = Rule { conditions: vec![Condition::SubjectContains(vec!["x".into()])], exceptions: vec![header], ..Default::default() };
     assert!(rule.reads_header());
     assert!(!Rule { conditions: vec![Condition::SubjectContains(vec!["x".into()])], ..Default::default() }.reads_header());
+    // And a rule that waits for its turn brings the block in from disk for it (#2616).
+    let kept =
+        Message { header_block: HeaderBlock { kept: Some(ContentRef { sha256: [0; 32], len: 10 }), ..Default::default() }, ..Default::default() };
+    let rule =
+        Rule { conditions: vec![Condition::Header { names: vec!["X-Spam".into()], words: vec!["yes".into()], exact: true }], ..Default::default() };
+    let parts = crate::RuleParts::of(&kept, &[&rule], None);
+    assert!(parts.header && parts.any && parts.bytes >= 10, "{parts:?}");
 }
 
 #[test]

@@ -1798,6 +1798,27 @@ fn columns(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, depth: usize) -> Col
     out
 }
 
+/// A fixed-width, one-column wrapper makes room for a wider fixed-width table in its cell.
+fn nested_table_width(table: &Table, grid: &Grid<'_>) -> f32 {
+    if grid.columns != 1 || !matches!(table.width, Some(Length::Px(_))) {
+        return 0.0;
+    }
+    let ruled = ruled(table);
+    grid.cells
+        .iter()
+        .flat_map(|placed| {
+            let pad = padding(table, ruled, placed.cell).across();
+            placed.cell.blocks.iter().filter_map(move |block| match &block.kind {
+                BlockKind::Table(inner) => match inner.width {
+                    Some(Length::Px(width)) => Some(f32::from(width) + pad),
+                    _ => None,
+                },
+                _ => None,
+            })
+        })
+        .fold(0.0, f32::max)
+}
+
 fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     if depth >= MAX_NESTING {
         return Extent { min: MIN_WIDTH, max: WIDE };
@@ -1813,7 +1834,7 @@ fn table_extent(cx: &mut Cx<'_>, table: &Table, depth: usize) -> Extent {
     // A percentage sets the drawn width once there is a containing width. It doesn't make
     // the table's contents wider when measuring an auto-sized parent.
     if let Some(Length::Px(w)) = table.width {
-        extent.max = f32::from(w).max(extent.min);
+        extent.max = f32::from(w).max(extent.min).max(nested_table_width(table, &grid));
     }
     Extent { min: extent.min.min(WIDE), max: extent.max.clamp(extent.min.min(WIDE), WIDE) }
 }
@@ -1828,9 +1849,9 @@ fn column_widths(cx: &mut Cx<'_>, table: &Table, grid: &Grid<'_>, room: f32, dep
         Some(Length::Percent(p)) => Some(room * f32::from(p.min(100)) / 100.0),
         None => None,
     };
-    // One column that is told its width needs no measuring.
+    // Other one-column tables with a given width still need no content measurement.
     if let (1, Some(width)) = (n, asked) {
-        let width = width.max(MIN_CELL.min(room));
+        let width = width.max(nested_table_width(table, grid).min(room)).max(MIN_CELL.min(room));
         return Some((vec![width], width));
     }
     let mut columns = columns(cx, table, grid, depth);
