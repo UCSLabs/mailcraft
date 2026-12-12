@@ -57,6 +57,22 @@ fn indent_of(p: &Paragraph) -> f32 {
     INDENT * (f32::from(p.level) + marker)
 }
 
+/// How large the text of `which` is drawn, as a factor: the message being written follows the
+/// owner's zoom (`view.zoom`, #2484), as the message being read does; a signature in File ›
+/// Signatures is drawn as it comes. The zoom is the screen's alone: what is sent keeps its sizes.
+fn zoom_of(app: &MailApp, which: Which) -> f32 {
+    match which {
+        Which::Message => f32::from(app.session.prefs.zoom_percent()) / 100.0,
+        Which::Signature => 1.0,
+    }
+}
+
+/// `format` drawn `zoom` times as large.
+fn zoomed(mut format: TextFormat, zoom: f32) -> TextFormat {
+    format.font_id.size *= zoom;
+    format
+}
+
 /// Longest text an input method is shown composing.
 const MAX_PREEDIT: usize = 256;
 
@@ -214,6 +230,8 @@ pub(super) fn text_format(style: &Style, plain: bool, t: &Tokens, fonts: &mut Ch
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LayoutKey {
     width: u32,
+    /// The zoom the text is drawn at ([`zoom_of`]), as the bits of its factor.
+    zoom: u32,
     dark: bool,
     scale: u32,
     plain: bool,
@@ -224,6 +242,14 @@ struct LayoutKey {
     /// Which message and document fonts egui has: a family read for a font arrives a frame after
     /// it was asked for, and what is drawn in it is laid out again ([`crate::fonts::generation`]).
     fonts: u64,
+}
+
+#[cfg(test)]
+impl LayoutKey {
+    /// A key for laying out one paragraph `plain` or not, with the marks shown or not, unzoomed.
+    pub(super) fn at(plain: bool, marks: bool) -> Self {
+        Self { width: 0, zoom: 1f32.to_bits(), dark: false, scale: 1f32.to_bits(), plain, pictures: 0, marks, fonts: 0 }
+    }
 }
 
 /// A picture in a paragraph, laid out: where it stands in the paragraph's text and where it is
@@ -248,6 +274,8 @@ struct Para {
     /// Its number in a numbered list (0 otherwise).
     number: u32,
     galley: Arc<Galley>,
+    /// How far its text stands in, at the zoom it was laid out at.
+    indent: f32,
     /// How wide the room its rows stand in is (epaint wraps them at that width rounded to a whole
     /// point, `galley.job.wrap.max_width`).
     room: f32,
@@ -280,7 +308,7 @@ impl Para {
     }
 
     fn indent(&self) -> f32 {
-        indent_of(&self.source)
+        self.indent
     }
 
     fn height(&self) -> f32 {
@@ -360,9 +388,7 @@ impl Layout {
         // what isn't there yet is asked for once, at the end.
         let mut fonts = Chooser::new(ctx);
         let fresh: Vec<Para> = (prefix..n_new - suffix)
-            .filter_map(|i| {
-                Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key.plain, key.marks, pictures, t, width, &mut fonts))
-            })
+            .filter_map(|i| Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width, &mut fonts)))
             .collect();
         fonts.finish(ctx);
         self.paras.splice(prefix..n_old - suffix, fresh);
@@ -382,14 +408,16 @@ impl Layout {
         ctx: &egui::Context,
         p: &Paragraph,
         number: u32,
-        plain: bool,
-        marks: bool,
+        key: LayoutKey,
         pictures: &[Picture],
         t: &Tokens,
         width: f32,
         fonts: &mut Chooser,
     ) -> Para {
-        let indent = indent_of(p);
+        let LayoutKey { plain, marks, .. } = key;
+        // The text is zoomed, and the indents with it; pictures and tables keep their own sizes.
+        let zoom = f32::from_bits(key.zoom);
+        let indent = indent_of(p) * zoom;
         let room = (width - indent).max(24.0);
         // A picture is a gap in the line as wide as the picture before an unseen character, in a
         // line as tall as the picture; it is painted into the gap.
@@ -451,13 +479,13 @@ impl Layout {
                         // A manual line break is one character, laid out as a line break, so the
                         // caret's positions stay the text's.
                         let laid = layout_text(&run.text);
-                        job.append(&laid, carry, text_format(&run.style, plain, t, fonts));
+                        job.append(&laid, carry, zoomed(text_format(&run.style, plain, t, fonts), zoom));
                         carry = 0.0;
                     }
                 }
             }
             if job.sections.is_empty() {
-                job.append("", 0.0, text_format(&Style::default(), plain, t, fonts));
+                job.append("", 0.0, zoomed(text_format(&Style::default(), plain, t, fonts), zoom));
             }
             galley = ctx.fonts_mut(|f| f.layout_job(job));
             passes += 1;
@@ -516,6 +544,7 @@ impl Layout {
             source: p.clone(),
             number,
             galley,
+            indent,
             room,
             start: 0,
             top: 0.0,
@@ -969,6 +998,9 @@ struct State {
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
+    /// The zoom [`State::column`] was measured at: a new zoom lays the lines out anew, and the
+    /// column is measured again from where the caret is then.
+    column_zoom: u32,
     /// What the pointer took where it went down, for dragging a selection from there.
     anchor: Option<Anchor<usize>>,
     /// What an input method is composing, not yet typed.
@@ -1066,8 +1098,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let Some((_, plain)) = now(app, which) else { return };
     let editable = which == Which::Signature || app.session.signature_edit.is_none();
     let shown = pictures(app, which);
+    let zoom = zoom_of(app, which);
     let key = LayoutKey {
         width: width as u32,
+        zoom: zoom.to_bits(),
         dark: t.dark,
         scale: ctx.pixels_per_point().to_bits(),
         plain,
@@ -1089,11 +1123,19 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     resync(&mut layout, app);
 
     let (rect, _) = ui.allocate_exact_size(vec2(width, layout.height.max(min_height)), Sense::hover());
+    // Ctrl with the wheel over the message being written zooms it, as over one being read (#2484):
+    // the next frame lays it out at the new size.
+    if which == Which::Message && ui.rect_contains_pointer(rect) {
+        crate::reading::wheel_zoom(app, ui);
+    }
     let resp = ui.interact(rect, id, if editable { Sense::click_and_drag() } else { Sense::hover() });
     app.hit.add(if which == Which::Message { "composeBody" } else { "signatureBody" }, 0, rect);
     let origin = rect.min;
     let state_id = id.with("state");
     let mut st: State = ctx.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    if st.column_zoom != key.zoom {
+        (st.column, st.column_zoom) = (None, key.zoom);
+    }
     // Changed since the last frame, by a command from elsewhere (an agent's or a script's
     // `compose.select`, the ribbon's): not selected by the owner here.
     own(app, which, &mut st, None);
@@ -1561,15 +1603,16 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         let row = p.galley.rows.first().map_or(Rect::from_min_size(at, vec2(0.0, p.height())), |r| r.rect().translate(at.to_vec2()));
         let ink = if plain { t.text } else { p.source.runs.first().map_or(t.text, |r| if r.style.link.is_some() { t.accent_text } else { t.text }) };
-        let size = if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
+        let size = zoom * if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
         // The marker stands in the last step of the indent: a bullet of the level's kind (filled
         // circle, open circle, square, and round again), or the item's number.
-        let step = origin.x + p.indent() - INDENT;
+        let last_step = INDENT * zoom;
+        let step = origin.x + p.indent() - last_step;
         match p.source.list {
             ListKind::None => {}
             ListKind::Bullet => {
-                let c = pos2(step + INDENT * 0.45, row.center().y);
-                let r = (size * 0.19).clamp(2.0, 5.0);
+                let c = pos2(step + last_step * 0.45, row.center().y);
+                let r = (size * 0.19).clamp(2.0, 5.0 * zoom.max(1.0));
                 match p.source.level % 3 {
                     0 => {
                         painter.circle_filled(c, r, ink);
@@ -1583,7 +1626,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
             }
             ListKind::Numbered => {
-                painter.text(pos2(step + INDENT - 7.0, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
+                painter.text(pos2(step + last_step - 7.0 * zoom, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
             }
         }
     }
@@ -1591,7 +1634,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     layout.spelling_marks = marks;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };
-        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE), t.text_disabled);
+        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE * zoom), t.text_disabled);
     }
     // The selected picture: a frame, and the corners that size it.
     if let Some((pid, r)) = layout.selected_picture(sel) {
@@ -1613,7 +1656,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             painter.line_segment([caret.center_top(), caret.center_bottom()], Stroke::new(1.5, t.text));
         } else {
             // What the input method is composing, over the text at the caret until it is typed.
-            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE), t.text));
+            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE * zoom), t.text));
             let r = Rect::from_min_size(caret.left_top(), galley.size());
             painter.rect_filled(r.expand(1.0), 2.0, t.input);
             painter.galley(r.min, galley, t.text);
@@ -1972,6 +2015,10 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "zoom_tests.rs"]
+mod zoom_tests;
 
 /// The HTML is one picture and nothing else that reads (a browser's Copy Image, #1217). A table
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one

@@ -593,9 +593,10 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     }
 }
 
-/// Ctrl (⌘ on a Mac) with the wheel over the message being read zooms its text a step at a time
-/// (`view.zoom`): a wheel that turns smoothly makes a step of every tenth it turns.
-fn wheel_zoom(app: &mut MailApp, ui: &Ui) {
+/// Ctrl (⌘ on a Mac) with the wheel over the message being read, or the one being written
+/// (#2484), zooms its text a step at a time (`view.zoom`): a wheel that turns smoothly makes a
+/// step of every tenth it turns.
+pub(crate) fn wheel_zoom(app: &mut MailApp, ui: &Ui) {
     let delta = ui.input(|i| i.zoom_delta());
     if delta == 1.0 || !delta.is_finite() || delta <= 0.0 || !ui.rect_contains_pointer(ui.clip_rect()) {
         return;
