@@ -63,8 +63,14 @@ impl MailApp {
     /// one that asked takes that as a no). Returns whether it asked.
     pub(crate) fn ask_sync(&mut self, account: Id) -> bool {
         // (A no the owner gave is kept with the account, #1129; a not now, for this run.)
-        if self.sync_declined.contains(&account) || self.session.mailbox.account(account).is_some_and(|a| a.skip_sync_question) {
+        if self.sync_declined.contains(&account) {
             self.sync_not_now(account);
+            return false;
+        }
+        // (A kept no holds back only what asked by itself: not this run's answer, so that the
+        // owner's own doing still asks, #1129 review.)
+        if self.session.mailbox.account(account).is_some_and(|a| a.skip_sync_question) {
+            self.sync_parts_wait(account);
             return false;
         }
         self.put_sync_question(account)
@@ -304,6 +310,11 @@ impl MailApp {
     /// The question went away unanswered, or was put before: what waits takes it as a no.
     pub(crate) fn sync_not_now(&mut self, account: Id) {
         self.sync_declined.insert(account);
+        self.sync_parts_wait(account);
+    }
+
+    /// What waits for the question takes it as a no, without this run's answer being given.
+    fn sync_parts_wait(&mut self, account: Id) {
         self.tasks_sync_not_now(account);
         self.rules_sync_not_now(account);
         self.auto_replies_sync_not_now(account);

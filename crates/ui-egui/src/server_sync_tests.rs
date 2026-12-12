@@ -389,8 +389,9 @@ fn turning_the_question_back_on_lifts_this_runs_no_and_keeps_what_is_allowed() {
 fn an_owners_own_send_asks_past_a_kept_no_but_not_past_this_runs_not_now() {
     let (mut app, owner, _, _) = window();
     app.session.mailbox.account_mut(owner).unwrap().skip_sync_question = true;
+    // A background ask held back by the kept no isn't this run's answer.
     assert!(!app.ask_sync(owner));
-    app.sync_declined.clear();
+    assert!(!app.sync_declined.contains(&owner));
     assert!(app.ask_sync_for_action(owner));
     assert!(app.dialog.is_some());
     app.dialog = None;
