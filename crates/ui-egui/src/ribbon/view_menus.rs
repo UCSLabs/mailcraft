@@ -42,7 +42,8 @@ fn zoom(ui: &mut Ui, app: &mut MailApp) {
         // A number reads the same in every language.
         let mark = egui::RichText::new("✓");
         let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        if ui.add(egui::Button::new((mark, format!("{z}%"))).selected(checked).min_size(vec2(190.0, 0.0))).clicked() {
+        let button = if crate::rtl::is_rtl() { egui::Button::new((format!("{z}%"), mark)) } else { egui::Button::new((mark, format!("{z}%"))) };
+        if ui.add(button.selected(checked).min_size(vec2(190.0, 0.0))).clicked() {
             let _ = app.run("view.zoom", json!({"value": z}));
             ui.close();
         }

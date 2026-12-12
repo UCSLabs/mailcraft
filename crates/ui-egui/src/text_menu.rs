@@ -21,7 +21,7 @@
 
 use egui::containers::menu::MenuState;
 use egui::text::{CCursor, CCursorRange};
-use egui::{Context, Event, Id, Key, LayerId, Modifiers, Order, PointerButton, Popup, Pos2, Response, TextEdit, Ui, ViewportId, vec2};
+use egui::{Context, Event, Id, Key, LayerId, Modifiers, Order, PointerButton, Popup, Pos2, Response, TextEdit, Ui, ViewportId};
 
 use crate::MailApp;
 
@@ -208,9 +208,8 @@ fn kept(id: Id) -> Id {
 
 /// An item of a text's menu, as the reading pane's are drawn: its name and its key.
 pub(crate) fn menu_item(ui: &mut Ui, enabled: bool, label: &str, key: &str) -> Response {
-    let button = egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0));
-    let button = if key.is_empty() { button } else { button.shortcut_text(crate::widgets::key_text(key)) };
-    ui.add_enabled(enabled, button)
+    let sc = if key.is_empty() { String::new() } else { crate::widgets::key_text(key) };
+    crate::widgets::menu_button(ui, enabled, tl!(label), &sc, None)
 }
 
 /// The items for a text of `kind`, `text_only` whether it offers Paste Text Only, `selected`
@@ -271,9 +270,11 @@ fn menu_with(resp: &Response, kind: Kind, selected: bool, takes: Takes, text_onl
     let paste = ctx.data(|d| d.get_temp::<bool>(pasting())).unwrap_or(false);
     let (mut chosen, mut keyboard) = (None, false);
     let mut contents = |ui: &mut Ui| {
-        let extra_keyboard = extra(ui);
-        (chosen, keyboard) = items(ui, kind, text_only, selected, paste);
-        keyboard |= extra_keyboard;
+        crate::rtl::body(ui, |ui| {
+            let extra_keyboard = extra(ui);
+            (chosen, keyboard) = items(ui, kind, text_only, selected, paste);
+            keyboard |= extra_keyboard;
+        });
     };
     let open = match nested.as_mut() {
         Some(n) => {
