@@ -56,6 +56,10 @@ pub struct IcsFile {
     /// text defines otherwise than its name says. A few at most; empty when everything was
     /// taken at its word.
     pub notes: Vec<String>,
+    /// For each changed day of a series (its `UID`, as [`IcsFile::events`] has it: the series'
+    /// `UID`, `#`, its `RECURRENCE-ID`): the day of the series it stands in for, as the series has
+    /// it here. Its `RECURRENCE-ID` may name another date, written in UTC or another zone.
+    pub instance_days: Vec<(String, mailcraft_time::Date)>,
 }
 
 /// What [`write()`] puts around the events and to-dos.

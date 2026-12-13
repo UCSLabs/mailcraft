@@ -24,7 +24,7 @@ const MAX_ALARMS: usize = 16;
 /// Deepest nesting of components followed.
 const MAX_DEPTH: usize = 64;
 /// Longest keyword (`VEVENT`, `CANCELLED`, a `RECURRENCE-ID`) kept, in bytes.
-const MAX_KEYWORD: usize = 64;
+pub(crate) const MAX_KEYWORD: usize = 64;
 
 type OffsetAt<'a> = &'a dyn Fn(Timestamp) -> i32;
 
@@ -259,15 +259,20 @@ impl Reader<'_> {
                 series.entry(event.uid.as_str()).or_insert(index);
             }
         }
-        let days: Vec<(usize, Date)> = self
+        let days: Vec<(usize, usize, Date)> = self
             .changed
             .iter()
-            .filter_map(|(_, uid, at)| {
+            .filter_map(|(instance, uid, at)| {
                 let index = *series.get(uid.as_str())?;
-                Some((index, series_day(self.file.events.get(index)?, at, self.offset_at)))
+                Some((index, *instance, series_day(self.file.events.get(index)?, at, self.offset_at)))
             })
             .collect();
-        for (index, day) in days {
+        for (index, instance, day) in days {
+            // (The changed instance stands in for that day, as the series has it here: a
+            // `RECURRENCE-ID` in UTC or another zone can name another date.)
+            if let Some(changed) = self.file.events.get(instance) {
+                self.file.instance_days.push((changed.uid.clone(), day));
+            }
             if let Some(event) = self.file.events.get_mut(index)
                 && event.exceptions.len() < MAX_EXDATES
                 && !event.exceptions.contains(&day)

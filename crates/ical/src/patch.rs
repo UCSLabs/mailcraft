@@ -380,7 +380,7 @@ fn event_blocks(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(std::ops::R
         if p.len() == 1 && g.name == "BEGIN" && value(g).eq_ignore_ascii_case("VEVENT") {
             (start, rid) = (Some(at), None);
         } else if is_event(p) && g.name == "RECURRENCE-ID" && rid.is_none() {
-            rid = Some(unfolded(g).split_once(':').map(|(_, v)| v.trim().to_string()).unwrap_or_default());
+            rid = Some(rid_of(g));
         } else if p.len() == 1
             && g.name == "END"
             && value(g).eq_ignore_ascii_case("VEVENT")
@@ -390,6 +390,15 @@ fn event_blocks(groups: &[Group<'_>], paths: &[Vec<String>]) -> Vec<(std::ops::R
         }
     }
     out
+}
+
+/// The value a `RECURRENCE-ID` group names its day by, as the reader keys the day (`<uid>#<this>`):
+/// after its parameters, read with their quotes (a zone named `"(UTC+01:00) Amsterdam"` holds a
+/// colon), trimmed and cut as the reader cuts it. Empty when the line can't be read.
+fn rid_of(g: &Group<'_>) -> String {
+    crate::lines::ContentLine::parse(&unfolded(g))
+        .map(|line| crate::lines::prefix(line.value.trim(), crate::read::MAX_KEYWORD).to_string())
+        .unwrap_or_default()
 }
 
 /// A document of `groups`' calendar line, its zones and the groups of `block`, for
@@ -424,23 +433,32 @@ fn taken_apart(doc: &str, have: &[String]) -> Option<(Vec<String>, Vec<(String, 
     Some((lines(block), zones))
 }
 
-/// The `RECURRENCE-ID` line for the occurrence `apart` days after the start of the series in `raw`,
-/// written as its `DTSTART` is (a zone's clock, UTC, a day, or a floating time), so that the
-/// server knows which occurrence is meant. `None` when `raw` has no series with a start.
-pub fn recurrence_id(raw: &str, apart: i64) -> Option<String> {
+/// The `RECURRENCE-ID` line for one occurrence of the series in `raw`, written as its `DTSTART`
+/// is, so that the server knows which occurrence is meant: `named`, the occurrence's start as the
+/// series' rule names it (by the clock of the zone `DTSTART` names, or for a floating time by the
+/// clock here; its date for a series of whole days), or `utc` for a `DTSTART` in UTC. (The two
+/// can name another date than the day here.) `None` when `raw` has no series with a start.
+pub fn recurrence_id(raw: &str, named: mailcraft_time::DateTime, utc: mailcraft_time::DateTime) -> Option<String> {
     let groups = groups(raw)?;
     let paths = paths(&groups)?;
     let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
     let start =
         groups.get(block.clone())?.iter().zip(paths.get(block)?).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))?;
-    let (head, value) = start.split_once(':')?;
-    let value = value.trim();
-    let number = |range: std::ops::Range<usize>| value.get(range).filter(|t| t.bytes().all(|b| b.is_ascii_digit()))?.parse::<i32>().ok();
-    let (month, day) = (u8::try_from(number(4..6)?).ok()?, u8::try_from(number(6..8)?).ok()?);
-    let day = mailcraft_time::Date::new(number(0..4)?, month, day)?.add_days(apart);
-    let rest = value.get(8..).unwrap_or_default();
+    // (The parameters read with their quotes: a zone's name may hold a colon.)
+    let line = crate::lines::ContentLine::parse(&start)?;
+    let head = start.get(..start.len().checked_sub(line.value.len().checked_add(1)?)?)?;
     let params = head.get("DTSTART".len()..).unwrap_or_default();
-    Some(format!("RECURRENCE-ID{params}:{:04}{:02}{:02}{rest}", day.year, day.month, day.day))
+    let value = line.value.trim();
+    let date = |d: mailcraft_time::Date| format!("{:04}{:02}{:02}", d.year, d.month, d.day);
+    let time = |t: mailcraft_time::DateTime| format!("{}T{:02}{:02}{:02}", date(t.date), t.hour, t.minute, t.second);
+    let written = if !value.contains('T') {
+        date(named.date)
+    } else if value.ends_with(['Z', 'z']) {
+        format!("{}Z", time(utc))
+    } else {
+        time(named)
+    };
+    Some(format!("RECURRENCE-ID{params}:{written}"))
 }
 
 /// `raw`, the server's document of a series with or without changed days of its own, with the

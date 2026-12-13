@@ -664,7 +664,7 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
         if series.uid.is_empty() || series.origin.change_key.is_empty() {
             return Err(fail("This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."));
         }
-        let rid = super::dav_sync::recurrence_id_of(s, series, apart).ok_or_else(|| {
+        let rid = super::dav_sync::recurrence_id_of(s, series, day).ok_or_else(|| {
             fail("This series' document from the calendar server doesn't say when it starts, so one of its days can't be changed from here.")
         })?;
         Some(rid)
@@ -740,11 +740,13 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     Ok(json!({"id": id, "series": series.id, "occurrence": day.iso()}))
 }
 
-/// The series `e` ends before `day`: its last occurrence is the one before, and the days it skips
-/// from then on are no longer said.
-fn end_before(e: &mut Event, day: Date) {
+/// The series `e` ends before its day `day` (as the series has it here): its last occurrence is
+/// the one before, and the days it skips from then on are no longer said. (Its rule ends by the
+/// series' own dates, which for a series by another zone's clock can be a day off those here.)
+fn end_before(e: &mut Event, day: Date, here: mailcraft_model::zoned::OffsetAt) {
+    let last = e.occurrence_named(day, here).date.add_days(-1);
     if let Some(r) = e.recurrence.as_mut() {
-        (r.until, r.count) = (Some(day.add_days(-1)), None);
+        (r.until, r.count) = (Some(last), None);
     }
     e.exceptions.retain(|d| *d < day);
 }
@@ -784,7 +786,7 @@ fn delete_following(s: &mut Session, before: &Event, day: Date) -> CmdResult {
         remote::note_days(&mut s.mailbox, before.origin.account, &before.origin.id)?;
     }
     let mut e = before.clone();
-    end_before(&mut e, day);
+    end_before(&mut e, day, &remote::offset_of(s));
     *s.mailbox.event_mut(id)? = e;
     for one in gone {
         s.mailbox.remove_event(one)?;
@@ -819,10 +821,12 @@ fn change_following(s: &mut Session, v: &Value, series: &Event, day: Date, chang
     let here = remote::offset_of(s);
     let mut recurrence = changed.recurrence.clone();
     if recurrence == series.recurrence
-        && let (Some(rule), Some(r)) = (series.recurrence.as_ref(), recurrence.as_mut())
+        && series.recurrence.is_some()
+        && let Some(r) = recurrence.as_mut()
         && let Some(count) = r.count
     {
-        let passed = rule.dates(series.start.date, series.start.date, day.add_days(-1), &[]).len();
+        // (Counted as the series has its days here.)
+        let passed = series.series_days(series.start.date, day.add_days(-1), &here).len();
         r.count = Some(count.saturating_sub(u32::try_from(passed).unwrap_or(u32::MAX)).max(1));
     }
     let mut new = Event {
@@ -844,7 +848,7 @@ fn change_following(s: &mut Session, v: &Value, series: &Event, day: Date, chang
     }
     spell_categories(s, v, &mut new, series)?;
     let mut old = series.clone();
-    end_before(&mut old, day);
+    end_before(&mut old, day, &here);
     *s.mailbox.event_mut(series.id)? = old;
     let id = s.mailbox.add_event(new)?;
     if kept_by(s, series).is_some() {

@@ -236,6 +236,16 @@ impl Event {
         }
     }
 
+    /// The start of the occurrence of the series' day `day` as its rule names it: by the clock of
+    /// the series' own zone, where it may fall on another date than here, or by the clock here for
+    /// a series without one. For a calendar server, that is what its `RECURRENCE-ID` says.
+    pub fn occurrence_named(&self, day: Date, here: OffsetAt) -> DateTime {
+        match self.anchor(here) {
+            Some(anchor) => DateTime { date: day.add_days(-anchor.shift), ..anchor.first },
+            None => DateTime { date: day, ..self.start },
+        }
+    }
+
     /// When the occurrence of the series' day `day` starts and ends, by the clock here.
     pub fn occurrence_times(&self, day: Date, here: OffsetAt) -> (DateTime, DateTime) {
         match self.anchor(here) {

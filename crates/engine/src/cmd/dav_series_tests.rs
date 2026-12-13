@@ -23,10 +23,18 @@ fn weekly() -> String {
 /// The series `doc` read in as `s.ics`, with a mailbox file (so its document is kept): the
 /// session, the account, the series and the folder.
 fn kept(tag: &str, doc: &str) -> (Session, Id, Id, std::path::PathBuf) {
+    kept_in(tag, doc, None)
+}
+
+/// [`kept`], with the calendar shown by the clock of the zone `here` (else by UTC).
+fn kept_in(tag: &str, doc: &str, here: Option<&str>) -> (Session, Id, Id, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("mc-dav-series-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (mut s, id) = session();
+    if let Some(here) = here {
+        (s.clock.offset, s.clock.zone) = (None, Some(mailcraft_time::Zone::named(here).unwrap()));
+    }
     s.path = Some(dir.join("mailbox.mailcraft"));
     apply(&mut s, id, Some(listing()), vec![read(vec![change("s.ics", "\"1\"", doc)], true, true, "t1")]);
     let series = s.mailbox.events.values().find(|e| e.recurrence.is_some()).unwrap().id;
@@ -384,5 +392,66 @@ fn a_day_skipped_alone_still_goes_after_the_waiting_changes_are_tidied() {
     let up = updates(&mut s, id);
     assert_eq!(up.len(), 1, "the skipped day still goes");
     assert!(up[0].body.contains("20261123T090000"), "{}", up[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Mondays at half past eleven in the evening by UTC: Tuesdays here in Berlin. The 16th was
+/// changed on its own there, and named so by UTC.
+fn late_by_utc() -> String {
+    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261102T233000Z\r\nDTEND:20261102T235900Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=8\r\nSUMMARY:Spätrunde\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID:20261116T233000Z\r\nDTSTART:20261116T220000Z\r\nDTEND:20261116T223000Z\r\nSUMMARY:Spätrunde (früher)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n".into()
+}
+
+#[test]
+fn a_changed_day_named_by_utc_is_counted_as_the_day_here_it_stands_in_for() {
+    let (mut s, id, series, dir) = kept_in("late-by-utc", &late_by_utc(), Some("Europe/Berlin"));
+    let days = changed_days(&s, id);
+    assert_eq!(days.len(), 1);
+    // Named the 16th by UTC, it stands in for Tuesday the 17th here.
+    assert_eq!(days[0].origin.occurrence, Some(day("2026-11-17")));
+    assert_eq!(s.mailbox.event(series).unwrap().exceptions, [day("2026-11-17")]);
+    // From that day on, the changed day goes with the rest; nothing of it comes back.
+    s.run("calendar.delete", &json!({"id": series, "scope": "following", "occurrence": "2026-11-17"})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    assert!(!body.contains("RECURRENCE-ID") && body.contains("UNTIL="), "{body}");
+    let back = read_back(&mut s, id, &body);
+    let here = super::super::remote::offset_of(&s);
+    assert_eq!(back.series_days(day("2026-11-01"), day("2027-12-31"), &here), [day("2026-11-03"), day("2026-11-10")]);
+    assert!(changed_days(&s, id).is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_day_changed_here_of_a_series_named_by_utc_is_named_as_the_server_has_it() {
+    let (mut s, id, series, dir) = kept_in("late-by-utc-one", &late_by_utc(), Some("Europe/Berlin"));
+    // Tuesday the 24th here is Monday the 23rd by UTC.
+    s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-24", "title": "Nur heute"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    for kept in ["RECURRENCE-ID:20261123T233000Z", "RECURRENCE-ID:20261116T233000Z", "SUMMARY:Nur heute", "SUMMARY:Spätrunde (früher)"] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    read_back(&mut s, id, &body);
+    let mut days: Vec<_> = changed_days(&s, id).iter().map(|e| (e.origin.occurrence, e.title.clone())).collect();
+    days.sort();
+    assert_eq!(days, [(Some(day("2026-11-17")), "Spätrunde (früher)".into()), (Some(day("2026-11-24")), "Nur heute".into())]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_series_named_by_utc_changed_from_a_day_here_on_ends_on_the_day_before_here() {
+    let (mut s, id, series, dir) = kept_in("late-by-utc-following", &late_by_utc(), Some("Europe/Berlin"));
+    let out = s.run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-24", "title": "Neu"})).unwrap();
+    let new = s.mailbox.event(out["id"].as_u64().unwrap()).unwrap().clone();
+    let old = s.mailbox.event(series).unwrap().clone();
+    let here = super::super::remote::offset_of(&s);
+    let days = |e: &mailcraft_model::Event| e.series_days(day("2026-11-01"), day("2027-12-31"), &here);
+    assert_eq!(days(&old), [day("2026-11-03"), day("2026-11-10"), day("2026-11-17")]);
+    // Eight from the 3rd, three before the 24th: five left, from the 24th on.
+    assert_eq!(days(&new), [day("2026-11-24"), day("2026-12-01"), day("2026-12-08"), day("2026-12-15"), day("2026-12-22")]);
+    assert_eq!(changed_days(&s, id).len(), 1, "the day changed before stays with the old series");
     let _ = std::fs::remove_dir_all(dir);
 }

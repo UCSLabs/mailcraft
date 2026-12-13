@@ -405,11 +405,12 @@ fn series_patched(
         (true, Some((fresh, changed, later))) => mailcraft_ical::Instance::Patch { fresh, changed: changed.clone(), later: *later },
         (true, None) => mailcraft_ical::Instance::Keep,
     };
-    let start = change.base.as_deref().unwrap_or(event).start.date;
+    // (Named as the server has the series: as it was before this change.)
+    let was = change.base.as_deref().unwrap_or(event);
     let mut added: Vec<(String, String)> = Vec::new();
     for (rid, e) in here.iter().filter(|(rid, _)| !theirs.contains_key(*rid)) {
         let day = super::remote::changed_day_of(e)?;
-        let line = mailcraft_ical::recurrence_id(raw, start.days_until(day))?;
+        let line = rid_line(raw, was, day, &offset_at)?;
         if !line.ends_with(&format!(":{rid}")) {
             return None;
         }
@@ -1567,7 +1568,12 @@ fn take_read(
                 remember(s, account, collection, change, now, true);
                 continue;
             };
-            let events = mailcraft_ical::parse(raw, offset_at).events;
+            let file = mailcraft_ical::parse(raw, offset_at);
+            // (A changed day of a series knows the day it stands in for, as the reader found it.)
+            let mut events = file.events;
+            for e in &mut events {
+                e.origin.occurrence = file.instance_days.iter().find(|(uid, _)| *uid == e.uid).map(|(_, day)| *day);
+            }
             let parsed = events.len();
             fresh = keyed(&change.href, events);
             // (Each event the document holds came out of it: a part the reader couldn't make out is
@@ -1626,10 +1632,11 @@ fn take_read(
                 account,
                 id: key.clone(),
                 change_key: change.etag.clone(),
-                series,
+                series: series.clone(),
                 guest: !owner.is_empty()
                     && event.organizer.as_ref().is_some_and(|o| !o.email.trim().is_empty() && !o.email.trim().eq_ignore_ascii_case(&owner)),
-                occurrence: None,
+                // (For a day of its series, the day it stands in for, as the reader found it.)
+                occurrence: (!series.is_empty()).then_some(event.origin.occurrence).flatten(),
                 original: None,
             };
             tidy(&mut event);
@@ -1883,12 +1890,20 @@ pub(crate) fn text_size(e: &Event) -> usize {
     .fold(0usize, |n, part| n.saturating_add(*part))
 }
 
-/// The `RECURRENCE-ID` value (as it is written after the colon) of the occurrence `apart` days
-/// after the start of the calendar server's series `series`, as its kept document writes its start.
-pub(in crate::cmd) fn recurrence_id_of(s: &Session, series: &Event, apart: i64) -> Option<String> {
+/// The `RECURRENCE-ID` value (as it is written after the colon) of the calendar server's series
+/// `series` on its day `day` (as the series has it here), as its kept document writes its start.
+pub(in crate::cmd) fn recurrence_id_of(s: &Session, series: &Event, day: mailcraft_time::Date) -> Option<String> {
     let raw = raw::read(s.path.as_deref()?, series.origin.account, &series.origin.id)?;
-    let line = mailcraft_ical::recurrence_id(&raw, apart)?;
+    let line = rid_line(&raw, series, day, &super::remote::offset_of(s))?;
     line.rsplit_once(':').map(|(_, value)| value.to_string()).filter(|v| !v.is_empty() && !v.contains('#'))
+}
+
+/// The `RECURRENCE-ID` line of `series`' day `day` (as the series has it here) in its document `raw`
+/// ([`mailcraft_ical::recurrence_id`]).
+fn rid_line(raw: &str, series: &Event, day: mailcraft_time::Date, offset_at: &dyn Fn(i64) -> i32) -> Option<String> {
+    let named = series.occurrence_named(day, offset_at);
+    let utc = mailcraft_time::DateTime::from_timestamp(series.occurrence_instant(day, offset_at), 0);
+    mailcraft_ical::recurrence_id(raw, named, utc)
 }
 
 /// The kept documents, where there is a place to keep them.

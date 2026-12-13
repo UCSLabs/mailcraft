@@ -152,14 +152,23 @@ fn fresh(title: &str) -> String {
     )
 }
 
+fn at(y: i32, mo: u8, d: u8, h: u8, mi: u8) -> mailcraft_time::DateTime {
+    mailcraft_time::DateTime::new(mailcraft_time::Date::new(y, mo, d).unwrap(), h, mi, 0).unwrap()
+}
+
 #[test]
 fn a_day_of_a_series_is_named_as_the_series_starts() {
-    assert_eq!(recurrence_id(SERIES, 21).as_deref(), Some("RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000"));
-    let utc = SERIES.replace("DTSTART;TZID=Europe/Berlin:20261102T090000", "DTSTART:20261102T080000Z");
-    assert_eq!(recurrence_id(&utc, 30).as_deref(), Some("RECURRENCE-ID:20261202T080000Z"), "into the next month");
+    // By the zone's clock, by UTC, or by the day, as `DTSTART` is written.
+    let (named, utc) = (at(2026, 11, 23, 9, 0), at(2026, 11, 23, 8, 0));
+    assert_eq!(recurrence_id(SERIES, named, utc).as_deref(), Some("RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000"));
+    let utc_series = SERIES.replace("DTSTART;TZID=Europe/Berlin:20261102T090000", "DTSTART:20261102T080000Z");
+    assert_eq!(recurrence_id(&utc_series, named, utc).as_deref(), Some("RECURRENCE-ID:20261123T080000Z"));
     let days = SERIES.replace("DTSTART;TZID=Europe/Berlin:20261102T090000", "DTSTART;VALUE=DATE:20261230");
-    assert_eq!(recurrence_id(&days, 3).as_deref(), Some("RECURRENCE-ID;VALUE=DATE:20270102"), "into the next year");
-    assert_eq!(recurrence_id("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", 1), None);
+    assert_eq!(recurrence_id(&days, at(2027, 1, 2, 0, 0), at(2027, 1, 1, 23, 0)).as_deref(), Some("RECURRENCE-ID;VALUE=DATE:20270102"));
+    // A zone whose quoted name holds a colon keeps its parameters whole.
+    let quoted = SERIES.replace("DTSTART;TZID=Europe/Berlin:", "DTSTART;TZID=\"(UTC+01:00) Amsterdam, Berlin\":");
+    assert_eq!(recurrence_id(&quoted, named, utc).as_deref(), Some("RECURRENCE-ID;TZID=\"(UTC+01:00) Amsterdam, Berlin\":20261123T090000"));
+    assert_eq!(recurrence_id("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n", named, utc), None);
 }
 
 #[test]
@@ -282,9 +291,9 @@ fn a_document_that_begins_with_a_byte_order_mark_is_changed_as_any_other() {
 
 proptest! {
     #[test]
-    fn junk_never_panics_the_series_patch(raw in ".{0,400}", apart in -1000i64..1000) {
+    fn junk_never_panics_the_series_patch(raw in ".{0,400}") {
         let master = fresh("x");
-        let _ = recurrence_id(&raw, apart);
+        let _ = recurrence_id(&raw, at(2026, 11, 23, 9, 0), at(2026, 11, 23, 8, 0));
         let added = [(master.as_str(), "RECURRENCE-ID:20261123T090000Z".to_string())];
         let _ = patch_series(&raw, (&master, &["SUMMARY"], 0), &|_| Instance::Patch { fresh: &master, changed: vec!["SUMMARY"], later: 0 }, &added, &|_| 0);
         let _ = shape(&raw);
