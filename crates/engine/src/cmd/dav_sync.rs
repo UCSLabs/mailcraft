@@ -470,8 +470,14 @@ fn properties_changed(base: Option<&Event>, now: &Event) -> Vec<&'static str> {
     // moved is written with both anew. A day skipped alone changes only the days it skips, so the
     // server's rule stays as it wrote it.
     let series = now.recurrence.is_some() || base.recurrence.is_some();
-    if base.recurrence != now.recurrence || (series && retimed) {
+    // (A series ended earlier or later has only where its rule ends written anew: the rest of
+    // the rule may say more than is read here.)
+    let unbounded = |e: &Event| e.recurrence.clone().map(|r| mailcraft_model::Recurrence { until: None, count: None, ..r });
+    let ends_only = base.recurrence.is_some() && unbounded(base) == unbounded(now);
+    if (base.recurrence != now.recurrence && !ends_only) || (series && retimed) {
         out.push("RRULE");
+    } else if base.recurrence != now.recurrence {
+        out.push(mailcraft_ical::RULE_END);
     }
     if series && (base.recurrence != now.recurrence || retimed || base.exceptions != now.exceptions) {
         out.push("EXDATE");

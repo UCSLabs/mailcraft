@@ -636,3 +636,19 @@ fn a_day_of_a_series_by_no_zone_is_skipped_by_no_zone() {
     assert!(!body.contains("TZID") && body.contains("DTSTART:20261102T090000"), "{body}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_series_ended_from_a_day_on_keeps_the_rest_of_its_rule_as_the_server_wrote_it() {
+    let doc = weekly().replace(RULE, "RRULE:FREQ=WEEKLY;WKST=SU;BYDAY=MO;X-NAME=kept");
+    let (mut s, id, series, dir) = kept_in("rule-end", &doc, Some("Europe/Berlin"));
+    s.run("calendar.delete", &json!({"id": series, "scope": "following", "occurrence": "2026-11-23"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.replace("\r\n ", "");
+    let rule = body.lines().find(|l| l.starts_with("RRULE:FREQ=WEEKLY")).unwrap();
+    assert!(rule.starts_with("RRULE:FREQ=WEEKLY;WKST=SU;BYDAY=MO;X-NAME=kept;UNTIL=20261122T225959Z"), "{rule}");
+    assert_eq!(body.matches("RRULE:FREQ=WEEKLY").count(), 1, "{body}");
+    let back = read_back(&mut s, id, &body);
+    assert_eq!(back.recurrence.unwrap().until, Some(day("2026-11-22")));
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -164,6 +164,12 @@ fn moved_trigger(g: &Group<'_>, minutes: i64) -> Option<String> {
     (1..=9999).contains(&d.year).then(|| format!("{head}{:04}{:02}{:02}T{:02}{:02}{:02}{utc}", d.year, d.month, d.day, at.hour, at.minute, at.second))
 }
 
+/// Whether a part of a rule says where it ends (`UNTIL=…`, `COUNT=…`).
+fn ends_rule(part: &str) -> bool {
+    let name = part.split('=').next().unwrap_or_default().trim();
+    name.eq_ignore_ascii_case("UNTIL") || name.eq_ignore_ascii_case("COUNT")
+}
+
 /// Where the value of a content line begins: after the first colon outside quotes.
 fn value_at(line: &str) -> Option<usize> {
     let mut quoted = false;
@@ -249,6 +255,11 @@ pub fn shape(raw: &str) -> Option<Shape> {
 /// The properties that say when the event is: named together in what changed, or not at all.
 pub const TIMES: [&str; 3] = ["DTSTART", "DTEND", "DURATION"];
 
+/// For [`patch_event`]'s `changed`: only where the series' rule ends (`UNTIL`, `COUNT`) is taken
+/// from `fresh`, into the rule as the server wrote it, which keeps all else it says (parts that
+/// aren't read here among them).
+pub const RULE_END: &str = "RRULE;UNTIL";
+
 /// `raw` (the server's document of one event) with the event's `changed` properties (`SUMMARY`,
 /// [`TIMES`], `CATEGORIES`…) taken from `fresh` (a document [`crate::write_in`] made of the event
 /// as it is now), its stamps new, its `SEQUENCE` one higher, and, with the times or `EXDATE` (which
@@ -269,6 +280,18 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
     }
     let wanted = |g: &Group<'_>, p: &[String]| is_event(p) && (STAMPS.contains(&g.name.as_str()) || changed.contains(&g.name.as_str()));
     let timed = changed.contains(&"DTSTART");
+    // (Where the rule ends, as `fresh` says it: its `UNTIL` and `COUNT` parts.)
+    let rule_end: Option<Vec<String>> = (changed.contains(&RULE_END) && !changed.contains(&"RRULE")).then(|| {
+        new.iter()
+            .zip(&new_paths)
+            .filter(|(g, p)| is_event(p) && g.name == "RRULE")
+            .flat_map(|(g, _)| {
+                let line = unfolded(g);
+                let parts = value_at(&line).and_then(|at| line.get(at..)).unwrap_or_default().to_string();
+                parts.split(';').filter(|part| ends_rule(part)).map(str::to_string).collect::<Vec<_>>()
+            })
+            .collect()
+    });
     let shown = if timed || changed.contains(&"VALARM") { reminder_alarm(&old, &old_paths, offset_at) } else { None };
     let trigger_of = |r: &std::ops::Range<usize>| old.get(r.clone()).into_iter().flatten().find(|g| g.name == "TRIGGER");
     let stuck = timed
@@ -346,6 +369,20 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
             && let Some(line) = moved_trigger(g, later)
         {
             push(&line);
+            continue;
+        }
+        if let Some(end) = &rule_end
+            && is_event(path)
+            && g.name == "RRULE"
+        {
+            let line = unfolded(g);
+            let at = value_at(&line).unwrap_or(line.len());
+            let (head, parts) = (line.get(..at).unwrap_or_default(), line.get(at..).unwrap_or_default());
+            let kept = parts.split(';').filter(|part| !part.is_empty() && !ends_rule(part));
+            let parts: Vec<&str> = kept.chain(end.iter().map(String::as_str)).collect();
+            let mut folded = String::new();
+            crate::lines::fold(&mut folded, &format!("{head}{}", parts.join(";")));
+            push(&folded);
             continue;
         }
         let replaced = wanted(g, path) || (is_event(path) && g.name == "SEQUENCE");
