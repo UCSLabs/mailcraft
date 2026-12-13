@@ -25993,6 +25993,11 @@ msgid "a .pst file is imported into a folder on this computer only, never an acc
 msgstr "קובץ .pst מיובא לתיקייה במחשב זה בלבד, לעולם לא לחשבון בשרת או לתיבת דואר יוצא"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"

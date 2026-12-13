@@ -10,9 +10,11 @@
 //!
 //! - First what the request brings to the server, so that what is read afterwards already shows it: the
 //!   changes of messages made here ([`JmapMailRequest::changes`]: marks, moves, messages deleted for good)
-//!   with `Email/set`, as `changes` tells; then what waits in the Outbox ([`JmapMailRequest::sends`]) is
-//!   sent, as `send` tells (`Identity/get` and a `Mailbox/get` for the roles, once; then for each message
-//!   an upload and one request of `Email/import` and `EmailSubmission/set`).
+//!   with `Email/set`, as `changes` tells; then, when the request asks ([`JmapMailRequest::identities`]),
+//!   the identities the account sends as (`Identity/get`, a piece of its own: its From list, #2377); then
+//!   what waits in the Outbox ([`JmapMailRequest::sends`]) is sent, as `send` tells (`Identity/get`, unless
+//!   it was just asked, and a `Mailbox/get` for the roles, once; then for each message an upload and one
+//!   request of `Email/import` and `EmailSubmission/set`).
 //!
 //! Then the reading, each step in one request (and after it, when the request asks, the contacts:
 //! [`contacts`], one piece of their own before the last; then the calendars, read only: [`calendars`],
@@ -553,7 +555,8 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     /// The whole run: the changes go up and the Outbox is sent, then the mailboxes, then the windows.
     async fn all(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         self.changes(out, emit).await?;
-        self.sends(out, emit).await?;
+        let identities = self.identities(emit).await?;
+        self.sends(identities, out, emit).await?;
         let places = self.list(out).await?;
         if self.request.list_folders
             && let Some(places) = &places

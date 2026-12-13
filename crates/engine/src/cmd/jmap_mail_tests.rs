@@ -5,7 +5,7 @@
 //! `apps/mailcraft-cli/tests/jmap_mail.rs`.)
 
 use mailcraft_model::sync::{FolderListing, GraphFetched, GraphFolder, GraphMessage, JmapKnown, MessagePage, ServerMessage};
-use mailcraft_model::{Address, FlagStatus, Importance, Message};
+use mailcraft_model::{Address, FlagStatus, Importance, Message, SenderAddress};
 use serde_json::json;
 
 use super::*;
@@ -880,4 +880,33 @@ fn run_rules_now_doesnt_copy_jmap_mail_not_downloaded_yet() {
         s.mailbox.messages_in(folder).filter(|m| m.server.is_none()).map(|m| (m.unfetched, m.body.text.contains("All of it."))).collect::<Vec<_>>()
     };
     assert_eq!((copies(projects), copies(elsewhere)), (vec![(false, true)], vec![(false, true)]), "only the downloaded one is copied");
+}
+
+#[test]
+fn the_identities_a_run_brings_are_the_accounts_from_list_and_a_signature_chosen_for_one_stays() {
+    let (mut s, account) = session();
+    assert!(jmap_mail_request(&s, account, false).unwrap().identities, "a run of every mailbox asks for them");
+    assert!(!jmap_mail_request(&s, account, true).unwrap().identities, "a light run does not");
+    let address = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
+    let listed = vec![address(ME, "Ada"), address("ada@work.example", "Ada at work"), address("*@example.org", ""), address("no address", "")];
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(listed.clone()), ..piece(account) }).unwrap();
+    let senders = |s: &Session| s.mailbox.account(account).unwrap().sender_addresses().map(|x| x.email.clone()).collect::<Vec<_>>();
+    // Its own address is the account's already; one for a whole domain and one that is none are no From.
+    assert_eq!(senders(&s), ["ada@work.example"]);
+    assert_eq!(s.mailbox.account(account).unwrap().from_address("ada@work.example"), Address::new("Ada at work", "ada@work.example"));
+
+    // A signature chosen for one stays with it; one the server no longer lists goes.
+    s.mailbox.account_mut(account).unwrap().sender_addresses[0].signature = "Work".into();
+    let more = vec![address("ada@work.example", "Ada at work"), address("ada@home.example", "")];
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(more), ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@work.example", "ada@home.example"]);
+    assert_eq!(s.mailbox.account(account).unwrap().sender_addresses[0].signature, "Work");
+    apply_jmap_mail(&mut s, JmapMailResult { identities: Some(vec![address("ada@home.example", "")]), ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@home.example"]);
+
+    // A piece without the list leaves it as it is; they are not typed in here.
+    apply_jmap_mail(&mut s, JmapMailResult { whole: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(senders(&s), ["ada@home.example"]);
+    let typed = s.run("account.setSenderAddresses", &json!({"id": account, "addresses": [{"email": "eve@example.net"}]}));
+    assert!(typed.is_err());
 }

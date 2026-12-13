@@ -24676,6 +24676,11 @@ msgid "a .pst file is imported into a folder on this computer only, never an acc
 msgstr "Eine .pst-Datei wird ausschließlich in einen Ordner auf diesem Computer importiert, niemals in ein Konto auf einem Server oder in einen Postausgang"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "Ein JMAP-Konto sendet von den Adressen, die sein Server nennt; sie kommen mit Senden/Empfangen"
+
+#. what a command says
 #: crates/engine/src/cmd/account.rs
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "Server und Adresse eines JMAP-Kontos können nicht mehr geändert werden, sobald dessen E-Mails hier gespeichert sind: Entfernen Sie das Konto und fügen Sie es mit den anderen Angaben erneut hinzu"

@@ -146,6 +146,7 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         bearer: server.bearer,
         window,
         list_folders: !light || !listed || s.graph_listed_short.contains(&account),
+        identities: !light,
         scope,
         known: jmap_down::known(mb, account, read.as_deref(), usize::try_from(window).unwrap_or(usize::MAX)),
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
@@ -352,6 +353,9 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // The addresses the server sends from for the account (#2377): its From list.
+    let senders_changed =
+        result.identities.as_deref().is_some_and(|listed| s.mailbox.account_mut(account).is_ok_and(|a| a.take_server_senders(listed)));
     if let Some(listing) = &result.listing {
         down.removed = jmap_down::keep_what_is_only_here(&mut s.mailbox, account, listing);
         graph_mail::take_listing(&mut s.mailbox, account, listing, &mut taken);
@@ -414,7 +418,14 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     }
     // The threads of mail listed before they were asked for (#795).
     let threaded = super::thread_ids::take(&mut s.mailbox, account, &result.threads);
-    if taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || waits_changed || contacts_changed {
+    if taken != Taken::default()
+        || down.took_anything()
+        || !result.pages.is_empty()
+        || threaded
+        || waits_changed
+        || contacts_changed
+        || senders_changed
+    {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.

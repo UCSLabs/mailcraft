@@ -80,8 +80,8 @@ use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use mailcraft_mime_model::WriteOptions;
-use mailcraft_model::Message;
 use mailcraft_model::sync::{JmapMailResult, MAX_LISTED_FOLDERS, MAX_SENDS, SendDone, SendOutcome, SendUp};
+use mailcraft_model::{Message, SenderAddress};
 use serde_json::{Map, Value, json};
 
 use super::{LIST_BYTES, Outcome, Run, Stop, arguments, get, mail_request, refusal, said};
@@ -199,6 +199,22 @@ pub(super) fn identity_of(answer: &Value, email: &str) -> Option<String> {
         }
     }
     whole_domain
+}
+
+/// The addresses an answer to `Identity/get` lists, with their names, for the account's From list
+/// (#2377): an identity for a whole domain (`*@domain`) is no address to write in a From.
+pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
+    let list = answer.get("list").and_then(Value::as_array)?;
+    let mut out = Vec::new();
+    for identity in list.iter().take(MAX_IDENTITIES) {
+        let (Some(id), Some(email)) = (identity.get("id").and_then(Value::as_str), identity.get("email").and_then(Value::as_str)) else { continue };
+        if Id::new(id).is_err() || email.starts_with("*@") {
+            continue;
+        }
+        let name = identity.get("name").and_then(Value::as_str).unwrap_or_default();
+        out.push(SenderAddress { email: email.to_string(), display_name: name.to_string(), ..Default::default() });
+    }
+    Some(out)
 }
 
 /// The mailbox a sent message is filed in, of those an answer to `Mailbox/get` lists: the first whose role
@@ -476,7 +492,7 @@ impl<H: HttpExchange> Run<'_, H> {
     /// Send what the request says waits in the Outbox, a piece for each message as soon as it is known what
     /// became of it. An error is what ends the run (stopped, the sign-in refused, the server busy); a step
     /// that could not be asked otherwise is a line, and the run goes on to read.
-    pub(super) async fn sends(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
+    pub(super) async fn sends(&self, identities: Option<Value>, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         let sends: Vec<&SendUp> = self.request.sends.iter().take(MAX_SENDS).collect();
         if sends.is_empty() {
             return Ok(());
@@ -506,11 +522,16 @@ impl<H: HttpExchange> Run<'_, H> {
             stop => Err(stop),
         };
         self.check()?;
-        let identities =
-            match self.submission_call("Identity/get", json!({"accountId": self.account(), "properties": ["id", "email"]}), IDENTITY_BYTES).await {
-                Ok(answer) => answer,
-                Err(stop) => return told(stop),
-            };
+        let identities = match identities {
+            Some(answer) => answer,
+            None => {
+                match self.submission_call("Identity/get", json!({"accountId": self.account(), "properties": ["id", "email"]}), IDENTITY_BYTES).await
+                {
+                    Ok(answer) => answer,
+                    Err(stop) => return told(stop),
+                }
+            }
+        };
         self.check()?;
         let mailbox = match self.one_call("Mailbox/get", arguments(&get(self.account(), None, &["id", "role"]))?, LIST_BYTES).await {
             Ok(answer) => filing_of(&answer),
@@ -539,6 +560,32 @@ impl<H: HttpExchange> Run<'_, H> {
         }
         log::info!("jmap mail: {sent} of {} messages sent", sends.len());
         end
+    }
+
+    /// The identities the server lists for the account, read when the request asks for them and
+    /// it sends mail for the account: they are sent back as its From list (#2377), and the answer is
+    /// kept for sending. Trouble here is passed over (the list stays as it was); a stop that ends any
+    /// step ends the run.
+    pub(super) async fn identities(&self, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
+        let client = self.connection.client();
+        if !self.request.identities || !client.has_capability(CAPABILITY_SUBMISSION) || !client.account_has_capability(CAPABILITY_SUBMISSION) {
+            return Ok(None);
+        }
+        self.check()?;
+        let args = json!({"accountId": self.account(), "properties": ["id", "name", "email"]});
+        match self.submission_call("Identity/get", args, IDENTITY_BYTES).await {
+            Ok(answer) => {
+                if let Some(identities) = senders_of(&answer) {
+                    emit(self.piece(JmapMailResult { identities: Some(identities), partial: true, ..Default::default() }));
+                }
+                Ok(Some(answer))
+            }
+            Err(Stop::Failed(_) | Stop::Down(_)) => {
+                log::info!("jmap mail: the server's sending identities could not be read now");
+                Ok(None)
+            }
+            Err(stop) => Err(stop),
+        }
     }
 
     /// A request of one call that needs the capability of sending, and its answer.

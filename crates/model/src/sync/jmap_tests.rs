@@ -23,6 +23,7 @@ fn request() -> JmapMailRequest {
         bearer: true,
         window: 300,
         list_folders: true,
+        identities: true,
         scope: JmapScope::Light { also: vec![format!("M-{ME}"), "M2".into()] },
         known: vec![
             JmapKnown { mailbox: "M1".into(), ids: vec![format!("E-{ME}"), "E2".into(), "E3".into()] },
@@ -62,6 +63,7 @@ fn result() -> JmapMailResult {
         threads: vec![crate::sync::ThreadOf { id: "E5".into(), thread: "T5".into(), ..Default::default() }],
         email: ME.into(),
         session: SESSION.into(),
+        identities: Some(vec![crate::SenderAddress { email: ME.into(), display_name: format!("Ada {ME}"), ..Default::default() }]),
         changes: vec![
             JmapChangeDone { change: JmapChange::Destroy { id: "E9".into() }, outcome: JmapOutcome::Done { id: String::new() } },
             JmapChangeDone {
@@ -252,11 +254,11 @@ fn debug_output_has_counts_only() {
     }
     assert_eq!(
         format!("{request:?}"),
-        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, background: true, contact_ops: Some(1), calendars: true }"
+        "JmapMailRequest { account: 3, bearer: true, window: 300, list_folders: true, identities: true, scope: \"light+2\", mailboxes: 2, known: 3, changes: 3, sends: 1, background: true, contact_ops: Some(1), calendars: true }"
     );
     assert_eq!(
         format!("{result:?}"),
-        "JmapMailResult { account: 3, changes: 4, sent: 1, listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
+        "JmapMailResult { account: 3, changes: 4, sent: 1, identities: Some(1), listed: Some(1), pages: 1, messages: 1, errors: 1, busy_for: Some(30), partial: true, whole: true, stopped: true, progress: true, auth_refused: true, contacts_sent: Some(0), contact_books: 1, calendars: Some(0), calendar_events: 1 }"
     );
 }
 

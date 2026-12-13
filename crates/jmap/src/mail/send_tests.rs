@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_model::sync::{JmapChange, MAX_SENDS, SendDone, SendOutcome, SendUp};
-use mailcraft_model::{Address, Body, Message};
+use mailcraft_model::{Address, Body, Message, SenderAddress};
 use proptest::prelude::*;
 use serde_json::json;
 
@@ -20,11 +20,11 @@ use super::changes_tests::{
 use super::send::{
     BAD_RECIPIENT, BAD_SENDER, BAD_SENDER_ACCOUNT, Filing, MAX_RECIPIENTS, NO_IDENTITY, NO_MAILBOX, NO_RECIPIENTS, NO_SUBMISSION, NOT_SIGNED,
     NOTHING, Settled, TOO_LARGE, TOO_MANY, blob_of_size, existing_of, filing_for, filing_of, identity_of, is_address, not_made, recipients,
-    same_octets, settled, written,
+    same_octets, senders_of, settled, written,
 };
 use super::*;
 use crate::connection::tests::any_json;
-use crate::standin::{SESSION, StandIn, TOKEN};
+use crate::standin::{SESSION, StandIn, TOKEN, USER};
 use crate::{CAPABILITY_CORE as CORE, CAPABILITY_MAIL as MAIL, CAPABILITY_SUBMISSION as SUBMISSION, HttpRequest, HttpResponse, Method};
 
 /// Wednesday 2026-10-14 16:00 UTC.
@@ -226,6 +226,46 @@ fn each_message_goes_as_the_identity_of_its_from_and_one_the_server_does_not_lis
     let pieces = send(&stand_in, vec![outbox(45, from("ada@work.example\r\nRCPT TO:<eve@example.net>"))]);
     assert_eq!(sent_of(&pieces), [is(45, held(BAD_SENDER))]);
     assert_eq!(uploads(&stand_in), 3);
+}
+
+#[test]
+fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_answer() {
+    let (stand_in, _) = world();
+    stand_in.with(|d| {
+        d.identity("ada@work.example");
+        d.identities.last_mut().unwrap().name = "Ada at work".into();
+        d.identity("*@example.org");
+    });
+    let request = JmapMailRequest { sends: vec![simple(41)], identities: true, ..asks(SESSION) };
+    let pieces = run_stand_in(&stand_in, &request);
+    assert_eq!(sent_of(&pieces), [is(41, SendOutcome::Sent)]);
+    let listed: Vec<&Vec<SenderAddress>> = pieces.iter().filter_map(|piece| piece.identities.as_ref()).collect();
+    let address = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
+    // Every identity but the one for a whole domain, with its name, in the server's order.
+    assert_eq!(listed, [&vec![address(USER, ""), address(ME, ""), address("ada@work.example", "Ada at work")]]);
+    assert_eq!(stand_in.calls().iter().filter(|call| *call == "Identity/get").count(), 1, "the Outbox goes with the same answer");
+
+    // Not asked for, or a server that sends nothing for the account: no list, and nothing asked for one.
+    for (asked, submission) in [(false, true), (true, false)] {
+        let (stand_in, _) = world();
+        stand_in.with(|d| d.submission = submission);
+        let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: asked, ..asks(SESSION) });
+        assert!(pieces.iter().all(|piece| piece.identities.is_none()));
+        assert!(!stand_in.calls().iter().any(|call| call == "Identity/get"));
+    }
+}
+
+#[test]
+fn the_identities_are_read_from_a_hostile_list() {
+    let list = json!({"list": [
+        null, 7, {"id": "I1"}, {"email": ME}, {"id": "a b", "email": ME}, {"id": "I2", "email": 5},
+        {"id": "I3", "email": "*@example.org"}, {"id": "I4", "email": ME, "name": 7}, {"id": "I5", "email": "bo@example.org", "name": "Bo"},
+    ]});
+    let only = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
+    assert_eq!(senders_of(&list), Some(vec![only(ME, ""), only("bo@example.org", "Bo")]));
+    assert_eq!(senders_of(&json!({"list": 5})), None);
+    let thousands: Vec<_> = (0..1_500).map(|n| json!({"id": format!("I{n}"), "email": ME})).collect();
+    assert_eq!(senders_of(&json!({"list": thousands})).map(|all| all.len()), Some(1_000));
 }
 
 #[test]
