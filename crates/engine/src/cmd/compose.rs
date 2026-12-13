@@ -1471,8 +1471,9 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         None => mailcraft_mime_model::rich::from_html_with_pictures(html, &mut claim),
     });
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
-    // A picture whose `<img>` the text then left out (in a `<style>` or a `<script>`, or past
-    // what a text holds) would be neither shown nor sent: its part stays the attachment it was.
+    // A picture whose `<img>` the text then left out (in an element the text hides, as one with
+    // `display:none`, or past what a text holds) would be neither shown nor sent: its part stays
+    // the attachment it was.
     let held: HashSet<u32> = rich.as_ref().map(RichText::pictures).unwrap_or_default().into_iter().collect();
     let (pictures, taken): (Vec<Picture>, Vec<String>) = pictures.into_iter().zip(taken).filter(|(p, _)| held.contains(&p.id)).unzip();
     let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
