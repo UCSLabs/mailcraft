@@ -1402,6 +1402,9 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         inline.entry(a.content_id.as_str()).or_insert(a);
     }
     let restored = own_html.as_deref().and_then(|html| restored_signature(m, html));
+    // The Content-IDs the `<img>`s of the whole text ask for, comments passed over: the one rule
+    // the attachment list and a reply's pictures go by (`mailcraft_model::shown`).
+    let shown = own_html.as_deref().map(mailcraft_model::shown::shown_ids).unwrap_or_default();
     let mut claim = |img: &mailcraft_mime_model::rich::ImgRef| {
         if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
             return pictures.get(at).map(|p| p.id);
@@ -1421,11 +1424,16 @@ fn reopened(s: &Session, m: &Message) -> Compose {
             // above every `pic-` id of the draft's and every id taken so far, so it meets none
             // later in the text, and never below the first id a picture may have. Not when
             // another part has its Content-ID, or it has none (as every ordinary file): the
-            // parts taken leave the attachments by Content-ID, and the others would go too.
+            // parts taken leave the attachments by Content-ID, and the others would go too. Nor
+            // when the HTML names it only where it isn't shown (in a comment, `shown`): it would
+            // take up the room a message has for the pictures the text shows.
             let own_id = |cid: &str| cid.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok();
             let id = match own_id(&img.cid) {
                 Some(id) => id,
                 None => {
+                    if !shown.shows(&img.cid) {
+                        return None;
+                    }
                     let (mut highest, mut sharing) = (pictures.iter().map(|p| p.id).max(), 0usize);
                     for part in &m.attachments {
                         highest = highest.max(own_id(&part.content_id));

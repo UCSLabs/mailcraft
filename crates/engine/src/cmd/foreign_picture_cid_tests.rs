@@ -314,3 +314,26 @@ fn a_picture_under_a_pic_content_id_without_a_number_takes_an_id_of_its_own() {
     assert!(shown[0] > FIRST_ID + 2, "{shown:?}");
     assert_eq!(c.pictures.iter().find(|p| p.id == shown[0]).unwrap().data.as_slice(), png(8, 2).as_slice());
 }
+
+/// Pictures under other programs' Content-IDs that the HTML names only in a comment take nothing
+/// of what a message may hold: a picture the text shows after as many of them as a message holds
+/// is still the text's, where it was, and they stay attachments and are saved again.
+#[test]
+fn pictures_named_only_in_a_comment_leave_room_for_one_the_text_shows() {
+    use mailcraft_model::pictures::MAX_PICTURES;
+    let mut parts: Vec<Attachment> =
+        (0..MAX_PICTURES).map(|i| inline(&format!("image{i:03}.png@01DA2B3C.4D5E6F70"), "hidden.png", png(8, u8::try_from(i).unwrap()))).collect();
+    let hidden: String = parts.iter().map(|a| format!("<img src=\"cid:{}\">", a.content_id)).collect();
+    let shown = inline(&format!("pic-{FIRST_ID}.x@mailcraft.invalid"), "shown.png", png(8, 200));
+    let html = format!("<!-- {hidden} --><p>See<img src=\"cid:{}\"></p>", shown.content_id);
+    parts.push(shown);
+    let (c, mut before, mut after) = opened_and_saved(&html, parts);
+    assert_eq!(c.body.text().pictures(), vec![FIRST_ID], "the picture the text shows is the text's: {:?}", c.pictures);
+    assert_eq!(c.pictures.len(), 1, "{:?}", c.pictures);
+    assert_eq!(c.pictures[0].data.as_slice(), png(8, 200).as_slice());
+    assert_eq!(c.attachments.len(), MAX_PICTURES, "the ones in the comment stay attachments");
+    assert!(c.attachments.iter().all(|a| a.name == "hidden.png"), "{:?}", c.attachments);
+    before.sort_unstable();
+    after.sort_unstable();
+    assert_eq!(after, before, "every part is saved again");
+}
