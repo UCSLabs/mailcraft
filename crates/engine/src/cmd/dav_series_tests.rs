@@ -455,3 +455,35 @@ fn a_series_named_by_utc_changed_from_a_day_here_on_ends_on_the_day_before_here(
     assert_eq!(changed_days(&s, id).len(), 1, "the day changed before stays with the old series");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_changed_day_named_by_a_quoted_zone_stays_when_the_series_is_renamed() {
+    // (Some servers name the zone as Windows does, with a colon in the quotes.)
+    let quoted = "TZID=\"(UTC+01:00) Amsterdam, Berlin\"";
+    let doc = with_a_changed_day().replace("RECURRENCE-ID;TZID=Europe/Berlin:", &format!("RECURRENCE-ID;{quoted}:"));
+    let (mut s, id, series, dir) = kept("quoted-zone-day", &doc);
+    assert_eq!(changed_days(&s, id).len(), 1);
+    s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    for kept in ["SUMMARY:Wochenrunde", &format!("RECURRENCE-ID;{quoted}:20261116T090000"), "SUMMARY:Jour fixe (später)"] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    read_back(&mut s, id, &body);
+    assert_eq!(changed_days(&s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_changed_day_there_that_can_not_be_read_here_stays_when_the_series_is_renamed() {
+    // A changed day whose RECURRENCE-ID names no day this can read: nothing here says it went.
+    let doc = with_a_changed_day().replace("RECURRENCE-ID;TZID=Europe/Berlin:20261116T090000", "RECURRENCE-ID:someday");
+    let (mut s, id, series, dir) = kept("unknown-day", &doc);
+    s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    assert!(body.contains("SUMMARY:Wochenrunde") && body.contains("RECURRENCE-ID:someday") && body.contains("SUMMARY:Jour fixe (später)"), "{body}");
+    let _ = (changed_days(&s, id), std::fs::remove_dir_all(dir));
+}

@@ -374,11 +374,12 @@ fn series_patched(
     let zone = Some(s.zone());
     let uid = event.uid.clone();
     let prefix = format!("{uid}#");
-    let theirs: HashMap<String, Event> = mailcraft_ical::parse(raw, &offset_at)
-        .events
-        .into_iter()
-        .filter_map(|e| Some((e.uid.strip_prefix(prefix.as_str())?.to_string(), e)))
-        .collect();
+    let file = mailcraft_ical::parse(raw, &offset_at);
+    // (For each changed day there, the day of the series it stands in for here.)
+    let stands_for: HashMap<String, mailcraft_time::Date> =
+        file.instance_days.iter().filter_map(|(u, day)| Some((u.strip_prefix(prefix.as_str())?.to_string(), *day))).collect();
+    let theirs: HashMap<String, Event> =
+        file.events.into_iter().filter_map(|e| Some((e.uid.strip_prefix(prefix.as_str())?.to_string(), e))).collect();
     let here: HashMap<String, &Event> = days.iter().filter_map(|e| Some((e.origin.id.rsplit_once('#')?.1.to_string(), *e))).collect();
     let written = |e: &Event| {
         let alone = Event { uid: uid.clone(), recurrence: None, exceptions: Vec::new(), ..e.clone() };
@@ -400,8 +401,14 @@ fn series_patched(
             (!differs.is_empty()).then(|| (rid.as_str(), (written(e), differs, later)))
         })
         .collect();
+    // A changed day there that isn't here goes only when it was taken away here: its day is
+    // skipped now, or no longer one of the series'. One this can't tell (not read, or named
+    // otherwise than here) stays as the server has it.
+    let removed =
+        |rid: &str| stands_for.get(rid).is_some_and(|day| event.exceptions.contains(day) || !event.series_days(*day, *day, &offset_at).contains(day));
     let instance = |rid: &str| match (here.contains_key(rid), patches.get(rid)) {
-        (false, _) => mailcraft_ical::Instance::Drop,
+        (false, _) if removed(rid) => mailcraft_ical::Instance::Drop,
+        (false, _) => mailcraft_ical::Instance::Keep,
         (true, Some((fresh, changed, later))) => mailcraft_ical::Instance::Patch { fresh, changed: changed.clone(), later: *later },
         (true, None) => mailcraft_ical::Instance::Keep,
     };
