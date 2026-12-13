@@ -1609,6 +1609,20 @@ fn take_read(
                 let mut theirs = theirs.clone();
                 theirs.origin.change_key = change.etag.clone();
                 settle_update(s, account, id, &theirs, offset_at, took);
+                // (The change goes over the server's document now: that is the one it is written
+                // into, not the one read before, which would put back what changed there since.)
+                let over = |c: &EventChange| {
+                    c.account == account
+                        && c.kind == EventChangeKind::Update
+                        && c.event == id
+                        && c.base.as_ref().is_some_and(|b| b.origin.change_key == change.etag)
+                };
+                if s.mailbox.event_changes.iter().any(over)
+                    && let (Some(store), Some(doc)) = (docs.store(), change.raw.as_deref())
+                {
+                    store.drop_one(&change.href);
+                    store.keep(&change.href, doc, end, &|| ends_of(s, account, offset_at));
+                }
             }
             continue;
         }

@@ -487,3 +487,29 @@ fn a_changed_day_there_that_can_not_be_read_here_stays_when_the_series_is_rename
     assert!(body.contains("SUMMARY:Wochenrunde") && body.contains("RECURRENCE-ID:someday") && body.contains("SUMMARY:Jour fixe (später)"), "{body}");
     let _ = (changed_days(&s, id), std::fs::remove_dir_all(dir));
 }
+
+#[test]
+fn a_day_changed_again_before_the_read_goes_into_the_document_the_read_brought() {
+    let (mut s, id, _, dir) = kept("over-the-new-document", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.edit", &json!({"id": moved, "title": "Erst so"})).unwrap();
+    let sent = updates(&mut s, id);
+    let server = server_of(&s, id);
+    let updated = vec![mailcraft_model::DavUpdated { href: format!("{COLLECTION}s.ics"), outcome: mailcraft_model::DavPutOver::Done }];
+    let download = mailcraft_model::DavDownload { account: id, email: "ada@example.org".into(), server, updated, ..Default::default() };
+    s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    // Changed again before the read; and another program changed the series there meanwhile.
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.edit", &json!({"id": moved, "title": "Dann so"})).unwrap();
+    let theirs = sent[0].body.replace("X-OTHER-PROGRAM:kept", "X-OTHER-PROGRAM:changed there");
+    apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &theirs)], false, true, "t2")]);
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert_eq!(up[0].etag, "\"2\"");
+    let body = &up[0].body;
+    assert!(
+        body.contains("SUMMARY:Dann so") && body.contains("X-OTHER-PROGRAM:changed there"),
+        "what the server has now goes with its ETag:\n{body}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
