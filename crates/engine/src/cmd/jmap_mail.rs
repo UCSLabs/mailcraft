@@ -282,7 +282,8 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, session: &str) -> Result<St
     if !session.is_empty() && a.jmap.as_ref().map(|server| server.session.trim()) != Some(session.trim()) {
         return Err(failed!("this Send/Receive was for the server {name} named before", name = a.shown_name(120)));
     }
-    Ok(a.name.clone())
+    // (Its name as names are shown, #454: what a run says of trouble names it so.)
+    Ok(a.shown_name(200))
 }
 
 /// Take in a piece of what a JMAP run brought back (pieces come in the order the run made them,

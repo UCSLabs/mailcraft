@@ -432,7 +432,8 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) 
     if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
-    Ok(a.name.clone())
+    // (Its name as names are shown, #454: what a run says of trouble names it so.)
+    Ok(a.shown_name(200))
 }
 
 /// Take in a piece of what an Exchange run brought back (pieces come in the order the run made
