@@ -461,6 +461,11 @@ pub fn from_quote_with_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Op
 /// ([`Reader::paragraph`]). No more pictures are taken than a text can hold
 /// ([`mailcraft_model::rich::MAX_CHARS`], one each); a picture past them is left out, as one
 /// `claim` does not take.
+///
+/// An `<img>` in an HTML comment shows nothing, and `claim` is never asked about it: a picture
+/// taken for it would carry that tag's `alt` and `width` to an `<img>` the text shows later
+/// under the same Content-ID (#2579). A comment ends where the reading after this ends it
+/// ([`comment_end`]).
 fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (String, Claimed) {
     // No more than the reading after this looks at.
     let html = cut(html, mailcraft_html::MAX_INPUT_WITH_PICTURES).replace(OBJECT, "");
@@ -468,7 +473,13 @@ fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (
     let (mut out, mut at) = (String::with_capacity(html.len()), 0usize);
     let mut claimed = Claimed::new();
     let mut taken = 0usize;
-    while let Some(start) = lower.get(at..).and_then(|rest| rest.find("<img")).map(|rel| at + rel) {
+    while let Some(start) = next_img_or_comment(&lower, at) {
+        if lower.get(start..).is_some_and(|rest| rest.starts_with("<!--")) {
+            let end = comment_end(&lower, start);
+            out.push_str(html.get(at..end).unwrap_or(""));
+            at = end;
+            continue;
+        }
         let after = start + 4;
         let boundary = html.as_bytes().get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'));
         let end = if boundary { tag_end(&html, after, MAX_TAG) } else { Err(after) };
@@ -500,6 +511,28 @@ fn mark_pictures(html: &str, claim: &mut dyn FnMut(&ImgRef) -> Option<u32>) -> (
     }
     out.push_str(html.get(at..).unwrap_or(""));
     (out, claimed)
+}
+
+/// Where the next `<img` or `<!--` in `lower` (the HTML in lower case) starts, at or after `from`.
+fn next_img_or_comment(lower: &str, from: usize) -> Option<usize> {
+    let rest = lower.get(from..)?;
+    let found = rest.match_indices('<').map(|(i, _)| i).find(|i| rest.get(*i..).is_some_and(|r| r.starts_with("<img") || r.starts_with("<!--")));
+    found.map(|i| from + i)
+}
+
+/// Just past the comment whose `<!--` starts at `start`, ended as `mailcraft_html`'s reading of
+/// the text ends one: `<!-->` and `<!--->` where they start, any other at the next `-->` (a
+/// `--!>` does not end it), one never ended at the end of the HTML.
+fn comment_end(lower: &str, start: usize) -> usize {
+    let body = start + 4;
+    let rest = lower.get(body..).unwrap_or("");
+    if rest.starts_with('>') {
+        body + 1
+    } else if rest.starts_with("->") {
+        body + 2
+    } else {
+        rest.find("-->").map_or(lower.len(), |i| body + i + 3)
+    }
 }
 
 /// Longest `<img>` tag looked through for its end, in bytes; a longer one is kept as it is.
@@ -1092,6 +1125,8 @@ fn cut(text: &str, max: usize) -> &str {
     text.get(..end).unwrap_or("")
 }
 
+#[cfg(test)]
+mod commented_picture_tests;
 #[cfg(test)]
 mod line_break_tests;
 #[cfg(test)]
