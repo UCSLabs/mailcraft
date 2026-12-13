@@ -2079,7 +2079,8 @@ impl Builder {
             }
         }
         if let Some(index) = target {
-            self.close_at(index, true);
+            // Formatting opened outside a cell belongs to the content after the table.
+            self.close_at(index, false);
         }
     }
 

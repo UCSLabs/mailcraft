@@ -973,6 +973,12 @@ fn stray_table_parts() {
 }
 
 #[test]
+fn inline_formatting_after_a_stray_cell_is_kept() {
+    assert_eq!(dump("<td>First</td><a href='https://example.org'><b>Second</b></a>"), ["p|First", "p|[B:Second→https://example.org]"]);
+    assert_eq!(dump("<td>First</td><b hidden>Hidden</b><b>Second</b>"), ["p|First", "p|[B:Second]"]);
+}
+
+#[test]
 fn tables_are_capped() {
     // Rows: the last row's cell takes what follows.
     let rows: String = (0..MAX_TABLE_ROWS + 50).map(|i| format!("<tr><td>k{i}</td><td>v{i}</td></tr>")).collect();
