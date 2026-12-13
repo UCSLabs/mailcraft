@@ -274,12 +274,35 @@ fn changed_from_a_day_on_the_series_ends_and_a_new_one_begins_with_the_times_lef
     assert_eq!(new.start.minutes_until(new.end), old.start.minutes_until(old.end));
     // Eight from 2 November, three before the 23rd: five left.
     assert_eq!(new.recurrence.as_ref().and_then(|r| r.count), Some(5));
-    let up = updates(&mut s, id);
-    assert_eq!(up.len(), 1);
-    assert!(up[0].body.contains("SUMMARY:Jour fixe") && up[0].body.contains("UNTIL="), "{}", up[0].body);
+    // The new series goes first: the series is cut short only once the server has it.
+    assert!(updates(&mut s, id).is_empty());
     let made = creates(&mut s, id);
     assert_eq!(made.len(), 1);
     assert!(made[0].body.contains("SUMMARY:Neu") && made[0].body.contains("COUNT=5"), "{}", made[0].body);
+    answered(&mut s, id, vec![answer(made[0].event, &made[0].name, mailcraft_model::DavPut::Created)]);
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert!(up[0].body.contains("SUMMARY:Jour fixe") && up[0].body.contains("UNTIL="), "{}", up[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_series_begun_from_a_day_on_has_all_its_series_has_but_what_differs() {
+    let doc = weekly().replace(
+        "X-OTHER-PROGRAM:kept\r\n",
+        "X-OTHER-PROGRAM:kept\r\nURL:https://example.org/agenda\r\nATTACH:https://example.org/agenda.pdf\r\nBEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nSUMMARY:Agenda\r\nDESCRIPTION:Agenda\r\nATTENDEE:mailto:ada@example.org\r\nEND:VALARM\r\n",
+    );
+    let (mut s, id, series, dir) = kept("following-whole", &doc);
+    let out = s.run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-23", "title": "Neu"})).unwrap();
+    let made = creates(&mut s, id);
+    assert_eq!(made.len(), 1);
+    let body = made[0].body.replace("\r\n ", "");
+    for kept in ["URL:https://example.org/agenda", "ATTACH:https://example.org/agenda.pdf", "ACTION:EMAIL", "X-OTHER-PROGRAM:kept", "SUMMARY:Neu"] {
+        assert!(body.contains(kept), "{kept}: {body}");
+    }
+    assert!(!body.contains("Jour fixe") && !body.contains("UID:s\r\n") && body.matches("BEGIN:VEVENT").count() == 1, "{body}");
+    let new = s.mailbox.event(out["id"].as_u64().unwrap()).unwrap();
+    assert!(body.contains(&format!("UID:{}", new.uid)) && body.contains("COUNT=5"), "{body}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -319,6 +319,9 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
         }
         let Some(event) = s.mailbox.event(change.event).filter(|e| e.origin.id == change.remote) else { continue };
         let Some(collection) = collections.iter().find(|c| within(&c.href, &change.remote)) else { continue };
+        if split_waits(s, account, &change.remote) {
+            continue;
+        }
         let etag = change.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_else(|| event.origin.change_key.clone());
         if etag.is_empty() || !super::remote::dav_addable(&s.mailbox, event.calendar) {
             continue;
@@ -839,6 +842,7 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
 /// collection the request names and new events may go into ([`super::remote::dav_addable`]).
 fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<DavCreate> {
     let now = s.now();
+    let offset_at = super::remote::offset_of(s);
     let mb = &s.mailbox;
     let mut out = Vec::new();
     for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && c.retry_at <= now) {
@@ -851,10 +855,38 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
             continue;
         }
         let opts = mailcraft_ical::WriteOptions { method: String::new(), now };
-        let body = mailcraft_ical::write_in(&[event], &[], &opts, Some(s.zone()));
+        let body = split_body(s, change, event, &opts, &offset_at).unwrap_or_else(|| mailcraft_ical::write_in(&[event], &[], &opts, Some(s.zone())));
         out.push(DavCreate { event: event.id, collection: calendar.origin.id.clone(), name: change.token.clone(), body });
     }
     out
+}
+
+/// A new series begun from a day of a calendar server's series on
+/// ([`EventChange::split_from`]): made of the series' document as the server has it, kept here
+/// ([`mailcraft_ical::series_from`]). `None` for any other new event, or without that document.
+fn split_body(
+    s: &Session,
+    change: &EventChange,
+    event: &Event,
+    opts: &mailcraft_ical::WriteOptions,
+    offset_at: &dyn Fn(i64) -> i32,
+) -> Option<String> {
+    if change.split_from.is_empty() {
+        return None;
+    }
+    let raw = raw::read(s.path.as_deref()?, change.account, &change.split_from)?;
+    let series = s.mailbox.events.values().find(|e| e.origin.account == change.account && e.origin.id == change.split_from)?;
+    let zone = written_in(s, &raw, event);
+    let fresh = mailcraft_ical::write_in(&[event], &[], opts, zone);
+    let start = |e: &Event| e.instants(offset_at).0;
+    let later = start(event).saturating_sub(start(series)) / 60;
+    mailcraft_ical::series_from(&raw, &fresh, &properties_changed(None, event), later, offset_at)
+}
+
+/// Whether a series of the account's calendar server waits to be cut short: a new series begun
+/// from one of its days on is still to be made there ([`EventChange::split_from`]).
+fn split_waits(s: &Session, account: Id, remote: &str) -> bool {
+    s.mailbox.event_changes.iter().any(|c| c.account == account && c.kind == EventChangeKind::Create && c.split_from == remote)
 }
 
 fn changes(_: &mut Session, _: &Value) -> CmdResult {

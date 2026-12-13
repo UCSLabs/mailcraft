@@ -636,6 +636,12 @@ pub struct EventChange {
     /// it may have. On a change, the deletion was undone here since.
     #[serde(skip_serializing_if = "is_false")]
     pub asked: bool,
+    /// For a calendar server's new series that one of its series was changed into from one of its
+    /// days on (#209 D6): what the server calls that series. The new one is made of its document
+    /// (what it has that isn't read here goes along), and the series is only cut short once the
+    /// server has the new one, so its days are never missing there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub split_from: String,
 }
 
 /// Most versions of an event kept in [`EventChange::tried`].

@@ -469,6 +469,20 @@ fn alone(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usi
     out
 }
 
+/// A new series begun from one of the days of the series in `raw` on: the series' own block
+/// (without its changed days), with the `changed` properties of `fresh` (a document
+/// [`crate::write_in`] made of the new series; its `UID` is taken too), as [`patch_event`] takes
+/// them. All else of the series (attachments, links, every other alarm, what this doesn't read)
+/// the new one has as well. `None` when `raw` has no series.
+pub fn series_from(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_at: &dyn Fn(i64) -> i32) -> Option<String> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
+    let more = ["UID", "RRULE", "EXDATE"].into_iter().filter(|name| !changed.contains(name));
+    let changed: Vec<&str> = changed.iter().copied().chain(more).collect();
+    patch_event(&alone(&groups, &paths, block), fresh, &changed, later, offset_at)
+}
+
 /// The `DTSTART` line of the event of `raw` that isn't one changed day (a series' own, or the one
 /// event's), unfolded.
 fn start_line(raw: &str) -> Option<String> {

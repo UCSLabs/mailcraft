@@ -865,6 +865,13 @@ fn change_following(s: &mut Session, v: &Value, series: &Event, day: Date, chang
     if kept_by(s, series).is_some() {
         self::changed(s, series)?;
         remote::note_created(s, id)?;
+        if dav {
+            // (Made of the series' document, and before the series is cut short.)
+            let made = s.mailbox.event_changes.iter_mut().find(|c| c.kind == mailcraft_model::remote::EventChangeKind::Create && c.event == id);
+            if let Some(made) = made {
+                made.split_from = series.origin.id.clone();
+            }
+        }
     }
     focus(s, id);
     Ok(json!({"id": id, "series": series.id, "from": day.iso()}))
