@@ -413,16 +413,23 @@ fn series_patched(
         (true, None) => mailcraft_ical::Instance::Keep,
     };
     // (Named as the series goes up with them: moved here before, the server has it so after.)
-    let mut added: Vec<(String, String)> = Vec::new();
+    // (Each is made of the series' block as the server has it, with what differs on that day.)
+    let server_has = change.base.as_deref().unwrap_or(event);
+    let mut made: Vec<(String, Vec<&'static str>, i64, String)> = Vec::new();
     for (rid, e) in here.iter().filter(|(rid, _)| !theirs.contains_key(*rid)) {
         let day = super::remote::changed_day_of(e)?;
         let line = rid_line(raw, event, day, &offset_at)?;
         if !line.ends_with(&format!(":{rid}")) {
             return None;
         }
-        added.push((written(e), line));
+        let differs = properties_changed(Some(server_has), e);
+        let later = e.instants(&offset_at).0.saturating_sub(server_has.instants(&offset_at).0) / 60;
+        made.push((written(e), differs, later, line));
     }
-    let added: Vec<(&str, String)> = added.iter().map(|(doc, line)| (doc.as_str(), line.clone())).collect();
+    let added: Vec<mailcraft_ical::Added<'_>> = made
+        .iter()
+        .map(|(fresh, changed, later, rid_line)| mailcraft_ical::Added { fresh, changed: changed.clone(), later: *later, rid_line: rid_line.clone() })
+        .collect();
     mailcraft_ical::patch_series(raw, (&fresh, &changed, later), &instance, &added, &offset_at)
 }
 

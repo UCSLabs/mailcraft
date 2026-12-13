@@ -358,6 +358,18 @@ pub fn patch_event(raw: &str, fresh: &str, changed: &[&str], later: i64, offset_
     Some(out)
 }
 
+/// A day of a series changed on its own that its server doesn't have yet, for [`patch_series`]:
+/// made of the series' own block, with its `changed` properties (and its times) taken from `fresh`
+/// (a document [`crate::write_in`] made of the day), and named by `rid_line` (its
+/// `RECURRENCE-ID` line, [`recurrence_id`]). Alarms that name a moment are put off by `later`
+/// minutes, as the day's start is from the series'.
+pub struct Added<'a> {
+    pub fresh: &'a str,
+    pub changed: Vec<&'static str>,
+    pub later: i64,
+    pub rid_line: String,
+}
+
 /// What becomes of one changed day of a series (a `VEVENT` with a `RECURRENCE-ID`) in
 /// [`patch_series`].
 pub enum Instance<'a> {
@@ -420,6 +432,32 @@ fn alone(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usi
     out
 }
 
+/// [`alone`] of the series' `block` as one day of it: without the lines that make it a series (its
+/// rule, and the days it adds or skips), for [`patch_event`] to make the day of it by. All else
+/// of the series (attachments, links, every alarm, what this doesn't read) the day has as well.
+fn day_of(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usize>) -> String {
+    const SERIES: [&str; 5] = ["RRULE", "RDATE", "EXDATE", "EXRULE", "RECURRENCE-ID"];
+    let mut out = String::from("BEGIN:VCALENDAR\r\n");
+    for (_, range) in zones(groups, paths) {
+        for line in groups.get(range).into_iter().flatten().flat_map(|g| g.lines.iter()) {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    for at in block {
+        let (Some(g), Some(path)) = (groups.get(at), paths.get(at)) else { continue };
+        if is_event(path) && SERIES.contains(&g.name.as_str()) {
+            continue;
+        }
+        for line in &g.lines {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    out.push_str("END:VCALENDAR\r\n");
+    out
+}
+
 /// The lines of the one `VEVENT` of `doc`, and its zones whose `TZID` isn't in `have`.
 fn taken_apart(doc: &str, have: &[String]) -> Option<(Vec<String>, Vec<(String, Vec<String>)>)> {
     let groups = groups(doc)?;
@@ -473,7 +511,7 @@ pub fn patch_series<'a>(
     raw: &str,
     master: (&str, &[&str], i64),
     instance: &dyn Fn(&str) -> Instance<'a>,
-    added: &[(&str, String)],
+    added: &[Added<'_>],
     offset_at: &dyn Fn(i64) -> i32,
 ) -> Option<String> {
     let old = groups(raw)?;
@@ -507,13 +545,18 @@ pub fn patch_series<'a>(
         });
     }
     let mut more: Vec<Vec<String>> = Vec::new();
-    for (fresh, rid_line) in added {
-        let mut lines = take(fresh, &mut have)?;
+    let master_block = blocks.iter().find(|(_, rid)| rid.is_none()).map(|(b, _)| b.clone())?;
+    for day in added {
+        // (Made of the series as the server has it, with what differs on that day.)
+        let mut changed = day.changed.clone();
+        changed.extend(TIMES.iter().filter(|t| !day.changed.contains(t)));
+        let made = patch_event(&day_of(&old, &old_paths, master_block.clone()), day.fresh, &changed, day.later, offset_at)?;
+        let mut lines = take(&made, &mut have)?;
         if lines.len() < 2 {
             return None;
         }
         lines.retain(|l| !l.to_ascii_uppercase().starts_with("RECURRENCE-ID"));
-        lines.insert(1, rid_line.clone());
+        lines.insert(1, day.rid_line.clone());
         more.push(lines);
     }
     let mut out = String::with_capacity(raw.len().saturating_add(1024));

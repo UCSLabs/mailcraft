@@ -176,7 +176,7 @@ fn a_series_and_its_days_are_changed_kept_dropped_and_added_with_the_rest_as_it_
     let master = fresh("Wochenrunde");
     let day = fresh("Nur heute");
     // The series renamed, its changed day kept, and one added.
-    let added = [(day.as_str(), "RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000".to_string())];
+    let added = [Added { fresh: &day, changed: vec!["SUMMARY"], later: 0, rid_line: "RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000".to_string() }];
     let out = patch_series(SERIES, (&master, &["SUMMARY"], 0), &|_| Instance::Keep, &added, &|_| 0).unwrap();
     for kept in [
         "SUMMARY:Wochenrunde",
@@ -289,12 +289,32 @@ fn a_document_that_begins_with_a_byte_order_mark_is_changed_as_any_other() {
     assert!(patch_event(&raw, FRESH, &["SUMMARY"], 0, &|_| 0).unwrap().starts_with("BEGIN:VCALENDAR\r\n"));
 }
 
+#[test]
+fn a_day_added_has_all_its_series_has_but_its_rule_and_what_differs() {
+    let series = SERIES.replace(
+        "X-OTHER:kept\r\n",
+        "X-OTHER:kept\r\nURL:https://example.org/runde\r\nATTACH:https://example.org/agenda.pdf\r\nEXDATE;TZID=Europe/Berlin:20261109T090000\r\nBEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-P1D\r\nDESCRIPTION:Morgen\r\nEND:VALARM\r\n",
+    );
+    let master = fresh("Jour fixe");
+    let day = fresh("Nur heute");
+    let added = [Added { fresh: &day, changed: vec!["SUMMARY"], later: 0, rid_line: "RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000".to_string() }];
+    let out = patch_series(&series, (&master, &[], 0), &|_| Instance::Keep, &added, &|_| 0).unwrap();
+    let block = out.split("BEGIN:VEVENT").find(|b| b.contains("20261123T090000")).unwrap();
+    for kept in ["SUMMARY:Nur heute", "URL:https://example.org/runde", "ATTACH:https://example.org/agenda.pdf", "ACTION:EMAIL", "X-OTHER:kept"] {
+        assert!(block.contains(kept), "{kept}:\n{block}");
+    }
+    for gone in ["RRULE", "EXDATE", "SUMMARY:Jour fixe"] {
+        assert!(!block.contains(gone), "{gone}:\n{block}");
+    }
+    assert_eq!(block.matches("RECURRENCE-ID").count(), 1, "{block}");
+}
+
 proptest! {
     #[test]
     fn junk_never_panics_the_series_patch(raw in ".{0,400}") {
         let master = fresh("x");
         let _ = recurrence_id(&raw, at(2026, 11, 23, 9, 0), at(2026, 11, 23, 8, 0));
-        let added = [(master.as_str(), "RECURRENCE-ID:20261123T090000Z".to_string())];
+        let added = [Added { fresh: &master, changed: vec!["SUMMARY"], later: 0, rid_line: "RECURRENCE-ID:20261123T090000Z".to_string() }];
         let _ = patch_series(&raw, (&master, &["SUMMARY"], 0), &|_| Instance::Patch { fresh: &master, changed: vec!["SUMMARY"], later: 0 }, &added, &|_| 0);
         let _ = shape(&raw);
     }
