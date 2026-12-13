@@ -871,6 +871,9 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     if !app.session.dav_enabled || !may_have(a) {
         return;
     }
+    if a.kind != AccountKind::Dav && a.dav.is_none() {
+        return;
+    }
     let status = status(app, a);
     ui.horizontal(|ui| {
         ui.add_space(36.0);

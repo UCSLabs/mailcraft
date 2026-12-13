@@ -633,7 +633,7 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             ui,
             "calendar",
             tl!("Add CalDAV / CardDAV Account"),
-            tl!("Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"),
+            tl!("Connect a Nextcloud or CalDAV/CardDAV server"),
             t,
         )
     {
@@ -641,21 +641,21 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     if show_default_cals {
         let current = app.session.mailbox.default_calendar().or_else(|| calendars.first().map(|(id, _)| *id));
-        if let Some(chosen) = default_choice_cards(ui, t, tl!("Default calendar"), "calendar", &calendars, current) {
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default calendar"), "calendar", &calendars, current) {
             let _ = app.run("calendar.setDefault", json!({"calendar": chosen}));
         }
     }
     if show_default_contacts {
         let current = Some(app.session.mailbox.default_contact_folder().unwrap_or(0));
-        if let Some(chosen) = default_choice_cards(ui, t, tl!("Default contacts"), "people", &folders, current) {
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default contacts"), "people", &folders, current) {
             let _ = app.run("contacts.setDefault", json!({"folder": chosen}));
         }
     }
 }
 
-/// Renders a list of selectable default targets as cards; returns the id whose `Set default`
-/// button was clicked.
-fn default_choice_cards(
+/// Renders a compact card for the current default target with a `Change` button that opens a
+/// popup menu to pick another; returns the id clicked in the menu.
+fn default_choice_card(
     ui: &mut Ui,
     t: &Tokens,
     title: &str,
@@ -663,33 +663,37 @@ fn default_choice_cards(
     items: &[(mailcraft_model::Id, String)],
     current: Option<mailcraft_model::Id>,
 ) -> Option<mailcraft_model::Id> {
-    ui.add_space(4.0);
-    ui.label(egui::RichText::new(title).font(semibold(12.5)).color(t.text_dim));
+    let current_name = current
+        .and_then(|cid| items.iter().find(|(id, _)| *id == cid).map(|(_, name)| name.as_str()))
+        .or_else(|| items.first().map(|(_, name)| name.as_str()))
+        .unwrap_or("");
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 54.0), Sense::hover());
+    ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(22.0, 22.0)),
+        icon,
+        t.icon,
+        t.accent,
+    );
+    let btn_label = tl!("Change");
+    let btn_w = card_button_w(ui, btn_label, r.width() * CARD_BUTTON_SHARE);
+    let text_w = (r.width() - 70.0 - btn_w - 8.0).max(0.0);
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 19.0), text_w, title, semibold(13.0), t.text);
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 37.0), text_w, current_name, regular(11.5), t.text_dim);
+    let br = Rect::from_min_size(pos2(r.max.x - btn_w - 12.0, r.center().y - 13.0), vec2(btn_w, 26.0));
     let mut picked = None;
-    for (id, name) in items {
-        let active = current == Some(*id);
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 46.0), Sense::hover());
-        let border = if active { t.accent } else { t.border };
-        ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, border), egui::StrokeKind::Inside);
-        icons::paint(
-            ui.painter(),
-            Rect::from_center_size(pos2(crate::rtl::x_at(r, 24.0), r.center().y), vec2(20.0, 20.0)),
-            icon,
-            if active { t.accent } else { t.icon },
-            t.accent,
-        );
-        let btn_label = if active { tl!("Default") } else { tl!("Set default") };
-        let btn_w = card_button_w(ui, btn_label, r.width() * 0.28);
-        let text_w = (r.width() - 64.0 - btn_w - 12.0).max(0.0);
-        crate::theme::paint_clipped(ui.painter(), pos2(crate::rtl::x_at(r, 48.0), r.center().y - 7.0), text_w, name, semibold(13.0), t.text);
-        let br = Rect::from_min_size(pos2(r.max.x - btn_w - 12.0, r.center().y - 13.0), vec2(btn_w, 26.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(br));
-        if active {
-            child.add_enabled(false, egui::Button::new(btn_label).fill(t.accent_soft));
-        } else if child.add_sized(br.size(), egui::Button::new(btn_label)).clicked() {
-            picked = Some(*id);
-        }
-    }
+    ui.push_id(title, |ui| {
+        let resp = ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), egui::Button::new(btn_label).truncate());
+        egui::Popup::menu(&resp).show(|ui| {
+            for (id, name) in items {
+                if ui.selectable_label(current == Some(*id), name).clicked() {
+                    picked = Some(*id);
+                    ui.close();
+                }
+            }
+        });
+    });
     picked
 }
 
@@ -1618,5 +1622,78 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if ui.button(tl!("Search Commands")).clicked() {
         app.ui.backstage = false;
         let _ = app.run("ui.dialog", json!({"name": "commands"}));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_engine::Session;
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Calendar, Rights};
+
+    use super::dav_section;
+    use crate::theme::Tokens;
+    use crate::{MailApp, Services};
+
+    const NOW: i64 = 1_791_993_600;
+
+    fn test_app() -> MailApp {
+        let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+        let mut a = MailApp::new(session, Services::default());
+        a.autosave = false;
+        a.session.dav_enabled = true;
+        a
+    }
+
+    #[test]
+    fn dav_section_compact_default_calendar_and_contacts_pickers() {
+        let mut a = test_app();
+        let account_id = a.session.mailbox.accounts[0].id;
+        a.session.mailbox.calendars.clear();
+        a.session.mailbox.calendars.push(Calendar { id: 500, name: "WorkCal".into(), rights: Rights::from_read_only(false), ..Calendar::default() });
+        a.session.mailbox.calendars.push(Calendar { id: 501, name: "HomeCal".into(), rights: Rights::from_read_only(false), ..Calendar::default() });
+        a.session.mailbox.contact_folders.push(ContactFolder {
+            id: 600,
+            account: account_id,
+            name: "RemoteBook".into(),
+            writable: true,
+            ..ContactFolder::default()
+        });
+        let _ = a.execute("calendar.setDefault", serde_json::json!({"calendar": 500}));
+        let _ = a.execute("contacts.setDefault", serde_json::json!({"folder": 0}));
+
+        let ui_fn = |ui: &mut egui::Ui, app: &mut MailApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            let t = Tokens::get(&ctx);
+            dav_section(app, ui, &t);
+        };
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(640.0, 480.0))
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .build_ui_state(ui_fn, a);
+
+        // Two Change buttons are rendered (one for Default calendar, one for Default contacts).
+        let buttons: Vec<_> = h.query_all_by_label("Change").collect();
+        assert_eq!(buttons.len(), 2);
+
+        // Open the first Change menu (Default calendar) and select HomeCal.
+        buttons[0].click();
+        h.run_steps(2);
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        h.get_by_label("HomeCal").click();
+        h.run_steps(2);
+        assert_eq!(h.state().session.mailbox.default_calendar(), Some(501));
+
+        // Open the second Change menu (Default contacts) and select RemoteBook.
+        let buttons: Vec<_> = h.query_all_by_label("Change").collect();
+        buttons[1].click();
+        h.run_steps(2);
+        assert!(egui::Popup::is_any_open(&h.ctx));
+        h.get_by_label("RemoteBook").click();
+        h.run_steps(2);
+        assert_eq!(h.state().session.mailbox.default_contact_folder(), Some(600));
     }
 }
