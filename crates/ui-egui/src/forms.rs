@@ -5529,9 +5529,9 @@ pub(crate) mod rules {
     }
 
     /// One rule of a list, as Outlook's list of rules has it: switched on or off, its name and
-    /// where it is kept; to the right, a place up or down, a menu (Edit Rule, Run Rule Now, Keep
-    /// Rule on Server, Delete Rule) and the button that shows what it does under it. Whether what
-    /// it does was shown, for the space the list leaves under it.
+    /// where it is kept; to the right, a place up or down, a menu (Edit Rule, Run Rule Now, Delete
+    /// Rule, and Keep Rule on Server for a rule a server can take) and the button that shows what
+    /// it does under it. Whether what it does was shown, for the space the list leaves under it.
     fn rule_row(
         ui: &mut Ui,
         rows: &Rows<'_>,
