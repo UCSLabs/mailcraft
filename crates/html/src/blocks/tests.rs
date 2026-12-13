@@ -997,6 +997,21 @@ fn a_readable_block_after_a_stray_cell_keeps_its_text_visible() {
 }
 
 #[test]
+fn an_empty_block_between_stray_cells_keeps_them_in_one_row() {
+    let row = ["layout[(p|A)(p|B)]"];
+    assert_eq!(dump("<td>A</td><div></div><td>B</td>"), row);
+    assert_eq!(dump("<td>A</td><div> \n <span></span> </div><td>B</td>"), row);
+}
+
+#[test]
+fn a_block_after_a_stray_cell_only_quotes_and_indents_its_own_text() {
+    let blocks = parse("<td>First</td><div style='border-left:1px solid black;padding-right:8px'>Second</div>");
+    assert_eq!(blocks.iter().map(Block::text).collect::<Vec<_>>(), ["First", "Second"]);
+    assert_eq!((blocks[0].quote, blocks[0].inset[1]), (0, 0));
+    assert_eq!((blocks[1].quote, blocks[1].inset[1]), (1, 8));
+}
+
+#[test]
 fn tables_are_capped() {
     // Rows: the last row's cell takes what follows.
     let rows: String = (0..MAX_TABLE_ROWS + 50).map(|i| format!("<tr><td>k{i}</td><td>v{i}</td></tr>")).collect();

@@ -2083,9 +2083,21 @@ impl Builder {
             }
         }
         if let Some(index) = target {
-            // Inline elements outside a cell belong to the content after the table. Keep their
-            // ancestors too, so inherited styles (including readable font sizes) still apply.
-            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline));
+            // Keep the inline and unboxed block elements that enclose the content after the
+            // table. Their quote and inset apply only once the table has been emitted.
+            let (mut quote, mut inset) = (0usize, [0u16; 2]);
+            for node in self.nodes.iter().skip(index + 1) {
+                if let Kind::Block(block) = &node.kind {
+                    quote += usize::from(block.quote);
+                    inset[0] += u16::from(block.inset[0]);
+                    inset[1] += u16::from(block.inset[1]);
+                }
+            }
+            self.quote = self.quote.saturating_sub(quote);
+            self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
+            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_)));
+            self.quote = self.quote.saturating_add(quote);
+            self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
         }
     }
 
@@ -3249,9 +3261,6 @@ impl Builder {
         if css.hidden || tag.has("hidden") {
             return self.push_node(name, Kind::Block(BlockNode::default()), delta, true);
         }
-        // A visible block outside a stray cell starts after its implied table. Finish the table
-        // before opening the block so its style applies to all its text.
-        self.settle();
         // Outlook's own paragraphs have no margin (its style sheet says so, and nothing is read
         // from style sheets); any other `<p>` has one unless it says it has none.
         let outlook = tag.attr("class").is_some_and(|c| c.split_whitespace().any(|c| c.starts_with("Mso")));
@@ -3308,6 +3317,11 @@ impl Builder {
                 bg_picture,
             }),
         };
+        // A box has its own frame and may draw even with no text. Plain blocks settle the table
+        // only once they show content.
+        if boxed {
+            self.settle();
+        }
         if margin_above {
             self.want_space(1);
         }
