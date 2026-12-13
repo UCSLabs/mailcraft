@@ -21997,6 +21997,12 @@ msgstr "בשרת יש לפחות {total} תיקיות: הרשימה שלהן ה�
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "בשרת יש {total} תיקיות: הרצה אחת קוראת את {max} הראשונות, ומשמיטה את {left} האחרות, החל מ־\"{first}\""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "השרת עוד לא אמר אם יצר את הכלל הזה: שנו אותו אחרי השליחה/קבלה הבאה"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

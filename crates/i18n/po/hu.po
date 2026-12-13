@@ -21963,6 +21963,12 @@ msgstr "A szervernek legalább {total} mappái vannak: a listájuk túl hosszú 
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "A szerverben {total} mappa vannak: az egyik fut az első {max}-t olvassa, a másik {left} pedig a \"{first}\"-tól marad ki."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "A kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: a következő Küldés/fogadás után módosítsa"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

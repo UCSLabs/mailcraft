@@ -22028,6 +22028,12 @@ msgstr "Serverul are cel puțin {total} dosare: lista lor era prea lungă pentru
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "Serverul are {total} dosare: o rulare citește primele {max} și omite celelalte {left}, începând cu „{first}”"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "Serverul nu a spus încă dacă a creat această regulă: modificați-o după următoarea Trimitere/primire"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

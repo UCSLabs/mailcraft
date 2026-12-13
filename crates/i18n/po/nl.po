@@ -21398,6 +21398,12 @@ msgstr "De server heeft minstens {total} mappen: hun lijst was te lang om volled
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "De server heeft {total} mappen: één run leest de eerste {max} en laat de andere {left} weg, vanaf \"{first}\""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "De server heeft nog niet gemeld of hij deze regel heeft gemaakt: wijzig hem na de volgende Verzenden/ontvangen"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

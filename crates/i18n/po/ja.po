@@ -21962,6 +21962,12 @@ msgstr "サーバーには {total} 個以上のフォルダーがあります。
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "サーバーには {total} 個のフォルダーがあります。1 回の実行で読み取るのは先頭の {max} 個で、「{first}」以降の {left} 個は除外されます"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "サーバーはこのルールを作成したかどうかをまだ伝えていません: 次の送受信の後で変更してください"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

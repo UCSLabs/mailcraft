@@ -21949,6 +21949,12 @@ msgstr "服务器至少有 {total} 个文件夹：列表太长，无法完整读
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "服务器有 {total} 个文件夹：一次同步读取前 {max} 个，余下 {left} 个从“{first}”开始的文件夹未读取"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "服务器尚未告知是否已创建此规则：请在下次发送/接收后再更改"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

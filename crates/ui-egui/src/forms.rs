@@ -5642,6 +5642,8 @@ pub(crate) mod rules {
             Some(tl!("A rule for every account can't be changed here: make a new rule for one account instead"))
         } else if !r.known() {
             Some(tl!("Made in another program or on the web, with parts MailCraft can't show"))
+        } else if r.unanswered {
+            Some(tl!("The server hasn't said yet whether it made this rule: change it after the next Send/Receive"))
         } else if RulesForm::can_edit(r) {
             None
         } else if RulesForm::parts_of(r).is_none() {
@@ -5830,10 +5832,11 @@ pub(crate) mod rules {
 
         /// Whether the Rules dialog can open `rule` for editing: not one for every account's mail
         /// (from before rules had accounts), which no list of the builder is for.
-        /// Nor one the server has whose parts aren't read yet: `rules.edit` waits for the next look.
+        /// Nor one the server has whose parts aren't read yet, or one it hasn't said yet whether it
+        /// made: `rules.edit` waits for the next look.
         pub fn can_edit(rule: &Rule) -> bool {
             let unread = rule.on_server() && rule.server.as_ref().is_some_and(|s| s.synced_conditions.is_empty());
-            rule.account != 0 && !unread && Self::parts_of(rule).is_some()
+            rule.account != 0 && !unread && !rule.unanswered && Self::parts_of(rule).is_some()
         }
 
         /// What the Rules window's Run Rules Now, and a rule's Run Rule Now, run the rules of
@@ -5841,11 +5844,13 @@ pub(crate) mod rules {
         /// archive's are its owner's, #2276; with All accounts chosen, any account's but a shared
         /// mailbox's, whose mail the rules leave alone), else their account's Inbox: Outlook's Run
         /// in Folder, set to that account's Inbox, so that one account's rules never run over
-        /// another's mail (#786). `None` with no Inbox.
+        /// another's mail (#786); All accounts' over the default account's Inbox. `None` with no
+        /// Inbox: never another folder in its place ([`Mailbox::inbox`] gives any folder when the
+        /// default account has none).
         fn run_rules_now_over(mb: &Mailbox, account: Id, in_view: Id) -> Option<Id> {
             match mb.folder(in_view) {
                 Some(f) if (account == 0 && mb.rules_reach(f.account)) || mb.rules_owner(f.account) == account => Some(in_view),
-                _ if account == 0 => mb.inbox(),
+                _ if account == 0 => mb.default_account().filter(|a| mb.rules_reach(a.id)).and_then(|a| mb.folder_of_kind(a.id, FolderKind::Inbox)),
                 _ => mb.folder_of_kind(account, FolderKind::Inbox),
             }
         }

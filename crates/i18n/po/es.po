@@ -21969,6 +21969,12 @@ msgstr "El servidor tiene al menos {total} carpetas: su lista era demasiado larg
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "El servidor tiene {total} carpetas: una ejecución lee las primeras {max} y deja fuera las otras {left}, a partir de \"{first}\""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "El servidor aún no ha dicho si creó esta regla: cámbiela después del próximo Enviar y recibir"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

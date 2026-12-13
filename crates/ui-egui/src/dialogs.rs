@@ -2449,8 +2449,9 @@ pub(crate) fn sized_layer(name: &str) -> egui::LayerId {
 /// A dialog the owner moves by its title and makes larger or smaller by its edges and corners
 /// (Rules, as Outlook's Rules and Alerts is): it opens in the middle at `size` (0 for `own`, and
 /// never larger than the window), and what it holds fills it ([`crate::forms::kit::Host`]).
-/// Returns whether it is still open, and its size when the owner has made it another than it was
-/// given.
+/// Returns whether it is still open, and the size to keep when the owner has just made it
+/// another by an edge or a corner: what is shown on a side they dragged, and `size` on a side they
+/// didn't, or dragged back to where it was (which the window may have made smaller to fit).
 pub(crate) fn sized_window(
     ctx: &egui::Context,
     title: &str,
@@ -2461,6 +2462,7 @@ pub(crate) fn sized_window(
     let mut open = true;
     let layer = sized_layer(name);
     let id = layer.id;
+    let kept = size;
     ctx.move_to_top(layer);
     let screen = ctx.content_rect();
     let min = vec2(SIZED_MIN[0], SIZED_MIN[1]).min(screen.size() - vec2(24.0, 24.0)).max(vec2(240.0, 160.0));
@@ -2481,7 +2483,45 @@ pub(crate) fn sized_window(
             crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true }, || add(ui));
         });
     let outer = shown.map(|r| r.response.rect.size());
-    (open, outer.filter(|outer| (*outer - size).length() > 1.0))
+    // The owner's size is one they made by dragging one of egui's handles on the dialog's edges and
+    // corners: while one is dragged, or in the frame it is let go (egui shows a drag's last step a
+    // frame late), and as long as MailCraft's window keeps its size. It is measured from where the
+    // drag started, so a slow drag adds up, and on each side apart: a width or a height that ends
+    // more than half a point from where it started is theirs, and one that doesn't (the side not
+    // dragged, or dragged back) keeps the size kept for it before the drag. One the window forced
+    // on it (made smaller to fit, or left so when the window grew), or one a page opened by a click
+    // grew it to, is not theirs, and isn't kept. (The handles' names are egui's,
+    // `do_resize_interaction`: the tests that drag a corner pin the bottom right one's.) egui runs
+    // some frames twice and gives the events, and so the handle let go, to the first pass only:
+    // what the frame's first call decides holds for the rest of it.
+    let handles = egui::Id::unique(layer).with("edge_drag");
+    let on_edge = |dragged: Option<egui::Id>| {
+        dragged.is_some_and(|d| {
+            ["right", "left", "bottom", "top", "right_bottom", "right_top", "left_bottom", "left_top"].iter().any(|side| handles.with(side) == d)
+        })
+    };
+    // Where a drag starts: the size shown, the size kept, and the window's size. Taken afresh on
+    // every pass where no handle sizes the dialog.
+    let start_id = id.with("drag_start");
+    let start: Option<(egui::Vec2, egui::Vec2, egui::Vec2)> = ctx.data(|d| d.get_temp(start_id));
+    let steady = start.is_some_and(|(_, _, on)| on == screen.size());
+    let frame = (ctx.viewport_id(), ctx.cumulative_frame_nr());
+    let frame_id = id.with("sizing_frame");
+    let sizing = match ctx.data(|d| d.get_temp::<((egui::ViewportId, u64), bool)>(frame_id)) {
+        Some((decided, sizing)) if decided == frame => sizing && steady,
+        _ => steady && (on_edge(ctx.dragged_id()) || on_edge(ctx.drag_stopped_id())),
+    };
+    ctx.data_mut(|d| d.insert_temp(frame_id, (frame, sizing)));
+    let side = |now: f32, from: f32, before: f32| if (now - from).abs() > 0.5 { now } else { before };
+    let resized = outer
+        .zip(start)
+        .filter(|_| sizing)
+        .map(|(now, (from, before, _))| vec2(side(now.x, from.x, before.x), side(now.y, from.y, before.y)))
+        .filter(|size| *size != kept);
+    if let Some(now) = outer.filter(|_| !sizing) {
+        ctx.data_mut(|d| d.insert_temp(start_id, (now, kept, screen.size())));
+    }
+    (open, resized)
 }
 
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout

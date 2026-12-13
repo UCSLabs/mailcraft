@@ -18234,6 +18234,11 @@ msgstr ""
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr ""
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 msgid "The server is busy. Try again in a few minutes."

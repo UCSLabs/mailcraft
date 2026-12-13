@@ -22000,6 +22000,12 @@ msgstr "sunucuda en az {total} klasör var: liste tek seferde okunamayacak kadar
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "sunucuda {total} klasör var: bir işlemde ilk {max} klasör okunur, \"{first}\" klasöründen itibaren diğer {left} klasör atlanır"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "Sunucu bu kuralı oluşturup oluşturmadığını henüz bildirmedi: sonraki Gönder/Al işleminden sonra değiştirin"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

@@ -22030,6 +22030,12 @@ msgstr "Server má nejméně {total} složek: jejich seznam byl příliš dlouh�
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "Server má {total} složek: jeden běh přečte prvních {max} a ostatních {left} od „{first}“ dál vynechá"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "Server zatím neoznámil, zda toto pravidlo vytvořil: změňte ho po příštím Odeslat/přijmout"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

@@ -22070,6 +22070,12 @@ msgstr "Strežnik ima vsaj {total} map: njihov seznam je bil predolg za branje v
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "Strežnik ima {total} map: en zagon prebere prvih {max} in izpusti preostalih {left}, od „{first}“ naprej"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "Strežnik še ni sporočil, ali je ustvaril to pravilo: spremenite ga po naslednjem Pošlji/prejmi"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy

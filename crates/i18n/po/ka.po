@@ -21995,6 +21995,12 @@ msgstr "სერვერზე სულ მცირე {total} საქა�
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "სერვერზე {total} საქაღალდეა: ერთი გაშვება კითხულობს პირველ {max}-ს და დანარჩენ {left}-ს, საქაღალდიდან „{first}“ მოყოლებული, ტოვებს"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "სერვერს ჯერ არ უთქვამს, შექმნა თუ არა ეს წესი: შეცვალეთ შემდეგი გაგზავნა/მიღების შემდეგ"
+
 #. what a command says
 #: crates/mobile/src/fetch.rs
 #, fuzzy
