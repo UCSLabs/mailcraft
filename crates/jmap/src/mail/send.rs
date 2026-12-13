@@ -7,15 +7,16 @@
 //! 1. Nothing, when the session does not offer `urn:ietf:params:jmap:submission`, or offers it and the
 //!    account's own capabilities are without it (RFC 8620 §2: the methods of a capability an account does not
 //!    list are not for that account): every message is held, with a line that says so.
-//! 2. `Identity/get`, once: the identity whose address is the account's (letters compared without regard
-//!    to case), else one for the whole of its domain (`*@domain`). With neither, every message is held.
+//! 2. `Identity/get`, once. Each message goes as the identity whose address is its From (the account's
+//!    address when it has none; letters compared without regard to case), else one for the whole of that
+//!    domain (`*@domain`). A message with neither is held.
 //! 3. `Mailbox/get` for the roles alone, once: the copy of what is sent is filed in the mailbox whose role
 //!    is `sent`, or in `drafts` when the server has none. With neither, every message is held.
 //! 4. For each message, in the order of the request, [`MAX_SENDS`] at the most: its octets are uploaded
 //!    (`POST` to the session's upload address, `Content-Type: message/rfc822`), and then **one** request
 //!    imports the blob as an email (`Email/import`, with the keywords `$seen` and `$draft`) and submits it
 //!    (`EmailSubmission/set`: `emailId` names the import by its creation id, `identityId`, and an `envelope`
-//!    whose `mailFrom` is the account's address and whose `rcptTo` are the message's To, Cc and Bcc, each
+//!    whose `mailFrom` is that From address and whose `rcptTo` are the message's To, Cc and Bcc, each
 //!    once), with `onSuccessUpdateEmail` taking `$draft` off again. (A server that takes one call to a
 //!    request is asked in two: the import, then the submission.)
 //!
@@ -108,9 +109,10 @@ const SUBMISSION: &str = "s";
 
 /// Why a message is held, where the reason is this program's own.
 pub(super) const NO_SUBMISSION: &str = "this server does not send mail for the account (it offers no JMAP submission)";
-pub(super) const NO_IDENTITY: &str = "the server has no sending identity for this account's address";
+pub(super) const NO_IDENTITY: &str = "the server has no sending identity for this message's From address";
 pub(super) const NO_MAILBOX: &str = "the server has no Sent or Drafts mailbox to file the message in";
-pub(super) const BAD_SENDER: &str = "this account's address isn't one mail can be sent from";
+pub(super) const BAD_SENDER_ACCOUNT: &str = "this account's address isn't one mail can be sent from";
+pub(super) const BAD_SENDER: &str = "this message's From address isn't one mail can be sent from";
 pub(super) const NOTHING: &str = "the message has nothing to send";
 /// Why a message that was to be Digitally signed and wasn't goes nowhere (#30).
 pub(super) const NOT_SIGNED: &str = "it was to be Digitally signed and wasn't, so it wasn't sent";
@@ -171,6 +173,12 @@ pub(super) fn written(message: &Message) -> Vec<u8> {
     let message = Message { date, ..message.clone() };
     let options = WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(message.date) };
     mailcraft_mime_model::write_to_send(&message, &options)
+}
+
+/// The address `message` is sent from: its From, when it has one, else the account's `account`.
+pub(super) fn sender_of<'a>(message: &'a Message, account: &'a str) -> &'a str {
+    let from = message.from.email.trim_matches([' ', '\t']);
+    if from.is_empty() { account } else { from }
 }
 
 /// The identity to send as `email` with, of those an answer to `Identity/get` lists: its id.
@@ -264,9 +272,9 @@ pub(super) fn sent_patch(filing: Option<&Filing>) -> Value {
 }
 
 /// The arguments of the `EmailSubmission/set` that sends the email `email` (an id, or `#` and the creation
-/// id of its import in the same request) as `identity`, from `from` to `to`, filing it as `filing` says,
+/// id of its import in the same request) as `sender` to `to`, filing it as `filing` says,
 /// when it says anything.
-pub(super) fn submission_arguments(account: &str, email: &str, identity: &str, from: &str, to: &[String], filing: Option<&Filing>) -> Value {
+pub(super) fn submission_arguments(account: &str, email: &str, sender: Sender<'_>, to: &[String], filing: Option<&Filing>) -> Value {
     let to: Vec<Value> = to.iter().map(|email| json!({"email": email, "parameters": null})).collect();
     let mut on_success = Map::new();
     on_success.insert(format!("#{SUBMISSION}"), sent_patch(filing));
@@ -274,8 +282,8 @@ pub(super) fn submission_arguments(account: &str, email: &str, identity: &str, f
         "accountId": account,
         "create": {SUBMISSION: {
             "emailId": email,
-            "identityId": identity,
-            "envelope": {"mailFrom": {"email": from, "parameters": null}, "rcptTo": to},
+            "identityId": sender.identity,
+            "envelope": {"mailFrom": {"email": sender.email, "parameters": null}, "rcptTo": to},
         }},
         "onSuccessUpdateEmail": on_success,
     })
@@ -440,6 +448,14 @@ pub(super) fn settled(
     }
 }
 
+/// Who a message is sent as: the identity the server lists for its From address, and that address, which
+/// is the envelope's `mailFrom`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Sender<'a> {
+    pub(super) identity: &'a str,
+    pub(super) email: &'a str,
+}
+
 /// What a message comes to, and whether the sending goes on after it.
 type Fate = (Option<SendOutcome>, Option<Stop>);
 
@@ -477,7 +493,7 @@ impl<H: HttpExchange> Run<'_, H> {
             return Ok(());
         }
         if !is_address(&self.request.email) {
-            hold_all(BAD_SENDER);
+            hold_all(BAD_SENDER_ACCOUNT);
             return Ok(());
         }
         // This step's trouble is a line, and the Outbox waits; anything else ends the run.
@@ -490,15 +506,11 @@ impl<H: HttpExchange> Run<'_, H> {
             stop => Err(stop),
         };
         self.check()?;
-        let identity =
+        let identities =
             match self.submission_call("Identity/get", json!({"accountId": self.account(), "properties": ["id", "email"]}), IDENTITY_BYTES).await {
-                Ok(answer) => identity_of(&answer, &self.request.email),
+                Ok(answer) => answer,
                 Err(stop) => return told(stop),
             };
-        let Some(identity) = identity else {
-            hold_all(NO_IDENTITY);
-            return Ok(());
-        };
         self.check()?;
         let mailbox = match self.one_call("Mailbox/get", arguments(&get(self.account(), None, &["id", "role"]))?, LIST_BYTES).await {
             Ok(answer) => filing_of(&answer),
@@ -515,7 +527,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 end = Err(stop);
                 break;
             }
-            let (outcome, stop) = self.send(send, &identity, &mailbox).await;
+            let (outcome, stop) = self.send(send, &identities, &mailbox).await;
             if let Some(outcome) = outcome {
                 sent = sent.saturating_add(usize::from(outcome == SendOutcome::Sent));
                 report(send.message, outcome);
@@ -544,7 +556,7 @@ impl<H: HttpExchange> Run<'_, H> {
     }
 
     /// One message: checked, uploaded, imported and submitted.
-    async fn send(&self, send: &SendUp, identity: &str, mailbox: &str) -> Fate {
+    async fn send(&self, send: &SendUp, identities: &Value, mailbox: &str) -> Fate {
         let Some(message) = send.mime.as_deref() else { return (Some(held(NOTHING)), None) };
         // A message to be Digitally signed that isn't goes nowhere (#30), whatever brought it here.
         if mailcraft_mime_model::signature_missing(message) {
@@ -559,6 +571,12 @@ impl<H: HttpExchange> Run<'_, H> {
             Ok(to) => to,
             Err(why) => return (Some(held(why)), None),
         };
+        let email = sender_of(message, &self.request.email);
+        if !is_address(email) {
+            return (Some(held(BAD_SENDER)), None);
+        }
+        let Some(identity) = identity_of(identities, email) else { return (Some(held(NO_IDENTITY)), None) };
+        let sender = Sender { identity: &identity, email };
         let octets = written(message);
         let limit = self.connection.client().limits().max_size_upload();
         if u64::try_from(octets.len()).unwrap_or(u64::MAX) > limit {
@@ -573,7 +591,7 @@ impl<H: HttpExchange> Run<'_, H> {
         if let Err(stop) = self.check() {
             return (None, Some(stop));
         }
-        let (outcome, stop, tidy) = self.submit(blob.as_str(), &octets, identity, mailbox, &to).await;
+        let (outcome, stop, tidy) = self.submit(blob.as_str(), &octets, sender, mailbox, &to).await;
         let tidied = match tidy {
             Some(tidy) if self.check().is_ok() => self.tidy(tidy).await,
             _ => None,
@@ -619,15 +637,14 @@ impl<H: HttpExchange> Run<'_, H> {
 
     /// Import the blob (of `octets`) and submit the email, in one request where the server takes two calls:
     /// what became of the message, why the sending ends here (if it does), and what is left to tidy up.
-    async fn submit(&self, blob: &str, octets: &[u8], identity: &str, mailbox: &str, to: &[String]) -> Step {
+    async fn submit(&self, blob: &str, octets: &[u8], sender: Sender<'_>, mailbox: &str, to: &[String]) -> Step {
         let account = self.account();
-        let from = self.request.email.as_str();
         let import = import_arguments(account, blob, mailbox);
         let failed = |error: BuildError| (None, Some(Stop::from(error)), None);
         if self.two_calls {
             let built = submission_request(SUBMIT_BYTES).and_then(|mut request| {
                 let import = request.add_call("Email/import", arguments(&import)?)?;
-                let submission = submission_arguments(account, &format!("#{EMAIL}"), identity, from, to, None);
+                let submission = submission_arguments(account, &format!("#{EMAIL}"), sender, to, None);
                 let submit = request.add_call("EmailSubmission/set", arguments(&submission)?)?;
                 Ok((request, import, submit))
             });
@@ -647,7 +664,7 @@ impl<H: HttpExchange> Run<'_, H> {
             // The server has the message already, and says the submission was not made for want of it.
             if let Some(copy) = existing_of(&imported).filter(|_| not_made(&submitted)) {
                 let refused = settled(&self.secrets, imported, submitted).outcome.unwrap_or_else(lost);
-                return self.submit_copy(&copy, blob, octets, identity, mailbox, to, refused).await;
+                return self.submit_copy(&copy, blob, octets, sender, mailbox, to, refused).await;
             }
             return self.concluded(imported, submitted, &rest, after.as_ref(), true, None);
         }
@@ -673,7 +690,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 _ => return (None, Some(Stop::Failed(unusable("the answer does not say what became of the message").into())), None),
             };
             return match copy {
-                Some(copy) => self.submit_copy(&copy, blob, octets, identity, mailbox, to, refused).await,
+                Some(copy) => self.submit_copy(&copy, blob, octets, sender, mailbox, to, refused).await,
                 None => (Some(refused), None, None),
             };
         };
@@ -682,7 +699,7 @@ impl<H: HttpExchange> Run<'_, H> {
         if let Err(stop) = self.check() {
             return (None, Some(stop), None);
         }
-        self.submit_email(&email, imported, identity, to, true, None).await
+        self.submit_email(&email, imported, sender, to, true, None).await
     }
 
     /// The server would not import the message because it has it already, as the email `copy`. When that
@@ -695,7 +712,16 @@ impl<H: HttpExchange> Run<'_, H> {
     /// left in the others, or moved into `mailbox` where the account lets an email lie in no more mailboxes
     /// than it lies in already ([`filing_for`]).
     #[allow(clippy::too_many_arguments)]
-    async fn submit_copy(&self, copy: &str, blob: &str, octets: &[u8], identity: &str, mailbox: &str, to: &[String], refused: SendOutcome) -> Step {
+    async fn submit_copy(
+        &self,
+        copy: &str,
+        blob: &str,
+        octets: &[u8],
+        sender: Sender<'_>,
+        mailbox: &str,
+        to: &[String],
+        refused: SendOutcome,
+    ) -> Step {
         if let Err(stop) = self.check() {
             return (None, Some(stop), None);
         }
@@ -725,7 +751,7 @@ impl<H: HttpExchange> Run<'_, H> {
         created.insert(EMAIL.to_string(), json!({"id": copy}));
         let mut imported = Map::new();
         imported.insert("created".to_string(), Value::Object(created));
-        self.submit_email(copy, Ok(imported), identity, to, false, filing.as_ref()).await
+        self.submit_email(copy, Ok(imported), sender, to, false, filing.as_ref()).await
     }
 
     /// Whether the blob `blob` holds `octets` and nothing else: downloaded (RFC 8620 §6.2), with no more
@@ -751,13 +777,13 @@ impl<H: HttpExchange> Run<'_, H> {
         &self,
         email: &str,
         imported: Result<Map<String, Value>, CallFailure>,
-        identity: &str,
+        sender: Sender<'_>,
         to: &[String],
         ours: bool,
         filing: Option<&Filing>,
     ) -> Step {
         let built = submission_request(SUBMIT_BYTES).and_then(|mut request| {
-            let submission = submission_arguments(self.account(), email, identity, self.request.email.as_str(), to, filing);
+            let submission = submission_arguments(self.account(), email, sender, to, filing);
             let call = request.add_call("EmailSubmission/set", arguments(&submission)?)?;
             Ok((request, call))
         });

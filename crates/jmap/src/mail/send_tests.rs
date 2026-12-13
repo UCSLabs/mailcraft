@@ -18,9 +18,9 @@ use super::changes_tests::{
     run_fake, run_over, run_stand_in, run_unchecked, sent_of, session_reply, status_reply,
 };
 use super::send::{
-    BAD_RECIPIENT, BAD_SENDER, Filing, MAX_RECIPIENTS, NO_IDENTITY, NO_MAILBOX, NO_RECIPIENTS, NO_SUBMISSION, NOT_SIGNED, NOTHING, Settled,
-    TOO_LARGE, TOO_MANY, blob_of_size, existing_of, filing_for, filing_of, identity_of, is_address, not_made, recipients, same_octets, settled,
-    written,
+    BAD_RECIPIENT, BAD_SENDER, BAD_SENDER_ACCOUNT, Filing, MAX_RECIPIENTS, NO_IDENTITY, NO_MAILBOX, NO_RECIPIENTS, NO_SUBMISSION, NOT_SIGNED,
+    NOTHING, Settled, TOO_LARGE, TOO_MANY, blob_of_size, existing_of, filing_for, filing_of, identity_of, is_address, not_made, recipients,
+    same_octets, settled, written,
 };
 use super::*;
 use crate::connection::tests::any_json;
@@ -204,6 +204,28 @@ fn a_message_is_uploaded_imported_into_sent_and_submitted_with_its_envelope_in_o
     assert_eq!(request["using"], json!([CORE, MAIL, SUBMISSION]));
     let identities: Value = serde_json::from_slice(sent[1].body()).unwrap();
     assert_eq!(identities["using"], json!([CORE, MAIL, SUBMISSION]));
+}
+
+#[test]
+fn each_message_goes_as_the_identity_of_its_from_and_one_the_server_does_not_list_is_held() {
+    let (stand_in, _) = world();
+    let work = stand_in.with(|d| d.identity("ada@work.example"));
+    let from = |email: &str| Message { from: Address::new("Ada", email), ..message(&["bob@example.org"], &[], &[]) };
+    let none = Message { from: Address::default(), ..message(&["bob@example.org"], &[], &[]) };
+    let sends = vec![outbox(41, from("Ada@Work.example")), outbox(42, from("eve@example.net")), outbox(43, none), simple(44)];
+    let pieces = send(&stand_in, sends);
+    assert_eq!(sent_of(&pieces), [is(41, SendOutcome::Sent), is(42, held(NO_IDENTITY)), is(43, SendOutcome::Sent), is(44, SendOutcome::Sent)]);
+    let went: Vec<(String, String)> = stand_in.with(|d| d.submitted.iter().map(|s| (s.identity.clone(), s.mail_from.clone())).collect());
+    let own = stand_in.with(|d| d.submitted[1].identity.clone());
+    assert_ne!(own, work);
+    // The envelope says the From as it was written; a message without one goes as the account.
+    assert_eq!(went, [(work, "Ada@Work.example".into()), (own.clone(), ME.into()), (own, ME.into())]);
+    assert_eq!(uploads(&stand_in), 3, "the message no identity is listed for is not uploaded");
+
+    // A From that is no address is held, though the account's own is one.
+    let pieces = send(&stand_in, vec![outbox(45, from("ada@work.example\r\nRCPT TO:<eve@example.net>"))]);
+    assert_eq!(sent_of(&pieces), [is(45, held(BAD_SENDER))]);
+    assert_eq!(uploads(&stand_in), 3);
 }
 
 #[test]
@@ -738,7 +760,7 @@ fn an_address_that_could_end_a_line_or_begin_another_is_no_recipient_and_the_mes
     let mut request = JmapMailRequest { sends: vec![simple(41)], ..asks(FAKE_SESSION) };
     request.email = "ada@example.org\r\nMAIL FROM:<eve@example.org>".into();
     let pieces = run_unchecked(fake.clone(), FAKE_TOKEN, &request, &AtomicBool::new(false));
-    assert_eq!(sent_of(&pieces), [is(41, held(BAD_SENDER))]);
+    assert_eq!(sent_of(&pieces), [is(41, held(BAD_SENDER_ACCOUNT))]);
     assert!(fake.uploads().is_empty() && fake.args_of("Identity/get").is_empty());
 }
 
