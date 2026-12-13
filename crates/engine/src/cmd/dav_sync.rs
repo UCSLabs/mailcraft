@@ -412,12 +412,11 @@ fn series_patched(
         (true, Some((fresh, changed, later))) => mailcraft_ical::Instance::Patch { fresh, changed: changed.clone(), later: *later },
         (true, None) => mailcraft_ical::Instance::Keep,
     };
-    // (Named as the server has the series: as it was before this change.)
-    let was = change.base.as_deref().unwrap_or(event);
+    // (Named as the series goes up with them: moved here before, the server has it so after.)
     let mut added: Vec<(String, String)> = Vec::new();
     for (rid, e) in here.iter().filter(|(rid, _)| !theirs.contains_key(*rid)) {
         let day = super::remote::changed_day_of(e)?;
-        let line = rid_line(raw, was, day, &offset_at)?;
+        let line = rid_line(raw, event, day, &offset_at)?;
         if !line.ends_with(&format!(":{rid}")) {
             return None;
         }

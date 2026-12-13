@@ -573,3 +573,35 @@ fn a_series_deleted_with_others_goes_with_its_changed_days() {
     assert!(s.mailbox.event_changes.iter().all(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete), "{:?}", s.mailbox.event_changes);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_day_change_waits_when_its_series_is_renamed_and_renamed_back() {
+    let (mut s, id, series, dir) = kept("rename-back", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.edit", &json!({"id": moved, "title": "Später anders"})).unwrap();
+    s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
+    s.run("calendar.edit", &json!({"id": series, "title": "Jour fixe"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "the day's change still waits");
+    assert!(up[0].body.contains("SUMMARY:Später anders"), "{}", up[0].body);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_day_changed_after_its_series_was_moved_is_named_by_the_series_as_it_goes() {
+    let (mut s, id, series, dir) = kept("moved-then-day", &weekly());
+    let before = s.mailbox.event(series).unwrap().clone();
+    let (start, end) = (before.start.add_minutes(60), before.end.add_minutes(60));
+    s.run("calendar.edit", &json!({"id": series, "start": start.iso(), "end": end.iso()})).unwrap();
+    s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-23", "title": "Nur heute"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    for kept in ["DTSTART;TZID=Europe/Berlin:20261102T100000", "RECURRENCE-ID;TZID=Europe/Berlin:20261123T100000", "SUMMARY:Nur heute"] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    assert!(!body.contains("RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000"), "{body}");
+    read_back(&mut s, id, &body);
+    assert_eq!(changed_days(&s, id).len(), 1, "the day is there once");
+    let _ = std::fs::remove_dir_all(dir);
+}
