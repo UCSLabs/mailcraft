@@ -18,7 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 const TOKENS: &str = r#"{"token_type":"Bearer","scope":"mail.read mail.send","expires_in":3599,"ext_expires_in":3599,"access_token":"acc-ess.tok_en","refresh_token":"re-fresh.tok_en"}"#;
 
 /// Who the tests' identity tokens are checked against: Microsoft, for [`oauth`]'s client.
-const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1" };
+const MS: Expected<'static> = Expected { provider: OAuthProvider::Microsoft, client_id: "client-1", issuer: "" };
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), tenant: String::new(), ..Default::default() }
@@ -1329,7 +1329,7 @@ fn how_long_a_token_lasts() {
     };
     assert_eq!(
         lasting(r#","expires_in":3599"#),
-        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, ..Default::default() }
+        Tokens { access: "acc-ess".into(), refresh: "kept".into(), expires_at: 4_599, issued_at: 1_000, ..Default::default() }
     );
     assert_eq!(lasting(r#","expires_in":" 3600 ""#).expires_at, 4_600);
     assert_eq!(lasting(r#","expires_in":90.9"#).expires_at, 1_090);
@@ -1337,13 +1337,23 @@ fn how_long_a_token_lasts() {
     for unsaid in ["", r#","expires_in":null"#, r#","expires_in":"soon""#, r#","expires_in":[3600]"#] {
         assert_eq!(lasting(unsaid).expires_at, 1_000 + DEFAULT_LIFETIME, "{unsaid}");
     }
-    // Already over, and longer than any token lasts.
+    // Said to have no life at all: a minute, so that it is used as it comes rather than renewed
+    // again and again before anything is done with it. A short life it does have is the life it
+    // has, never more (#1844 review).
     for over in [r#","expires_in":0"#, r#","expires_in":-5"#, r#","expires_in":"-99999999999999""#, r#","expires_in":-1e300"#] {
-        assert_eq!(lasting(over).expires_at, 1_000, "{over}");
+        assert_eq!(lasting(over).expires_at, 1_000 + MIN_LIFETIME, "{over}");
+        assert!(lasting(over).fresh(1_000), "used as it comes: {over}");
     }
+    let short = lasting(r#","expires_in":30"#);
+    assert_eq!(short.expires_at, 1_030);
+    assert!(short.fresh(1_000) && !short.fresh(1_030), "fresh as it comes, never past its end");
     for forever in [r#","expires_in":99999999999"#, r#","expires_in":1e300"#, r#","expires_in":18446744073709551615"#] {
         assert_eq!(lasting(forever).expires_at, 1_000 + MAX_LIFETIME, "{forever}");
     }
+    // Never believed for more than a day after it was issued, whatever the server says (#2633).
+    assert_eq!(MAX_LIFETIME, 86_400);
+    assert_eq!(lasting(r#","expires_in":100000"#).expires_at, 1_000 + 86_400);
+    assert_eq!(lasting(r#","expires_in":86400"#).expires_at, 1_000 + 86_400);
     // A clock at the end of time doesn't wrap around.
     let answer = Answer { status: 200, body: br#"{"access_token":"acc-ess","expires_in":3600}"#.to_vec() };
     assert_eq!(tokens_from(&answer, "", MS, i64::MAX, &[]).unwrap().expires_at, i64::MAX);

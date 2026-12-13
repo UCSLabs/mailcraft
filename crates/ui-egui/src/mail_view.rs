@@ -149,13 +149,15 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         }
     } else {
         let max = (ui.available_width() - 260.0).max(260.0);
+        restore_pane_width(ui, "message_list", app.ui.list_width.min(max));
         let shown = egui::Panel::left("message_list")
             .default_size(app.ui.list_width.min(max))
             .size_range(240.0..=max)
             .resizable(true)
             .frame(frame)
             .show(ui, |ui| list(app, ui));
-        app.ui.list_width = shown.response.rect.width();
+        app.hit.add("messageList", 0, shown.response.rect);
+        keep_pane_width(ui, "message_list", &mut app.ui.list_width, shown.response.rect.width());
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
         if composing {
@@ -174,6 +176,30 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             let _ = app.run("mail.editDraft", json!({}));
         }
     }
+}
+
+/// Before a left pane is shown: if the window has squeezed it narrower than the width the owner
+/// chose (`kept`), forget egui's own memory of its width, so the pane starts again from `kept`
+/// (limited for drawing by its range and the room there is) and grows back with the window.
+pub(crate) fn restore_pane_width(ui: &Ui, panel: &'static str, kept: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let dragging = ui.ctx().read_response(id.with("__resize")).is_some_and(|r| r.dragged());
+    let drawn = ui.data(|d| d.get_temp::<f32>(id.with("__drawn")));
+    if !dragging && drawn.is_some_and(|w| (w - kept).abs() > 0.5) {
+        ui.data_mut(|d| d.remove::<egui::containers::panel::PanelState>(id));
+    }
+}
+
+/// After a left pane is shown, `drawn` wide: only the owner's resize (a drag, its last frame
+/// included, or assistive technology) changes the width kept; a window too small for it draws the
+/// pane narrower, and that isn't kept.
+pub(crate) fn keep_pane_width(ui: &Ui, panel: &'static str, kept: &mut f32, drawn: f32) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(panel));
+    let resize = id.with("__resize");
+    if ui.ctx().read_response(resize).is_some_and(|r| r.dragged() || r.drag_stopped()) || splitter_asked(ui, resize) {
+        *kept = drawn;
+    }
+    ui.data_mut(|d| d.insert_temp(id.with("__drawn"), drawn));
 }
 
 /// Whether assistive technology asked the splitter `id` this frame to move (AccessKit's Increment,
@@ -948,6 +974,21 @@ type PreviewOf = (std::sync::Weak<Message>, usize);
 /// Most previews kept: a few screens of rows.
 const MAX_PREVIEWS: usize = 512;
 
+/// What is remembered of the words of messages that are gone, or that `gone` says are, is let go of.
+pub(crate) fn forget_previews(ctx: &egui::Context, gone: impl Fn(&Message) -> bool) {
+    ctx.data_mut(|data| {
+        let kept = data.get_temp_mut_or_default::<Previews>(egui::Id::unique("message_list_previews"));
+        kept.lines.retain(|_, ((of, _), _)| of.upgrade().is_some_and(|m| !gone(&m)));
+    });
+}
+
+/// The line remembered for message `id`.
+#[cfg(test)]
+pub(crate) fn remembered_preview(ctx: &egui::Context, id: Id) -> Option<String> {
+    let kept = ctx.data(|data| data.get_temp::<Previews>(egui::Id::unique("message_list_previews")))?;
+    kept.lines.get(&id).map(|(_, line)| line.to_string())
+}
+
 /// The first words of `m` for its row, as `make` makes them ([`mailcraft_engine::list::row_preview`],
 /// which reads a body kept on disk), remembered.
 fn preview(ui: &Ui, m: &Arc<Message>, max_chars: usize, make: impl FnOnce(&Message, usize) -> String) -> Arc<str> {
@@ -1110,7 +1151,13 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // With tighter spacing a row's lines move up by half of what it gave up (`view.density`), and
     // in a dense look by half of what that takes too.
     let lines = if one { 0 } else { app.session.prefs.preview_lines.min(3) };
-    let said = (lines > 0).then(|| preview(ui, &m, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
+    let opened = app.session.row_view(&m);
+    if opened.is_some() {
+        // (Its line and its paperclip are of an Encrypted message: see `issue_screenshots`.)
+        app.decrypted_drawn = Some(app.epoch);
+    }
+    let words_of = opened.as_ref().unwrap_or(&m);
+    let said = (lines > 0).then(|| preview(ui, words_of, usize::from(lines) * 200, |m, n| mailcraft_engine::list::row_preview(&app.session, m, n)));
     // A message with nothing to preview (one not downloaded yet) has its two lines in the middle
     // of its row, not at the top with the preview's room left blank under them: that blank looked
     // like the gap between messages and put the next sender with this subject (#1657).
@@ -1479,7 +1526,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         marker(seal, t.icon);
     }
     // A meeting that came by mail wears its mark; its calendar part is not one of its files.
-    let (meeting, files) = crate::reading::list_marks(&m);
+    let (meeting, files) = crate::reading::row_marks(&app.session, &m);
     if let Some(meeting) = meeting {
         marker(meeting, t.icon);
     }
@@ -1768,6 +1815,8 @@ mod list_height_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod overlay_scroll_tests;
+#[cfg(test)]
+mod pane_width_tests;
 #[cfg(test)]
 mod readability_tests;
 #[cfg(test)]
