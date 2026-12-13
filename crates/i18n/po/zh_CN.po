@@ -265,20 +265,20 @@ msgstr "* 统计大小不包含此处大小未知的邮件：这些邮件在此�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ action"
-msgstr "+ 操作"
+msgid "+ Add a condition"
+msgstr "+ 添加条件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ condition"
-msgstr "+ 条件"
+msgid "+ Add an action"
+msgstr "+ 添加操作"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ exception"
-msgstr "+ 例外"
+msgid "+ Add an exception"
+msgstr "+ 添加例外"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -781,6 +781,12 @@ msgid "A message to somebody who has no Public key goes as it is, and the window
 msgstr "发给没有公钥的人的邮件会原样发出，窗口会在发送前提示。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new rule is for one account: choose it in Rules for"
+msgstr "新规则只适用于一个账户：请在“规则适用于”中选择"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
@@ -861,6 +867,18 @@ msgstr "报告保存在邮箱文件旁边。"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule for every account can't be changed here: make a new rule for one account instead"
+msgstr "此处无法更改适用于所有账户的规则：请改为单个账户新建规则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "保存在此计算机上的规则不转发邮件：只有服务器才转发"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "规则需要一个名称和要查找的内容。"
 
@@ -869,6 +887,48 @@ msgstr "规则需要一个名称和要查找的内容。"
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "规则需要执行某项操作：一个动作或一条桌面通知。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule still to go to the server stands after those there: it can be moved once it is there"
+msgstr "尚未发送到服务器的规则排在服务器上已有的规则之后：到达服务器后才能移动"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行本计算机的规则，最后运行“所有账户”的规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行服务器的规则，再运行本计算机的规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "规则告诉 MailCraft 如何处理到达的邮件。规则从上到下依次运行：先运行这些规则，再运行“所有账户”的规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "转发邮件的规则保存在服务器上，而服务器无法保存这条规则：{why}。去掉这一部分即可保存规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "转发邮件的规则保存在服务器上：只有服务器才转发邮件"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1124,8 +1184,8 @@ msgstr "账户签名"
 msgid "Accounts"
 msgstr "账户"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Actions"
 msgstr "操作"
@@ -1634,7 +1694,7 @@ msgid "All Sent Items"
 msgstr "所有已发送邮件"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/widgets.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "All accounts"
 msgstr "所有账户"
@@ -1678,8 +1738,8 @@ msgstr "全部"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "All the conditions must hold"
-msgstr "所有条件必须成立"
+msgid "All of them must hold"
+msgstr "必须全部满足"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/forms.rs
@@ -1752,6 +1812,12 @@ msgstr "已添加"
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "已在您的通讯录中"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Also"
+msgstr "另外"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2042,6 +2108,12 @@ msgstr "请在日历中回复邀请。此账户无法向组织者发送邮件。
 #, fuzzy
 msgid "Answer the invitation. You are asked whether to tell the organizer."
 msgstr "回复邀请，系统会询问是否通知组织者。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Any one of them leaves the message alone"
+msgstr "满足其中任意一项时，不处理该邮件"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2927,6 +2999,18 @@ msgstr "返回邮件"
 #, fuzzy
 msgid "Back to account settings"
 msgstr "返回账户设置"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: the rule isn't changed"
+msgstr "返回规则列表：规则未更改"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: this rule isn't made"
+msgstr "返回规则列表：不创建此规则"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -4409,6 +4493,12 @@ msgstr "于 {date} 完成"
 msgid "Completed."
 msgstr "已完成。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Conditions"
+msgstr "条件"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -5363,8 +5453,8 @@ msgstr "永久删除"
 msgid "Delete Recurring Item"
 msgstr "删除重复项目"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete Rule"
 msgstr "删除规则"
@@ -5446,12 +5536,6 @@ msgstr "删除此事件？"
 #, fuzzy
 msgid "Delete this key from this computer"
 msgstr "从这台计算机上删除此密钥"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Delete this rule"
-msgstr "删除这条规则"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -5704,12 +5788,6 @@ msgstr "显示名称"
 #, fuzzy
 msgid "Distribution list"
 msgstr "通讯组列表"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Do"
-msgstr "执行"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6284,12 +6362,6 @@ msgstr "将签名编辑为文本"
 msgid "Edit task"
 msgstr "编辑任务"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Edit this rule"
-msgstr "编辑此规则"
-
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -6677,6 +6749,12 @@ msgstr "界面中的每项操作都是一条命令：共 {commands} 条，覆盖
 #, fuzzy
 msgid "Except if"
 msgstr "除非"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Exceptions"
+msgstr "例外"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -7435,6 +7513,24 @@ msgstr "转发此日程…"
 #, fuzzy
 msgid "Forward as Attachment"
 msgstr "作为附件转发"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "作为附件转发给"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "转发给"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "“转发给”、“作为附件转发给”和“重定向到”只接受带完整地址的人员，总共最多 10 人。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8287,6 +8383,12 @@ msgstr "隐藏此日历"
 #, fuzzy
 msgid "Hide this message's warning again"
 msgstr "再次隐藏此邮件的警告"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Hide what this rule does"
+msgstr "隐藏此规则的作用"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
@@ -9162,6 +9264,12 @@ msgstr "下次发送/接收时，此项目会作为 iCalendar 文件附在发件
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "获得更改服务器规则的权限后，规则将发送到服务器（文件 › 信息 › 再次询问）；在此之前不会运行：只有服务器才转发邮件。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "获得更改服务器规则的权限后，规则将发送到服务器（文件 › 信息 › 再次询问）；在此之前，只在 MailCraft 打开时于此计算机运行。"
 
@@ -9188,6 +9296,18 @@ msgstr "这是标识符，不是秘密。MailCraft 将其保存在设置中（�
 #, fuzzy
 msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "它使用 bzip2 压缩，MailCraft 暂时还无法打开。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "待 MailCraft 获准更改服务器规则后（文件 › 信息 › 再次询问），它也会从 {address} 的服务器上删除。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "它也会从 {address} 的服务器上删除。"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -9371,6 +9491,12 @@ msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "其 {n} 条本地规则也会一并删除；服务器上的规则仍保留。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "其服务器在新邮件到达时转发：“立即运行规则”会跳过此规则"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Its subject: “{subject}”. Its text: “{body}”."
@@ -9520,8 +9646,8 @@ msgstr "将邮件保持在此设备的限额内"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "关闭窗口后，MailCraft 会继续运行以收取邮件和提醒。点击时钟旁边的图标可再次显示，或从图标菜单中选择“退出”。如果没有系统托盘，关闭窗口将退出 MailCraft。"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "在服务器上保留规则"
@@ -9603,12 +9729,6 @@ msgstr "保留这个"
 #, fuzzy
 msgid "Keep this person in"
 msgstr "将此联系人保存在"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "选择账户，将此规则保留在其服务器上。无论 MailCraft 是否打开，规则都会在服务器上处理该账户的邮件"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10360,12 +10480,6 @@ msgstr "手机上的邮件"
 msgid "Mail only"
 msgstr "仅限邮件"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Mail that any one exception holds for is left alone"
-msgstr "符合任一例外的邮件不受影响"
-
 #. command label, interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10457,6 +10571,12 @@ msgid "MailCraft can't open {name} because of its file type."
 msgstr "由于文件类型的原因，MailCraft 无法打开 {name}。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't run a rule with parts it can't show"
+msgstr "MailCraft 无法运行包含其无法显示部分的规则"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
@@ -10534,8 +10654,8 @@ msgstr "MailCraft 尚不支持 POP。请改用服务提供商的 IMAP 服务器�
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
 msgstr "MailCraft 已在此计算机上忘记 {address} 的登录。Microsoft 会保留它直到过期；如需立即结束，请在 Microsoft 的页面上移除 MailCraft 的访问权限。"
 
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
 msgstr "MailCraft 尚未从服务器读取此规则：请在下次发送/接收后再更改"
@@ -11537,6 +11657,18 @@ msgid "More commands"
 msgstr "更多命令"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for the rule {name}"
+msgstr "规则 {name} 的更多操作"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for this rule"
+msgstr "此规则的更多操作"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -11695,6 +11827,18 @@ msgstr "仅移动约会"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "将邮件移至文件夹以打开或保存其附件"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "将规则 {name} 下移，使其稍后执行"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "将规则 {name} 上移，使其提前执行"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -12778,6 +12922,12 @@ msgstr "{scope} 中没有结果"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "No rule here has that name."
+msgstr "这里没有该名称的规则。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "No rules yet. A rule files, flags or deletes mail as it arrives."
 msgstr "尚无规则。规则会在邮件到达时将其移入文件夹、标记或删除。"
 
@@ -13188,6 +13338,24 @@ msgstr "不在 Outlook 的列表中：为邮件、日程和待办事项设置此
 #, fuzzy
 msgid "Not read yet."
 msgstr "尚未读取。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "尚未运行：只有服务器才转发邮件，而服务器还没有此规则（{why}）"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "未运行：只有服务器才转发邮件，而服务器没有此规则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "未运行：服务器未接受此规则（{why}），而只有服务器才转发邮件"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -13770,6 +13938,12 @@ msgstr "线上会议"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "目前手机上只能使用 Microsoft 账户登录。"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "只有 Microsoft 账户的服务器才按规则转发邮件，而 MailCraft 将此账户的规则保存在此计算机上"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15603,6 +15777,12 @@ msgstr "红色类别"
 msgid "Redirect port"
 msgstr "重定向端口"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "重定向到"
+
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -16513,6 +16693,12 @@ msgid "Rules for"
 msgstr "规则适用于"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "来自规则尚不区分账户时的规则。它们对每个账户的邮件运行，在该账户自己的规则之后。"
+
+#. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
 msgid "Rules: Microsoft no longer takes the sign-in"
@@ -16566,6 +16752,12 @@ msgstr "规则：使用当前登录信息无法读取服务器上的规则"
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "规则：等待您的许可，以便将规则保存在服务器上"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run Rule Now"
+msgstr "立即运行规则"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16603,8 +16795,26 @@ msgstr "对 {folder} 运行所有已启用的规则"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "在邮件到达时运行规则 {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "对 {folder} 运行“所有账户”中已启用的规则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "在邮件到达时运行此规则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run this rule over {folder}"
+msgstr "对 {folder} 运行此规则"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -17162,6 +17372,12 @@ msgstr "搜索邮件（可尝试 from:、has:attachment、is:unread）"
 #, fuzzy
 msgid "Search people"
 msgstr "搜索联系人"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Search rules by name"
+msgstr "按名称搜索规则"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -18481,6 +18697,12 @@ msgstr "显示用户名、显示名称或真实姓名"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "在月视图和日期导航器中显示周数"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Show what this rule does"
+msgstr "显示此规则的作用"
+
 #. command label, interface, ribbon
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -19532,6 +19754,12 @@ msgstr "向右滑动"
 #, fuzzy
 msgid "Switch"
 msgstr "切换"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Switch the rule on to run it"
+msgstr "启用该规则后才能运行"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21522,12 +21750,24 @@ msgstr "报告服务暂时不可用。请稍后重试，或在 GitHub 上提交�
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "MailCraft 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "规则“{name}”将被删除。"
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
 msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
 msgstr[0] "规则“{rule}”无法移动 {n} 封邮件。原因：{why}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
+msgstr "规则页面无法完整显示此规则：它同时查找多个类别，或查找含分号的词语"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -22342,8 +22582,20 @@ msgstr "主题"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Then"
+msgstr "则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Then run it over the mail already in {folder}"
 msgstr "然后对 {folder} 中已有的邮件运行该规则"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "没有可运行规则的收件箱"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -24851,6 +25103,18 @@ msgstr "上一次“发送/接收”的结果：未获取到新内容"
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "要求受邀人做什么由组织者决定。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule does to the message"
+msgstr "规则对邮件执行的操作"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "规则 {name} 的作用"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -24952,7 +25216,7 @@ msgid "What's new and how to get it:"
 msgstr "新功能及获取方式："
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "时间"
@@ -25665,6 +25929,12 @@ msgstr "您的组织只允许管理员批准新程序，目前尚未批准 MailC
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "您的组织只允许管理员批准新程序。您的账户或密码没有问题，也无需在此等待。"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "您的组织可能不允许将邮件转发到组织外部。这时服务器不会转发，收到未送达通知的是发件人，而不是您。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26118,8 +26388,20 @@ msgstr "规则无法将邮件移至或复制到发件箱：这会发送邮件"
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "适用于所有账户的规则不转发邮件：只有账户的服务器才转发"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "规则适用于账户自己的邮件，不适用于共享邮箱的邮件"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's"
+msgstr "规则适用于账户自己的邮件，不适用于在线存档"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -26132,6 +26414,18 @@ msgstr "一个账户的规则不能放到另一个账户的服务器上"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "规则仍适用于其所属帐户的邮件：请为其他帐户新建规则"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "转发邮件的规则保存在其账户的服务器上，而服务器无法保存这条规则：{why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "转发邮件的规则保存在其账户的服务器上：只有服务器才转发邮件"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -26737,6 +27031,24 @@ msgstr "文件夹嵌套层级过深"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "for the mail of {account}"
+msgstr "用于 {account} 的邮件"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "作为附件转发给 {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "转发给 {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "发件人包含 {words}"
 
@@ -26937,6 +27249,12 @@ msgstr "无法删除"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "它会永久删除"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "它以同一种方式转发或重定向邮件两次，而服务器每种方式只接受一个人员列表"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27658,6 +27976,12 @@ msgstr "每一个的"
 msgid "on"
 msgstr "上"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "只有 Microsoft 账户的服务器才按规则转发邮件，而 MailCraft 将此账户的规则保存在此计算机上"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -27838,6 +28162,12 @@ msgstr "收件人包含 {words}"
 msgid "recipient's address contains {words}"
 msgstr "收件人地址包含 {words}"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "重定向到 {people}"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -27849,6 +28179,13 @@ msgstr "回复最多可发送到 {n} 个地址"
 #, fuzzy
 msgid "revocation"
 msgstr "吊销"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "rule"
+msgid "When"
+msgstr "当"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -28051,6 +28388,12 @@ msgstr "部分密送收件人已收到此邮件的副本，因此不能重新编
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org 或 @example.org"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "stop processing more rules"
+msgstr "停止处理更多规则"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29227,12 +29570,6 @@ msgstr "服务器未按 IMAP 协议发送问候响应"
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "服务器未接受该请求（{why}）"
-
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
-#, fuzzy
-msgid "the server doesn't let the rule next to it be moved"
-msgstr "服务器不允许移动它旁边的规则"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -32356,6 +32693,12 @@ msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it s
 msgstr "{why}，因此无法保存登录信息：MailCraft 每次启动时都会再次询问。"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}。去掉转发即可保存规则。"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{why}. {n} changes made in it here wait on this computer."
@@ -32463,6 +32806,46 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "+ action"
+#~ msgstr "+ 操作"
+
+#, fuzzy
+#~ msgid "+ condition"
+#~ msgstr "+ 条件"
+
+#, fuzzy
+#~ msgid "+ exception"
+#~ msgstr "+ 例外"
+
+#, fuzzy
+#~ msgid "All the conditions must hold"
+#~ msgstr "所有条件必须成立"
+
+#, fuzzy
+#~ msgid "Delete this rule"
+#~ msgstr "删除这条规则"
+
+#, fuzzy
+#~ msgid "Do"
+#~ msgstr "执行"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "编辑此规则"
+
+#, fuzzy
+#~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
+#~ msgstr "选择账户，将此规则保留在其服务器上。无论 MailCraft 是否打开，规则都会在服务器上处理该账户的邮件"
+
+#, fuzzy
+#~ msgid "Mail that any one exception holds for is left alone"
+#~ msgstr "符合任一例外的邮件不受影响"
+
+#, fuzzy
+#~ msgid "the server doesn't let the rule next to it be moved"
+#~ msgstr "服务器不允许移动它旁边的规则"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

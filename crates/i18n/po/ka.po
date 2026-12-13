@@ -265,20 +265,20 @@ msgstr "* ზომებში არ შედის წერილები,
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ action"
-msgstr "+ მოქმედება"
+msgid "+ Add a condition"
+msgstr "+ პირობის დამატება"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ condition"
-msgstr "+ პირობა"
+msgid "+ Add an action"
+msgstr "+ მოქმედების დამატება"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ exception"
-msgstr "+ გამონაკლისი"
+msgid "+ Add an exception"
+msgstr "+ გამონაკლისის დამატება"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -783,6 +783,12 @@ msgid "A message to somebody who has no Public key goes as it is, and the window
 msgstr "შეტყობინება ადამიანს, რომელსაც საჯარო გასაღები არ აქვს, უცვლელად გაიგზავნება და ფანჯარა ამას გაგზავნამდე შეგატყობინებთ."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new rule is for one account: choose it in Rules for"
+msgstr "ახალი წესი ერთი ანგარიშისთვისაა: აირჩიეთ ის ველში „წესები ანგარიშისთვის“"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
@@ -863,6 +869,18 @@ msgstr "მოხსენება თქვენი საფოსტო ყ
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule for every account can't be changed here: make a new rule for one account instead"
+msgstr "ყველა ანგარიშის წესის აქ შეცვლა შეუძლებელია: სანაცვლოდ შექმენით ახალი წესი ერთი ანგარიშისთვის"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "ამ კომპიუტერზე შენახული წესი ფოსტას არ გადაამისამართებს: ამას მხოლოდ სერვერი აკეთებს"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "წესს სჭირდება სახელი და საძიებელი რამ."
 
@@ -871,6 +889,48 @@ msgstr "წესს სჭირდება სახელი და სა�
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "წესმა რამე უნდა გააკეთოს: შეასრულოს ქმედება ან აჩვენოს სამუშაო მაგიდის შეტყობინება."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule still to go to the server stands after those there: it can be moved once it is there"
+msgstr "წესი, რომელიც ჯერ სერვერზე უნდა გაიგზავნოს, იქ არსებული წესების შემდეგ დგას: მისი გადაადგილება შესაძლებელია, როცა იქ იქნება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ ამ კომპიუტერის წესები, შემდეგ „ყველა ანგარიშის“ წესები."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ სერვერის წესები, შემდეგ ამ კომპიუტერის წესები."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "წესი MailCraft-ს ეუბნება, რა გააკეთოს შემოსულ ფოსტასთან. წესები ზემოდან ქვემოთ სრულდება: ჯერ ეს წესები, შემდეგ „ყველა ანგარიშის“ წესები."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "ფოსტის გადამგზავნი წესი სერვერზე ინახება, რომელსაც ამის შენახვა არ შეუძლია: {why}. წესის შესანახად ეს ნაწილი გამოტოვეთ."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "ფოსტის გადამგზავნი წესი სერვერზე ინახება: ფოსტას მხოლოდ სერვერი გადააგზავნის"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1126,8 +1186,8 @@ msgstr "ანგარიშის ხელმოწერა"
 msgid "Accounts"
 msgstr "ანგარიშები"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Actions"
 msgstr "მოქმედებები"
@@ -1639,7 +1699,7 @@ msgid "All Sent Items"
 msgstr "ყველა გაგზავნილი"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/widgets.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "All accounts"
 msgstr "ყველა ანგარიში"
@@ -1683,8 +1743,8 @@ msgstr "ყველა მათგანი"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "All the conditions must hold"
-msgstr "ყველა პირობა უნდა სრულდებოდეს"
+msgid "All of them must hold"
+msgstr "ყველა უნდა სრულდებოდეს"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/forms.rs
@@ -1757,6 +1817,12 @@ msgstr "უკვე დამატებულია"
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "უკვე თქვენს კონტაქტებშია"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Also"
+msgstr "ასევე"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2049,6 +2115,12 @@ msgstr "უპასუხეთ მოწვევას თქვენს კ
 #, fuzzy
 msgid "Answer the invitation. You are asked whether to tell the organizer."
 msgstr "უპასუხეთ მოწვევას. გკითხავთ, ეცნობოს თუ არა ორგანიზატორს."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Any one of them leaves the message alone"
+msgstr "თუ რომელიმე მათგანი სრულდება, შეტყობინება ხელუხლებელი რჩება"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2935,6 +3007,18 @@ msgstr "წერილზე დაბრუნება"
 #, fuzzy
 msgid "Back to account settings"
 msgstr "ანგარიშის პარამეტრებზე დაბრუნება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: the rule isn't changed"
+msgstr "წესებზე დაბრუნება: წესი არ შეიცვლება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: this rule isn't made"
+msgstr "წესებზე დაბრუნება: ეს წესი არ შეიქმნება"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -4417,6 +4501,12 @@ msgstr "დასრულდა {date}"
 msgid "Completed."
 msgstr "დასრულებულია."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Conditions"
+msgstr "პირობები"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -5371,8 +5461,8 @@ msgstr "სამუდამოდ წაშლა"
 msgid "Delete Recurring Item"
 msgstr "განმეორებადი ელემენტის წაშლა"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete Rule"
 msgstr "წესის წაშლა"
@@ -5454,12 +5544,6 @@ msgstr "წაიშალოს ეს ღონისძიება?"
 #, fuzzy
 msgid "Delete this key from this computer"
 msgstr "ამ გასაღების წაშლა ამ კომპიუტერიდან"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Delete this rule"
-msgstr "ამ წესის წაშლა"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -5712,12 +5796,6 @@ msgstr "საჩვენებელი სახელი"
 #, fuzzy
 msgid "Distribution list"
 msgstr "გაგზავნის სია"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Do"
-msgstr "შესრულდეს"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6293,12 +6371,6 @@ msgstr "ხელმოწერის რედაქტირება ტე�
 msgid "Edit task"
 msgstr "დავალების რედაქტირება"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Edit this rule"
-msgstr "ამ წესის რედაქტირება"
-
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -6694,6 +6766,12 @@ msgstr "ინტერფეისის ყველა მოქმედე�
 #, fuzzy
 msgid "Except if"
 msgstr "გარდა იმ შემთხვევისა, თუ"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Exceptions"
+msgstr "გამონაკლისები"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -7454,6 +7532,24 @@ msgstr "მხოლოდ ამ დღის გადაგზავნა…
 #, fuzzy
 msgid "Forward as Attachment"
 msgstr "დანართად გადაგზავნა"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "გადაგზავნა დანართად ადრესატს"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "გადაგზავნა ადრესატს"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "გადაგზავნა ადრესატს, გადაგზავნა დანართად ადრესატს და გადამისამართება ადრესატს იღებს ადამიანებს სრული მისამართებით, სულ არაუმეტეს 10-ისა."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8310,6 +8406,12 @@ msgstr "ამ კალენდრის დამალვა"
 #, fuzzy
 msgid "Hide this message's warning again"
 msgstr "ამ წერილის გაფრთხილების ხელახლა დამალვა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Hide what this rule does"
+msgstr "იმის დამალვა, თუ რას აკეთებს ეს წესი"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
@@ -9186,6 +9288,12 @@ msgstr "ის გაიგზავნება წერილად „გა
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "ის სერვერზე გადავა, როგორც კი MailCraft-ს სერვერის წესების შეცვლის უფლება ექნება (ფაილი › ინფორმაცია › ხელახლა მოთხოვნა); მანამდე ის არ მუშაობს: ფოსტას მხოლოდ სერვერი გადააგზავნის."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "ის სერვერზე გადავა, როგორც კი MailCraft-ს სერვერის წესების შეცვლის უფლება ექნება (ფაილი › ინფორმაცია › ხელახლა მოთხოვნა); მანამდე ის ამ კომპიუტერზე მუშაობს, სანამ MailCraft ღიაა."
 
@@ -9212,6 +9320,18 @@ msgstr "ეს იდენტიფიკატორია და არა �
 #, fuzzy
 msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "ის შეკუმშულია bzip2-ით, რომლის გახსნაც MailCraft-ს ჯერ არ შეუძლია."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "ის ასევე წაიშლება ანგარიშის {address} სერვერზე, როგორც კი MailCraft-ს სერვერის წესების შეცვლის უფლება ექნება (ფაილი › ინფორმაცია › ხელახლა მოთხოვნა)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "ის ასევე წაიშლება ანგარიშის {address} სერვერზე."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -9396,6 +9516,12 @@ msgstr[0] "მისი წესიც წაიშლება; თუ მა�
 msgstr[1] "მისი {n} წესიც წაიშლება; ისინი, რომლებსაც სერვერი ინახავს, იქ დარჩება."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "მისი სერვერი ახალ ფოსტას მოსვლისთანავე გადააგზავნის: წესების ახლავე გაშვება ამ წესს გამოტოვებს"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Its subject: “{subject}”. Its text: “{body}”."
@@ -9545,8 +9671,8 @@ msgstr "ფოსტის ამ მოწყობილობის ზღვ
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "ფანჯრის დახურვისას MailCraft ფოსტისა და შეხსენებებისთვის მუშაობას განაგრძობს. ხელახლა საჩვენებლად დაწკაპეთ მის ხატულას საათის გვერდით, ან ხატულის მენიუდან აირჩიეთ „გასვლა“. თუ სისტემური უჯრა მიუწვდომელია, დახურვა MailCraft-იდან გასვლას ნიშნავს."
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "წესის სერვერზე შენახვა"
@@ -9628,12 +9754,6 @@ msgstr "ამის შენარჩუნება"
 #, fuzzy
 msgid "Keep this person in"
 msgstr "სად შევინახოთ ეს ადამიანი"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "ეს წესი შეინახეთ ანგარიშის სერვერზე: აირჩიეთ, რომლის. ამის შემდეგ ის იქ იმუშავებს, ღიაა MailCraft თუ არა, იმ ანგარიშის ფოსტისთვის"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10385,12 +10505,6 @@ msgstr "ფოსტა ამ ტელეფონზე"
 msgid "Mail only"
 msgstr "მხოლოდ ფოსტა"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Mail that any one exception holds for is left alone"
-msgstr "ფოსტა, რომელზეც რომელიმე გამონაკლისი ვრცელდება, ხელუხლებელი რჩება"
-
 #. command label, interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -10482,6 +10596,12 @@ msgid "MailCraft can't open {name} because of its file type."
 msgstr "{name}: MailCraft-ს ამ ტიპის ფაილის გახსნა არ შეუძლია."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't run a rule with parts it can't show"
+msgstr "MailCraft ვერ გაუშვებს წესს, რომლის ნაწილების ჩვენებაც არ შეუძლია"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
@@ -10559,8 +10679,8 @@ msgstr "MailCraft ჯერ არ უჭერს მხარს POP-ს. ს�
 msgid "MailCraft has forgotten the sign-in of {address} on this computer. Microsoft keeps it until it expires; to end it now, remove MailCraft's access on Microsoft's page."
 msgstr "MailCraft-მა ამ კომპიუტერზე დაივიწყა {address}-ის შესვლა. Microsoft მას ინახავს ვადის გასვლამდე; ახლავე დასასრულებლად, Microsoft-ის გვერდზე მოხსენით MailCraft-ის წვდომა."
 
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
 msgstr "MailCraft-ს ეს წესი სერვერიდან ჯერ არ წაუკითხავს: შეცვალეთ შემდეგი გაგზავნა/მიღების შემდეგ"
@@ -11564,6 +11684,18 @@ msgid "More commands"
 msgstr "სხვა ბრძანებები"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for the rule {name}"
+msgstr "მეტი წესისთვის {name}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for this rule"
+msgstr "მეტი ამ წესისთვის"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -11722,6 +11854,18 @@ msgstr "მხოლოდ ჩანაწერების გადატა�
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "დანართების გასახსნელად ან შესანახად წერილი საქაღალდეში გადაიტანეთ"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "წესის {name} ჩამოწევა: ის მოგვიანებით შესრულდება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "წესის {name} აწევა: ის უფრო ადრე შესრულდება"
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -12808,6 +12952,12 @@ msgstr "შედეგები არ არის: {scope}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "No rule here has that name."
+msgstr "აქ ამ სახელის წესი არ არის."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "No rules yet. A rule files, flags or deletes mail as it arrives."
 msgstr "წესები ჯერ არ არის. წესი შემოსვლისას ფოსტას ახარისხებს, დროშას უსვამს ან შლის."
 
@@ -13218,6 +13368,24 @@ msgstr "Outlook-ის სიაში არ არის: ფოსტას, 
 #, fuzzy
 msgid "Not read yet."
 msgstr "ჯერ არ წაკითხულა."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "ჯერ არ მუშაობს: ფოსტას მხოლოდ სერვერი გადააგზავნის, მას კი ეს წესი ჯერ არ აქვს ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "არ მუშაობს: ფოსტას მხოლოდ სერვერი გადააგზავნის, მას კი ეს წესი არ აქვს"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "არ მუშაობს: სერვერმა ის არ მიიღო ({why}), ფოსტას კი მხოლოდ სერვერი გადააგზავნის"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -13800,6 +13968,12 @@ msgstr "ონლაინ შეხვედრა"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "ტელეფონზე ჯერჯერობით მხოლოდ Microsoft-ის ანგარიშით შესვლაა შესაძლებელი."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "წესით ფოსტას მხოლოდ Microsoft-ის ანგარიშის სერვერი გადააგზავნის, MailCraft კი ამ ანგარიშის წესებს ამ კომპიუტერზე ინახავს"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15637,6 +15811,12 @@ msgstr "წითელი კატეგორია"
 msgid "Redirect port"
 msgstr "გადამისამართების პორტი"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "გადამისამართება ადრესატს"
+
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -16547,6 +16727,12 @@ msgid "Rules for"
 msgstr "წესები ანგარიშისთვის"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "წესები იმ დროიდან, როცა წესი ჯერ ერთ ანგარიშს არ ეკუთვნოდა. ისინი ყველა ანგარიშის ფოსტაზე სრულდება, ანგარიშის საკუთარი წესების შემდეგ."
+
+#. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
 msgid "Rules: Microsoft no longer takes the sign-in"
@@ -16600,6 +16786,12 @@ msgstr "წესები: სერვერის წესები ამ �
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "წესები: ელოდება თქვენს ნებართვას, რომ სერვერზე შეინახოს"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run Rule Now"
+msgstr "წესის ახლავე გაშვება"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16637,8 +16829,26 @@ msgstr "ყველა ჩართული წესის გაშვებ
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "წესის {name} გაშვება ფოსტაზე მოსვლისთანავე"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "„ყველა ანგარიშის“ ჩართული წესების გაშვება საქაღალდეზე {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "ამ წესის გაშვება ფოსტაზე მოსვლისთანავე"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run this rule over {folder}"
+msgstr "ამ წესის გაშვება საქაღალდეზე {folder}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -17199,6 +17409,12 @@ msgstr "ძიება: from:, has:attachment, is:unread"
 #, fuzzy
 msgid "Search people"
 msgstr "ადამიანების ძიება"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Search rules by name"
+msgstr "წესების ძიება სახელით"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -18522,6 +18738,12 @@ msgstr "მომხმარებლის სახელების, სა
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "კვირის ნომრების ჩვენება თვის ხედში და თარიღის ნავიგატორში"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Show what this rule does"
+msgstr "იმის ჩვენება, თუ რას აკეთებს ეს წესი"
+
 #. command label, interface, ribbon
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -19575,6 +19797,12 @@ msgstr "მარჯვნივ გასრიალება"
 #, fuzzy
 msgid "Switch"
 msgstr "გადართვა"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Switch the rule on to run it"
+msgstr "გასაშვებად ჩართეთ წესი"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21568,6 +21796,12 @@ msgstr "მოხსენებების სერვისი ახლა 
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "მოხსენებების სერვისის პასუხი MailCraft-ისთვის გაუგებარია, ამიტომ მოხსენება შესაძლოა მივიდა. მოგვიანებით სცადეთ ან გახსენით GitHub-ზე."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "წესი „{name}“ წაიშლება."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -21575,6 +21809,12 @@ msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
 msgstr[0] "წესმა „{rule}“ ვერ გადაიტანა {n} შეტყობინება: {why}"
 msgstr[1] "წესმა „{rule}“ ვერ გადაიტანა {n} შეტყობინება. პირველი მიზეზი: {why}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
+msgstr "წესის გვერდს ამ წესის სრულად ჩვენება არ შეუძლია: ის ერთდროულად რამდენიმე კატეგორიას ეძებს, ან წერტილმძიმის შემცველ სიტყვებს"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -22394,8 +22634,20 @@ msgstr "თემა"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Then"
+msgstr "მაშინ"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Then run it over the mail already in {folder}"
 msgstr "შემდეგ გაშვება საქაღალდეში {folder} უკვე არსებულ ფოსტაზე"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "არ არის შემოსულები, რომელზეც წესების გაშვება შეიძლება"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -24919,6 +25171,18 @@ msgstr "წინა „გაგზავნა/მიღების“ შე
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "რას ეკითხებიან მოწვეულებს, ამას ორგანიზატორი წყვეტს."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule does to the message"
+msgstr "რას უკეთებს წესი შეტყობინებას"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "რას აკეთებს წესი {name}"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -25020,7 +25284,7 @@ msgid "What's new and how to get it:"
 msgstr "რა არის ახალი და როგორ მიიღოთ:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "როდის"
@@ -25733,6 +25997,12 @@ msgstr "თქვენს ორგანიზაციაში ახალ 
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "თქვენს ორგანიზაციაში ახალ პროგრამას მხოლოდ ადმინისტრატორი ამტკიცებს. თქვენს ანგარიშსა და პაროლს არაფერი სჭირს და აქ მოსალოდნელი არაფერია."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "თქვენმა ორგანიზაციამ შეიძლება არ დაუშვას ფოსტის გადაგზავნა მის გარეთ. მაშინ სერვერი მას არ გადააგზავნის და შეტყობინებას მიუწოდებლობის შესახებ გამგზავნი მიიღებს და არა თქვენ."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26186,8 +26456,20 @@ msgstr "წესს არ შეუძლია ფოსტის გად�
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "ყველა ანგარიშის წესი ფოსტას არ გადააგზავნის: ამას მხოლოდ ანგარიშის სერვერი აკეთებს"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "წესი ანგარიშის საკუთარი ფოსტისთვისაა და არა საერთო საფოსტო ყუთისთვის"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's"
+msgstr "წესი ანგარიშის საკუთარი ფოსტისთვისაა და არა ონლაინ არქივისთვის"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -26200,6 +26482,18 @@ msgstr "ერთი ანგარიშის წესი სხვა ა�
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "წესი რჩება თავისი ანგარიშის ფოსტისთვის: სხვა ანგარიშისთვის შექმენით ახალი"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "ფოსტის გადამგზავნი წესი მისი ანგარიშის სერვერზე ინახება, რომელსაც ამის შენახვა არ შეუძლია: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "ფოსტის გადამგზავნი წესი მისი ანგარიშის სერვერზე ინახება: ფოსტას მხოლოდ სერვერი გადააგზავნის"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -26809,6 +27103,24 @@ msgstr "საქაღალდეები ზედმეტად ღრმ�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "for the mail of {account}"
+msgstr "ანგარიშის {account} ფოსტისთვის"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "გადაგზავნა დანართად: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "გადაგზავნა: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "„ვისგან“ შეიცავს {words}"
 
@@ -27009,6 +27321,12 @@ msgstr "ვერ წაიშალა"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "სამუდამოდ შლის"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "ის ფოსტას ერთი გზით ორჯერ გადააგზავნის ან გადაამისამართებს, სერვერი კი თითო გზისთვის ადამიანების ერთ სიას იღებს"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27730,6 +28048,12 @@ msgstr "ყოველი"
 msgid "on"
 msgstr "დღეები:"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "წესით ფოსტას მხოლოდ Microsoft-ის ანგარიშის სერვერი გადააგზავნის, MailCraft კი ამ ანგარიშის წესებს ამ კომპიუტერზე ინახავს"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -27910,6 +28234,12 @@ msgstr "მიმღები შეიცავს {words}"
 msgid "recipient's address contains {words}"
 msgstr "მიმღების მისამართი შეიცავს {words}"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "გადამისამართება: {people}"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -27921,6 +28251,13 @@ msgstr "პასუხი მაქსიმუმ {n} მისამართ
 #, fuzzy
 msgid "revocation"
 msgstr "გაუქმების"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "rule"
+msgid "When"
+msgstr "თუ"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -28123,6 +28460,12 @@ msgstr "ზოგიერთ ფარული ასლის მიმღე
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ან @example.org"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "stop processing more rules"
+msgstr "შემდგომი წესების დამუშავების შეწყვეტა"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29299,12 +29642,6 @@ msgstr "სერვერი IMAP სერვერივით არ მო�
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "სერვერმა არ მიიღო ({why})"
-
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
-#, fuzzy
-msgid "the server doesn't let the rule next to it be moved"
-msgstr "სერვერი არ იძლევა მის გვერდით მდგომი წესის გადაადგილების ნებას"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -32575,6 +32912,12 @@ msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it s
 msgstr "{why}, ამიტომ შესვლები არ ინახება: MailCraft ყოველ გაშვებაზე ხელახლა გკითხავთ."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. წესის შესანახად გადაგზავნა ამოიღეთ."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{why}. {n} changes made in it here wait on this computer."
@@ -32683,6 +33026,46 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "+ action"
+#~ msgstr "+ მოქმედება"
+
+#, fuzzy
+#~ msgid "+ condition"
+#~ msgstr "+ პირობა"
+
+#, fuzzy
+#~ msgid "+ exception"
+#~ msgstr "+ გამონაკლისი"
+
+#, fuzzy
+#~ msgid "All the conditions must hold"
+#~ msgstr "ყველა პირობა უნდა სრულდებოდეს"
+
+#, fuzzy
+#~ msgid "Delete this rule"
+#~ msgstr "ამ წესის წაშლა"
+
+#, fuzzy
+#~ msgid "Do"
+#~ msgstr "შესრულდეს"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "ამ წესის რედაქტირება"
+
+#, fuzzy
+#~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
+#~ msgstr "ეს წესი შეინახეთ ანგარიშის სერვერზე: აირჩიეთ, რომლის. ამის შემდეგ ის იქ იმუშავებს, ღიაა MailCraft თუ არა, იმ ანგარიშის ფოსტისთვის"
+
+#, fuzzy
+#~ msgid "Mail that any one exception holds for is left alone"
+#~ msgstr "ფოსტა, რომელზეც რომელიმე გამონაკლისი ვრცელდება, ხელუხლებელი რჩება"
+
+#, fuzzy
+#~ msgid "the server doesn't let the rule next to it be moved"
+#~ msgstr "სერვერი არ იძლევა მის გვერდით მდგომი წესის გადაადგილების ნებას"
 
 #, fuzzy
 #~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"

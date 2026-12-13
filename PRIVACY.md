@@ -160,7 +160,11 @@ computer, for you, and for nothing else:
   or an automatic reply, and whether it was sent to you, to you alone, with you in To or Cc, or
   without you in To; and its
   exceptions, of the same kinds) and what it does (with the folder it moves or copies mail to) go to
-  your own Microsoft account and nowhere else;
+  your own Microsoft account and nowhere else. A rule that forwards or redirects mail carries the
+  addresses of the people it goes to, and your Microsoft account then sends the mail the rule picks out
+  on to them, whether MailCraft is open or not (your organisation may stop mail going outside it);
+  MailCraft itself forwards nothing by a rule, and an agent makes or switches on such a rule only after
+  you say yes;
 - reading the list of folders you keep under Favorites in Outlook, if you ask for it;
 - reading and changing the mail of shared mailboxes you have been given access to (`Mail.ReadWrite.Shared`);
   nothing of a shared mailbox is read until you open it;

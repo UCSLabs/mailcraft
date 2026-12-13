@@ -4235,16 +4235,20 @@ impl Mailbox {
     }
 
     /// The rules for the mail of `account`, as positions in [`Mailbox::rules`], in the order they
-    /// run: those for its server first (the server runs them before anything here does), then
-    /// those of this computer.
+    /// run: those for its server first (the server runs them before anything here does), then the
+    /// account's own of this computer, then those for every account (from before rules had
+    /// accounts, which the Rules window lists apart, as All accounts): an account's own rules come
+    /// before those that are no account's (#566). Each of the three is in its own order, which
+    /// Move Up and Move Down change.
     pub fn rules_in_order(&self, account: Id) -> Vec<usize> {
         if !self.rules_reach(account) {
             return Vec::new();
         }
         let server = |r: &Rule| r.account == account && r.keep == crate::Keep::Server;
-        let first = self.rules.iter().enumerate().filter(|(_, r)| server(r)).map(|(i, _)| i);
-        let then = self.rules.iter().enumerate().filter(|(_, r)| !server(r) && r.is_for(account)).map(|(i, _)| i);
-        first.chain(then).collect()
+        let every = |r: &Rule| r.account == 0 && !server(r);
+        let own = |r: &Rule| r.account == account && !server(r) && !every(r);
+        let band = |of: &dyn Fn(&Rule) -> bool| self.rules.iter().enumerate().filter(|(_, r)| of(r)).map(|(i, _)| i).collect::<Vec<_>>();
+        [band(&server), band(&own), band(&every)].concat()
     }
 
     /// Run the enabled rules on a message (new mail), by `clock`. Returns the names of the rules
@@ -4274,6 +4278,13 @@ impl Mailbox {
         self.rules_on(id, if now { Ruling::Now } else { Ruling::Arriving }, clock).0
     }
 
+    /// Run Rules Now over message `id` with the rules `among` takes alone, in the order they run:
+    /// the Rules window's All accounts runs those for every account, and leaves the account's own
+    /// out (#786).
+    pub fn run_rules_among(&mut self, id: Id, among: impl Fn(&Rule) -> bool, clock: &crate::RuleClock) -> Vec<String> {
+        self.rules_on_among(id, Ruling::Now, clock, &among).0
+    }
+
     /// File a message brought in by IMAP, returning the rules whose moves it couldn't make (#653).
     /// A first download, older mail, or a move from another device is already there; a mailbox
     /// numbered anew is treated as such. Only fresh mail runs as arriving, as in #566.
@@ -4289,13 +4300,23 @@ impl Mailbox {
     }
 
     fn rules_on(&mut self, id: Id, ruling: Ruling, clock: &crate::RuleClock) -> (Vec<String>, Vec<(String, String)>) {
+        self.rules_on_among(id, ruling, clock, &|_| true)
+    }
+
+    fn rules_on_among(
+        &mut self,
+        id: Id,
+        ruling: Ruling,
+        clock: &crate::RuleClock,
+        among: &dyn Fn(&Rule) -> bool,
+    ) -> (Vec<String>, Vec<(String, String)>) {
         let now = ruling == Ruling::Now;
         let (mut ran, mut problems) = (Vec::new(), Vec::new());
         let Some((account, listed)) = self.message(id).map(|m| (m.account, m.unfetched)) else { return (ran, problems) };
         // Run Rules Now over an online archive's mail runs its owner's rules; mail coming into it
         // is no new mail of the owner's, and theirs leave it alone (#2276).
         let ruled = if now { self.rules_owner(account) } else { account };
-        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i).cloned()).collect();
+        let order: Vec<Rule> = self.rules_in_order(ruled).into_iter().filter_map(|i| self.rules.get(i)).filter(|r| among(r)).cloned().collect();
         // What the pane shows of its body, worked out once for the rules that read it, within
         // what is left of [`Mailbox::rule_work`]. Past that, none of its rules runs yet: they all
         // wait, in order, for a later turn ([`Mailbox::run_rules_due`]), and run then as they
@@ -4342,6 +4363,14 @@ impl Mailbox {
                 unsure |= undecided;
                 if waits && undecided {
                     waiting.push(crate::RuleWaiting { rule: rule.id, delete_only: false });
+                }
+                continue;
+            }
+            // Only its server forwards, new mail as it arrives (Rule::forwards): Run Rules Now does
+            // none of what it does, but its stop holds, as it does on the server.
+            if now && rule.forwards() {
+                if rule.stop {
+                    break;
                 }
                 continue;
             }
@@ -4560,8 +4589,9 @@ impl Mailbox {
             waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
         };
         for rule in order {
-            // (One its server has is on as the server last had it, as when it runs.)
-            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+            // (One its server has is on as the server last had it, as when it runs; one that
+            // forwards does nothing, nor stops the rest, until its server has it.)
+            if !rule.runs_anywhere() || !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
                 continue;
             }
             let zone = crate::Matching::default().zone;
@@ -4624,7 +4654,8 @@ impl Mailbox {
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
         let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
-        if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
+        // Only its server forwards, new mail as it arrives (Rule::forwards).
+        if rule.forwards() || !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
         self.act(id, &rule.actions, clock).0
@@ -4708,6 +4739,8 @@ impl Mailbox {
                         _ => false,
                     };
                 }
+                // Only a server forwards mail ([`crate::Rule::forwards`]): Run Rules Now does the rest.
+                Action::ForwardTo(_) | Action::ForwardAsAttachmentTo(_) | Action::RedirectTo(_) => {}
                 change => {
                     let Ok(m) = self.message_mut(id) else { break };
                     // Only what it changes counts: a mark it has already is no change.
