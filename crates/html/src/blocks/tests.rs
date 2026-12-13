@@ -979,6 +979,16 @@ fn inline_formatting_after_a_stray_cell_is_kept() {
 }
 
 #[test]
+fn an_inline_span_after_a_stray_cell_keeps_readable_text_visible() {
+    let html = "<td>First</td><b style='font-size:1px'><span style='font-size:16px'>One<i>Two</i>Three</span></b> tail";
+    let blocks = parse(html);
+    let after = blocks.last().expect("text after the cell");
+    assert_eq!(after.text(), "OneTwoThree tail");
+    assert!(after.spans.iter().any(|span| span.text == "Two" && span.bold && span.italic && span.size == Some(16)));
+    assert!(after.spans.last().is_some_and(|span| span.text.ends_with("tail") && !span.bold));
+}
+
+#[test]
 fn tables_are_capped() {
     // Rows: the last row's cell takes what follows.
     let rows: String = (0..MAX_TABLE_ROWS + 50).map(|i| format!("<tr><td>k{i}</td><td>v{i}</td></tr>")).collect();

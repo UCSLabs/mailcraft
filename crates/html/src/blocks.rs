@@ -1963,11 +1963,15 @@ impl Builder {
     /// stay open, as in a browser (`<p><b>a</p><p>b</b>` is bold twice), unless `all` is set (the
     /// end of a table cell ends everything in it).
     fn close_at(&mut self, index: usize, all: bool) {
+        self.close_at_retaining(index, |kind| !all && matches!(kind, Kind::Format));
+    }
+
+    fn close_at_retaining(&mut self, index: usize, retain: impl Fn(&Kind) -> bool) {
         let mut kept = Vec::new();
         while self.nodes.len() > index {
             let Some(node) = self.nodes.pop() else { break };
             let target = self.nodes.len() == index;
-            if !all && !target && !node.hidden && matches!(node.kind, Kind::Format) {
+            if !target && !node.hidden && retain(&node.kind) {
                 kept.push(node);
             } else {
                 self.leave(node);
@@ -2079,8 +2083,9 @@ impl Builder {
             }
         }
         if let Some(index) = target {
-            // Formatting opened outside a cell belongs to the content after the table.
-            self.close_at(index, false);
+            // Inline elements outside a cell belong to the content after the table. Keep their
+            // ancestors too, so inherited styles (including readable font sizes) still apply.
+            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline));
         }
     }
 
