@@ -482,6 +482,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         AccountKind::Jmap,
         AccountKind::Exchange,
         AccountKind::Zimbra,
+        AccountKind::Dav,
         AccountKind::Unknown,
     ];
     for kind in all_kinds {
@@ -492,6 +493,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
             | AccountKind::Jmap
             | AccountKind::Exchange
             | AccountKind::Zimbra
+            | AccountKind::Dav
             | AccountKind::Unknown => {}
         }
         // (A shared mailbox and an online archive (#2412): neither has a line of its own.)
@@ -504,7 +506,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
                 mailbox.accounts.push(Account { id: 1, ..base.clone() });
                 mailbox.accounts.push(Account { id: 2, ..a.clone() });
                 assert!(
-                    kind.has_server() && mailbox.accounts_in_order().iter().any(|x| x.id == 2),
+                    (kind.has_server() || kind == AccountKind::Dav) && mailbox.accounts_in_order().iter().any(|x| x.id == 2),
                     "{kind:?} {shared_of:?} {archive_of:?}: its DAV homes are used but it isn't in Confirm servers"
                 );
             } else {
@@ -521,7 +523,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         }
     }
     let kinds: Vec<AccountKind> = all_kinds.into_iter().filter(|kind| Account { kind: *kind, ..base.clone() }.may_have_dav()).collect();
-    assert_eq!(kinds, [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange]);
+    assert_eq!(kinds, [AccountKind::Imap, AccountKind::Jmap, AccountKind::Exchange, AccountKind::Dav]);
     let all = hosts
         .iter()
         .map(|(what, kind, change)| (*what, *kind, *change))

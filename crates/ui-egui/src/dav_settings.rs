@@ -33,6 +33,8 @@ use crate::theme::{Tokens, regular};
 /// The dialog's state: what the owner is typing.
 pub struct DavSettings {
     pub(crate) account: Id,
+    pub(crate) standalone: bool,
+    pub(crate) account_name: String,
     pub(crate) calendars: String,
     pub(crate) contacts: String,
     /// The whole lists of homes the two fields stand for (what is kept, or what Find found): the
@@ -122,18 +124,50 @@ impl DavSettings {
             return None;
         }
         let a = app.session.mailbox.account(account).filter(|a| may_have(a))?;
+        let is_dav = a.kind == AccountKind::Dav;
         let server = a.dav.as_ref();
         let first = |homes: Option<&Vec<String>>| homes.and_then(|h| h.first()).cloned().unwrap_or_default();
         Some(Self {
             account,
+            standalone: false,
+            account_name: if is_dav { a.name.clone() } else { String::new() },
             calendars: first(server.map(|s| &s.calendar_homes)),
             contacts: first(server.map(|s| &s.contact_homes)),
             calendar_homes: server.map(|s| s.calendar_homes.clone()).unwrap_or_default(),
             contact_homes: server.map(|s| s.contact_homes.clone()).unwrap_or_default(),
             username: server.map(|s| s.username.clone()).unwrap_or_default(),
             // (Another server than the account's own has another password, unless the owner says not.)
-            separate: a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(a).is_some()),
-            forced: a.mail_secret_never_to_dav(),
+            separate: is_dav || a.dav_own_password() || (server.is_none() && own_calendars_elsewhere(a).is_some()),
+            forced: is_dav || a.mail_secret_never_to_dav(),
+            password: String::new(),
+            typed_for: None,
+            shown: false,
+            error: String::new(),
+            finding: None,
+            found: None,
+            store_asked: false,
+            seen: Vec::new(),
+            opening: app.session.openings(),
+        })
+    }
+
+    /// For adding a standalone CalDAV / CardDAV account without an e-mail account. `None` while
+    /// the feature is off.
+    pub(crate) fn open_standalone(app: &MailApp) -> Option<Self> {
+        if !app.session.dav_enabled {
+            return None;
+        }
+        Some(Self {
+            account: 0,
+            standalone: true,
+            account_name: String::new(),
+            calendars: String::new(),
+            contacts: String::new(),
+            calendar_homes: Vec::new(),
+            contact_homes: Vec::new(),
+            username: String::new(),
+            separate: true,
+            forced: true,
             password: String::new(),
             typed_for: None,
             shown: false,
@@ -217,17 +251,29 @@ impl DavSettings {
         // (Typed before an address, the password is for the server the address names now.)
         self.bind_typed_password();
         let (Some(search), Some(password)) = (app.services.dav_find.as_ref(), self.find_password(app)) else { return false };
-        let Some(a) = app.session.mailbox.account(self.account).filter(|a| !self.needs_address(a)) else { return false };
+        let (email, mail_host, trusted) = if self.standalone {
+            if self.calendars.trim().is_empty() && self.contacts.trim().is_empty() {
+                return false;
+            }
+            (String::new(), String::new(), String::new())
+        } else {
+            let Some(a) = app.session.mailbox.account(self.account).filter(|a| !self.needs_address(a)) else { return false };
+            (
+                a.email.trim().to_string(),
+                a.incoming.as_ref().map(|s| s.host.trim().to_string()).unwrap_or_default(),
+                a.dav.as_ref().map(|s| s.trusted.clone()).unwrap_or_default(),
+            )
+        };
         let (answers, asked) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let job = DavFindJob {
-            email: a.email.trim().to_string(),
-            mail_host: a.incoming.as_ref().map(|s| s.host.trim().to_string()).unwrap_or_default(),
+            email,
+            mail_host,
             username: self.username.trim().to_string(),
             password,
             calendars: self.calendars.trim().to_string(),
             contacts: self.contacts.trim().to_string(),
-            trusted: a.dav.as_ref().map(|s| s.trusted.clone()).unwrap_or_default(),
+            trusted,
             // (The servers' own password is for its origin alone: no other host has it unasked,
             // the mail server and a known provider's included.)
             password_for: self.own_password().then(|| self.password_origin().unwrap_or_default()),
@@ -405,10 +451,46 @@ impl DavSettings {
         self.bind_typed_password();
         self.drop_password_of_another_origin();
         let (calendar_homes, contact_homes) = self.homes(app).0;
+        let typed = self.own_password() && !self.password.is_empty();
+        if self.standalone || self.account == 0 {
+            let params = json!({
+                "name": self.account_name.trim(),
+                "calendarHomes": calendar_homes,
+                "contactHomes": contact_homes,
+                "username": self.username.trim(),
+                "trusted": "",
+            });
+            let res = match app.execute("account.davAdd", params) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.error = e;
+                    return false;
+                }
+            };
+            if typed && let Some(new_id) = res.get("id").and_then(serde_json::Value::as_u64) {
+                let mut origins: Vec<String> = Vec::new();
+                for home in calendar_homes.iter().chain(&contact_homes) {
+                    if let Some(origin) = origin_of(home)
+                        && !origins.contains(&origin)
+                    {
+                        origins.push(origin);
+                    }
+                }
+                if origins.is_empty()
+                    && let Some(origin) = self.password_origin()
+                {
+                    origins.push(origin);
+                }
+                for origin in origins {
+                    let _ = app.hold_dav_password(new_id, &origin, &self.password);
+                }
+            }
+            app.dav.next = 0.0;
+            return true;
+        }
         // (A password that couldn't be held under the new settings (the old one under that name is
         // still being removed) is known before anything is kept: the settings stay as they were,
         // and the window, with what was typed, for another Save.)
-        let typed = self.own_password() && !self.password.is_empty();
         if typed
             && let Some(origin) = self.password_origin()
             && let Some(mut after) = app.session.mailbox.account(self.account).cloned()
@@ -432,6 +514,15 @@ impl DavSettings {
         if let Err(e) = app.execute("account.davSet", params) {
             self.error = e;
             return false;
+        }
+        let trimmed_name = self.account_name.trim().to_string();
+        if !trimmed_name.is_empty()
+            && let Ok(a) = app.session.mailbox.account_mut(self.account)
+            && a.kind == AccountKind::Dav
+            && a.name != trimmed_name
+        {
+            a.name = trimmed_name;
+            app.session.dirty = true;
         }
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
@@ -510,10 +601,19 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
 }
 
 pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {
+    if d.replaced(app) {
+        return Outcome::Close;
+    }
     let watch = app.secret_watch();
-    let Some(account) = app.session.mailbox.account(d.account).cloned().filter(|_| !d.replaced(app)) else { return Outcome::Close };
-    let who = account.email.trim().to_string();
-    let set_up = account.dav.is_some();
+    let account = if d.standalone {
+        None
+    } else {
+        let Some(a) = app.session.mailbox.account(d.account).cloned() else { return Outcome::Close };
+        Some(a)
+    };
+    let is_dav = d.standalone || account.as_ref().is_some_and(|a| a.kind == AccountKind::Dav);
+    let who = account.as_ref().map(|a| a.email.trim().to_string()).unwrap_or_default();
+    let set_up = account.as_ref().is_some_and(|a| a.dav.is_some());
     let remember = app.ui.remember_sign_in;
     d.poll();
     d.drop_password_of_another_origin();
@@ -521,15 +621,29 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
     if d.ask_store(app) {
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
+    let needs_address = account.as_ref().map_or_else(|| d.calendars.trim().is_empty() && d.contacts.trim().is_empty(), |a| d.needs_address(a));
     let can_find =
-        app.services.dav_find.is_some() && !d.needs_address(&account) && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
+        app.services.dav_find.is_some() && !needs_address && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
-        ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
+        if d.standalone {
+            ui.label(tl!("Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"));
+        } else if is_dav {
+            let label_name = if d.account_name.trim().is_empty() { tl!("CalDAV / CardDAV") } else { d.account_name.trim() };
+            ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", label_name)]));
+        } else {
+            ui.label(crate::i18n::fmt(tl!("Where the calendars and contacts of {account} are kept"), &[("account", &who)]));
+        }
         hint(ui, t, preview());
-        let elsewhere = own_calendars_elsewhere(&account);
+        let elsewhere = account.as_ref().and_then(own_calendars_elsewhere);
         if let Some(line) = elsewhere {
             hint(ui, t, line);
+        }
+        if is_dav {
+            ui.label(tl!("Account name"));
+            crate::text_menu::field(
+                ui.add(egui::TextEdit::singleline(&mut d.account_name).hint_text("Nextcloud").desired_width(f32::INFINITY)),
+            );
         }
         ui.label(tl!("Calendars"));
         crate::text_menu::field(
@@ -541,15 +655,20 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         );
         hint(ui, t, tl!("The https:// addresses your provider gives for calendars (CalDAV) and contacts (CardDAV). Either may be left empty."));
         ui.label(tl!("User name"));
-        crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut d.username).hint_text(who.as_str()).desired_width(f32::INFINITY)));
-        hint(ui, t, tl!("Leave it empty to sign in with the account's address."));
+        let user_hint = if who.is_empty() { "ada@example.org" } else { who.as_str() };
+        crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut d.username).hint_text(user_hint).desired_width(f32::INFINITY)));
+        if !is_dav {
+            hint(ui, t, tl!("Leave it empty to sign in with the account's address."));
+        }
         if d.forced {
             d.separate = true;
         }
         ui.add_enabled(!d.forced, egui::Checkbox::new(&mut d.separate, tl!("These servers have a password of their own")));
         if d.forced {
-            let exchange = app.session.mailbox.account(d.account).is_some_and(|a| a.kind == AccountKind::Exchange);
-            let why = if exchange {
+            let exchange = account.as_ref().is_some_and(|a| a.kind == AccountKind::Exchange);
+            let why = if is_dav {
+                tl!("This account has no mail sign-in: these servers need a password of their own.")
+            } else if exchange {
                 tl!("An Exchange server account's password never goes to these servers: they need their own.")
             } else {
                 tl!("This account's sign-in never goes to these servers: they need a password of their own.")
@@ -585,14 +704,16 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 );
             }
         }
-        if let Some(line) = icloud_password(&account, d.password_origin().as_deref()) {
+        if let Some(a) = &account
+            && let Some(line) = icloud_password(a, d.password_origin().as_deref())
+        {
             hint(ui, t, line);
         }
         if app.services.dav_find.is_some() {
             ui.horizontal(|ui| {
                 let tip = if app.unconfirmed {
                     tl!("This mailbox was opened from a file: confirm its servers first")
-                } else if let Some(line) = elsewhere.filter(|_| d.needs_address(&account)) {
+                } else if let Some(line) = elsewhere.filter(|_| needs_address) {
                     line
                 } else if d.own_password() && d.contacts_elsewhere() {
                     tl!("Find signs in to one server at a time: leave one of the two addresses empty.")
@@ -666,19 +787,28 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             }
             None => {}
         }
-        if let Some(line) = status(app, &account) {
+        if let Some(a) = &account
+            && let Some(line) = status(app, a)
+        {
             hint(ui, t, &line);
         }
         if !d.error.is_empty() {
             ui.label(egui::RichText::new(d.error.as_str()).color(t.red));
         }
-        if set_up {
-            stop = ui
-                .link(tl!("Stop using these servers"))
-                .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
-                .clicked();
+        if !d.standalone && (set_up || is_dav) {
+            let (label, tip) = if is_dav {
+                (
+                    tl!("Remove account"),
+                    tl!("Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."),
+                )
+            } else {
+                (
+                    tl!("Stop using these servers"),
+                    tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."),
+                )
+            };
+            stop = ui.link(label).on_hover_text(tip).clicked();
         }
-        default_places(ui, app, t, &mut d.error);
         let saving = if d.contacts_alone() {
             tl!("Saving sends nothing itself. MailCraft then syncs contacts on its own.")
         } else {
@@ -767,7 +897,7 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
 }
 
 /// Editable non-subscribed calendars offered as the default calendar.
-fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
+pub(crate) fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
     app.session
         .mailbox
         .calendars
@@ -782,7 +912,7 @@ fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
 
 /// Editable contact folders offered as the default contacts place (`0` for On this computer, plus
 /// writable remote folders).
-fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
+pub(crate) fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
     let mut items = vec![(0, tl!("On this computer").to_string())];
     for f in &app.session.mailbox.contact_folders {
         if f.writable {
@@ -791,62 +921,6 @@ fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
         }
     }
     items
-}
-
-/// Theme-compliant section to pick the default calendar and default contacts folder.
-fn default_places(ui: &mut Ui, app: &mut MailApp, t: &Tokens, error: &mut String) {
-    let calendars = editable_calendars(app);
-    let folders = editable_contact_folders(app);
-    ui.add_space(4.0);
-    ui.separator();
-    ui.add_space(4.0);
-    ui.label(egui::RichText::new(tl!("Defaults")).font(regular(12.5)).color(t.text));
-    if !calendars.is_empty() {
-        let current = app.session.mailbox.default_calendar();
-        let current_label = current
-            .and_then(|id| calendars.iter().find(|(cid, _)| *cid == id).map(|(_, name)| name.clone()))
-            .unwrap_or_else(|| calendars[0].1.clone());
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(tl!("Default calendar")).font(regular(12.0)).color(t.text_dim));
-            let combo = egui::ComboBox::from_id_salt("dav_default_calendar").selected_text(current_label.clone()).show_ui(ui, |ui| {
-                for (id, name) in &calendars {
-                    if ui.selectable_label(current == Some(*id), name).clicked()
-                        && let Err(e) = app.execute("calendar.setDefault", json!({"calendar": *id}))
-                    {
-                        *error = e;
-                    }
-                }
-            });
-            combo.response.widget_info(|| {
-                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default calendar"));
-                info.current_text_value = Some(current_label.clone());
-                info
-            });
-        });
-    }
-    let current_folder = app.session.mailbox.default_contact_folder().unwrap_or(0);
-    let current_folder_label = folders
-        .iter()
-        .find(|(fid, _)| *fid == current_folder)
-        .map(|(_, name)| name.clone())
-        .unwrap_or_else(|| tl!("On this computer").to_string());
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(tl!("Default contacts")).font(regular(12.0)).color(t.text_dim));
-        let combo = egui::ComboBox::from_id_salt("dav_default_contacts").selected_text(current_folder_label.clone()).show_ui(ui, |ui| {
-            for (id, name) in &folders {
-                if ui.selectable_label(current_folder == *id, name).clicked()
-                    && let Err(e) = app.execute("contacts.setDefault", json!({"folder": *id}))
-                {
-                    *error = e;
-                }
-            }
-        });
-        combo.response.widget_info(|| {
-            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default contacts"));
-            info.current_text_value = Some(current_folder_label.clone());
-            info
-        });
-    });
 }
 
 #[cfg(test)]
@@ -948,6 +1022,35 @@ mod tests {
             let t = Tokens::build(dark, Accent::default(), false);
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let _ = show(ui.ctx(), &mut d, &mut a, &t, false);
+            });
+            out.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn standalone_dav_account_can_be_added_and_renders_cleanly() {
+        let (mut a, _) = app();
+        let mut d = DavSettings::open_standalone(&a).unwrap();
+        assert!(d.standalone);
+        assert_eq!(d.account, 0);
+        assert!(d.separate && d.forced);
+        d.account_name = "Nextcloud".into();
+        d.calendars = "https://nc.example.org/remote.php/dav/calendars/ada/".into();
+        d.contacts = "https://nc.example.org/remote.php/dav/addressbooks/users/ada/".into();
+        d.username = "ada".into();
+        d.password = "secret".into();
+        assert!(d.save(&mut a));
+
+        let dav_acc = a.session.mailbox.accounts.iter().find(|acc| acc.kind == mailcraft_model::AccountKind::Dav).unwrap();
+        assert_eq!(dav_acc.name, "Nextcloud");
+        assert_eq!(a.dav_password(dav_acc.id, "https://nc.example.org").as_deref(), Some("secret"));
+
+        for dark in [false, true] {
+            let mut d_ui = DavSettings::open_standalone(&a).unwrap();
+            let ctx = egui::Context::default();
+            let t = Tokens::build(dark, Accent::default(), false);
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = show(ui.ctx(), &mut d_ui, &mut a, &t, false);
             });
             out.textures_delta.clear();
         }

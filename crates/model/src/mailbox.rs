@@ -488,6 +488,9 @@ pub enum AccountKind {
     /// ([`AccountKind::needs_switch`]): switched off, an account of this kind in a mailbox opens
     /// and shows its mail, but is not kept in step.
     Zimbra,
+    /// A standalone CalDAV / CardDAV account with no mail folders or mail server. Its server is
+    /// [`Account::dav`]; its password is never a mail password.
+    Dav,
     /// A kind this version doesn't know: an account that a newer MailCraft added, in a file that
     /// one wrote (or one whose kind can't be read at all). Only what says which account it is
     /// is read of it; the whole of it is kept as the file had it and written back so
@@ -541,6 +544,11 @@ impl AccountKind {
     /// paths and UIDs.
     pub fn server_ids(self) -> bool {
         matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+    }
+
+    /// Whether the account is a standalone CalDAV / CardDAV account with no mail server or folders.
+    pub fn is_dav_only(self) -> bool {
+        self == AccountKind::Dav
     }
 }
 
@@ -2029,17 +2037,20 @@ impl Mailbox {
         if account.name.trim().is_empty() {
             account.name = account.name_by_default();
         }
+        let is_dav_only = account.kind.is_dav_only();
         self.accounts.push(account);
-        for kind in FolderKind::STANDARD {
-            let fid = self.alloc_id();
-            self.folders.push(Folder {
-                id: fid,
-                account: id,
-                name: kind.default_name().into(),
-                kind,
-                favorite: kind == FolderKind::Inbox,
-                ..Default::default()
-            });
+        if !is_dav_only {
+            for kind in FolderKind::STANDARD {
+                let fid = self.alloc_id();
+                self.folders.push(Folder {
+                    id: fid,
+                    account: id,
+                    name: kind.default_name().into(),
+                    kind,
+                    favorite: kind == FolderKind::Inbox,
+                    ..Default::default()
+                });
+            }
         }
         if self.calendars.is_empty() {
             let cid = self.alloc_id();
@@ -6652,9 +6663,10 @@ impl Mailbox {
                 f.kind = FolderKind::Custom;
             }
         }
-        // (An online archive has the folders its server gives, and none of its own, #1818.)
-        let archives: HashSet<Id> = self.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
-        for account in accounts.into_iter().filter(|a| !archives.contains(a)) {
+        // (An online archive has the folders its server gives, and none of its own, #1818; a
+        // standalone DAV account has no mail folders.)
+        let no_standard: HashSet<Id> = self.accounts.iter().filter(|a| a.is_archive() || a.kind.is_dav_only()).map(|a| a.id).collect();
+        for account in accounts.into_iter().filter(|a| !no_standard.contains(a)) {
             for kind in FolderKind::STANDARD {
                 if !has.contains(&(account, kind)) {
                     let id = self.alloc_id();

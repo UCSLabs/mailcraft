@@ -117,6 +117,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.remove"
         | "account.forgetEwsCertificate"
         | "account.oauthRestoreDefaults"
+        | "account.davAdd"
         | "account.davSet"
         | "account.davOff"
         | "account.graphSwitch"

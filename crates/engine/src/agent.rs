@@ -588,6 +588,7 @@ const ACCOUNTS: &[&str] = &[
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
     // are, and so where its password may be sent, is the owner's. (The question about a host
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
+    "account.davAdd",
     "account.davSet",
     "account.davOff",
     "account.graphSwitch",

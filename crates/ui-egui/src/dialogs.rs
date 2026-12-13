@@ -452,12 +452,16 @@ impl Dialog {
             }
             "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
             "davSettings" => {
-                // For the account named, else the first that can have them.
-                let account = match id("id") {
-                    Some(id) => id,
-                    None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
-                };
-                Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+                if params.get("standalone").and_then(Value::as_bool) == Some(true) {
+                    Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open_standalone(app)?))
+                } else {
+                    // For the account named, else the first that can have them.
+                    let account = match id("id") {
+                        Some(id) => id,
+                        None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
+                    };
+                    Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+                }
             }
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {

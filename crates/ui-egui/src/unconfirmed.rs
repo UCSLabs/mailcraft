@@ -16,7 +16,7 @@ use std::sync::mpsc::Receiver;
 
 use egui::Ui;
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
-use mailcraft_model::{Account, Mailbox};
+use mailcraft_model::{Account, AccountKind, Mailbox};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -191,7 +191,13 @@ impl MailApp {
 
     /// Where each account of the open mailbox connects to, one line per account.
     pub fn account_servers(&self) -> Vec<String> {
-        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server()).map(line).collect()
+        self.session
+            .mailbox
+            .accounts_in_order()
+            .into_iter()
+            .filter(|a| a.kind.has_server() || a.kind == AccountKind::Dav)
+            .map(line)
+            .collect()
     }
 
     /// A mailbox has just taken the place of the one before: it is unconfirmed when it names
@@ -201,7 +207,7 @@ impl MailApp {
     pub(crate) fn judge_mailbox(&mut self) {
         self.unconfirmed = false;
         self.release_services();
-        if !self.session.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
+        if !self.session.mailbox.accounts.iter().any(|a| a.kind.has_server() || a.kind == AccountKind::Dav) {
             return;
         }
         let shared_address = self.has_shared_address();

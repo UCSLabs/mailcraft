@@ -408,3 +408,37 @@ fn a_token_sign_in_never_goes_to_its_calendar_servers() {
         assert!(a.mail_secret_never_to_dav() && a.dav_own_password() && !a.dav_may_use_mail_password(origin));
     }
 }
+
+#[test]
+fn standalone_dav_account_has_no_mail_server_and_keeps_its_own_password() {
+    let origin = "https://dav.example.org";
+    let kind = AccountKind::Dav;
+    assert!(!kind.has_server());
+    assert!(!kind.has_offline_window());
+    assert!(!kind.keeps_offline_window());
+    assert!(kind.is_dav_only());
+
+    let serialized = serde_json::to_string(&kind).unwrap();
+    assert_eq!(serialized, "\"dav\"");
+    let deserialized: AccountKind = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(deserialized, AccountKind::Dav);
+
+    let account = Account {
+        id: 7,
+        email: "ada@example.org".into(),
+        kind: AccountKind::Dav,
+        dav: Some(DavServer { separate_password: false, ..server() }),
+        ..Default::default()
+    };
+    assert!(account.may_have_dav());
+    assert!(account.mail_secret_never_to_dav());
+    assert!(account.dav_own_password());
+    assert!(!account.dav_may_use_mail_password(origin));
+
+    let mut mb = crate::Mailbox::default();
+    let id = mb.add_account(account);
+    assert!(mb.folders.iter().all(|f| f.account != id), "DAV-only account gets no mail folders");
+    mb.repair();
+    assert!(mb.folders.iter().all(|f| f.account != id), "repair recreates no mail folders for DAV-only account");
+    assert!(mb.account(id).is_some_and(|a| a.dav.is_some()), "repair keeps DAV server on DAV-only account");
+}
