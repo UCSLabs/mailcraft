@@ -605,3 +605,17 @@ fn a_day_changed_after_its_series_was_moved_is_named_by_the_series_as_it_goes() 
     assert_eq!(changed_days(&s, id).len(), 1, "the day is there once");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn people_are_not_invited_to_a_day_or_the_rest_of_a_series_on_a_calendar_server() {
+    let (mut s, id, series, dir) = kept("no-meeting", &weekly());
+    let one = s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-23", "attendees": "bob@example.org", "send": true}));
+    assert!(one.unwrap_err().to_string().contains("meeting"));
+    let following = s
+        .run("calendar.edit", &json!({"id": series, "scope": "following", "occurrence": "2026-11-23", "attendees": "bob@example.org", "send": true}));
+    assert!(following.unwrap_err().to_string().contains("meeting"));
+    assert!(changed_days(&s, id).is_empty());
+    assert!(s.mailbox.event_changes.is_empty());
+    assert_eq!(s.mailbox.events.values().filter(|e| e.recurrence.is_some()).count(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -661,6 +661,10 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     let dav = kept && remote::dav_addable(&s.mailbox, series.calendar);
     let named = if dav {
         document_kept(s, series, false)?;
+        // (People invited to that day alone would make it a meeting, which isn't written here yet.)
+        if !changed.attendees.is_empty() || series.origin.guest {
+            return Err(fail(MEETING_ON_DAV));
+        }
         if series.uid.is_empty() || series.origin.change_key.is_empty() {
             return Err(fail("This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."));
         }
@@ -751,6 +755,9 @@ fn end_before(e: &mut Event, day: Date, here: mailcraft_model::zoned::OffsetAt) 
     e.exceptions.retain(|d| *d < day);
 }
 
+/// Said for a meeting on a calendar server, which isn't changed from here yet.
+const MEETING_ON_DAV: &str = "A meeting on a calendar server can't be changed from here yet: change it on the server.";
+
 /// Whether the series may be changed from one of its days on here: one of the mailbox's own, or
 /// an appointment of a calendar server (not a meeting); refused for any other server's, whose
 /// own ways of saying it aren't written here yet.
@@ -766,7 +773,7 @@ fn may_split(s: &Session, series: &Event) -> Result<bool, CmdError> {
         return Err(fail("This series is still on its way to the account's server. Change it once it is there (in a moment)."));
     }
     if !series.attendees.is_empty() || series.origin.guest {
-        return Err(fail("A meeting on a calendar server can't be changed from here yet: change it on the server."));
+        return Err(fail(MEETING_ON_DAV));
     }
     Ok(true)
 }
@@ -807,6 +814,10 @@ fn change_following(s: &mut Session, v: &Value, series: &Event, day: Date, chang
         return Err(failed!("the series doesn't happen on {date}", date = day.iso()));
     }
     let dav = may_split(s, series)?;
+    if dav && !changed.attendees.is_empty() {
+        // (The new series would be a meeting, which isn't written here yet.)
+        return Err(fail(MEETING_ON_DAV));
+    }
     if dav {
         let later = remote::changed_days(&s.mailbox, series)
             .into_iter()
