@@ -81,6 +81,8 @@ mod sync;
 #[cfg(not(target_arch = "wasm32"))]
 mod tls;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod translation_download;
+#[cfg(not(target_arch = "wasm32"))]
 mod transport;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod update;

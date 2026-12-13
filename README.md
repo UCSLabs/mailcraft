@@ -63,6 +63,24 @@ or prefill an independent MailCraft setup.
 Add Account is unchanged; no GNOME libraries are required. See [the GNOME import guide](docs/gnome-accounts.md)
 for supported providers and limits.
 
+## Translate email on this computer
+
+On desktop, install [Argos Translate 1.11 or later](https://github.com/argosopentech/argos-translate#installation)
+and put `argos-translate` on the PATH MailCraft starts with. With uv, a CPU-only
+installation is `uv tool install argostranslate --torch-backend cpu`. Open **File › Translation**
+to download or remove individual model directions and choose a default target language. Models are
+downloaded only when you choose **Download** and checked against pinned SHA-256 values before
+installation. See [model licences and sources](docs/translation-models.md). Use **Translate** in a
+received message, choose a source or target language under **Translation Options** if needed, and
+use **Show Original** to return to the sender’s email.
+
+The local runtime starts for each translation and exits when finished. MailCraft translates the
+subject and visible prose and preserves original links. It skips quoted blocks. The download list
+covers Czech, Dutch, French, German, Hebrew, Hungarian, Italian, Japanese, Polish, Romanian,
+Simplified Chinese, Slovenian and Spanish, each with an English model in both directions. A route
+such as Japanese to Hungarian needs Japanese → English and English → Hungarian. Translation works
+offline once the selected models are installed.
+
 ## Google accounts on the desktop
 
 Use **Send / Receive → Add Account → Sign in with Google**. App-password setup is a separate

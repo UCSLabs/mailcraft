@@ -395,6 +395,7 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+pub mod translation;
 pub mod unconfirmed;
 #[cfg(test)]
 mod unified_restore_tests;
@@ -436,6 +437,8 @@ pub use unconfirmed::ConfirmedMailbox;
 /// Platform services injected by the host (file dialogs, downloads, servers, storage).
 #[derive(Default)]
 pub struct Services {
+    /// Desktop: download or remove local language models, or translate with the installed packs.
+    pub translation: Option<translation::Host>,
     /// Local system dictionaries for the message composer, when the host provides them.
     pub spelling: Option<spelling::Host>,
     /// The Windows host reads the local Recent Items folder on a worker, only when asked by the owner.
@@ -1165,6 +1168,11 @@ pub struct UiState {
     /// A message's body on a light page in the light theme's colours, as its sender made it, also
     /// when the window is dark: the reading pane and a message's own window, not its header.
     pub light_messages: bool,
+    /// Offer on-device translation in received messages.
+    pub local_translation: bool,
+    /// Language for message translations. None follows the interface where it is supported.
+    #[serde(default, deserialize_with = "translation::read_target", skip_serializing_if = "Option::is_none")]
+    pub translation_target: Option<translation::Language>,
     /// Check spelling while a message is written. On unless the owner turns it off.
     #[serde(deserialize_with = "spelling::read_on")]
     pub check_spelling_as_you_type: bool,
@@ -1337,6 +1345,8 @@ impl Default for UiState {
             dark_style: theme::DarkStyle::default(),
             start_view: start_view::StartView::default(),
             light_messages: false,
+            local_translation: false,
+            translation_target: None,
             check_spelling_as_you_type: true,
             spelling_language: String::new(),
             custom_dictionary: Vec::new(),
@@ -1443,7 +1453,19 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
-    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
+    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"translation"|"about"}"#),
+    (
+        "ui.translationTarget",
+        "Default translation language",
+        "File › Translation",
+        r#"{"language": string} — "auto" or a supported model language code (for example "hu" or "zh")"#,
+    ),
+    ("ui.localTranslation", "Offer message translation", "File › Translation", r#"{"value": bool}"#),
+    ("ui.translationModels", "Check language models", "File › Translation", "{} — refresh installed local models"),
+    ("ui.downloadTranslationModel", "Download translation model", "File › Translation", r#"{"pack": string} — owner click in Translation settings"#),
+    ("ui.removeTranslationModel", "Remove translation model", "File › Translation", r#"{"pack": string} — owner click in Translation settings"#),
+    ("ui.translateMessage", "Translate", "Reading pane", "{} — click Translate on the message being read"),
+    ("ui.showOriginalMessage", "Show Original", "Reading pane", "{} — restore the original message"),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
@@ -1994,6 +2016,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// The application.
 pub struct MailApp {
+    translation_models: translation::Models,
+    message_translation: reading::translation::State,
     attachment_selection: Option<attachment_preview::Selection>,
     attachment_preview: Option<attachment_preview::Preview>,
     pending_attachment_preview: Option<attachment_preview::Click>,
@@ -2542,6 +2566,8 @@ impl MailApp {
             attachment_preview: None,
             pending_attachment_preview: None,
             read_wait: None,
+            translation_models: translation::Models::default(),
+            message_translation: reading::translation::State::default(),
             services,
             dialog: None,
             people_picked: Vec::new(),
@@ -3520,6 +3546,9 @@ impl MailApp {
     }
 
     fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
+        if let Some(result) = translation::command(self, id, p).or_else(|| reading::translation::command(self, id)) {
+            return Some(result);
+        }
         if let Some(result) = signature_files::command(self, id, p) {
             return Some(result);
         }
@@ -6517,6 +6546,8 @@ impl MailApp {
     pub fn logic(&mut self, ctx: &egui::Context) {
         self.track_choice();
         swipe::observe_cancelled(ctx);
+        translation::poll(self);
+        reading::translation::poll(self);
         attachment_preview::poll(self, ctx);
         // One-click unsubscribes go one at a time, whatever message is shown (#1207).
         reading::unsubscribe::poll(self);
