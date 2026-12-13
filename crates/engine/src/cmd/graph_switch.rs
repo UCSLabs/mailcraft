@@ -227,8 +227,22 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     let mut loose: Vec<Id> = Vec::new();
     let mut unsent: Vec<Id> = Vec::new();
     let mut drop: Vec<Id> = Vec::new();
+    // A message whose copy of what was sent waits to go up, or was given up on carrying its
+    // marker, may have none there: it is kept, as what only is here is, never dropped for a copy
+    // that may not come down (#2657 review; the rules: `account.rs`, above
+    // `nowhere_for_sent_copies`). Its copy no longer goes up by IMAP.
+    let sent_copy = |marker: &str| marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER);
+    let waits: std::collections::HashSet<Id> = mb
+        .queued
+        .iter()
+        .filter_map(|q| match q {
+            mailcraft_model::Queued::PlaceMessage { message, marker, .. } if sent_copy(marker) => Some(*message),
+            _ => None,
+        })
+        .collect();
+    let unsure = |m: &mailcraft_model::Message| m.uid == 0 && (waits.contains(&m.id) || sent_copy(&m.placed));
     for m in mb.messages.values().filter(|m| m.account == account) {
-        if on_imap(m) {
+        if on_imap(m) && !unsure(m) {
             drop.push(m.id);
         } else if leaving.contains(&m.folder) || Some(m.folder) == outbox {
             // Goes with its folder, or stays in the Outbox.
@@ -241,6 +255,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     for id in &drop {
         mb.forget_message(*id).map_err(|e| fail(e.to_string()))?;
     }
+    mb.queued.retain(|q| !matches!(q, mailcraft_model::Queued::PlaceMessage { account: a, marker, .. } if *a == account && sent_copy(marker)));
     done.dropped = drop.len();
     // The drafts: in Drafts, waiting to go up as the server's (made there with a marker of their own).
     done.drafts = unsent.len();
@@ -350,6 +365,13 @@ pub(super) fn kept_folder_again(mb: &mut Mailbox, of: &Account) -> Result<Kept, 
         Some(f) => Ok(Kept { account: local, folder: f.id }),
         None => kept_folder(mb, of),
     }
+}
+
+/// The folder [`kept_folder_again`] would use, when it is there already: none is made (#2208).
+pub(super) fn kept_folder_there(mb: &Mailbox, of: &Account) -> Option<Kept> {
+    let local = mb.accounts.iter().find(|a| a.kind == AccountKind::Local)?.id;
+    let base = kept_name(of);
+    mb.folders.iter().find(|f| f.account == local && f.parent.is_none() && same_name(&f.name, &base)).map(|f| Kept { account: local, folder: f.id })
 }
 
 /// Two folder names that are one to the mailbox: Unicode case aside, as `Mailbox::name_taken` has it.
