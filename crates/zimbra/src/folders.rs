@@ -129,6 +129,8 @@ fn walk(folder: &Value, parent: &str, depth: usize, out: &mut Listing) {
             unread: clamp(unread),
             counted: total.is_some(),
             well_known: own,
+            // (As it is kept, cleaned as every server's folder name is, #454.)
+            name_cleaned: json::raw(folder.get("name")).is_none_or(|raw| mailcraft_model::listed_folder_name(&raw).as_deref() != Some(raw.as_str())),
         });
         id
     };

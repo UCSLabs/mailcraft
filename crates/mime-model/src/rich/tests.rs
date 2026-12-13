@@ -8,6 +8,50 @@ use proptest::prelude::*;
 
 use super::*;
 
+#[test]
+fn html_signature_parts_keep_only_visible_raster_images_and_strip_active_content() {
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let html = format!(
+        "<script>alert(1)</script><p style=\"color:#35559A\">Avery</p>\
+         <img src=\"{png}\" width=\"179\" height=\"38\" onerror=\"alert(2)\">\
+         <img src=\"{png}\" hidden><img src=\"{png}\" width=\"1\">\
+         <img src=\"data:image/svg+xml;base64,PHN2Zy8+\">\
+         <img src=\"data:image/png;base64,bm90IGEgcGljdHVyZQ==\">\
+         <img src=\"file:///signature.png\"><img src=\"signature.png\">"
+    );
+    let (html, pictures) = html_signature_parts(&html, &|n| format!("sig-{n}.html@example.invalid"));
+    assert_eq!(pictures.len(), 1);
+    assert!(pictures[0].inline);
+    assert_eq!(pictures[0].data.as_slice(), b"\x89PNG\r\n\x1a\n");
+    assert_eq!(pictures[0].mime, "image/png");
+    assert!(html.contains("src=\"cid:sig-1.html@example.invalid\""));
+    assert!(html.contains("color:#35559A") && html.contains("width=\"179\"") && html.contains("height=\"38\""));
+    for gone in ["data:", "script", "alert", "onerror", "file:", "signature.png"] {
+        assert!(!html.contains(gone), "{gone} in {html}");
+    }
+}
+
+#[test]
+fn html_signature_parts_drop_orphaned_pictures_and_obey_the_image_count_limit() {
+    let image = "<img src=\"data:image/png;base64,iVBORw0KGgo=\">";
+    let (html, pictures) = html_signature_parts(&format!("{image}<body><p>Avery</p></body>"), &|n| format!("p{n}"));
+    assert!(pictures.is_empty(), "a picture discarded before body must not be attached: {html}");
+    let (html, pictures) = html_signature_parts(&image.repeat(mailcraft_html::MAX_DATA_PICTURES + 1), &|n| format!("p{n}"));
+    assert_eq!(pictures.len(), mailcraft_html::MAX_DATA_PICTURES);
+    assert_eq!(html.matches("src=\"cid:").count(), pictures.len());
+}
+
+#[test]
+fn html_signature_parts_detect_the_attachment_type_from_its_bytes() {
+    // The address says PNG, but the bytes are a JPEG or WebP: the MIME part must say so.
+    for (data, mime, extension) in [("/9j/4AAA", "image/jpeg", "jpg"), ("UklGRgAAAABXRUJQVlA4IA==", "image/webp", "webp")] {
+        let (html, pictures) = html_signature_parts(&format!("<img src=\"data:image/png;base64,{data}\">"), &|_| "p1".into());
+        assert_eq!(pictures.len(), 1, "{html}");
+        assert_eq!(pictures[0].mime, mime);
+        assert!(pictures[0].name.ends_with(extension));
+    }
+}
+
 /// Every tag in `html` is one the set writes, with only the attributes it writes, and no `<`
 /// stands alone in text. The whole check of "nothing outside the set".
 fn assert_in_set(html: &str) {
@@ -735,4 +779,51 @@ fn a_long_description_is_cut_and_its_picture_still_found() {
         Some(1)
     });
     assert_eq!(claimed, 1, "the tag was read for its picture");
+}
+
+#[test]
+fn a_quote_is_taken_whole_or_not_at_all() {
+    let whole = from_quote_with_pictures("<p>Hello <b>there</b></p>", &mut |_| None).expect("a short original");
+    assert!(whole.text().contains("Hello there"), "{}", whole.text());
+
+    // One block past the cap, and the tail past it: the read stops, so this is not whole.
+    let mut blocks = "<p>x</p>".repeat(mailcraft_html::MAX_BLOCKS);
+    blocks.push_str("<p>NOT-WHOLE</p>");
+    assert!(from_quote_with_pictures(&blocks, &mut |_| None).is_none(), "past the block cap");
+
+    // Longer than what the read looks at. Checked before the read, so it stays cheap.
+    let long = "a".repeat(mailcraft_html::MAX_INPUT + 1);
+    assert!(from_quote_with_pictures(&long, &mut |_| None).is_none(), "past the input cap");
+
+    let chars = format!("<p>{}</p>", "a".repeat(mailcraft_model::rich::MAX_CHARS + 1));
+    assert!(from_quote_with_pictures(&chars, &mut |_| None).is_none(), "past the character cap");
+
+    let lines = format!("<pre>{}</pre>", "x\n".repeat(mailcraft_model::rich::MAX_PARAGRAPHS + 1));
+    assert!(from_quote_with_pictures(&lines, &mut |_| None).is_none(), "past the paragraph cap");
+
+    // Each line of the link is charged the address again, past the copy allowance. The address
+    // stays under the link cap, or it would be left off for that and not for the allowance.
+    let href = format!("https://example.com/{}", "a".repeat(2_000));
+    let linked = format!("<pre><a href=\"{href}\">{}</a></pre>", "x\n".repeat(80));
+    assert!(from_quote_with_pictures(&linked, &mut |_| None).is_none(), "a link the copy allowance cannot keep");
+
+    // Further rows are not a loss: their text stays, in the last cell.
+    let rows: String = (0..mailcraft_html::MAX_TABLE_ROWS + 5).map(|i| format!("<tr><td>r{i}</td></tr>")).collect();
+    let last = mailcraft_html::MAX_TABLE_ROWS + 4;
+    let table = from_quote_with_pictures(&format!("<table>{rows}</table>"), &mut |_| None).expect("further rows stay in the last cell");
+    assert!(table.text().contains(&format!("r{last}")), "{}", table.text());
+}
+
+#[test]
+fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
+    // `clean_line` drops a control other than a tab, and an object character; `lines` turns `\r`
+    // into a paragraph break. Neither is a cap, so a short original that holds them is taken whole.
+    let html = format!("<p>Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please</p>");
+    let rich = from_quote_with_pictures(&html, &mut |_| None).expect("cleaning is not a cap");
+    let text = rich.text();
+    assert!(text.contains("Keep") && text.contains("please"), "{text}");
+    // The same characters still in a run, which is where a comparison with the cleaned text would
+    // disagree (`\r` becomes a break, the others go).
+    let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
+    assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
 }

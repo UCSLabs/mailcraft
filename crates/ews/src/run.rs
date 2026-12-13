@@ -50,9 +50,12 @@ use mailcraft_model::sync::{
 use crate::client::Client;
 use crate::error::{Error, ResponseCode};
 use crate::folder::{DistinguishedFolder, FolderInfo, GetFolder, Store};
-use crate::hierarchy::{MAX_NAME, SyncFolderHierarchy};
+use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::{HttpExchange, RESPONSE_LIMIT, TransportError};
-use crate::items::{GetItemConversations, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_RECIPIENTS_ASKED, Shape, SyncFolderItems};
+use crate::items::{
+    GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
+    SyncFolderItems,
+};
 use crate::reply::Reply;
 use crate::soap::Element;
 use crate::userconfig::GetUserOptions;
@@ -159,6 +162,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) shape: Shape,
     /// The server has no follow-up flag: flags stay here (E7), said once.
     pub(crate) flag_lacking: bool,
+    /// The server said it lacks the preview and the flag ([`Shape::Lean`]): they aren't asked for
+    /// the rest of the run, nor with what a list shows once the listing steps down to the ids.
+    pub(crate) preview_lacking: bool,
     /// A read-state change that said no state was passed over: said once a run, with no id.
     pub(crate) read_unsaid: bool,
     /// The ids of the server's other own folders ([`OWN`]) it has, as far as it said (#779): a
@@ -178,12 +184,20 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
+    /// The folder on screen now (its server id), as the host says while the run is under way:
+    /// in a run of every folder it is the next read, unless it was read already.
+    pub(crate) on_screen: &'a dyn Fn() -> Option<String>,
     /// How many changes one page of a folder asks for: [`PAGE`] until a server answers a page
     /// heavier than this program reads, and half as many every time it does — measured to be
     /// honoured by servers that pick their own page size, Kerio Connect among them (#964).
     pub(crate) page: u32,
     /// The pages were shrunk this run: said once, with no folder named.
     pub(crate) page_said: bool,
+}
+
+/// No host saying which folder is on screen: the request's word stands.
+pub(crate) fn no_folder() -> Option<String> {
+    None
 }
 
 impl<'a, E: HttpExchange> Run<'a, E> {
@@ -195,6 +209,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             wait,
             shape: Shape::Full,
             flag_lacking: false,
+            preview_lacking: false,
             read_unsaid: false,
             own: HashSet::new(),
             reread_folders: false,
@@ -202,6 +217,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
             store: Store::Primary,
+            on_screen: &no_folder,
             page: PAGE,
             page_said: false,
         }
@@ -340,7 +356,9 @@ struct Specials {
 /// shows one Outbox, MailCraft's own, not two (#747). A list that had it loses it (its id is among
 /// the deleted). While it holds mail it is listed like any other folder, so nothing is hidden: a
 /// delta that doesn't bring it has it as the server says it is now, at the top of the mail, where
-/// every server keeps it. Never sent from, either way. The id it left out, if it did.
+/// every server keeps it. Never sent from, either way. The id it left out, if it did; it is said
+/// to be left out ([`EwsFolderDeltas::left_out`]), not gone, so that what only is here in it is
+/// kept on this computer rather than made on the server again.
 fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<String> {
     let outbox = specials.outbox.as_ref()?;
     let id = outbox.id.as_str();
@@ -349,12 +367,17 @@ fn server_outbox(deltas: &mut EwsFolderDeltas, specials: &Specials) -> Option<St
         if !deltas.deleted.iter().any(|have| have == id) {
             deltas.deleted.push(id.to_owned());
         }
+        if !deltas.left_out.iter().any(|have| have == id) {
+            deltas.left_out.push(id.to_owned());
+        }
         return Some(id.to_owned());
     }
-    let name: String = outbox.display_name.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
-    if !name.is_empty() && !deltas.changed.iter().any(|f| f.id == id) {
+    if let Some(name) = mailcraft_model::listed_folder_name(&outbox.display_name)
+        && !deltas.changed.iter().any(|f| f.id == id)
+    {
         deltas.changed.push(GraphFolder {
             id: id.to_owned(),
+            name_cleaned: name != outbox.display_name,
             name,
             kind: FolderKind::Custom,
             total: outbox.total_count.unwrap_or(0),
@@ -541,6 +564,23 @@ impl<E: HttpExchange> Run<'_, E> {
     }
 }
 
+/// Puts `wanted` at `at` in `read` when it is among the folders not read yet (from `at` on),
+/// keeping the others in their order. Nothing for a folder read already or not in the run.
+pub(crate) fn next_first(read: &mut Vec<String>, at: usize, wanted: &str) {
+    if wanted.is_empty() {
+        return;
+    }
+    let Some(found) = read.get(at..).and_then(|rest| rest.iter().position(|id| id == wanted)) else { return };
+    if found == 0 {
+        return;
+    }
+    let from = at.saturating_add(found);
+    if from < read.len() {
+        let folder = read.remove(from);
+        read.insert(at.min(read.len()), folder);
+    }
+}
+
 pub(crate) fn base(request: &EwsMailRequest) -> EwsMailResult {
     // (The name it signs in as: the user name, or the address when there is none.)
     let username = if request.username.trim().is_empty() { &request.email } else { &request.username };
@@ -563,12 +603,31 @@ pub async fn sync_mail<E: HttpExchange>(
     wait: &mut dyn FnMut(u32) -> bool,
     emit: &mut dyn FnMut(EwsMailResult),
 ) {
+    sync_mail_following(client, exchange, request, cancel, wait, &no_folder, emit).await;
+}
+
+/// [`sync_mail`], with `on_screen` saying which folder (by its server id) the owner is looking at
+/// now, asked before each folder is read: in a run of every folder, that one is read next when it
+/// hasn't been yet, so that a folder selected while the run is under way doesn't wait for the
+/// rest. `None` leaves the request's [`EwsMailRequest::on_screen`] to stand.
+pub async fn sync_mail_following<E: HttpExchange>(
+    client: &Client,
+    exchange: &E,
+    request: &EwsMailRequest,
+    cancel: &AtomicBool,
+    wait: &mut dyn FnMut(u32) -> bool,
+    on_screen: &dyn Fn() -> Option<String>,
+    emit: &mut dyn FnMut(EwsMailResult),
+) {
     // (The request says whether it is a run of the mailbox or of its online archive, #1818.)
-    let store = if request.archive { Store::Archive } else { Store::Primary };
-    sync_store(store, client, exchange, request, cancel, wait, emit).await;
+    let mut run = Run::new(client, exchange, cancel, wait);
+    run.store = if request.archive { Store::Archive } else { Store::Primary };
+    run.on_screen = on_screen;
+    store_run(run, request, emit).await;
 }
 
 /// [`sync_mail`] of the folders of `store` (#1818).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn sync_store<E: HttpExchange>(
     store: Store,
     client: &Client,
@@ -580,6 +639,12 @@ pub(crate) async fn sync_store<E: HttpExchange>(
 ) {
     let mut run = Run::new(client, exchange, cancel, wait);
     run.store = store;
+    store_run(run, request, emit).await;
+}
+
+/// The run `run` makes of `request`, to its last piece.
+async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) {
+    let (client, exchange, cancel, store) = (run.client, run.exchange, run.cancel, run.store);
     let mut out = Outcome::default();
     if let Err(stop) = run.all(request, &mut out, emit).await {
         match stop {
@@ -800,7 +865,17 @@ impl<E: HttpExchange> Run<'_, E> {
         let states: HashMap<&str, &str> = request.states.iter().map(|s| (s.folder.as_str(), s.state.as_str())).collect();
         let folders = u32::try_from(read.len()).unwrap_or(u32::MAX);
         let mut failed_in_a_row = 0usize;
-        for (at, folder) in read.iter().enumerate() {
+        // In a run of every folder, the folder on screen is read next, after the Inbox: the one
+        // the request named, or the one the host says is on screen now, so that a folder selected
+        // while the run is under way comes next.
+        let follows = request.scope == EwsScope::All && !request.inbox_pass;
+        let inbox_first = usize::from(specials.inbox.is_some() && read.first() == specials.inbox.as_ref());
+        for at in 0..read.len() {
+            if follows && at >= inbox_first {
+                let wanted = (self.on_screen)().filter(|id| !id.is_empty()).unwrap_or_else(|| request.on_screen.clone());
+                next_first(&mut read, at, &wanted);
+            }
+            let Some(folder) = read.get(at) else { break };
             let number = u32::try_from(at.saturating_add(1)).unwrap_or(u32::MAX);
             let state = states.get(folder.as_str()).copied().unwrap_or_default();
             match self.folder(request, folder, state, (number, folders), emit).await {
@@ -846,10 +921,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // folder's answer taught (#1783, the review).)
         self.page = PAGE;
         // (A server older than Exchange 2013 is asked for what its schema has from the start, #1349.)
-        if self.shape != Shape::Bare && !self.client.version().has_preview() {
+        if !matches!(self.shape, Shape::Bare | Shape::Ids) && !self.client.version().has_preview() {
             self.shape = Shape::Bare;
             log::info!("ews mail: the server is older than Exchange 2013; the recipients are asked message by message");
         }
+        // The shape this folder's listing stepped down from to the ids alone, until a page is read
+        // so: a page that can't be taken in that way either goes back to it.
+        let mut stepped_from: Option<Shape> = None;
         for _ in 0..MAX_PAGES {
             let op = SyncFolderItems::new(folder, &state, self.page, self.shape);
             let page = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
@@ -861,6 +939,23 @@ impl<E: HttpExchange> Run<'_, E> {
                     page
                 }
                 Err(Asked::Code(ResponseCode::FolderNotFound)) => return Ok(false),
+                // A page whose items came without their ids (Zimbra's EWS leaves `ItemId` out when
+                // anything else is asked for with it): the ids alone, then each item's list fields.
+                // Nothing of the page was taken in, so the same state is asked again.
+                Err(Asked::Unreadable) if self.shape != Shape::Ids => {
+                    stepped_from = Some(self.shape);
+                    self.shape = Shape::Ids;
+                    log::info!("ews mail: a folder's changes came without their ids; asking for the ids, then each message");
+                    continue;
+                }
+                // The ids alone didn't make the page readable either (a page larger than is taken
+                // in, say): the other folders are read in the shape they were.
+                Err(Asked::Unreadable) if stepped_from.is_some() => {
+                    if let Some(before) = stepped_from.take() {
+                        self.shape = before;
+                    }
+                    return Err(Asked::Unreadable);
+                }
                 Err(Asked::Code(ResponseCode::InvalidSyncState)) if !lost => {
                     (state, afresh, lost) = (String::new(), true, true);
                     log::info!("ews mail: the server no longer knows a folder's sync state; reading the folder afresh");
@@ -872,6 +967,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     if self.shape == Shape::Full && (code != ResponseCode::SchemaValidation || !self.client.version().has_preview()) =>
                 {
                     self.shape = Shape::Lean;
+                    self.preview_lacking = true;
                     log::info!("ews mail: the server lacks the preview or the flag; asking for the rest");
                     continue;
                 }
@@ -899,7 +995,21 @@ impl<E: HttpExchange> Run<'_, E> {
             };
             read = read.saturating_add(u32::try_from(page.messages.len()).unwrap_or(u32::MAX));
             let mut messages = page.messages;
-            self.recipients(&mut messages).await?;
+            if self.shape == Shape::Ids {
+                // (A page held back here: the other folders are read in the shape they were, as
+                // when the ids alone don't make a page readable.)
+                if let Err(held) = self.listed(&mut messages).await {
+                    if let Some(before) = stepped_from.take() {
+                        self.shape = before;
+                    }
+                    return Err(held);
+                }
+                stepped_from = None;
+            } else {
+                // (What `listed` asked has the recipients already: a message with none, a draft or
+                // one sent by Bcc alone, isn't asked again.)
+                self.recipients(&mut messages).await?;
+            }
             messages.iter_mut().for_each(|m| m.server.folder = folder.to_owned());
             let last = page.last;
             // (The page carries the state it was read from and the one that goes on from it, so that
@@ -931,6 +1041,43 @@ impl<E: HttpExchange> Run<'_, E> {
 }
 
 impl<E: HttpExchange> Run<'_, E> {
+    /// What a list shows of `messages` that came as ids alone ([`Shape::Ids`]), asked with
+    /// `GetItem` ([`GetItemListed`]) and put in their place. A message the server says is gone
+    /// since it was listed is left out (the folder's next changes say it is deleted). Any other the
+    /// server didn't answer for holds the page back, so that it is read again: kept as its id
+    /// alone, it would read as a message with nothing set, over what is kept of it (its read state,
+    /// flag, categories). The folder is then blocked ([`Asked::Unreadable`]), not failing: an item
+    /// the server always refuses doesn't count towards the folders in a row, and the other folders
+    /// go on. The preview and the flag are asked of a server that knows them, unless it said it lacks
+    /// them ([`Run::preview_lacking`]). What stops the run stops it here too.
+    async fn listed(&mut self, messages: &mut Vec<GraphMessage>) -> Result<(), Asked> {
+        // Each id asked once: a page can name an item more than once (two changes to it since the
+        // last read), and each of them takes what was found of it.
+        let mut asked = HashSet::new();
+        let ids: Vec<String> = messages.iter().map(|m| m.server.id.clone()).filter(|id| asked.insert(id.clone())).collect();
+        let mut found: HashMap<String, GraphMessage> = HashMap::new();
+        let mut gone: HashSet<String> = HashSet::new();
+        let preview = self.client.version().has_preview() && !self.preview_lacking;
+        for some in ids.chunks(MAX_LISTED_ASKED) {
+            let op = GetItemListed::new(some).with_preview(preview);
+            if op.is_empty() {
+                continue;
+            }
+            let listed = self.ask(&op.element(), &|reply| op.answer(reply)).await?;
+            gone.extend(listed.gone);
+            found.extend(listed.messages.into_iter().map(|m| (m.server.id.clone(), m)));
+        }
+        messages.retain(|m| !gone.contains(&m.server.id));
+        for message in messages.iter_mut() {
+            let Some(whole) = found.get(&message.server.id).cloned() else {
+                log::info!("ews mail: the server didn't give what a list shows of a message; the folder is read again later");
+                return Err(Asked::Unreadable);
+            };
+            *message = whole;
+        }
+        Ok(())
+    }
+
     /// The recipients of the `messages` that came without any, asked with `GetItem`
     /// ([`GetItemRecipients`]): every message of a server whose `SyncFolderItems` won't give them
     /// ([`Shape::Bare`]), and those a server left them out of (#1151). What stops the run stops it
@@ -940,11 +1087,17 @@ impl<E: HttpExchange> Run<'_, E> {
     /// them to be here whole (#566).
     async fn recipients(&mut self, messages: &mut [GraphMessage]) -> Result<(), Asked> {
         let without = |m: &&GraphMessage| m.to.is_empty() && m.cc.is_empty();
-        let ids: Vec<String> = messages.iter().filter(without).map(|m| m.server.id.clone()).collect();
+        // Each id asked once; a page that names an item more than once (two changes to it since the
+        // last read) has every copy of it take the answer.
+        let mut asked = HashSet::new();
+        let ids: Vec<String> = messages.iter().filter(without).map(|m| m.server.id.clone()).filter(|id| asked.insert(id.clone())).collect();
         if ids.is_empty() {
             return Ok(());
         }
-        let at: HashMap<String, usize> = messages.iter().enumerate().map(|(n, m)| (m.server.id.clone(), n)).collect();
+        let mut at: HashMap<String, Vec<usize>> = HashMap::new();
+        for (n, m) in messages.iter().enumerate() {
+            at.entry(m.server.id.clone()).or_default().push(n);
+        }
         // A message that came with its recipients needs no answer.
         let mut answered: Vec<bool> = messages.iter().map(|m| !without(&m)).collect();
         for some in ids.chunks(MAX_RECIPIENTS_ASKED).take(MAX_RECIPIENT_ASKS) {
@@ -955,13 +1108,14 @@ impl<E: HttpExchange> Run<'_, E> {
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(found) => {
                     for one in found {
-                        let Some(&n) = at.get(&one.id) else { continue };
-                        if let Some(message) = messages.get_mut(n) {
-                            (message.to, message.cc) = (one.to, one.cc);
-                            message.cut |= one.cut;
-                        }
-                        if let Some(answer) = answered.get_mut(n) {
-                            *answer = true;
+                        for &n in at.get(&one.id).map_or(&[][..], Vec::as_slice) {
+                            if let Some(message) = messages.get_mut(n) {
+                                (message.to, message.cc) = (one.to.clone(), one.cc.clone());
+                                message.cut |= one.cut;
+                            }
+                            if let Some(answer) = answered.get_mut(n) {
+                                *answer = true;
+                            }
                         }
                     }
                 }
@@ -1113,3 +1267,7 @@ impl<E: HttpExchange> Run<'_, E> {
         probe
     }
 }
+
+#[cfg(test)]
+#[path = "outbox_name_tests.rs"]
+mod outbox_name_tests;

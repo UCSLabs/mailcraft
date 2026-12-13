@@ -1300,8 +1300,9 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
     files.extend(std::fs::read_dir(src.join("reading")).unwrap().map(|e| e.unwrap().path()));
     let mut checked = 0;
     for path in files {
-        // This file names what it forbids (and its own parts are tests like it).
-        if path.ends_with("reading/tests.rs") || path.is_dir() {
+        // This file names what it forbids (and its own parts are tests like it); the SVG tests
+        // open a socket and write a file to prove that a drawing reaches neither (#565).
+        if path.ends_with("reading/tests.rs") || path.ends_with("reading/svg_tests.rs") || path.is_dir() {
             continue;
         }
         let code = std::fs::read_to_string(&path).unwrap();
@@ -1333,8 +1334,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 32,
-        "reading.rs, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 35,
+        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -4367,6 +4368,7 @@ mod rtl;
 mod save_picture;
 mod shown_text;
 mod spacing;
+mod web_svg;
 mod written_pictures;
 
 /// The original under a reply to HTML mail is laid out as the reading pane lays it out (its
@@ -4553,6 +4555,46 @@ fn an_inner_percentage_table_can_keep_a_centred_wrapper_at_content_width() {
             assert_eq!(icon.rect.min, egui::pos2(136.0 + index as f32 * 72.0, 20.0));
         }
     });
+}
+
+#[test]
+fn a_narrow_signature_table_makes_room_for_its_wider_nested_table() {
+    let html = "<table class='MsoNormalTable' width='32' style='width:24pt;border-collapse:collapse'>\
+                <tr><td style='padding:0'><table class='MsoNormalTable' width='342' \
+                style='width:256.5pt;border-collapse:collapse;background-color:#c9e4ff'>\
+                <tr><td style='padding:0'>Customer Support Team</td></tr></table></td></tr></table>";
+    for outer in [false, true] {
+        let html = if outer {
+            format!("<table role='presentation' cellspacing='0'><tr><td style='padding:0;background-color:#eeeeee'>{html}</td></tr></table>")
+        } else {
+            html.to_owned()
+        };
+        if outer {
+            use mailcraft_html::{Block, BlockKind, Length};
+
+            let parsed = mailcraft_html::parse(&html);
+            let [Block { kind: BlockKind::Table(wrapper), .. }] = parsed.as_slice() else {
+                panic!("expected the parser to preserve the outer table");
+            };
+            assert_eq!(wrapper.width, None);
+            let [Block { kind: BlockKind::Table(signature), .. }] = wrapper.rows[0].cells[0].blocks.as_slice() else {
+                panic!("expected the signature table inside the wrapper");
+            };
+            assert_eq!(signature.width, Some(Length::Px(32)));
+        }
+        let message = html_message(56, ("Support", "support@example.org"), "Signature", &html);
+        in_frame(false, |ctx| {
+            for (room, expected) in [(600.0, 342.0), (180.0, 180.0)] {
+                let laid = lay_out(ctx, &message, room);
+                let color = Color32::from_rgb(201, 228, 255);
+                let background = laid.items.iter().find(|i| matches!(i.kind, ItemKind::Fill { color: fill, .. } if fill == color)).unwrap();
+                assert!((background.rect.width() - expected).abs() < 1.0, "outer {outer}, room {room}: {:?}", background.rect);
+                assert!(background.rect.max.x <= room + 0.5, "{:?}", background.rect);
+                let text = find_exact(&laid, "Customer Support Team");
+                assert!(text.rect.max.x <= background.rect.max.x + 0.5);
+            }
+        });
+    }
 }
 
 /// An inner full-width header bar fills its auto-sized wrapper in either alignment.

@@ -323,6 +323,238 @@ fn the_suitable_account_is_the_preferred_one_or_the_first_down_the_pane() {
     assert_eq!(Mailbox::default().suitable_account(Some(archive), |_| true).map(|row| row.id), None);
 }
 
+fn sender(email: &str) -> SenderAddress {
+    SenderAddress { email: email.into(), ..Default::default() }
+}
+
+/// An outgoing server, which an IMAP account sends its mail through.
+fn smtp() -> Option<Server> {
+    Some(Server { host: "smtp.example.org".into(), port: 587, security: Security::StartTls })
+}
+
+/// The row of `account`, alone in a mailbox, shown to `see`.
+fn of<T>(account: Account, see: impl Fn(&AccountRow<'_>) -> T) -> T {
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(account);
+    see(&mb.account_row(id).unwrap())
+}
+
+/// What stands for a check of the kind says what the kind says, for an account that is read and
+/// has what it sends with: a server keeps it, it sends its mail, and its mail kept in full can be
+/// limited.
+#[test]
+fn the_checks_of_the_kind_say_what_the_kind_says() {
+    for kind in KINDS {
+        let oauth = (kind == AccountKind::Microsoft).then(work).flatten();
+        let a = Account { oauth, outgoing: smtp(), ..account("ada@example.org", kind) };
+        let said = of(a, |row| (row.has_server(), row.can_send_mail(), row.can_limit_offline_mail()));
+        assert_eq!(said, (kind.has_server(), kind.sends_mail(), kind.has_offline_window()), "{kind:?}");
+    }
+    // Nobody signs in for it, or nothing sends it: its mail can't be sent.
+    assert!(!of(account("ada@example.org", AccountKind::Microsoft), |row| row.can_send_mail()));
+    assert!(!of(account("ada@example.org", AccountKind::Imap), |row| row.can_send_mail()), "no outgoing server");
+    let (mut mb, owner, shared) = with_shared();
+    assert!(!mb.account_row(shared).unwrap().can_send_mail(), "its owner has no sign-in");
+    mb.account_mut(owner).unwrap().oauth = work();
+    assert!(mb.account_row(shared).unwrap().can_send_mail());
+    mb.account_mut(shared).unwrap().shared_of = Some(424_242);
+    assert!(!mb.account_row(shared).unwrap().can_send_mail(), "its owner is gone");
+    // A shared mailbox of another kind, as only a file may have one, isn't read: nor sent.
+    let imap = mb.add_account(Account { outgoing: smtp(), ..account("b@example.org", AccountKind::Imap) });
+    let desk = mb.add_account(Account { outgoing: smtp(), shared_of: Some(imap), ..account("desk@example.org", AccountKind::Imap) });
+    assert!(mb.account_row(imap).unwrap().can_send_mail());
+    assert!(!mb.account_row(desk).unwrap().can_send_mail() && mb.account_row(desk).unwrap().sign_in_account().is_none());
+}
+
+/// An online archive has no sign-in and no Outbox of its own: its account's sign-in reads it, and
+/// its account sends.
+#[test]
+fn an_online_archive_is_read_through_its_account() {
+    let mut mb = Mailbox::default();
+    let owner = mb.add_account(account("ada@example.org", AccountKind::Exchange));
+    let archive = mb.add_archive(owner).unwrap();
+    let said = |mb: &Mailbox, id: Id| mb.account_row(id).map(|row| (row.sign_in_account().map(|a| a.id), row.can_send_mail()));
+    assert_eq!(said(&mb, owner), Some((Some(owner), true)));
+    assert_eq!(said(&mb, archive), Some((Some(owner), false)));
+    // Its account is gone, is itself or can't have one, as only a file may say.
+    let imap = mb.add_account(account("b@example.org", AccountKind::Imap));
+    for nobody in [424_242, archive, imap] {
+        mb.account_mut(archive).unwrap().archive_of = Some(nobody);
+        assert_eq!(said(&mb, archive), Some((None, false)), "{nobody}");
+    }
+}
+
+/// An account's own address is told whatever the letter case and the spaces round it, and an
+/// empty one is nobody's. Its other sender addresses aren't its own, and it sends as them too.
+#[test]
+fn an_accounts_own_address_is_told_whatever_the_case() {
+    let mut ada = account(" Ada@Example.org ", AccountKind::Imap);
+    ada.sender_addresses = vec![sender("support@example.org")];
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(ada);
+    let (row, ada) = (mb.account_row(id).unwrap(), mb.account(id).unwrap());
+    for address in ["ada@example.org", "ADA@EXAMPLE.ORG", "  ada@example.org\t"] {
+        assert!(row.is_own_address(address) && mb.is_own_address(address) && ada.sends_as(address), "{address:?}");
+    }
+    for address in ["", "  ", "ada", "ada+news@example.org", "ada@example.com"] {
+        assert!(!row.is_own_address(address) && !mb.is_own_address(address) && !ada.sends_as(address), "{address:?}");
+    }
+    assert!(!row.is_own_address("support@example.org") && ada.sends_as("Support@example.org"));
+    assert!(!of(account("  ", AccountKind::Imap), |row| row.is_own_address("") || row.is_own_address("  ")));
+}
+
+/// What an account is called: by its name, and where names may be the same by its address; by the
+/// other while it has none.
+#[test]
+fn an_account_is_called_by_its_name_or_its_address() {
+    let called = |name: &str, email: &str| {
+        // (Set once it is added: an account added with no name is given one.)
+        let mut mb = Mailbox::default();
+        let id = mb.add_account(account("ada@example.org", AccountKind::Imap));
+        let a = mb.account_mut(id).unwrap();
+        (a.name, a.email) = (name.into(), email.into());
+        let row = mb.account_row(id).unwrap();
+        (row.name_or_address().to_string(), row.address_or_name().to_string())
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(called(" Work ", " ada@example.org "), pair("Work", "ada@example.org"));
+    assert_eq!(called("  ", " ada@example.org "), pair("ada@example.org", "ada@example.org"));
+    assert_eq!(called(" Work ", "  "), pair("Work", "Work"));
+    assert_eq!(called("", ""), pair("", ""));
+}
+
+/// An account is read with its own sign-in, and a shared mailbox with that of the account it is
+/// opened through, which is the account whose lists its mail goes by too.
+#[test]
+fn a_shared_mailbox_is_read_through_the_account_it_is_opened_through() {
+    let (mut mb, owner, shared) = with_shared();
+    mb.account_mut(owner).unwrap().oauth = work();
+    let local = mb.add_account(account("", AccountKind::Local));
+    let through = |mb: &Mailbox, id: Id| mb.account_row(id).unwrap().sign_in_account().map(|a| a.id);
+    for (id, by) in [(owner, owner), (shared, owner), (local, local)] {
+        assert_eq!(through(&mb, id), Some(by));
+        assert_eq!(mb.account_row(id).unwrap().junk_owner(), by);
+        assert_eq!(mb.junk_owner(id), by);
+    }
+    // One whose owner is gone, is itself, is another shared mailbox or keeps none: nobody's.
+    let second = mb.add_shared_mailbox(owner, "desk@example.org").unwrap();
+    for nobody in [424_242, shared, second, local] {
+        mb.account_mut(shared).unwrap().shared_of = Some(nobody);
+        assert_eq!(through(&mb, shared), None, "{nobody}");
+        assert_eq!((mb.account_row(shared).unwrap().junk_owner(), mb.junk_owner(shared)), (nobody, nobody));
+    }
+}
+
+/// An account goes with its online archive and the shared mailboxes opened through it when it is
+/// removed, and with no other account's: what `remove_account` removes.
+#[test]
+fn an_account_goes_with_its_archive_and_shared_mailboxes() {
+    let ids = |rows: Vec<AccountRow<'_>>| rows.iter().map(|row| row.id).collect::<Vec<_>>();
+    let with = |mb: &Mailbox, id: Id| ids(mb.rows_removed_with(id));
+    let sorted = |mut ids: Vec<Id>| {
+        ids.sort_unstable();
+        ids
+    };
+    let removed = |mb: &Mailbox, id: Id| {
+        let mut mb = mb.clone();
+        let all: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
+        mb.remove_account(id).unwrap();
+        sorted(all.into_iter().filter(|id| mb.account(*id).is_none()).collect())
+    };
+    let (mut mb, owner, shared) = with_shared();
+    let second = mb.add_shared_mailbox(owner, "desk@example.org").unwrap();
+    let other = mb.add_account(Account { oauth: work(), ..account("b@example.org", AccountKind::Microsoft) });
+    let theirs = mb.add_shared_mailbox(other, "sales@example.org").unwrap();
+    assert_eq!(with(&mb, owner), [owner, shared, second]);
+    assert_eq!(ids(mb.shared_mailbox_rows(owner)), [shared, second]);
+    assert_eq!(with(&mb, other), [other, theirs]);
+    assert_eq!(with(&mb, shared), [shared]);
+    assert!(mb.shared_mailbox_rows(shared).is_empty() && with(&mb, 424_242).is_empty());
+    // An Exchange server account goes with its online archive, first as the pane lists it, and
+    // with a shared mailbox a file names it the owner of.
+    let exchange = mb.add_account(account("c@example.org", AccountKind::Exchange));
+    let team = mb.add_account(Account { shared_of: Some(exchange), ..account("help@example.org", AccountKind::Exchange) });
+    let archive = mb.add_archive(exchange).unwrap();
+    assert_eq!(with(&mb, exchange), [exchange, archive, team]);
+    assert_eq!(with(&mb, archive), [archive]);
+    // An account that can't be their owner any more has them all the same: they go with it.
+    mb.account_mut(owner).unwrap().kind = AccountKind::Imap;
+    assert_eq!(with(&mb, owner), [owner, shared, second]);
+    for id in [owner, shared, other, exchange, archive] {
+        assert_eq!(sorted(with(&mb, id)), removed(&mb, id), "{id}");
+    }
+    // Two accounts with one id, until the file is repaired: both go.
+    mb.account_mut(team).unwrap().id = other;
+    assert_eq!(with(&mb, other), [other, theirs, other]);
+    assert_eq!(sorted(with(&mb, other)), removed(&mb, other));
+}
+
+/// The account an address is of is found down the folder pane, whatever the letter case and the
+/// spaces round it. Nobody's: an empty address, and a sender address.
+#[test]
+fn the_account_with_an_address_is_the_first_down_the_pane() {
+    let mut mb = Mailbox::default();
+    let first = mb.add_account(account("ada@example.org", AccountKind::Imap));
+    let second = mb.add_account(account(" ADA@example.org", AccountKind::Exchange));
+    mb.add_account(account(" ", AccountKind::Local));
+    let owner = mb.add_account(Account { oauth: work(), ..account("b@example.org", AccountKind::Microsoft) });
+    let shared = mb.add_shared_mailbox(owner, "team@example.org").unwrap();
+    mb.account_mut(first).unwrap().sender_addresses = vec![sender("support@example.org")];
+    let found = |mb: &Mailbox, address: &str| mb.account_row_with_own_address(address).map(|row| row.id);
+    assert_eq!(found(&mb, "\tAda@Example.org "), Some(first));
+    mb.move_account(first, None).unwrap();
+    assert_eq!(found(&mb, "ada@example.org"), Some(second));
+    assert_eq!(found(&mb, "Team@example.org"), Some(shared));
+    // An online archive has its account's address: the account is found.
+    let exchange = mb.add_account(account("c@example.org", AccountKind::Exchange));
+    let archive = mb.add_archive(exchange).unwrap();
+    // (Kept before it, as a file may keep them.)
+    let at = mb.accounts.iter().position(|a| a.id == archive).unwrap();
+    let kept = mb.accounts.remove(at);
+    mb.accounts.insert(0, kept);
+    assert_eq!(found(&mb, "c@example.org"), Some(exchange));
+    for address in ["", "  ", "support@example.org", "ada", "d@example.org"] {
+        assert_eq!(found(&mb, address), None, "{address:?}");
+    }
+}
+
+/// The owner's addresses are every account's, a shared mailbox's too, and the sender addresses in
+/// use: each once, down the folder pane. An address is the owner's when it is one of them.
+#[test]
+fn the_owners_addresses_are_every_accounts() {
+    let mine = |mb: &Mailbox| mb.owners_addresses().map(str::to_string).collect::<Vec<_>>();
+    let (mut mb, owner, _) = with_shared();
+    let imap = mb.add_account(account("b@example.org", AccountKind::Imap));
+    mb.add_account(account("", AccountKind::Local));
+    mb.add_account(account("new@example.org", AccountKind::Unknown));
+    // (Its own address again, one twice in another case, and one with spaces round it, which only
+    // a file may have and which is never used.)
+    let senders = ["support@example.org", "TEAM@example.org", "b@example.org", "Support@example.org", " padded@example.org "];
+    mb.account_mut(imap).unwrap().sender_addresses = senders.into_iter().map(sender).collect();
+    // (A list kept for an account that doesn't use one.)
+    mb.account_mut(owner).unwrap().sender_addresses = vec![sender("unused@example.org")];
+    let expected = ["a@example.org", "team@example.org", "b@example.org", "support@example.org", "new@example.org"];
+    assert_eq!(mine(&mb), expected);
+    for address in expected {
+        assert!(mb.is_owners(address) && mb.is_owners(&format!(" {} ", address.to_uppercase())), "{address}");
+    }
+    for address in ["", "  ", "unused@example.org", "c@example.org", "padded@example.org", " padded@example.org "] {
+        assert!(!mb.is_owners(address), "{address:?}");
+    }
+    mb.move_account(imap, Some(owner)).unwrap();
+    assert_eq!(mine(&mb), ["b@example.org", "support@example.org", "TEAM@example.org", "a@example.org", "new@example.org"]);
+    // With one id for all, until the file is repaired, an account's own address is found all the same.
+    let mut one_id = mb.clone();
+    one_id.account_mut(imap).unwrap().sender_addresses.clear();
+    one_id.accounts.iter_mut().for_each(|account| account.id = owner);
+    for address in ["team@example.org", "b@example.org", "new@example.org"] {
+        let found = one_id.account_row_with_own_address(address).map(|row| row.account().email.as_str());
+        assert_eq!(found, Some(address));
+        assert!(one_id.is_owners(address) && one_id.owners_addresses().any(|mine| mine == address), "{address}");
+    }
+    assert!(Mailbox::default().owners_addresses().next().is_none() && !Mailbox::default().is_owners(""));
+}
+
 /// An online archive is shown under its account, not down the folder pane as an account of its
 /// own: the rows leave it out, its id still gives its row, and it is suitable only when preferred.
 #[test]

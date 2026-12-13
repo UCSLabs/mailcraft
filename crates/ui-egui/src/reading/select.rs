@@ -654,7 +654,8 @@ impl PlaceState {
     }
 
     pub(super) fn set_menu_picture(&mut self, picture: Option<&super::layout::PictureItem>) {
-        self.menu_picture = picture.map(|picture| Pick::new(self.message, picture));
+        // (A drawing is shown, but is not one of the kinds Save Picture As writes: no entry for it, #565.)
+        self.menu_picture = picture.filter(|picture| !mailcraft_html::looks_like_svg(&picture.data)).map(|picture| Pick::new(self.message, picture));
     }
 
     /// The picture at `seg` is what is selected in the body (a right click on a picture that is

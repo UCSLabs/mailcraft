@@ -30,8 +30,9 @@
 
 use aes::cipher::block_padding::Pkcs7;
 use aes::cipher::{BlockModeDecrypt, KeyIvInit};
+use aes_gcm::aead::array::Array;
 use aes_gcm::aead::consts::{U12, U13, U14, U15, U16};
-use aes_gcm::aead::{AeadInPlace, KeyInit, generic_array::GenericArray};
+use aes_gcm::aead::{AeadInOut, KeyInit};
 use const_oid::ObjectIdentifier;
 use der::Decode;
 use mailcraft_ber::{self as ber, Tlv};
@@ -565,38 +566,36 @@ where
 fn gcm<C>(key: &[u8], encrypted: &Encrypted<'_>, auth: &Auth<'_>) -> Option<Zeroizing<Vec<u8>>>
 where
     C: aes_gcm::aes::cipher::BlockSizeUser<BlockSize = aes_gcm::aes::cipher::consts::U16>
-        + aes_gcm::aes::cipher::BlockEncrypt
-        + aes_gcm::aes::cipher::KeyInit
-        + aes_gcm::aes::cipher::BlockCipher,
+        + aes_gcm::aes::cipher::BlockCipherEncrypt
+        + aes_gcm::aes::cipher::KeyInit,
 {
     if encrypted.iv.len() != 12 || auth.tag.len() != auth.tag_len {
         return None;
     }
-    let nonce = GenericArray::from_slice(encrypted.iv);
+    let nonce = Array::<u8, U12>::try_from(encrypted.iv).ok()?;
     let aad = auth.attributes.as_deref().unwrap_or_default();
     let mut buffer = buffer_of(encrypted)?;
     // RFC 5084 §3.2: a tag of 12 to 16 octets.
     let ok = match auth.tag_len {
-        12 => gcm_open::<C, U12>(key, nonce, aad, &mut buffer, auth.tag)?,
-        13 => gcm_open::<C, U13>(key, nonce, aad, &mut buffer, auth.tag)?,
-        14 => gcm_open::<C, U14>(key, nonce, aad, &mut buffer, auth.tag)?,
-        15 => gcm_open::<C, U15>(key, nonce, aad, &mut buffer, auth.tag)?,
-        16 => gcm_open::<C, U16>(key, nonce, aad, &mut buffer, auth.tag)?,
+        12 => gcm_open::<C, U12>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        13 => gcm_open::<C, U13>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        14 => gcm_open::<C, U14>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        15 => gcm_open::<C, U15>(key, &nonce, aad, &mut buffer, auth.tag)?,
+        16 => gcm_open::<C, U16>(key, &nonce, aad, &mut buffer, auth.tag)?,
         _ => false,
     };
     ok.then_some(buffer)
 }
 
 /// Whether `buffer` decrypts in place with AES-GCM and a tag of `T` octets.
-fn gcm_open<C, T>(key: &[u8], nonce: &GenericArray<u8, U12>, aad: &[u8], buffer: &mut [u8], tag: &[u8]) -> Option<bool>
+fn gcm_open<C, T>(key: &[u8], nonce: &Array<u8, U12>, aad: &[u8], buffer: &mut [u8], tag: &[u8]) -> Option<bool>
 where
     C: aes_gcm::aes::cipher::BlockSizeUser<BlockSize = aes_gcm::aes::cipher::consts::U16>
-        + aes_gcm::aes::cipher::BlockEncrypt
-        + aes_gcm::aes::cipher::KeyInit
-        + aes_gcm::aes::cipher::BlockCipher,
+        + aes_gcm::aes::cipher::BlockCipherEncrypt
+        + aes_gcm::aes::cipher::KeyInit,
     T: aes_gcm::TagSize,
 {
     let cipher = aes_gcm::AesGcm::<C, U12, T>::new_from_slice(key).ok()?;
-    let tag = GenericArray::<u8, T>::from_exact_iter(tag.iter().copied())?;
-    Some(cipher.decrypt_in_place_detached(nonce, aad, buffer, &tag).is_ok())
+    let tag = Array::<u8, T>::try_from(tag).ok()?;
+    Some(cipher.decrypt_inout_detached(nonce, aad, buffer.into(), &tag).is_ok())
 }

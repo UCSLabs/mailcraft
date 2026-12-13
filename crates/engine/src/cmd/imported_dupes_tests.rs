@@ -153,7 +153,15 @@ fn the_clean_up_removes_only_the_local_twins_and_undo_brings_them_back() {
     let moving = local_copy(&mut s, inbox, 3);
     s.mailbox.pending.push(Pending::Move { account: a, message: moving, from: "INBOX".into(), uid: 3, synced: None, to: inbox });
     let placing = local_copy(&mut s, inbox, 3);
-    s.mailbox.queued.push(Queued::PlaceMessage { account: a, message: placing, marker: "mailcraft-1".into(), copy: false, from: None });
+    s.mailbox.queued.push(Queued::PlaceMessage {
+        account: a,
+        message: placing,
+        marker: "mailcraft-1".into(),
+        copy: false,
+        from: None,
+        tries: 0,
+        stored: false,
+    });
     // A draft, and a copy waiting for its server's UID.
     let draft = s.mailbox.add_message(Message { folder: inbox, draft: true, ..mail(1) }).unwrap();
     let awaiting = s.mailbox.add_message(Message { folder: inbox, synced: Some(mailcraft_model::sync::RemoteFlags::default()), ..mail(2) }).unwrap();
@@ -265,4 +273,19 @@ fn the_clean_up_refuses_what_it_does_not_take() {
     for params in [json!({"folder": 999_999}), json!({"preview": "yes"}), json!({"folder": null}), json!({"other": 1}), json!([1])] {
         assert!(s.run("mail.removeImportedDuplicates", &params).is_err(), "{params}");
     }
+}
+
+#[test]
+fn a_server_copy_that_is_only_a_preview_here_does_not_count_as_the_mail() {
+    // Mail older than what an IMAP account keeps offline is only its headers and a preview here
+    // (#653): the local copy of it may be all of that mail there is on this computer.
+    let (mut s, _, inbox) = imap();
+    let preview = s.mailbox.messages_in(inbox).find(|m| m.uid == 1).unwrap().id;
+    s.mailbox.message_mut(preview).unwrap().unfetched = true;
+    let kept = local_copy(&mut s, inbox, 1);
+    let twin = local_copy(&mut s, inbox, 2);
+    let r = s.run("mail.removeImportedDuplicates", &json!({})).unwrap();
+    assert_eq!(r["removed"], 1, "{r}");
+    assert!(s.mailbox.message(kept).is_some(), "its server copy is only a preview here");
+    assert!(s.mailbox.message(twin).is_none());
 }

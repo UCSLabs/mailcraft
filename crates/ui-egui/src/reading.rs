@@ -23,6 +23,8 @@
 //! answer) says so in a bar between its header and its body, with the ways to answer it
 //! ([`invitation`]).
 
+#[cfg(test)]
+mod attachment_list_tests;
 pub(crate) mod attachment_pictures;
 #[cfg(test)]
 mod attachment_pictures_tests;
@@ -61,6 +63,11 @@ mod sharing_tests;
 mod signature;
 #[cfg(test)]
 mod signature_tests;
+pub(crate) mod svg;
+#[cfg(test)]
+mod svg_tests;
+#[cfg(test)]
+mod svg_wide_stroke_tests;
 #[cfg(test)]
 mod tests;
 pub(crate) mod unsubscribe;
@@ -821,16 +828,32 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     ui.add_space(2.0);
     // The files an opened message had beside its encrypted part come first: they were not encrypted.
     let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        for ((index, a), look) in files.iter().zip(&sizes) {
-            match look {
-                Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                None => chip(app, ui, m, *index, a, t, *index < clear),
-            }
-        }
-    });
+    // A message can bring more files than the header has room for: past a share of the pane they
+    // scroll in a part of their own, so that the last of them can be reached and the body keeps
+    // the rest of the pane (#2386). A few files take only the room they need, as before.
+    egui::ScrollArea::vertical()
+        .id_salt(("attachments", m.id, place))
+        .max_height(attachments_room(ui.clip_rect().height()))
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for ((index, a), look) in files.iter().zip(&sizes) {
+                    match look {
+                        Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
+                        None => chip(app, ui, m, *index, a, t, *index < clear),
+                    }
+                }
+            });
+        });
     crate::attachment_preview::finish_click(app, ui.ctx(), m.id);
+}
+
+/// The most a message's attachments take of a pane `pane` points high before they scroll: a third
+/// of it, and never less than a row of pictures (#834) with their names, so that one is always seen
+/// whole.
+fn attachments_room(pane: f32) -> f32 {
+    (pane / 3.0).max(attachment_pictures::TILE_H + 8.0)
 }
 
 /// An attachment as a chip: its icon, its name and its size, marked when it came beside the
@@ -897,6 +920,12 @@ fn file_item(
     let divider = ui.painter().round_to_pixel_center(drop_rect.min.x);
     ui.painter().line_segment([pos2(divider, r.min.y + 7.0), pos2(divider, r.max.y - 7.0)], Stroke::new(1.0, t.border));
     crate::ribbon::drop_mark(ui, drop_rect.center(), if filed { t.icon } else { t.text_disabled });
+    // One the keyboard comes to is brought into sight: past the first few the list scrolls (#2386).
+    for part in [&resp, &drop] {
+        if part.gained_focus() {
+            part.scroll_to_me(None);
+        }
+    }
     if resp.has_focus() {
         ui.painter().rect_stroke(main_rect.shrink(1.0), left, Stroke::new(2.0, t.focus_ring), egui::StrokeKind::Inside);
     }

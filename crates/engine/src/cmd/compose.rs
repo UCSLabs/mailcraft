@@ -71,6 +71,9 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"id": number} — a contact, attached as a vCard (.vcf) file"#)
             .when_writing(needs_compose),
+        CommandSpec::new("compose.removeForwardHeaders", "Remove Forwarded Headers", "Message", remove_forward_headers)
+            .pure()
+            .when_writing(has_forward_headers),
         CommandSpec::new("compose.removeAttachment", "Remove Attachment", "Message › Include", remove_attachment).pure().params(r#"{"index": number}"#).when_writing(needs_compose),
         CommandSpec::new("compose.signature", "Signature", "Message › Include", signature).pure().params(r#"{"name"?: string} (default: the account's signature)"#).when_writing(needs_compose),
         CommandSpec::new("compose.signatureAsText", "Edit Signature as Text", "Message › Include", signature_as_text)
@@ -92,6 +95,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.readReceipt", "Request a Read Receipt", "Options › Tracking", read_receipt)
             .pure()
             .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a read receipt: `Disposition-Notification-To` naming its sender, or Exchange's flag for one. Kept with its draft. MailCraft only ever asks for receipts: it never answers a request in mail that comes in"#)
+            .when_writing(needs_compose),
+        CommandSpec::new("compose.deliveryReceipt", "Request a Delivery Receipt", "Options › Tracking", delivery_receipt)
+            .pure()
+            .params(r#"{"value"?: bool} (default: the other way round) — whether the message being written asks for a delivery receipt. Kept with its draft, off until asked. A Microsoft account sets `isDeliveryReceiptRequested`; an Exchange server account sets `IsDeliveryReceiptRequested`; an IMAP account asks with SMTP delivery status notifications (RFC 3461) when the server offers them, and otherwise the message is sent and the owner is told. A JMAP account does not ask yet, and the owner is told when the message is sent. MailCraft only ever asks: it never answers a receipt that comes in"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.followUp", "Follow Up", "Message › Tags", super::followup::compose_follow_up)
             .pure()
@@ -256,6 +263,7 @@ fn put_signature(c: &mut Compose, sig: Option<&Signature>, at: usize) -> Result<
             name: sig.name.clone(),
             layout: sig.layout,
             pictures: sig.pictures().to_vec(),
+            parts: Vec::new(),
             text,
             html: sig.html().map(str::to_string),
             as_text: false,
@@ -461,13 +469,57 @@ fn quoted(s: &Session, m: &Message) -> String {
 fn quote_text(marker: &str, quoted_html: &str) -> String {
     let text = mailcraft_html::quote_to_text(quoted_html);
     // (The rule above the header lines is for the eye.)
-    let text = text.trim_start_matches('-').trim();
+    let text = if after_generated_headers(quoted_html).is_some() { text.trim_start_matches('-') } else { &text };
+    let text = text.trim();
     format!("\n\n{marker}\n{text}\n")
 }
 
 /// Where the quoted original starts in the HTML MailCraft writes; what is above it is the
 /// owner's (a draft reopens on it).
 pub(crate) const QUOTE_MARK: &str = "<div id=\"mailcraft-quote\">";
+
+/// Boundaries of an unchanged HTML signature in a draft. The content is still untrusted and
+/// cleaned on restoration, just as a quoted original is; the comments grant no permissions.
+const SIGNATURE_START: &str = "<!--mailcraft-signature-->";
+const SIGNATURE_END: &str = "<!--/mailcraft-signature-->";
+
+// The header values are escaped before they are written, so only MailCraft's
+// generated block can contain the closing delimiter before the original begins.
+const QUOTE_HEADER: &str = "<hr style=\"border:none;border-top:solid #E1E1E1 1.0pt\"><div>";
+const QUOTE_HEADER_END: &str = "</div><br>\r\n";
+// Put where the header lines were once they are removed: a sibling (it adds no nesting to the
+// original) that keeps matching markup at the start of the original from passing for them.
+const NO_HEADERS: &str = "<div id=\"mailcraft-no-headers\"></div>";
+
+fn forward_without_headers(q: &Quote) -> Option<&str> {
+    if !q.forward {
+        return None;
+    }
+    after_generated_headers(&q.html)
+}
+
+fn after_generated_headers(html: &str) -> Option<&str> {
+    let header = html.strip_prefix(QUOTE_MARK)?.strip_prefix(QUOTE_HEADER)?;
+    // (A draft that came back through IMAP or an import has its HTML's line ends made LF.)
+    let (_, original) = header.split_once(QUOTE_HEADER_END.trim_end())?;
+    original.strip_prefix("\r\n").or_else(|| original.strip_prefix('\n'))
+}
+
+fn has_forward_headers(s: &Session) -> Option<&'static str> {
+    s.compose.as_ref().and_then(|c| c.quote.as_ref()).and_then(forward_without_headers).is_none().then_some("No forwarded headers")
+}
+
+fn remove_forward_headers(s: &mut Session, _: &Value) -> CmdResult {
+    let marker = s.interface_language.t(ORIGINAL);
+    let c = compose_mut(s)?;
+    let Some(q) = &mut c.quote else { return Ok(json!({"removed": false})) };
+    let Some(rest) = forward_without_headers(q) else { return Ok(json!({"removed": false})) };
+    // The original stays at the depth it had, after a sentinel in the header lines' place.
+    q.html = format!("{QUOTE_MARK}{NO_HEADERS}{rest}");
+    q.text = quote_text(marker, &q.html);
+    c.dirty = true;
+    Ok(json!({"removed": true}))
+}
 
 /// The original under a reply or forward, in HTML: Outlook's header lines (written here, every
 /// value escaped) and the original's look, without anything in it that runs, embeds or tracks
@@ -478,7 +530,7 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     let e = mailcraft_html::escape;
     let [from, sent, to, cc, subject] = header_names(s).map(e);
     let mut out = String::from(QUOTE_MARK);
-    out.push_str("<hr style=\"border:none;border-top:solid #E1E1E1 1.0pt\"><div>");
+    out.push_str(QUOTE_HEADER);
     out.push_str(&format!("<b>{from}</b> {}<br>", e(&m.from.full())));
     out.push_str(&format!("<b>{sent}</b> {}<br>", e(&sent_on(s, m))));
     if !m.to.is_empty() {
@@ -487,7 +539,7 @@ fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env
     if !m.cc.is_empty() {
         out.push_str(&format!("<b>{cc}</b> {}<br>", e(&quoted_list(&m.cc))));
     }
-    out.push_str(&format!("<b>{subject}</b> {}</div><br>\r\n", e(&m.subject)));
+    out.push_str(&format!("<b>{subject}</b> {}{QUOTE_HEADER_END}", e(&m.subject)));
     let mut written = Written::of(m);
     out.push_str(&mailcraft_html::quotable_with_pictures(html, &mut |mime, picture| written.add(mime, picture), envs));
     out.push_str("\r\n</div>");
@@ -547,7 +599,7 @@ impl Written {
             content_id: cid.clone(),
             inline: true,
             data: picture.0.clone(),
-            kept: None,
+            ..Default::default()
         });
         Some(cid)
     }
@@ -681,6 +733,19 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         ComposeMode::Forward => source_message(s, v)?,
         _ => reply_source(s, v)?,
     };
+    // Only its headers and a preview are here (#653): a reply would quote the preview and a
+    // forward would send it as the message, without its files. Refused whether or not a host
+    // could fetch it (a message with its UID and folder can be): a headless run, the CLI, and
+    // MCP or control calls (`MailApp::execute` has no fetch hook) fetch nothing and get this
+    // refusal; they read or select the message so the app downloads it, then try again. Only
+    // the window's own run (ribbon, menu, shortcut: `MailApp::run`) fetches it first and runs
+    // the command again once it is whole (`Session::fetch_first_plan`); one moved within its
+    // account has no UID until the next Send/Receive, and offline nothing comes. Only for an
+    // IMAP account's message (#653 is about IMAP): a Microsoft, Exchange or JMAP account's was
+    // answered from its preview before, and its own download goes on as it did.
+    if m.unfetched && s.mailbox.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Imap) {
+        return Err(fail("this message isn't downloaded yet: open it once you're online, then reply to it or forward it"));
+    }
     // (Answered from the account that sends: the copy here is this command's own.)
     m.account = composing_account(s, m.account);
     let is_mine = |a: &Address| is_owners(s, &a.email);
@@ -1230,11 +1295,67 @@ fn read_receipt(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"readReceipt": on}))
 }
 
+/// Request a Delivery Receipt: on or off for the message being written, or the other way round.
+fn delivery_receipt(s: &mut Session, v: &Value) -> CmdResult {
+    p::only(v, &["value"])?;
+    let wanted = match v.get("value") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        Some(_) => return Err(bad("`value` is true or false")),
+    };
+    let c = compose_mut(s)?;
+    let on = wanted.unwrap_or(!c.delivery_receipt);
+    if c.delivery_receipt != on {
+        c.delivery_receipt = on;
+        c.dirty = true;
+    }
+    Ok(json!({"deliveryReceipt": on}))
+}
+
 /// Whether a draft or a sent message asked for a read receipt: as kept here, or as its header
 /// says (a draft that came down from an IMAP server's Drafts). Only for the owner's own message
 /// opened to write again; a request in mail that comes in is never read, nor answered.
 fn asked_receipt(m: &Message) -> bool {
     m.read_receipt || m.has_header("Disposition-Notification-To")
+}
+
+/// Recover a bounded, cleaned HTML signature and only the raster parts it actually draws.
+fn restored_signature<'h>(m: &Message, html: &'h str) -> Option<(&'h str, InsertedSignature, &'h str)> {
+    let (before, tail) = html.split_once(SIGNATURE_START)?;
+    let (source, after) = tail.split_once(SIGNATURE_END)?;
+    if source.len() > mailcraft_html::MAX_INPUT
+        || before.contains(SIGNATURE_END)
+        || source.contains(SIGNATURE_START)
+        || after.contains(SIGNATURE_START)
+        || after.contains(SIGNATURE_END)
+    {
+        return None;
+    }
+    let cleaned = mailcraft_html::signature_html(source, None);
+    // A forged marker in hidden content, a comment or an unclosed element must not make
+    // that content visible by removing its surrounding context. Only split when cleaning
+    // the whole message and cleaning the three sections produce the same presentation.
+    let split = format!("{}{}{}", mailcraft_html::quotable(before), mailcraft_html::quotable(source), mailcraft_html::quotable(after));
+    if mailcraft_html::quotable(html) != split {
+        return None;
+    }
+    let drawn = mailcraft_mime_model::drawn_parts(&cleaned, &m.attachments);
+    let mut parts = Vec::new();
+    let mut bytes = 0usize;
+    for (_, part) in m.attachments.iter().enumerate().filter(|(index, _)| drawn.contains(index)) {
+        bytes = bytes.saturating_add(part.data.len());
+        if parts.len() >= mailcraft_html::MAX_DATA_PICTURES
+            || part.data.len() > mailcraft_html::MAX_DATA_PICTURE_BYTES
+            || bytes > mailcraft_html::MAX_DATA_PICTURES_BYTES
+        {
+            return None;
+        }
+        parts.push(Attachment { inline: true, ..part.clone() });
+    }
+    let text = mailcraft_mime_model::rich::from_html(&cleaned);
+    // Match signature.html's stand-in for a logo alone, including its alt text.
+    let text = if text.to_plain().trim().is_empty() { RichText::from_plain(mailcraft_html::to_text(&cleaned).trim()) } else { text };
+    Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
 }
 
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
@@ -1280,45 +1401,70 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     for a in m.attachments.iter().filter(|a| a.inline) {
         inline.entry(a.content_id.as_str()).or_insert(a);
     }
-    let rich = own_html.as_deref().map(|html| {
-        mailcraft_mime_model::rich::from_html_with_pictures(html, &mut |img| {
-            if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
-                return pictures.get(at).map(|p| p.id);
-            }
-            if refused.contains(&img.cid) {
-                return None;
-            }
-            let picture = (|| {
-                let a = inline.get(img.cid.as_str())?;
-                // Signature pictures become ordinary body pictures on reopen. Allocate above every
-                // existing pic- id so a signature id cannot collide with one later in the document.
-                let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
-                    id.split('.').next()?.parse().ok()?
-                } else {
-                    img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
-                    let highest = m
-                        .attachments
-                        .iter()
-                        .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
-                        .chain(pictures.iter().map(|p| p.id))
-                        .max();
-                    highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
-                };
-                mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
-            })();
-            let Some(picture) = picture else {
-                refused.insert(img.cid.clone());
-                return None;
+    let restored = own_html.as_deref().and_then(|html| restored_signature(m, html));
+    let mut claim = |img: &mailcraft_mime_model::rich::ImgRef| {
+        if let Some(at) = taken.iter().position(|cid| *cid == img.cid) {
+            return pictures.get(at).map(|p| p.id);
+        }
+        if refused.contains(&img.cid) {
+            return None;
+        }
+        let picture = (|| {
+            let a = inline.get(img.cid.as_str())?;
+            // Signature pictures become ordinary body pictures on reopen. Allocate above every
+            // existing pic- id so a signature id cannot collide with one later in the document.
+            let id = if let Some(id) = img.cid.strip_prefix(PICTURE_CID) {
+                id.split('.').next()?.parse().ok()?
+            } else {
+                img.cid.strip_prefix("sig-")?.split('.').next()?.parse::<u32>().ok()?;
+                let highest = m
+                    .attachments
+                    .iter()
+                    .filter_map(|a| a.content_id.strip_prefix(PICTURE_CID)?.split('.').next()?.parse::<u32>().ok())
+                    .chain(pictures.iter().map(|p| p.id))
+                    .max();
+                highest.map_or(Some(mailcraft_model::pictures::FIRST_ID), |id| id.checked_add(1))?
             };
-            let id = picture.id;
-            pictures.push(picture);
-            taken.push(img.cid.clone());
-            Some(id)
-        })
+            mailcraft_model::pictures::take(&pictures, id, &a.name, a.data.to_vec(), &img.alt, img.width)
+        })();
+        let Some(picture) = picture else {
+            refused.insert(img.cid.clone());
+            return None;
+        };
+        let id = picture.id;
+        pictures.push(picture);
+        taken.push(img.cid.clone());
+        Some(id)
+    };
+    let rich = own_html.as_deref().map(|html| match &restored {
+        Some((before, signature, after)) => {
+            let before = mailcraft_mime_model::rich::from_html_with_pictures(before, &mut claim);
+            let after = mailcraft_mime_model::rich::from_html_with_pictures(after, &mut claim);
+            let mut paragraphs = before.paragraphs().to_vec();
+            paragraphs.extend(signature.text.paragraphs().iter().map(|p| mailcraft_model::rich::Paragraph { signature: true, ..p.clone() }));
+            if !after.is_empty() {
+                paragraphs.extend_from_slice(after.paragraphs());
+            }
+            RichText::from_paragraphs(paragraphs)
+        }
+        None => mailcraft_mime_model::rich::from_html_with_pictures(html, &mut claim),
     });
     let picture_seq = pictures.iter().map(|p| p.id.saturating_sub(mailcraft_model::pictures::FIRST_ID).saturating_add(1)).max().unwrap_or(0);
     let attachments = quoted_files.unwrap_or_else(|| m.attachments.clone());
-    let attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
+    let mut attachments: Vec<Attachment> = attachments.into_iter().filter(|a| !taken.contains(&a.content_id)).collect();
+    // Cleaning the combined body can truncate even a signature that fitted on its own.
+    // Keep its parts as ordinary files unless the complete signature survived the caps.
+    let signature = restored.filter(|(_, signature, _)| rich.as_ref().and_then(RichText::signature).as_ref() == Some(&signature.text)).map(
+        |(_, mut signature, _)| {
+            signature.name = s.mailbox.account(m.account).map(|a| a.signature.clone()).unwrap_or_default();
+            for part in &signature.parts {
+                if let Some(index) = attachments.iter().position(|a| a.content_id == part.content_id && Arc::ptr_eq(&a.data, &part.data)) {
+                    attachments.remove(index);
+                }
+            }
+            signature
+        },
+    );
     Compose {
         account: m.account,
         // From the sender address it was from, while the account still has it (#797).
@@ -1335,6 +1481,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         },
         pictures,
         picture_seq,
+        signature,
         format: if m.body.html.is_some() && !(m.draft && m.draft_plain) { BodyFormat::Html } else { BodyFormat::Plain },
         quote,
         attachments,
@@ -1342,6 +1489,8 @@ fn reopened(s: &Session, m: &Message) -> Compose {
         // A reminder kept with a draft is "if nobody replies" for the days it was given as, or the time.
         follow_up: m.follow_up.filter(|f| f.if_no_reply).map(|f| if f.days > 0 { FollowUpPlan::Days(f.days) } else { FollowUpPlan::At(f.at) }),
         read_receipt: asked_receipt(m),
+        // A delivery receipt is not a header: only what was kept with the message here.
+        delivery_receipt: m.delivery_receipt,
         sign: m.sign,
         encrypt: m.encrypt,
         send_at: m.send_at,
@@ -1962,6 +2111,7 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
             s.rev().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.body.text().len() as u64 ^ (c.subject.len() as u64) << 32,
         ),
     };
+    let (body, attachments) = body_and_attachments(c, &message_id);
     Ok(Message {
         account: account.id,
         in_reply_to: c.in_reply_to.clone(),
@@ -1974,11 +2124,12 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
         subject: c.subject.trim().to_string(),
         date: now,
         received: now,
-        body: body_of(c, &message_id),
-        attachments: attachments_of(c, &message_id),
+        body,
+        attachments,
         read: true,
         importance: c.importance,
         read_receipt: c.read_receipt,
+        delivery_receipt: c.delivery_receipt,
         sign: c.sign,
         encrypt: c.encrypt,
         follow_up: c.follow_up.map(|plan| {
@@ -1997,9 +2148,102 @@ fn build_as(s: &Session, c: &Compose, strict: bool, message_id: Option<&str>) ->
     })
 }
 
+/// Prepare the body and its parts together so embedded HTML-signature pictures are decoded once
+/// and use the same Content-IDs in both the body and its attachments.
+fn body_and_attachments(c: &Compose, message_id: &str) -> (Body, Vec<Attachment>) {
+    let mut attachments = attachments_of(c, message_id);
+    let signature = c.signature_html().filter(|_| c.format == BodyFormat::Html && sent_signature(c).is_some()).map(|html| {
+        let local = message_id.split('@').next().unwrap_or("");
+        let carried = c.signature.as_ref().map(|s| s.parts.as_slice()).unwrap_or_default();
+        let reserved: HashSet<String> = attachments.iter().chain(carried).map(|p| p.content_id.to_ascii_lowercase()).collect();
+        let unique = |n| {
+            (0..=reserved.len())
+                .map(|again| match again {
+                    0 => format!("sig-{n}.html.{local}@mailcraft.invalid"),
+                    _ => format!("sig-{n}.html-{again}.{local}@mailcraft.invalid"),
+                })
+                .find(|id| !reserved.contains(&id.to_ascii_lowercase()))
+                .unwrap_or_default()
+        };
+        let (mut html, mut pictures) = mailcraft_mime_model::rich::html_signature_parts(html, &unique);
+        // Resolve against all original signature parts before renaming any of them. Exact
+        // matches take precedence over case-insensitive matches, including encoded CIDs.
+        let originals = mailcraft_model::shown::PartIndex::new(carried);
+        let blocks = mailcraft_html::parse_text(&html);
+        let mut sources: HashMap<usize, HashSet<String>> = HashMap::new();
+        for image in mailcraft_html::images(&blocks) {
+            if let mailcraft_html::BlockKind::Image { src, .. } = &image.kind
+                && let Some((index, _)) = originals.find(src)
+            {
+                sources.entry(index).or_default().insert(src.clone());
+            }
+        }
+        let mut used: HashSet<String> = attachments.iter().chain(&pictures).map(|p| p.content_id.to_ascii_lowercase()).collect();
+        let mut replacements = HashMap::new();
+        let first = pictures.len().saturating_add(1);
+        for (index, part) in carried.iter().enumerate() {
+            let mut part = part.clone();
+            if !used.insert(part.content_id.to_ascii_lowercase()) {
+                let id = unique(first.saturating_add(index));
+                // Collect every spelling, but never scan the whole HTML per spelling.
+                for src in sources.remove(&index).unwrap_or_default() {
+                    replacements.insert(mailcraft_html::escape(&src), format!("cid:{}", mailcraft_html::escape(&id)));
+                }
+                part.content_id = id;
+                used.insert(part.content_id.to_ascii_lowercase());
+            }
+            pictures.push(part);
+        }
+        if !replacements.is_empty() {
+            html = remap_signature_sources(&html, &replacements);
+        }
+        if !pictures.is_empty() {
+            html = format!("{SIGNATURE_START}{html}{SIGNATURE_END}");
+        }
+        (html, pictures)
+    });
+    let body = body_of(c, message_id, signature.as_ref().map(|(html, _)| html.as_str()));
+    if let Some((_, pictures)) = signature {
+        attachments.extend(pictures);
+    }
+    (body, attachments)
+}
+
+/// Rewrite image sources in a single pass over HTML produced by html_signature_parts.
+/// Its tags and attribute names are lowercase, values double-quoted and escaped, and
+/// comments and raw-text elements removed. Never use this on uncleaned HTML.
+pub(super) fn remap_signature_sources(html: &str, replacements: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(html.len());
+    for segment in html.split_inclusive('>') {
+        let replacement = segment.rsplit_once("<img ").and_then(|(before, attrs)| {
+            let (attrs, value) = attrs.split_once("src=\"")?;
+            // A src-like suffix of another attribute is not the image's src.
+            if !attrs.is_empty() && !attrs.ends_with(' ') {
+                return None;
+            }
+            let (src, after) = value.split_once('"')?;
+            let target = replacements.get(src)?;
+            Some((before, attrs, target, after))
+        });
+        match replacement {
+            Some((before, attrs, target, after)) => {
+                out.push_str(before);
+                out.push_str("<img ");
+                out.push_str(attrs);
+                out.push_str("src=\"");
+                out.push_str(target);
+                out.push('"');
+                out.push_str(after);
+            }
+            None => out.push_str(segment),
+        }
+    }
+    out
+}
+
 /// What is sent of the owner's text: HTML with a plain-text part, or plain text only.
 /// The original quoted below follows it, in both forms.
-fn body_of(c: &Compose, message_id: &str) -> Body {
+fn body_of(c: &Compose, message_id: &str, signature_html: Option<&str>) -> Body {
     let text = c.body.text();
     let quote_text = c.quote.as_ref().map_or("", |q| q.text.as_str());
     let quote_html = c.quote.as_ref().map(|q| q.html.as_str());
@@ -2025,10 +2269,9 @@ fn body_of(c: &Compose, message_id: &str) -> Body {
         BodyFormat::Html => {
             let cid = |p: &Picture| signature_cid(p, message_id);
             // An HTML signature goes out as the owner wrote it, cleaned, unless they edited it here.
-            let own = c.signature_html();
             let html = [
                 before.as_ref().map(|t| to_html_with(t, &img)),
-                Some(own.map_or_else(|| mailcraft_mime_model::rich::signature_html(&sig, &cid), mailcraft_html::quotable)),
+                Some(signature_html.map_or_else(|| mailcraft_mime_model::rich::signature_html(&sig, &cid), str::to_string)),
                 after.as_ref().map(|t| to_html_with(t, &img)),
             ];
             Body { text: plain, html: Some(mailcraft_mime_model::rich::document(&html.into_iter().flatten().collect::<String>(), quote_html)) }
@@ -2074,7 +2317,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: picture_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     if c.format == BodyFormat::Html
@@ -2086,7 +2329,7 @@ fn attachments_of(c: &Compose, message_id: &str) -> Vec<Attachment> {
             content_id: signature_cid(p, message_id),
             inline: true,
             data: p.data.clone(),
-            kept: None,
+            ..Default::default()
         }));
     }
     // A forward carries the whole original: in Plain Text, where nothing shows them in place, the
@@ -2312,8 +2555,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // with the original Compose, so draft-only pictures never leak into a plain-text send.
     if c.format == BodyFormat::Plain && c.has_pictures() {
         let html = Compose { format: BodyFormat::Html, ..c.clone() };
-        m.body = body_of(&html, &m.message_id);
-        m.attachments = attachments_of(&html, &m.message_id);
+        (m.body, m.attachments) = body_and_attachments(&html, &m.message_id);
         m.draft_plain = true;
     }
     // A reply or forward kept as a draft still knows its original, to be marked once it is sent.
@@ -2778,14 +3020,6 @@ fn seed_account(people: &mut HashMap<String, Candidate>, facts: &HashMap<String,
     offer_name(person, name, NameFrom::Account, false, 0);
 }
 
-/// Whether this name and address fit and, when they do not, the latest message they were on. That
-/// date is given to the address once every message is read, so it reaches a candidate that another
-/// name matched, before or after.
-struct Pair {
-    fits: bool,
-    last: Option<i64>,
-}
-
 fn read_messages(
     s: &Session,
     typed: &Typed,
@@ -2795,27 +3029,46 @@ fn read_messages(
 ) {
     let (junk, drafts, outgoing) = folder_sets(s);
     let now = s.now();
-    let mut matched: HashMap<(&str, &str), Pair> = HashMap::new();
-    for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
-            continue;
+    // How often the owner wrote to each address, and the one name each address is shown with,
+    // do not depend on what is typed: counted once per mailbox change (#1803).
+    let counts = send_counts(s, &junk, &drafts, &outgoing);
+    for (key, seen) in &counts.seen {
+        // A contact's or account's name stands over the one used most in mail.
+        let shown = facts
+            .get(key)
+            .map(|f| f.name.as_str())
+            .filter(|n| !n.is_empty())
+            .or_else(|| account_names.get(key).map(String::as_str))
+            .unwrap_or(&seen.name);
+        if people.contains_key(key) || typed.fits(shown, &seen.email) {
+            note_fit(people, facts, account_names, key, &seen.name, &seen.email, false, seen.last.min(now));
         }
-        let date = m.date.min(now);
-        // `From` on Sent Items or the Outbox is not a send: incoming mail chooses it, and a
-        // message the owner sent already has its copy there.
-        if outgoing.contains(&m.folder) {
-            for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
-                see_address(people, facts, account_names, typed, &mut matched, a.name.trim(), a.email.trim(), true, date);
+    }
+    // A name table that is full has left out addresses seen late: those are matched here, from
+    // the messages, under whatever name each message gives.
+    if counts.seen_full {
+        for m in s.mailbox.messages.values() {
+            if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
+                continue;
             }
-        } else {
-            for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
-                see_address(people, facts, account_names, typed, &mut matched, a.name.trim(), a.email.trim(), false, date);
+            let date = m.date.min(now);
+            let written = outgoing.contains(&m.folder);
+            // `From` on Sent Items or the Outbox is not a send: incoming mail chooses it.
+            let sources: Vec<&Address> =
+                if written { m.to.iter().chain(&m.cc).chain(&m.bcc).collect() } else { std::iter::once(&m.from).chain(&m.to).chain(&m.cc).collect() };
+            for a in sources {
+                let (name, email) = (a.name.trim(), a.email.trim());
+                if !is_valid_email(email) || !is_suggestable(email) || !typed.fits(name, email) {
+                    continue;
+                }
+                with_lower(email, |key| {
+                    if !counts.seen.contains_key(key) {
+                        note_fit(people, facts, account_names, key, name, email, written, date);
+                    }
+                });
             }
         }
     }
-    // How often the owner wrote to each address does not depend on what is typed: counted once
-    // per mailbox change (#1803).
-    let counts = send_counts(s, &junk, &drafts, &outgoing);
     // A table that is full has left out addresses first sent to late: those that fit the query
     // are counted here, from the messages, so a cap on the table never costs a match its sends.
     let mut left_out: HashMap<String, (u32, i64)> = HashMap::new();
@@ -2840,17 +3093,6 @@ fn read_messages(
         person.last_sent = Some(last);
         person.last_seen = Some(person.last_seen.map_or(last, |was| was.max(last)));
     }
-    for (&(_, email), pair) in &matched {
-        let Some(date) = pair.last else { continue };
-        if !is_valid_email(email) {
-            continue;
-        }
-        with_lower(email, |key| {
-            if let Some(person) = people.get_mut(key) {
-                see_last(person, date);
-            }
-        });
-    }
 }
 
 fn folder_sets(s: &Session) -> (HashSet<Id>, HashSet<Id>, HashSet<Id>) {
@@ -2874,22 +3116,6 @@ fn folder_sets(s: &Session) -> (HashSet<Id>, HashSet<Id>, HashSet<Id>) {
     (junk, drafts, outgoing)
 }
 
-/// Whether the pair fits, and whether it is kept in `matched`, where a miss is dated with `date`.
-fn recall<'a>(matched: &mut HashMap<(&'a str, &'a str), Pair>, typed: &Typed, name: &'a str, email: &'a str, date: i64) -> (bool, bool) {
-    if let Some(pair) = matched.get_mut(&(name, email)) {
-        if !pair.fits {
-            pair.last = Some(pair.last.map_or(date, |was| was.max(date)));
-        }
-        return (pair.fits, true);
-    }
-    let fits = typed.fits(name, email);
-    if matched.len() < MAX_SUGGEST_TRACKED {
-        matched.insert((name, email), Pair { fits, last: (!fits).then_some(date) });
-        return (fits, true);
-    }
-    (fits, false)
-}
-
 /// `email` in lower case, on the stack when it is ASCII and not over [`mailcraft_model::MAX_ADDRESS`].
 fn with_lower(email: &str, mut f: impl FnMut(&str)) {
     if email.is_ascii() && email.len() <= mailcraft_model::MAX_ADDRESS {
@@ -2911,6 +3137,71 @@ fn with_lower(email: &str, mut f: impl FnMut(&str)) {
 #[derive(Default)]
 pub(crate) struct SendCounts {
     by_address: HashMap<String, (u32, i64)>,
+    /// The one name each address that may be suggested is shown with, by lower-cased address.
+    seen: HashMap<String, Seen>,
+    /// `seen` stopped taking new addresses at [`MAX_SUGGEST_TRACKED`].
+    seen_full: bool,
+}
+
+/// An address as mail names it: its first spelling, the name used with it most often (ties: the
+/// latest use), and the latest message it is on.
+struct Seen {
+    email: String,
+    name: String,
+    last: i64,
+}
+
+/// Names tallied per address while counting. More than this many different names for one address
+/// and a new one is not tallied (shortcut: a shared mailbox with more names than this, when one
+/// of them is the common one, is still found by the others).
+const MAX_NAMES_PER_ADDRESS: usize = 32;
+
+/// The longest local part an address a person writes to has (RFC 5321).
+const MAX_LOCAL_PART: usize = 64;
+
+/// Whether an address is one a person writes to, so it may be suggested: not an Exchange legacy
+/// address (`IMCEAEX-...`, one the server did not turn into SMTP) nor one with an absurd local part.
+fn is_suggestable(email: &str) -> bool {
+    let local = email.rsplit_once('@').map_or(email, |(local, _)| local);
+    local.len() <= MAX_LOCAL_PART && !email.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("imceaex-"))
+}
+
+struct Tally {
+    email: String,
+    names: Vec<(String, u32, i64)>,
+    last: i64,
+}
+
+fn tally(rows: &mut HashMap<String, Tally>, full: &mut bool, a: &Address, date: i64) {
+    let email = a.email.trim();
+    if !is_valid_email(email) || !is_suggestable(email) {
+        return;
+    }
+    let key = email.to_lowercase();
+    if !rows.contains_key(&key) {
+        if rows.len() >= MAX_SUGGEST_TRACKED {
+            *full = true;
+            return;
+        }
+        rows.insert(key.clone(), Tally { email: email.to_string(), names: Vec::new(), last: date });
+    }
+    let Some(row) = rows.get_mut(&key) else { return };
+    row.last = row.last.max(date);
+    let name = a.name.trim();
+    if name.is_empty() {
+        return;
+    }
+    // The spelling shown is the one a message with a name wrote.
+    if row.names.is_empty() {
+        row.email = email.to_string();
+    }
+    let lower = name.to_lowercase();
+    if let Some(n) = row.names.iter_mut().find(|n| n.0.to_lowercase() == lower) {
+        n.1 = n.1.saturating_add(1);
+        n.2 = n.2.max(date);
+    } else if row.names.len() < MAX_NAMES_PER_ADDRESS {
+        row.names.push((name.to_string(), 1, date));
+    }
 }
 
 impl SendCounts {
@@ -2951,9 +3242,19 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         return counts.clone();
     }
     let mut counts = SendCounts::default();
+    let mut tallies: HashMap<String, Tally> = HashMap::new();
     for m in s.mailbox.messages.values() {
-        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) || !outgoing.contains(&m.folder) {
+        if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
             continue;
+        }
+        if !outgoing.contains(&m.folder) {
+            for a in std::iter::once(&m.from).chain(&m.to).chain(&m.cc) {
+                tally(&mut tallies, &mut counts.seen_full, a, m.date);
+            }
+            continue;
+        }
+        for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
+            tally(&mut tallies, &mut counts.seen_full, a, m.date);
         }
         for_each_sent_address(m, |lower| {
             if let Some(row) = counts.by_address.get_mut(lower) {
@@ -2964,6 +3265,10 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
             }
         });
     }
+    for (key, row) in tallies {
+        let name = row.names.into_iter().max_by_key(|n| (n.1, n.2)).map(|n| n.0).unwrap_or_default();
+        counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
+    }
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {
         **guard = Some((key, counts.clone()));
@@ -2973,35 +3278,6 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
 
 fn see_last(person: &mut Candidate, date: i64) {
     person.last_seen = Some(person.last_seen.map_or(date, |was| was.max(date)));
-}
-
-fn see_address<'a>(
-    people: &mut HashMap<String, Candidate>,
-    facts: &HashMap<String, ContactFact>,
-    account_names: &HashMap<String, String>,
-    typed: &Typed,
-    matched: &mut HashMap<(&'a str, &'a str), Pair>,
-    name: &'a str,
-    email: &'a str,
-    sent: bool,
-    date: i64,
-) {
-    let name = name.trim();
-    let email = email.trim();
-    let (fits, kept) = recall(matched, typed, name, email, date);
-    if !fits && !sent && (kept || people.is_empty()) {
-        return;
-    }
-    if !is_valid_email(email) {
-        return;
-    }
-    with_lower(email, |key| {
-        if fits {
-            note_fit(people, facts, account_names, key, name, email, sent, date);
-        } else if !kept && let Some(person) = people.get_mut(key) {
-            see_last(person, date);
-        }
-    });
 }
 
 fn note_fit(

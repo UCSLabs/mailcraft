@@ -448,6 +448,16 @@ fn a_list_of_more_ids_than_asked_for_is_no_list() {
 }
 
 #[test]
+fn a_folder_the_server_names_otherwise_than_it_is_kept_says_so() {
+    // (#454) `Team  Projects` is kept as `Team Projects`: such a folder is never taken by its name
+    // for one made here.
+    let folders = json!([{"id": "300", "name": "Team  Projects"}, {"id": "301", "name": "Team Projects"}]);
+    let listed = folders::answer(&answer(200, &json!({"Body": {"GetFolderResponse": {"folder": {"id": "1", "folder": folders}}}}))).unwrap();
+    let cleaned: Vec<(&str, bool)> = listed.folders.iter().map(|f| (f.id.as_str(), f.name_cleaned)).collect();
+    assert_eq!(cleaned, [("300", true), ("301", false)]);
+}
+
+#[test]
 fn a_delta_page_past_its_limits_reads_afresh_instead_of_sticking() {
     // #2428: a page holding more than was asked for can't be trusted (its token is never kept),
     // but answered as unreadable the run would fail on the same page for ever: a fresh read.

@@ -18,5 +18,5 @@ neither. The file holds the line exactly as it reads under the heading, issue li
 ```
 
 `cargo xtask release-notes` shows the notes with every fragment joined in, newest first;
-`cargo xtask ci` checks that they join. Before tagging, `cargo xtask release-notes --write` moves
-them into `packaging/release-notes.md` and removes them ([`docs/releasing.md`](../../docs/releasing.md)).
+`cargo xtask ci` checks that they join. A release run's draft gets its notes this way; after the
+release is published, they go into `packaging/release-notes.md` and the fragments are removed ([`docs/releasing.md`](../../docs/releasing.md)).

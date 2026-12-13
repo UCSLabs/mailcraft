@@ -66,10 +66,10 @@ commands:
                   the Android version code of that version (default: the workspace's)
   release-notes [--write]
                   print the release notes with the fragments in packaging/release-notes.d/ joined in;
-                  --write (before tagging) joins them into packaging/release-notes.md and removes them
+                  --write joins them into packaging/release-notes.md and removes them
   docs-log [--check | --write]
                   print each document with the table-row fragments in docs/log.d/ joined in; --check
-                  only checks they join; --write (in the release's pull request) joins them and removes them
+                  only checks they join; --write (in the pull request after a release is published) joins them and removes them
   release-key new <dir>
                   make the two release keys (in use, spare): private keys into <dir>, public keys printed
   release-key sign <file>
