@@ -1480,14 +1480,8 @@ fn carddav_only_discovers_addressbooks_and_reads_vcards() {
     let s = server();
     s.put_directly("people", "alice.vcf", &card("alice", "Alice")).unwrap();
     s.put_directly("people", "bob.vcf", &card("bob", "Bob")).unwrap();
-    let ask = DavAsk {
-        account: 7,
-        email: USER.into(),
-        username: USER.into(),
-        contact_homes: vec![card_home(&s)],
-        list_homes: true,
-        ..Default::default()
-    };
+    let ask =
+        DavAsk { account: 7, email: USER.into(), username: USER.into(), contact_homes: vec![card_home(&s)], list_homes: true, ..Default::default() };
     let out = read(&s, &ask);
     assert_eq!(out.problem, DavProblem::None);
     let listing = out.listing.as_ref().unwrap();
@@ -1648,6 +1642,7 @@ fn push_with_carddav_create_update_delete_and_conflict() {
                 etag: created.new_etag.clone(),
                 raw: card("c1", "Alice Updated"),
                 contacts: true,
+                ..Default::default()
             },
             DavUploadOp {
                 id: 12,
@@ -1657,6 +1652,7 @@ fn push_with_carddav_create_update_delete_and_conflict() {
                 etag: created.new_etag.clone(),
                 raw: card("c1", "Alice Stale"),
                 contacts: true,
+                ..Default::default()
             },
         ],
         ..Default::default()
@@ -1686,4 +1682,76 @@ fn push_with_carddav_create_update_delete_and_conflict() {
     assert_eq!(res.problem, DavProblem::None);
     assert_eq!(res.items[0].problem, DavProblem::None);
     assert_eq!(s.count("people"), 0);
+}
+
+fn todo_ics(uid: &str, summary: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:{uid}\r\nSUMMARY:{summary}\r\nSTATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+    )
+}
+
+#[test]
+fn task_lists_are_discovered_read_and_pushed() {
+    let s = StandIn::new(ORIGIN, USER, PASSWORD).unwrap();
+    s.add_task_list("tasks", "Tasks");
+    let tasks_url = s.collection_url("tasks");
+    s.put_directly("tasks", "t1.ics", &todo_ics("t1", "Buy milk")).unwrap();
+
+    let out = read(&s, &ask(&s, true, Vec::new()));
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.calendars.is_empty());
+    assert_eq!(listing.task_lists.len(), 1);
+    assert_eq!(listing.task_lists[0].name, "Tasks");
+    assert_eq!(listing.task_lists[0].href, tasks_url);
+    assert_eq!(listing.task_lists[0].components, vec!["VTODO".to_string()]);
+    assert!(listing.complete);
+    assert!(out.collections.is_empty());
+
+    let read_ask = ask(&s, false, vec![DavAskCollection { href: tasks_url.clone(), ..Default::default() }]);
+    let out = read(&s, &read_ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let tasks_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
+    assert_eq!(names(tasks_read), vec!["t1.ics"]);
+    assert!(tasks_read.complete);
+    assert!(tasks_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("BEGIN:VTODO")));
+
+    let held = Held::new(Some(PASSWORD));
+    let create_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 21,
+            kind: DavUploadKind::Create,
+            collection_href: tasks_url.clone(),
+            href: "t2".into(),
+            raw: todo_ics("t2", "Write tests"),
+            is_task: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&create_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert!(s.violations().is_empty(), "{:?}", s.violations());
+    let created = &res.items[0];
+    assert_eq!(created.problem, DavProblem::None);
+    assert!(!created.new_etag.is_empty());
+
+    let delta_ask = ask(
+        &s,
+        false,
+        vec![DavAskCollection {
+            href: tasks_url.clone(),
+            sync_token: tasks_read.sync_token.clone(),
+            known: vec![DavKnown { href: tasks_read.changes[0].href.clone(), etag: tasks_read.changes[0].etag.clone() }],
+            ..Default::default()
+        }],
+    );
+    let out = read(&s, &delta_ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let delta_read = out.collections.iter().find(|c| c.href == tasks_url).unwrap();
+    assert_eq!(names(delta_read), vec!["t2.ics"]);
+    assert!(delta_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("Write tests")));
 }

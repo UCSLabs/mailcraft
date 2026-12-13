@@ -80,11 +80,44 @@ fn apply(s: &Session, t: &mut Task, v: &Value) -> Result<(), CmdError> {
     Ok(())
 }
 
+fn is_vtodo_col(c: &mailcraft_model::DavCollectionState) -> bool {
+    !c.contacts && (c.components.is_empty() || c.components.iter().any(|k| k == "VTODO"))
+}
+
+fn dav_has_tasks(s: &Session, account: Id) -> bool {
+    s.dav_enabled
+        && s.mailbox.account(account).is_some_and(|a| a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(is_vtodo_col)))
+}
+
+fn dav_default_task_list(s: &Session, account: Id) -> Option<String> {
+    if !s.dav_writes_on() {
+        return None;
+    }
+    let d = s.mailbox.account(account).filter(|a| a.may_have_dav()).and_then(|a| a.dav.as_ref())?;
+    d.collections
+        .iter()
+        .filter(|c| !c.read_only && is_vtodo_col(c))
+        .find(|c| c.components.iter().any(|k| k == "VTODO"))
+        .or_else(|| d.collections.iter().find(|c| !c.read_only && is_vtodo_col(c)))
+        .map(|c| c.href.clone())
+}
+
+fn dav_account_for_list(s: &Session, list: &str) -> Option<Id> {
+    if !s.dav_writes_on() || list.is_empty() {
+        return None;
+    }
+    s.mailbox
+        .accounts
+        .iter()
+        .find(|a| a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| !c.read_only && is_vtodo_col(c) && c.href == list)))
+        .map(|a| a.id)
+}
+
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account
 /// that keeps tasks there is nothing to choose, and an account that no longer does is All accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
     match s.view.task_account {
-        AccountChoice::Account(account) if keeps_tasks(&s.mailbox, account) => s.view.task_account,
+        AccountChoice::Account(account) if keeps_tasks(&s.mailbox, account) || dav_has_tasks(s, account) => s.view.task_account,
         AccountChoice::Here if !task_accounts(&s.mailbox).is_empty() => AccountChoice::Here,
         _ => AccountChoice::All,
     }
@@ -111,9 +144,16 @@ pub fn new_task_place(s: &Session) -> Option<Id> {
 
 /// Where `tasks.new` puts a task: where `v` says, else [`new_task_place`].
 fn place_of_new(s: &Session, v: &Value) -> Result<Option<Id>, CmdError> {
-    let Some(account) = v.get("account") else { return Ok(new_task_place(s)) };
+    let Some(account) = v.get("account") else {
+        if let Some(list) = p::str(v, "list")
+            && let Some(account) = dav_account_for_list(s, list)
+        {
+            return Ok(Some(account));
+        }
+        return Ok(new_task_place(s));
+    };
     let account = account.as_u64().ok_or_else(|| bad("`account` is an account's id, or 0 for this computer"))?;
-    if account != 0 && !keeps_tasks(&s.mailbox, account) {
+    if account != 0 && !keeps_tasks(&s.mailbox, account) && dav_default_task_list(s, account).is_none() {
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));
     }
     Ok(Some(account))
@@ -168,6 +208,19 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     }
     if let Some(place) = place_of_new(s, v)? {
         put(&mut t, place);
+        if place != 0 {
+            if let Some(list) = p::str(v, "list").filter(|l| !l.is_empty()) {
+                if s.mailbox
+                    .account(place)
+                    .and_then(|a| a.dav.as_ref())
+                    .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && is_vtodo_col(c) && c.href == list))
+                {
+                    t.list = list.to_string();
+                }
+            } else if let Some(default_list) = dav_default_task_list(s, place) {
+                t.list = default_list;
+            }
+        }
         // Where the owner last put one: an agent's task says nothing of where the owner's go.
         if s.agent.is_none() {
             s.mailbox.task_place = Some(place);
@@ -328,7 +381,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         None => shown_account(s),
     };
     // As `view.taskAccount`: an account with no to-dos of its own is refused, not listed as empty.
-    if matches!(account, AccountChoice::Account(id) if !keeps_tasks(&s.mailbox, id)) {
+    if matches!(account, AccountChoice::Account(id) if !keeps_tasks(&s.mailbox, id) && !dav_has_tasks(s, id)) {
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));
     }
     let items: Vec<Value> = sorted_of(s, filter, account).into_iter().filter_map(|id| s.mailbox.task(id)).map(|t| task_json(s, t)).collect();

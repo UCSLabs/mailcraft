@@ -182,11 +182,8 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
 
 /// A standalone CalDAV / CardDAV account's line: its server host(s) and sync status.
 pub(crate) fn dav_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
-    let hosts: Vec<String> = a
-        .dav
-        .as_ref()
-        .map(|d| d.home_origins().into_iter().map(|o| crate::dav_settings::host_shown(&o)).collect())
-        .unwrap_or_default();
+    let hosts: Vec<String> =
+        a.dav.as_ref().map(|d| d.home_origins().into_iter().map(|o| crate::dav_settings::host_shown(&o)).collect()).unwrap_or_default();
     let host_part = if hosts.is_empty() { tl!("CalDAV / CardDAV").to_string() } else { hosts.join(", ") };
     match crate::dav_settings::status(app, a) {
         Some(st) => format!("{host_part} · {st}"),
@@ -628,15 +625,7 @@ fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         crate::dav_password_ask::info_row(app, ui, t, a.id);
     }
-    if app.session.dav_enabled
-        && tile(
-            ui,
-            "calendar",
-            tl!("Add CalDAV / CardDAV Account"),
-            tl!("Connect a Nextcloud or CalDAV/CardDAV server"),
-            t,
-        )
-    {
+    if app.session.dav_enabled && tile(ui, "calendar", tl!("Add CalDAV / CardDAV Account"), tl!("Connect a Nextcloud or CalDAV/CardDAV server"), t) {
         let _ = app.run("ui.dialog", json!({"name": "davSettings", "standalone": true}));
     }
     if show_default_cals {
@@ -669,13 +658,7 @@ fn default_choice_card(
         .unwrap_or("");
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 54.0), Sense::hover());
     ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(
-        ui.painter(),
-        Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(22.0, 22.0)),
-        icon,
-        t.icon,
-        t.accent,
-    );
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(22.0, 22.0)), icon, t.icon, t.accent);
     let btn_label = tl!("Change");
     let btn_w = card_button_w(ui, btn_label, r.width() * CARD_BUTTON_SHARE);
     let text_w = (r.width() - 70.0 - btn_w - 8.0).max(0.0);

@@ -286,14 +286,20 @@ fn standalone_dav_account_is_added_without_mail_folders_and_removed_on_dav_off()
     assert!(s.mailbox.folders.iter().all(|f| f.account != id));
 
     // Name fallback: username, then host from origin_of without https://.
-    let by_user = s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": "bob"})).unwrap()["id"].as_u64().unwrap();
+    let by_user =
+        s.run("account.davAdd", &json!({"calendarHomes": ["https://dav.example.org/cal/"], "username": "bob"})).unwrap()["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.account(by_user).unwrap().name, "bob");
     let by_host = s.run("account.davAdd", &json!({"contactHomes": ["https://cards.example.org:8443/bob/"]})).unwrap()["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.account(by_host).unwrap().name, "cards.example.org:8443");
 
     // Add a contact folder to verify account.davOff cleans it up along with the account.
     let cf_id = s.mailbox.alloc_id();
-    s.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder { id: cf_id, account: id, name: "Personal".into(), ..Default::default() });
+    s.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: cf_id,
+        account: id,
+        name: "Personal".into(),
+        ..Default::default()
+    });
     let off = s.run("account.davOff", &json!({"id": id})).unwrap();
     assert_eq!(off["off"], true);
     assert!(s.mailbox.account(id).is_none());

@@ -640,9 +640,8 @@ mod tests {
         session.switch_dav(Some(if writes { "1" } else { "0" }));
         let mut a = MailApp::new(session, Services::default());
         a.autosave = false;
-        let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"]
-            .as_u64()
-            .unwrap();
+        let id =
+            a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
         let cal_href = format!("{HOME}/cal/ada/work/");
         a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": false})).unwrap();
         a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(DavCollectionState {
@@ -666,14 +665,8 @@ mod tests {
     #[test]
     fn dav_push_uploads_changes_and_applies_uploaded_result() {
         let (mut a, id, cal_id) = app_with_push(true);
-        let ev_id = a
-            .execute(
-                "calendar.new",
-                json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"}),
-            )
-            .unwrap()["id"]
-            .as_u64()
-            .unwrap();
+        let ev_id =
+            a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap()["id"].as_u64().unwrap();
         assert!(!a.session.mailbox.event_changes.is_empty());
 
         let seen: Arc<Mutex<Vec<(usize, Vec<String>)>>> = Arc::default();
@@ -685,12 +678,7 @@ mod tests {
                 .upload
                 .ops
                 .iter()
-                .map(|op| DavUploadedItem {
-                    id: op.id,
-                    href: op.href.clone(),
-                    new_etag: "\"2\"".into(),
-                    ..Default::default()
-                })
+                .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
                 .collect();
             let uploaded = DavUploaded {
                 account: job.upload.account,
@@ -721,11 +709,7 @@ mod tests {
     #[test]
     fn dav_push_sets_backoff_and_trouble_on_certificate_problem() {
         let (mut a, id, cal_id) = app_with_push(true);
-        a.execute(
-            "calendar.new",
-            json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"}),
-        )
-        .unwrap();
+        a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
 
         a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
             let (send, receive) = std::sync::mpsc::channel();

@@ -59,8 +59,8 @@ use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestErro
 use mailcraft_dav::status::{self, Verdict};
 use mailcraft_model::dav_down::{MAX_READ, MAX_RESOURCES, MAX_RUN_CHANGES, MAX_RUN_RAW};
 use mailcraft_model::{
-    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavServer, DavUpload, DavUploadKind,
-    DavUploadOp, DavUploaded, DavUploadedItem, Rgb,
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavServer, DavUpload,
+    DavUploadKind, DavUploadOp, DavUploaded, DavUploadedItem, Rgb,
 };
 
 use crate::NetError;
@@ -476,11 +476,12 @@ impl Run<'_> {
     }
 
     fn work(&mut self, ask: &DavAsk, homes: &[&String], contact_homes: &[&String], left_out: bool, out: &mut DavDownload) -> Result<(), Fail> {
-        // The calendars and address books of the homes, when they are to be listed.
+        // The calendars, task lists and address books of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
+        let mut found_tasks: Vec<Found> = Vec::new();
         let mut found_books: Vec<Found> = Vec::new();
         let mut stopped = None;
-        // Homes at which there is no calendar or address book, as far as their addresses go.
+        // Homes at which there is no calendar, task list or address book, as far as their addresses go.
         let mut without = 0usize;
         if ask.list_homes {
             let mut listing = DavListing { complete: !left_out, ..Default::default() };
@@ -488,17 +489,12 @@ impl Run<'_> {
                 match self.list_home(home, contacts) {
                     Ok(listed) => {
                         listing.complete &= listed.whole;
-                        without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty()));
+                        without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty() && listed.task_lists.is_empty()));
                         self.errors |= listed.no_home;
                         let target = if contacts { &mut found_books } else { &mut found };
-                        for item in listed.found {
-                            if target.iter().all(|have| have.calendar.href != item.calendar.href) {
-                                if target.len() >= DavServer::MAX_COLLECTIONS {
-                                    listing.capped = true;
-                                } else {
-                                    target.push(item);
-                                }
-                            }
+                        collect_found(target, listed.found, &mut listing.capped);
+                        if !contacts {
+                            collect_found(&mut found_tasks, listed.task_lists, &mut listing.capped);
                         }
                     }
                     Err(Fail::Stop(problem)) => {
@@ -514,6 +510,7 @@ impl Run<'_> {
             }
             listing.complete &= !listing.capped;
             listing.calendars = found.iter().map(|f| f.calendar.clone()).collect();
+            listing.task_lists = found_tasks.iter().map(|f| f.calendar.clone()).collect();
             listing.addressbooks = found_books.iter().map(|f| f.calendar.clone()).collect();
             out.listing = Some(listing);
         }
@@ -534,6 +531,7 @@ impl Run<'_> {
         // first: one may use up the run. One that isn't known yet comes before them.)
         let turn: HashMap<&str, usize> = ask.collections.iter().enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
         found.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
+        found_tasks.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         found_books.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         let targets: Vec<(DavAskCollection, Option<&Found>)> = if ask.list_homes {
             found
@@ -541,12 +539,14 @@ impl Run<'_> {
                 // (A calendar the engine has no room for is not read: it would be read whole at
                 // every run, and none of it kept.)
                 .filter(|f| !ask.no_room || known.contains_key(f.calendar.href.as_str()))
+                .chain(found_tasks.iter().filter(|f| known.contains_key(f.calendar.href.as_str())))
                 .chain(found_books.iter().filter(|f| !ask.contacts_no_room || known.contains_key(f.calendar.href.as_str())))
                 .map(|f| {
-                    let mut ask_col = known
-                        .get(f.calendar.href.as_str())
-                        .map(|c| (*c).clone())
-                        .unwrap_or_else(|| DavAskCollection { href: f.calendar.href.clone(), contacts: f.contacts, ..Default::default() });
+                    let mut ask_col = known.get(f.calendar.href.as_str()).map(|c| (*c).clone()).unwrap_or_else(|| DavAskCollection {
+                        href: f.calendar.href.clone(),
+                        contacts: f.contacts,
+                        ..Default::default()
+                    });
                     ask_col.contacts |= f.contacts;
                     (ask_col, Some(f))
                 })
@@ -697,7 +697,7 @@ impl Run<'_> {
         // (What a server says of an address that is no collection: iCloud's root answers 400, others
         // 404 or 405.)
         if matches!(response.status(), 400 | 404 | 405 | 410) {
-            return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
+            return Ok(Listed { found: Vec::new(), task_lists: Vec::new(), whole: false, no_home: true });
         }
         let mut ms = self.multistatus(site, &response, home)?;
         self.skip(ms.skipped);
@@ -713,7 +713,8 @@ impl Run<'_> {
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
         let entries = if contacts { &listed.address_books } else { &listed.calendars };
-        Ok(Listed { found: entries.iter().map(|e| found_of(e, contacts)).collect(), whole, no_home: false })
+        let task_lists = if contacts { Vec::new() } else { listed.task_lists.iter().map(|e| found_of(e, false)).collect() };
+        Ok(Listed { found: entries.iter().map(|e| found_of(e, contacts)).collect(), task_lists, whole, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -1085,10 +1086,23 @@ fn usable(etag: Option<&str>) -> String {
 
 struct Listed {
     found: Vec<Found>,
+    task_lists: Vec<Found>,
     /// Every child of the home was understood, and none was left out.
     whole: bool,
     /// The server has no collection at the home's address.
     no_home: bool,
+}
+
+fn collect_found(target: &mut Vec<Found>, items: Vec<Found>, capped: &mut bool) {
+    for item in items {
+        if target.iter().all(|have| have.calendar.href != item.calendar.href) {
+            if target.len() >= DavServer::MAX_COLLECTIONS {
+                *capped = true;
+            } else {
+                target.push(item);
+            }
+        }
+    }
 }
 
 fn found_of(entry: &Entry, contacts: bool) -> Found {

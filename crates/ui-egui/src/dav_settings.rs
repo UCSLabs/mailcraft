@@ -482,7 +482,10 @@ impl DavSettings {
                     origins.push(origin);
                 }
                 for origin in origins {
-                    let _ = app.hold_dav_password(new_id, &origin, &self.password);
+                    if !app.hold_dav_password(new_id, &origin, &self.password) {
+                        self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
+                        return false;
+                    }
                 }
             }
             app.dav.next = 0.0;
@@ -622,8 +625,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
     let needs_address = account.as_ref().map_or_else(|| d.calendars.trim().is_empty() && d.contacts.trim().is_empty(), |a| d.needs_address(a));
-    let can_find =
-        app.services.dav_find.is_some() && !needs_address && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
+    let can_find = app.services.dav_find.is_some() && !needs_address && !app.unconfirmed && d.finding.is_none() && d.find_password(app).is_some();
     let (mut submit, mut close, mut stop, mut find, mut answer) = (false, false, false, false, None);
     let open = window(ctx, tl!("Calendars and Contacts"), 480.0, |ui| {
         if d.standalone {
@@ -641,9 +643,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         }
         if is_dav {
             ui.label(tl!("Account name"));
-            crate::text_menu::field(
-                ui.add(egui::TextEdit::singleline(&mut d.account_name).hint_text("Nextcloud").desired_width(f32::INFINITY)),
-            );
+            crate::text_menu::field(ui.add(egui::TextEdit::singleline(&mut d.account_name).hint_text("Nextcloud").desired_width(f32::INFINITY)));
         }
         ui.label(tl!("Calendars"));
         crate::text_menu::field(
@@ -799,7 +799,9 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             let (label, tip) = if is_dav {
                 (
                     tl!("Remove account"),
-                    tl!("Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."),
+                    tl!(
+                        "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+                    ),
                 )
             } else {
                 (
@@ -878,7 +880,6 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     ui.horizontal(|ui| {
         ui.add_space(36.0);
         let (line, link) = match a.dav.as_ref() {
-            None if own_calendars_elsewhere(a).is_some() => (tl!("Calendars from another server: not set up").to_string(), tl!("Set Up…")),
             None => (tl!("Calendars and contacts: not set up").to_string(), tl!("Set Up…")),
             Some(server) => {
                 let host = server.home_origins().first().map(|o| host_shown(o)).unwrap_or_default();
@@ -945,9 +946,8 @@ mod tests {
         let mut a = MailApp::new(session, Services::default());
         a.autosave = false;
         a.session.dav_enabled = true;
-        let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"]
-            .as_u64()
-            .unwrap();
+        let id =
+            a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
         (a, id)
     }
 
@@ -966,18 +966,8 @@ mod tests {
     #[test]
     fn default_calendar_and_contacts_lists_filter_editable_only() {
         let (mut a, id) = app();
-        a.session.mailbox.calendars.push(Calendar {
-            id: 500,
-            name: "Writable Cal".into(),
-            rights: Rights::Edit,
-            ..Default::default()
-        });
-        a.session.mailbox.calendars.push(Calendar {
-            id: 501,
-            name: "ReadOnly Cal".into(),
-            rights: Rights::Read,
-            ..Default::default()
-        });
+        a.session.mailbox.calendars.push(Calendar { id: 500, name: "Writable Cal".into(), rights: Rights::Edit, ..Default::default() });
+        a.session.mailbox.calendars.push(Calendar { id: 501, name: "ReadOnly Cal".into(), rights: Rights::Read, ..Default::default() });
         a.session.mailbox.calendars.push(Calendar {
             id: 502,
             name: "Subscribed Cal".into(),

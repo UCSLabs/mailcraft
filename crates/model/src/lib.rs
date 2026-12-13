@@ -88,8 +88,8 @@ pub use calendar::{
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
 pub use dav_down::{
-    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavUpload,
-    DavUploadKind, DavUploadOp, DavUploaded, DavUploadedItem,
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavUpload, DavUploadKind,
+    DavUploadOp, DavUploaded, DavUploadedItem,
 };
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
 pub use dav_server::{DavCollectionState, DavServer, origin_of};

@@ -1520,18 +1520,11 @@ fn default_calendar_prefers_valid_default_calendar_id_and_falls_back() {
 fn default_contact_folder_prefers_default_then_contact_place() {
     let mut m = Mailbox::default();
     let acc = m.add_account(Account { email: "ada@example.org".into(), ..Default::default() });
-    let rw_id = m.add_contact_folder(crate::contact_sync::ContactFolder {
-        account: acc,
-        name: "Work".into(),
-        writable: true,
-        ..Default::default()
-    }).unwrap();
-    let ro_id = m.add_contact_folder(crate::contact_sync::ContactFolder {
-        account: acc,
-        name: "Directory".into(),
-        writable: false,
-        ..Default::default()
-    }).unwrap();
+    let rw_id =
+        m.add_contact_folder(crate::contact_sync::ContactFolder { account: acc, name: "Work".into(), writable: true, ..Default::default() }).unwrap();
+    let ro_id = m
+        .add_contact_folder(crate::contact_sync::ContactFolder { account: acc, name: "Directory".into(), writable: false, ..Default::default() })
+        .unwrap();
 
     assert_eq!(m.default_contact_folder(), None);
 

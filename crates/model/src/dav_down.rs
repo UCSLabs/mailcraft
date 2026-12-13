@@ -59,6 +59,8 @@ pub struct DavAskCollection {
     /// True for a CardDAV address book collection; false for a CalDAV calendar.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub contacts: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_task: bool,
 }
 
 /// A resource that is in the mailbox already.
@@ -137,6 +139,9 @@ pub struct DavCalendar {
 #[serde(default, rename_all = "camelCase")]
 pub struct DavListing {
     pub calendars: Vec<DavCalendar>,
+    /// Task-only calendars (`VTODO`) found in the calendar homes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task_lists: Vec<DavCalendar>,
     /// Address books found in the CardDAV homes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub addressbooks: Vec<DavCalendar>,
@@ -298,6 +303,8 @@ pub struct DavUploadOp {
     pub raw: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub contacts: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_task: bool,
 }
 
 /// Batch of CalDAV/CardDAV upload operations for an account.
@@ -315,10 +322,7 @@ pub struct DavUpload {
 
 impl std::fmt::Debug for DavUpload {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DavUpload")
-            .field("account", &self.account)
-            .field("ops", &self.ops.len())
-            .finish()
+        f.debug_struct("DavUpload").field("account", &self.account).field("ops", &self.ops.len()).finish()
     }
 }
 
@@ -358,11 +362,7 @@ pub struct DavUploaded {
 
 impl std::fmt::Debug for DavUploaded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DavUploaded")
-            .field("account", &self.account)
-            .field("items", &self.items.len())
-            .field("problem", &self.problem)
-            .finish()
+        f.debug_struct("DavUploaded").field("account", &self.account).field("items", &self.items.len()).field("problem", &self.problem).finish()
     }
 }
 

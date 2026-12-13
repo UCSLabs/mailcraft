@@ -73,11 +73,7 @@ fn carddav_ask_and_listing_roundtrip_and_debug_stays_silent() {
         account: 1,
         contact_homes: vec!["https://cards.example.org/ab/".into()],
         contacts_no_room: true,
-        collections: vec![DavAskCollection {
-            href: "https://cards.example.org/ab/work/".into(),
-            contacts: true,
-            ..Default::default()
-        }],
+        collections: vec![DavAskCollection { href: "https://cards.example.org/ab/work/".into(), contacts: true, ..Default::default() }],
         ..Default::default()
     };
     let json = serde_json::to_string(&ask).unwrap();
@@ -127,6 +123,7 @@ fn dav_upload_and_uploaded_roundtrip_and_debug_hides_secrets() {
                 etag: "\"e1\"".into(),
                 raw: "BEGIN:VCARD secret-card".into(),
                 contacts: true,
+                ..Default::default()
             },
             DavUploadOp {
                 id: 13,
@@ -152,12 +149,7 @@ fn dav_upload_and_uploaded_roundtrip_and_debug_hides_secrets() {
         server: "https://dav.example.org".into(),
         generation: 4,
         items: vec![
-            DavUploadedItem {
-                id: 11,
-                new_href: "https://dav.example.org/cal/new.ics".into(),
-                new_etag: "\"e9\"".into(),
-                ..Default::default()
-            },
+            DavUploadedItem { id: 11, new_href: "https://dav.example.org/cal/new.ics".into(), new_etag: "\"e9\"".into(), ..Default::default() },
             DavUploadedItem {
                 id: 12,
                 href: "https://cards.example.org/ab/c1.vcf".into(),
