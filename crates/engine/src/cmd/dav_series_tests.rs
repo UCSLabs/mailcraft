@@ -542,3 +542,34 @@ fn a_day_changed_while_the_change_of_another_was_on_its_way_goes_up_after_it() {
     assert_eq!(changed_days(&s, id).len(), 2);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_changed_day_deleted_with_others_is_skipped_by_its_series_there() {
+    let (mut s, id, series, dir) = kept("batch-day", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.delete", &json!({"items": [{"id": moved}, {"id": series, "day": "2026-11-23"}]})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "one change of the series, and it goes");
+    assert!(super::deletes(&mut s, id).is_empty());
+    let body = up[0].body.clone();
+    assert!(!body.contains("RECURRENCE-ID"), "{body}");
+    let back = read_back(&mut s, id, &body);
+    assert_eq!(back.exceptions, [day("2026-11-09"), day("2026-11-16"), day("2026-11-23")]);
+    // The series goes on being kept up to date.
+    s.run("calendar.edit", &json!({"id": series, "title": "Wochenrunde"})).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_series_deleted_with_others_goes_with_its_changed_days() {
+    let (mut s, id, series, dir) = kept("batch-series", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.delete", &json!({"items": [{"id": series}, {"id": moved}], "scope": "series"})).unwrap();
+    assert!(changed_days(&s, id).is_empty());
+    assert!(updates(&mut s, id).is_empty());
+    assert_eq!(super::deletes(&mut s, id).len(), 1);
+    assert!(s.mailbox.event_changes.iter().all(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete), "{:?}", s.mailbox.event_changes);
+    let _ = std::fs::remove_dir_all(dir);
+}

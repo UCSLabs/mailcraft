@@ -895,8 +895,24 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
                     said.push(json!({"id": before.id, "occurrence": day.iso()}));
                 }
             }
+            // A day of a calendar server's series changed on its own: the series skips it from
+            // now on, a change of the series' document (as `calendar.delete` of it alone does).
+            None if !before.origin.series.is_empty() && remote::dav_addable(&s.mailbox, before.calendar) => {
+                // (Gone with its series, which the batch deleted whole.)
+                if s.mailbox.event(before.id).is_some() {
+                    remote::note_days(&mut s.mailbox, before.origin.account, &before.origin.series)?;
+                    s.mailbox.remove_event(before.id)?;
+                }
+                said.push(json!({"id": before.id}));
+            }
             None => {
+                // (A calendar server's series goes with its days changed on their own: they are
+                // its document.)
+                let days = if remote::dav_addable(&s.mailbox, before.calendar) { remote::changed_days(&s.mailbox, before) } else { Vec::new() };
                 s.mailbox.remove_event(before.id)?;
+                for day in days {
+                    s.mailbox.remove_event(day)?;
+                }
                 if answering {
                     // (A declined meeting is taken out of the calendar, and its organizer hears
                     // of the no only when the owner said it was meant.)
