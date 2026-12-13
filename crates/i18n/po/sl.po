@@ -879,6 +879,12 @@ msgstr "Pravila za vse račune tu ni mogoče spremeniti: namesto tega ustvarite 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "Pravilo na tem računalniku ne posreduje pošte: to stori le strežnik"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Pravilo potrebuje ime in nekaj, kar naj išče."
 
@@ -917,6 +923,18 @@ msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila te�
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
 msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej ta, nato pravila za Vsi računi."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "Pravilo, ki posreduje pošto, je na strežniku, ki tega ne more hraniti: {why}. Izpustite ta del, da shranite pravilo."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "Pravilo, ki posreduje pošto, je na strežniku: pošto posreduje le strežnik"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -7548,6 +7566,24 @@ msgstr "Posreduj ta pojav…"
 msgid "Forward as Attachment"
 msgstr "Posreduj kot prilogo"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Posreduj kot prilogo osebam"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Posreduj osebam"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "Posreduj osebam, Posreduj kot prilogo osebam in Preusmeri k osebam sprejmejo osebe s celotnimi naslovi, skupaj največ 10."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -9295,6 +9331,12 @@ msgstr "Odpošlje se kot pošta iz mape Odpošlji ob naslednjem Pošlji/prejmi, 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "Na strežnik gre, ko MailCraft sme spreminjati pravila strežnika (Datoteka › Informacije › Vprašaj znova); do tedaj ne teče: pošto posreduje le strežnik."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "Na strežnik pride, ko MailCraft sme spreminjati pravila strežnika (Datoteka › Informacije › Vprašaj znova); do takrat teče na tem računalniku, dokler je MailCraft odprt."
 
@@ -9517,6 +9559,12 @@ msgstr[0] "Njegovo pravilo gre tudi; če ga strežnik obdrži, ostane tam."
 msgstr[1] "Njegovi {n} pravili gresta tudi; tisti, ki ju strežnik obdrži, ostaneta tam."
 msgstr[2] "Njegova {n} pravila gredo tudi; tista, ki jih strežnik obdrži, ostanejo tam."
 msgstr[3] "Njegovih {n} pravil gre tudi; tista, ki jih strežnik obdrži, ostanejo tam."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "Njegov strežnik posreduje novo pošto, ko prispe: Zaženi pravila zdaj tega pravila ne vključi"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -13373,6 +13421,24 @@ msgid "Not read yet."
 msgstr "Še ni prebrano."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Še ne teče: pošto posreduje le strežnik, ki tega pravila še nima ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Ne teče: pošto posreduje le strežnik, ki tega pravila nima"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Ne teče: strežnik ga ni sprejel ({why}), pošto pa posreduje le strežnik"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -13953,6 +14019,12 @@ msgstr "Spletno srečanje"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Na telefonu se za zdaj prijavi samo Microsoftov račun."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Pošto po pravilu posreduje le strežnik računa Microsoft, MailCraft pa pravila tega računa hrani na tem računalniku"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15793,6 +15865,12 @@ msgstr "Rdeča kategorija"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Vrata preusmeritve"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Preusmeri k osebam"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -26037,6 +26115,12 @@ msgstr "Vaša organizacija dovoli odobritev novega programa samo skrbniku, MailC
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Vaša organizacija dovoli odobritev novega programa samo skrbniku. Z vašim računom ali geslom ni nič narobe in tukaj ni na kaj čakati."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Vaša organizacija morda ne dovoli posredovanja pošte navzven. Tedaj je strežnik ne posreduje, obvestilo, da ni bila dostavljena, pa dobi pošiljatelj, ne vi."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26490,6 +26574,12 @@ msgstr "pravilo ne more premakniti ali kopirati pošte v mapo Odpošlji: s tem b
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "pravilo za vse račune ne posreduje pošte: to stori le strežnik računa"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "pravilo velja za lastno pošto računa, ne za pošto skupnega poštnega predala"
 
@@ -26510,6 +26600,18 @@ msgstr "pravilo enega računa ne more na strežnik drugega računa"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "pravilo ostane za pošto svojega računa: za drug račun ustvarite novo"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "pravilo, ki posreduje pošto, je na strežniku svojega računa, ki tega ne more hraniti: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "pravilo, ki posreduje pošto, je na strežniku svojega računa: pošto posreduje le strežnik"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27132,6 +27234,18 @@ msgstr "za pošto računa {account}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "posreduj jo kot prilogo osebam {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "posreduj jo osebam {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "od vsebuje {words}"
 
@@ -27332,6 +27446,12 @@ msgstr "ni bilo mogoče odstraniti"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "trajno izbriše"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "pošto posreduje ali preusmeri na isti način dvakrat, strežnik pa sprejme en seznam oseb za vsak način"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -28053,6 +28173,12 @@ msgstr "vsakega"
 msgid "on"
 msgstr "ob"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "pošto po pravilu posreduje le strežnik računa Microsoft, MailCraft pa pravila tega računa hrani na tem računalniku"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -28232,6 +28358,12 @@ msgstr "prejemnik vsebuje {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "naslov prejemnika vsebuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "preusmeri jo k osebam {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -33197,6 +33329,12 @@ msgstr "{why} Kar je prišlo prej, ostane; za preostanek datoteko uvozite znova.
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, zato se prijave ne zapomnijo: MailCraft vpraša znova ob vsakem zagonu."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Odstranite posredovanje, da shranite pravilo."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

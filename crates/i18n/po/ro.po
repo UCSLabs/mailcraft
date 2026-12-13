@@ -877,6 +877,12 @@ msgstr "O regulă pentru toate conturile nu poate fi modificată aici: creați �
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "O regulă păstrată pe acest computer nu redirecționează mesaje: doar un server face asta"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "O regulă are nevoie de un nume și de ceva de căutat."
 
@@ -915,6 +921,18 @@ msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc.
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
 msgstr "O regulă îi spune lui MailCraft ce să facă cu mesajele când sosesc. Regulile rulează de sus în jos: întâi acestea, apoi cele din Toate conturile."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "O regulă care redirecționează mesaje este păstrată pe server, care nu o poate păstra pe aceasta: {why}. Omiteți acea parte pentru a salva regula."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "O regulă care redirecționează mesaje este păstrată pe server: doar un server redirecționează mesaje"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -7527,6 +7545,24 @@ msgstr "Redirecționare această apariție…"
 msgid "Forward as Attachment"
 msgstr "Redirecționare ca atașament"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Redirecționare ca atașare către"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Redirecționare către"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "Redirecționare către, Redirecționare ca atașare către și Retrimitere către iau persoane cu adrese întregi, cel mult 10 în total."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -9269,6 +9305,12 @@ msgstr "Pleacă drept e-mail din Mesaje de trimis la următoarea Trimitere/primi
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "Ajunge pe server după ce MailCraft are voie să modifice regulile serverului (Fișier › Informații › Întrebați din nou); până atunci nu rulează: doar serverul redirecționează mesaje."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "Ajunge pe server după ce MailCraft are voie să modifice regulile serverului (Fișier › Informații › Întrebați din nou); până atunci rulează pe acest computer, cât timp MailCraft e deschis."
 
@@ -9490,6 +9532,12 @@ msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "Se elimină și regula lui; dacă serverul lui o păstrează, rămâne acolo."
 msgstr[1] "Se elimină și cele {n} reguli ale lui; cele păstrate de serverul lui rămân acolo."
 msgstr[2] "Se elimină și cele {n} de reguli ale lui; cele păstrate de serverul lui rămân acolo."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "Serverul ei redirecționează mesajele noi pe măsură ce sosesc: Rulare reguli acum omite această regulă"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -13343,6 +13391,24 @@ msgid "Not read yet."
 msgstr "Încă necitit."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Nu rulează încă: doar serverul redirecționează mesaje, iar el nu are încă această regulă ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Nu rulează: doar serverul redirecționează mesaje, iar el nu are această regulă"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Nu rulează: serverul nu a acceptat-o ({why}), iar doar serverul redirecționează mesaje"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -13923,6 +13989,12 @@ msgstr "Întâlnire online"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Deocamdată, pe telefon se poate autentifica doar un cont Microsoft."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Doar serverul unui cont Microsoft redirecționează mesaje printr-o regulă, iar MailCraft păstrează regulile acestui cont pe acest computer"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15761,6 +15833,12 @@ msgstr "Categoria roșie"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Port de redirecționare"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Retrimitere către"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -25972,6 +26050,12 @@ msgstr "Organizația dvs. permite doar unui administrator să aprobe un program 
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Organizația dvs. permite doar unui administrator să aprobe un program nou. Contul și parola dvs. sunt în regulă și nu aveți ce aștepta aici."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Organizația dvs. poate să nu permită redirecționarea mesajelor în afara ei. Atunci serverul nu le redirecționează, iar expeditorul, nu dvs., primește o notificare că mesajul nu a fost livrat."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26425,6 +26509,12 @@ msgstr "o regulă nu poate muta sau copia e-mailuri în Mesaje de trimis: le-ar 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "o regulă pentru toate conturile nu redirecționează mesaje: doar serverul unui cont face asta"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "o regulă este pentru e-mailurile proprii ale unui cont, nu ale unei cutii poștale partajate"
 
@@ -26445,6 +26535,18 @@ msgstr "o regulă a unui cont nu poate ajunge pe serverul altui cont"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "o regulă rămâne pentru e-mailul propriului cont: creați una nouă pentru alt cont"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "o regulă care redirecționează mesaje este păstrată pe serverul contului ei, care nu o poate păstra pe aceasta: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "o regulă care redirecționează mesaje este păstrată pe serverul contului ei: doar un server redirecționează mesaje"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27063,6 +27165,18 @@ msgstr "pentru mesajele contului {account}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "redirecționați-l ca atașare către {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "redirecționați-l către {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "expeditorul conține {words}"
 
@@ -27263,6 +27377,12 @@ msgstr "nu a putut fi eliminat"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "șterge definitiv"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "redirecționează sau retrimite mesaje în același fel de două ori, iar serverul acceptă o singură listă de persoane pentru fiecare fel"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27984,6 +28104,12 @@ msgstr "la fiecare"
 msgid "on"
 msgstr "pe"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "doar serverul unui cont Microsoft redirecționează mesaje printr-o regulă, iar MailCraft păstrează regulile acestui cont pe acest computer"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -28163,6 +28289,12 @@ msgstr "destinatarul conține {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa destinatarului conține {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "retrimiteți-l către {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32980,6 +33112,12 @@ msgstr "{why} Ce a intrat înainte rămâne; importați din nou fișierul pentru
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, deci conectările nu sunt memorate: MailCraft întreabă din nou la fiecare pornire."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Scoateți redirecționarea pentru a salva regula."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

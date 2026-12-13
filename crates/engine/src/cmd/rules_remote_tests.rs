@@ -860,16 +860,18 @@ fn moving_a_rule_past_a_server_rule_that_deletes_asks_as_moving_that_one() {
 
 /// A server rule with parts MailCraft can't show is asked about as if it deleted mail: moving it,
 /// or a rule past it, is asked as a deletion, and the question says it has such parts, not that it
-/// deletes (#786).
+/// deletes (#786). This one forwards in a way MailCraft can't read whole, so it is asked as a
+/// send first (#566).
 #[test]
 fn moving_past_a_server_rule_mailcraft_cant_show_whole_says_so() {
-    use crate::agent::{Access, Class, classify, describe};
+    use crate::agent::{Access, Class, also, classify, describe};
     let (mut s, account, _, _) = session();
     let forward = RemoteRule { unknown: vec!["forwardTo".into()], ..remote("f", "Forward to Bo", 2) };
     merge_rules(&mut s.mailbox, &download(account, vec![remote("i", "Invoices", 1), forward])).unwrap();
     let (invoices, forward) = (rule_id(&s, "Invoices"), rule_id(&s, "Forward to Bo"));
     let params = |id: Id, direction: &str| json!({"id": id, "direction": direction});
-    assert_eq!(classify(&s, "rules.move", &params(invoices, "down")), Access::Owner(Class::Delete));
+    assert_eq!(classify(&s, "rules.move", &params(invoices, "down")), Access::Owner(Class::Send));
+    assert!(also(&s, "rules.move", &params(invoices, "down"), Class::Send).contains(&Class::Delete));
     let passing = describe(&s, "rules.move", &params(invoices, "down"));
     let hidden = "; the rule \u{201c}Forward to Bo\u{201d}, which runs on its server with parts MailCraft can't show, changes places with it";
     assert!(passing.contains(hidden) && !passing.contains("deletes mail"), "{passing}");
@@ -966,15 +968,17 @@ fn an_agent_asks_the_owner_before_a_rule_that_deletes_mail_goes_to_a_server() {
 
 #[test]
 fn an_agent_asks_the_owner_before_it_switches_on_a_server_rule_with_parts_not_known_here() {
-    use crate::agent::{Access, Class, Verdict, check, classify};
+    use crate::agent::{Access, Class, Verdict, also, check, classify};
     let (mut s, account, _, _) = session();
     let mut forward = remote("r1", "Forward to Bo", 1);
     forward.enabled = false;
     forward.unknown = vec!["forwardTo".into()];
     merge_rules(&mut s.mailbox, &download(account, vec![forward])).unwrap();
     let id = s.mailbox.rules.iter().find(|r| r.name == "Forward to Bo").unwrap().id;
-    assert_eq!(classify(&s, "rules.enable", &json!({"id": id, "value": true})), Access::Owner(Class::Delete));
-    assert_eq!(classify(&s, "rules.enable", &json!({"id": id})), Access::Owner(Class::Delete));
+    // Its server forwards (#566), and what else it does isn't known: it may delete mail too.
+    assert_eq!(classify(&s, "rules.enable", &json!({"id": id, "value": true})), Access::Owner(Class::Send));
+    assert_eq!(classify(&s, "rules.enable", &json!({"id": id})), Access::Owner(Class::Send));
+    assert_eq!(also(&s, "rules.enable", &json!({"id": id}), Class::Send), [Class::Delete, Class::Settings]);
     // Off stops it.
     run(&mut s, "rules.enable", json!({"id": id, "value": true}));
     assert_eq!(classify(&s, "rules.enable", &json!({"id": id, "value": false})), Access::Owner(Class::Settings));
@@ -983,7 +987,7 @@ fn an_agent_asks_the_owner_before_it_switches_on_a_server_rule_with_parts_not_kn
     let Verdict::Ask(class, text) = check(&s, "rules.enable", &json!({"id": id, "value": true}), &[Class::Settings]) else {
         panic!("not asked");
     };
-    assert_eq!(class, Class::Delete);
+    assert_eq!(class, Class::Send);
     assert!(text.contains("forwardTo") && text.contains("switch on the rule"), "{text}");
 }
 

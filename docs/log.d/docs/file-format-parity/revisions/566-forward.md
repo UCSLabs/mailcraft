@@ -1,0 +1,1 @@
+| 2026-11-05 | minor | #566: a rule that forwards, forwards as an attachment or redirects mail is one an older build can't open; a read of a Microsoft account's rules writes one by itself for such a rule made in Outlook on the web |

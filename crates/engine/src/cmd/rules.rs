@@ -12,8 +12,8 @@
 use std::sync::Arc;
 
 use mailcraft_model::{
-    Action, Condition, FlagDue, Id, Importance, Keep, MAX_NAME, MAX_WORD, MAX_WORDS_EACH, Mailbox, Message, Rule, RuleGone, Sensitivity, Words,
-    clean_name,
+    Action, Condition, FlagDue, Id, Importance, Keep, MAX_FORWARD_TO, MAX_NAME, MAX_WORD, MAX_WORDS_EACH, Mailbox, Message, Rule, RuleGone,
+    Sensitivity, Words, clean_name,
 };
 use serde_json::{Value, json};
 
@@ -25,10 +25,10 @@ use mailcraft_model::MAX_RULES;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("rules.add", "Create Rule", "Home › Move", add).params(
-            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for, an online archive's owner for the archive; default: the account of the folder in view, a shared mailbox's or an online archive's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
+            r#"{"name": string, "conditions": [condition] (at most 20, as exceptions and actions), "exceptions"?: [condition] (any one of them holding leaves the message alone), "actions": [{"type": "moveTo"|"copyTo", "value": folder id} | {"type": "categorize", "value": string} | {"type": "flag"} | {"type": "flagFor", "value": "today"|"tomorrow"|"thisWeek"|"nextWeek"} | {"type": "clearFlag"} | {"type": "clearCategories"} | {"type": "markRead"} | {"type": "setImportance", "value": string} | {"type": "delete"} (to Deleted Items; mail there already stays) | {"type": "forwardTo"|"forwardAsAttachmentTo"|"redirectTo", "value": address or [address] (at most 10 people, all of a rule's forwarding together)], "stop"?: bool, "alert"?: bool (a desktop alert for the mail it acts on as it arrives), "account"?: number (whose arriving mail it is for, an online archive's owner for the archive; default: the account of the folder in view, a shared mailbox's or an online archive's owner's), "server"?: bool (false keeps it on this computer; true refuses a rule the server can't keep; default: on the server when it can)}, where a condition is {"type": "fromContains"|"toContains"|"subjectContains"|"bodyContains"|"subjectOrBodyContains"|"headerContains", "value": string or [string] (any one of the words)} | {"type": "from"|"sentTo", "value": address or [address]} | {"type": "category", "value": string or [string]} | {"type": "sentOnlyToMe"|"toMe"|"ccMe"|"toOrCcMe"|"notToMe"|"hasAttachment"|"meetingRequest"|"automaticReply"|"flagged"} | {"type": "importance", "value": "high"|"normal"|"low"} | {"type": "sensitivity", "value": "normal"|"personal"|"private"|"confidential"} | {"type": "sizeBetween", "value": {"min": KB, "max": KB}} | {"type": "receivedBetween", "value": {"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD"} (the days in the calendar's time zone, both included)} — on a Microsoft account the rule is kept on its server when the server can do all of it (one that forwards or redirects mail always is, and is refused for any other account: only a server forwards mail, and it does nothing until the server has it) (it then runs there, whether MailCraft is open or not; the sender's and recipients' words are looked for in their addresses alone, as the server does); answers {"id", "keep": "server"|"here"}"#,
         ),
         CommandSpec::new("rules.edit", "Edit Rule", "Home › Move", edit).params(
-            r#"{"id": number, "name"?: string, "conditions"?: [condition], "exceptions"?: [condition], "actions"?: [action], "stop"?: bool, "alert"?: bool, "account"?: number (the rule's own, an online archive's owner's for the archive; another's is refused), "server"?: bool (true: keep it on its Microsoft account's server, refused when the server can't do all of it; false: keep it on this computer, deleting it from the server or no longer sending it there)} — edit a rule; what isn't given stays, and conditions and actions are as for `rules.add`. A rule kept on the server is changed there, and an edit that adds what the server can't do is refused; one with parts MailCraft doesn't know is switched on or off, moved or deleted only, never rewritten; one whose making the server hasn't answered yet is edited once it has. Answers {"id"}"#,
+            r#"{"id": number, "name"?: string, "conditions"?: [condition], "exceptions"?: [condition], "actions"?: [action], "stop"?: bool, "alert"?: bool, "account"?: number (the rule's own, an online archive's owner's for the archive; another's is refused), "server"?: bool (true: keep it on its Microsoft account's server, refused when the server can't do all of it; false: keep it on this computer, deleting it from the server or no longer sending it there)} — edit a rule; what isn't given stays, and conditions and actions are as for `rules.add`. A rule kept on the server is changed there, and an edit that adds what the server can't do is refused; one that forwards or redirects mail is its Microsoft account's server's, so an edit that adds forwarding takes it there (refused for any other account, or with `server`: false); one with parts MailCraft doesn't know is switched on or off, moved or deleted only, never rewritten; one whose making the server hasn't answered yet is edited once it has. Answers {"id"}"#,
         ),
         CommandSpec::new("rules.remove", "Delete Rule", "Home › Move", remove).params(r#"{"id": number} — a rule its server has is deleted there too"#),
         CommandSpec::new("rules.enable", "Enable Rule", "Home › Move", enable).params(r#"{"id": number, "value"?: bool (default: toggle)}"#),
@@ -36,7 +36,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"account"?: number} — the rules (of that account, an online archive's owner's for the archive, and those for every account, in the order they run); each says where it is kept: "server", "waiting" (to go to the server), "here" (with why when it can't go there) or "everyAccount""#,
         ),
         CommandSpec::new("rules.run", "Run Rules Now", "Folder › Clean Up", run)
-            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone), "everyAccount"?: bool (true: the rules for every account alone, as the Rules window's All accounts lists them; not with `id`)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
+            .params(r#"{"folder"?: number (default: the folder in view), "id"?: number (that rule alone), "everyAccount"?: bool (true: the rules for every account alone, as the Rules window's All accounts lists them; not with `id`)} — the enabled rules for the folder's account (an online archive's folder: its owner's), those its server keeps too, over the mail in it, but none that forwards or redirects mail (its server does that to new mail as it arrives; one that stops the rules after it still keeps them off the mail it fits) (not a shared mailbox's folder: the rules leave its mail alone); answers {"matched": how many messages the rules changed}"#),
         CommandSpec::new("rules.fromMessage", "Always Move Messages From", "Home › Move", from_message)
             .params(r#"{"folder": number, "id"?: number, "server"?: bool (as for `rules.add`)} — a rule moving this sender's mail to the folder, run at once over the mail in the message's folder (not for a shared mailbox's message: its rules are its own; for an online archive's, its owner's rule); the window opens the New rule builder filled in instead (`ui.dialog` "rules" with "folder")"#)
             .selection(needs_message),
@@ -91,6 +91,9 @@ pub enum NotOnServer {
     /// Two exceptions of one kind that look for other things (two importances, say): the server
     /// takes one of each kind.
     TwoExceptionsOfAKind,
+    /// It forwards mail one way twice (forwards it to two lists of people, say): the server keeps
+    /// one list of each.
+    TwoForwards,
 }
 
 impl NotOnServer {
@@ -117,6 +120,7 @@ impl NotOnServer {
             NotOnServer::Flagged => "the server can't look at whether you flagged mail",
             NotOnServer::Alert => "the server can't show a desktop alert",
             NotOnServer::TwoExceptionsOfAKind => "it has two exceptions of one kind that look for different things, and the server takes one",
+            NotOnServer::TwoForwards => "it forwards or redirects mail one way twice, and the server takes one list of people for each way",
         }
     }
 }
@@ -152,6 +156,10 @@ pub fn server_cannot(mb: &Mailbox, rule: &Rule, account: Id) -> Option<NotOnServ
     let mut moves = 0usize;
     let mut copies = 0usize;
     let mut importance: Option<Importance> = None;
+    let forwarding: Vec<_> = rule.actions.iter().filter(|a| a.forwards_to().is_some()).map(std::mem::discriminant).collect();
+    if forwarding.iter().enumerate().any(|(i, k)| forwarding.iter().skip(i + 1).any(|other| other == k)) {
+        return Some(NotOnServer::TwoForwards);
+    }
     for action in &rule.actions {
         match action {
             Action::Flag | Action::FlagFor(_) => return Some(NotOnServer::Flag),
@@ -185,7 +193,12 @@ pub fn server_cannot(mb: &Mailbox, rule: &Rule, account: Id) -> Option<NotOnServ
                 }
                 importance = Some(*i);
             }
-            Action::Categorize(_) | Action::MarkRead | Action::Delete => {}
+            Action::Categorize(_)
+            | Action::MarkRead
+            | Action::Delete
+            | Action::ForwardTo(_)
+            | Action::ForwardAsAttachmentTo(_)
+            | Action::RedirectTo(_) => {}
         }
     }
     match (moves > 1, copies > 1) {
@@ -365,7 +378,55 @@ fn action(s: &Session, v: &Value) -> Result<Action, CmdError> {
             Action::SetImportance(Importance::parse(p::str(v, "value").unwrap_or("")).ok_or_else(|| bad("importance is low, normal or high"))?)
         }
         "delete" => alone(v, kind, Action::Delete)?,
+        "forwardTo" => Action::ForwardTo(forward_people(v)?),
+        "forwardAsAttachmentTo" => Action::ForwardAsAttachmentTo(forward_people(v)?),
+        "redirectTo" => Action::RedirectTo(forward_people(v)?),
         other => return Err(bad(format!("unknown action type \"{other}\""))),
+    })
+}
+
+/// The people a rule forwards or redirects mail to: whole addresses, as a server takes them, each
+/// read whole (one cut short would be somebody else's).
+fn forward_people(v: &Value) -> Result<Vec<String>, CmdError> {
+    let list = people(v)?;
+    if list.len() > MAX_FORWARD_TO {
+        return Err(bad(format!("a rule forwards or redirects mail to at most {MAX_FORWARD_TO} people, by their whole addresses")));
+    }
+    Ok(list)
+}
+
+/// Why a rule that forwards or redirects mail can't be for `rule`'s account, or `None` when it
+/// can (or it doesn't forward): only an account's server forwards mail ([`Rule::forwards`]), so
+/// the rule is one of a Microsoft account, kept on its server.
+fn forwarding_account_refused(mb: &Mailbox, rule: &Rule) -> Option<CmdError> {
+    if !rule.forwards() {
+        return None;
+    }
+    if rule.account == 0 {
+        return Some(fail("a rule for every account doesn't forward mail: only an account's server does"));
+    }
+    if !mb.keeps_rules(rule.account) {
+        return Some(match server_cannot(mb, rule, rule.account) {
+            Some(NotOnServer::NotInStep) => CmdError::Failed(NotOnServer::NotInStep.said().to_string()),
+            _ => fail("only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"),
+        });
+    }
+    None
+}
+
+/// Why a new rule that forwards or redirects mail can't be made, or `None` when it can: its
+/// account's ([`forwarding_account_refused`]), and all of it, as its server is to keep it.
+fn forwarding_refused(mb: &Mailbox, rule: &Rule) -> Option<CmdError> {
+    if !rule.forwards() {
+        return None;
+    }
+    forwarding_account_refused(mb, rule).or_else(|| {
+        server_cannot(mb, rule, rule.account).map(|why| {
+            failed!(
+                "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}",
+                why = mailcraft_i18n::Arg::words(why.said())
+            )
+        })
     })
 }
 
@@ -462,6 +523,7 @@ pub(crate) fn rule_from_params(s: &Session, v: &Value) -> Result<Rule, CmdError>
         return Err(bad(format!("`actions` has more than {MOST_PARTS}")));
     }
     let actions = once_each(actions.iter().map(|a| action(s, a)).collect::<Result<Vec<_>, _>>()?);
+    forward_limit(&actions)?;
     let alert = p::opt_bool(v, "alert")?.unwrap_or(false);
     if conditions.is_empty() || (actions.is_empty() && !alert) {
         return Err(bad("a rule needs at least one condition, and an action or a desktop alert (`alert`)"));
@@ -492,7 +554,16 @@ fn once_each(mut actions: Vec<Action>) -> Vec<Action> {
 fn place(s: &Session, rule: &mut Rule, v: &Value) -> Result<(), CmdError> {
     let account = rule.account;
     let cannot = if account == 0 { None } else { server_cannot(&s.mailbox, rule, account) };
-    match (p::opt_bool(v, "server")?, cannot) {
+    let server = p::opt_bool(v, "server")?;
+    // One that forwards mail is the server's, or nothing.
+    if rule.forwards() {
+        if server == Some(false) {
+            return Err(fail("a rule that forwards mail is kept on its account's server: only a server forwards mail"));
+        }
+        rule.keep = Keep::Server;
+        return forwarding_refused(&s.mailbox, rule).map_or(Ok(()), Err);
+    }
+    match (server, cannot) {
         (Some(false), _) => {}
         (Some(true), _) if account == 0 => return Err(bad("say which account's server is to keep it (`account`)")),
         (Some(true), Some(why)) => return Err(CmdError::Failed(why.said().to_string())),
@@ -538,7 +609,17 @@ pub fn server_cannot_edit_draft(s: &Session, v: &Value) -> Option<NotOnServer> {
 fn place_edited(s: &Session, existing: &Rule, rule: &mut Rule, v: &Value) -> Result<(), CmdError> {
     let server = p::opt_bool(v, "server")?;
     let there = existing.keep == Keep::Server;
-    match (server.unwrap_or(there), there) {
+    // One that forwards mail is its server's, or nothing, as `rules.add` keeps it (#566): an edit
+    // that adds forwarding takes the rule to its server when the server can do all of it.
+    if rule.forwards() {
+        if server == Some(false) {
+            return Err(fail("a rule that forwards mail is kept on its account's server: only a server forwards mail"));
+        }
+        if let Some(no) = forwarding_account_refused(&s.mailbox, rule) {
+            return Err(no);
+        }
+    }
+    match (server.unwrap_or(there || rule.forwards()), there) {
         (true, false) => {
             if rule.account == 0 {
                 return Err(bad("say which account's server is to keep it (`rules.keepOnServer` with `account`)"));
@@ -626,16 +707,26 @@ fn two_of_a_kind(rule: &Rule) -> Vec<NotOnServer> {
     let exceptions = list.iter().enumerate().any(|(i, c)| list.iter().skip(i + 1).any(|d| kind(c) == kind(d) && c.words().is_none() && c != d));
     let count = |f: fn(&Action) -> bool| rule.actions.iter().filter(|a| f(a)).count();
     let importances = rule.actions.iter().filter_map(|a| if let Action::SetImportance(i) = a { Some(*i) } else { None });
+    let forwarding: Vec<_> = rule.actions.iter().filter(|a| a.forwards_to().is_some()).map(std::mem::discriminant).collect();
     [
         (conditions, NotOnServer::TwoOfAKind),
         (exceptions, NotOnServer::TwoExceptionsOfAKind),
         (count(|a| matches!(a, Action::MoveTo(_))) > 1, NotOnServer::TwoMoves),
         (count(|a| matches!(a, Action::CopyTo(_))) > 1, NotOnServer::TwoCopies),
+        (forwarding.iter().enumerate().any(|(i, k)| forwarding.iter().skip(i + 1).any(|other| other == k)), NotOnServer::TwoForwards),
         (importances.clone().any(|i| importances.clone().any(|j| i != j)), NotOnServer::TwoImportances),
     ]
     .into_iter()
     .filter_map(|(is, why)| is.then_some(why))
     .collect()
+}
+
+/// At most [`MAX_FORWARD_TO`] people in all a rule's forwarding reaches, as its server takes.
+fn forward_limit(actions: &[Action]) -> Result<(), CmdError> {
+    if actions.iter().filter_map(Action::forwards_to).map(<[String]>::len).sum::<usize>() > MAX_FORWARD_TO {
+        return Err(bad(format!("a rule forwards or redirects mail to at most {MAX_FORWARD_TO} people, all its forwarding together")));
+    }
+    Ok(())
 }
 
 /// Update rule fields from params. Used by `rule_for_edit` and `edit`.
@@ -669,6 +760,7 @@ fn update_rule_from_params(rule: &mut Rule, s: &Session, v: &Value) -> Result<()
         Some(Value::Array(acts)) => rule.actions = once_each(acts.iter().map(|a| action(s, a)).collect::<Result<Vec<_>, _>>()?),
         Some(_) => return Err(bad("`actions` is a list")),
     }
+    forward_limit(&rule.actions)?;
     if rule.actions.is_empty() && !rule.alert {
         return Err(bad("a rule needs an action or a desktop alert (`alert`)"));
     }

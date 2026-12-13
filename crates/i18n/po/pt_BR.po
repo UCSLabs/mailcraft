@@ -875,6 +875,12 @@ msgstr "Uma regra para todas as contas não pode ser alterada aqui: crie uma nov
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "Uma regra mantida neste computador não encaminha email: só um servidor encaminha"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Uma regra precisa de um nome e de algo a procurar."
 
@@ -913,6 +919,18 @@ msgstr "Uma regra diz ao MailCraft o que fazer com o email quando ele chega. As 
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
 msgstr "Uma regra diz ao MailCraft o que fazer com o email quando ele chega. As regras rodam de cima para baixo: primeiro estas, depois as de Todas as contas."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "Uma regra que encaminha email fica no servidor, que não pode manter esta: {why}. Deixe essa parte de fora para salvar a regra."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "Uma regra que encaminha email fica no servidor: só um servidor encaminha email"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -7514,6 +7532,24 @@ msgstr "Encaminhar Esta Ocorrência…"
 msgid "Forward as Attachment"
 msgstr "Encaminhar como Anexo"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Encaminhar como anexo para"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Encaminhar para"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "Encaminhar para, Encaminhar como anexo para e Redirecionar para recebem pessoas com endereços completos, no máximo 10 ao todo."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -9251,6 +9287,12 @@ msgstr "Sai como email da Caixa de Saída no próximo Enviar/Receber, com o item
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "Ela vai para o servidor quando o MailCraft puder alterar as regras do servidor (Arquivo › Informações › Perguntar de novo); até lá ela não roda: só o servidor encaminha email."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "Vai ao servidor quando o MailCraft puder alterar as regras do servidor (Arquivo › Informações › Pedir de novo); até lá roda neste computador, enquanto o MailCraft está aberto."
 
@@ -9471,6 +9513,12 @@ msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "Sua regra também vai; se o servidor a mantém, ela fica lá."
 msgstr[1] "Suas {n} regras também vão; as que o servidor mantém ficam lá."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "O servidor dela encaminha email novo quando ele chega: Executar Regras Agora deixa esta regra de fora"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -13321,6 +13369,24 @@ msgid "Not read yet."
 msgstr "Ainda não lida."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Ainda não roda: só o servidor encaminha email, e ele ainda não tem esta regra ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Não roda: só o servidor encaminha email, e ele não tem esta regra"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Não roda: o servidor não a aceitou ({why}), e só o servidor encaminha email"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -13901,6 +13967,12 @@ msgstr "Reunião online"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Só uma conta Microsoft entra no telefone por agora."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Só o servidor de uma conta Microsoft encaminha email por uma regra, e o MailCraft mantém as regras desta conta neste computador"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15737,6 +15809,12 @@ msgstr "Categoria vermelha"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Porta de redirecionamento"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Redirecionar para"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -25917,6 +25995,12 @@ msgstr "Sua organização só deixa um administrador aprovar um programa novo, e
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Sua organização só deixa um administrador aprovar um programa novo. Nada está errado com sua conta ou senha, e não há nada a esperar aqui."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Sua organização pode não permitir que email seja encaminhado para fora dela. Nesse caso o servidor não o encaminha, e o remetente, não você, recebe um aviso de que ele não foi entregue."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26370,6 +26454,12 @@ msgstr "uma regra não pode mover ou copiar email para uma Caixa de Saída: isso
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "uma regra para todas as contas não encaminha email: só o servidor de uma conta encaminha"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "uma regra é para o email próprio da conta, não de caixa compartilhada"
 
@@ -26390,6 +26480,18 @@ msgstr "uma regra de uma conta não pode ir ao servidor de outra conta"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "uma regra continua sendo para os e-mails da própria conta: crie uma nova para outra conta"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "uma regra que encaminha email fica no servidor da sua conta, que não pode manter esta: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "uma regra que encaminha email fica no servidor da sua conta: só um servidor encaminha email"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27004,6 +27106,18 @@ msgstr "para o email de {account}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "encaminhá-la como anexo para {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "encaminhá-la para {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "o remetente contém {words}"
 
@@ -27204,6 +27318,12 @@ msgstr "não pôde ser removido"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "exclui de vez"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "ela encaminha ou redireciona email do mesmo jeito duas vezes, e o servidor aceita uma lista de pessoas para cada jeito"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27925,6 +28045,12 @@ msgstr "de cada"
 msgid "on"
 msgstr "em"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "só o servidor de uma conta Microsoft encaminha email por uma regra, e o MailCraft mantém as regras desta conta neste computador"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -28104,6 +28230,12 @@ msgstr "o destinatário contém {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "o endereço do destinatário contém {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "redirecioná-la para {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32775,6 +32907,12 @@ msgstr "{why} O que chegou antes permanece; importe o arquivo de novo para o res
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, então as entradas não são lembradas: o MailCraft pergunta de novo a cada início."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Tire o encaminhamento para salvar a regra."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

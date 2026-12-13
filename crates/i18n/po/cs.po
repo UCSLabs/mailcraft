@@ -877,6 +877,12 @@ msgstr "Pravidlo pro všechny účty zde nelze změnit: vytvořte místo něj no
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "Pravidlo uložené v tomto počítači poštu nepřeposílá: přeposílá jen server"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Pravidlo potřebuje název a něco, co má hledat."
 
@@ -915,6 +921,18 @@ msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidl
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
 msgstr "Pravidlo říká MailCraftu, co dělat s poštou, když přijde. Pravidla se spouštějí shora dolů: nejprve tato, pak pravidla skupiny Všechny účty."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "Pravidlo, které přeposílá poštu, je uložené na serveru, který toto pravidlo uložit nedokáže: {why}. Vynechte tuto část, abyste pravidlo uložili."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "Pravidlo, které přeposílá poštu, je uložené na serveru: poštu přeposílá jen server"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -7529,6 +7547,24 @@ msgstr "Přeposlat tento výskyt…"
 msgid "Forward as Attachment"
 msgstr "Přeposlat jako přílohu"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Přeposlat jako přílohu"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Přeposlat"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "Přeposlat, Přeposlat jako přílohu a Přesměrovat berou lidi s celými adresami, nejvýše 10 celkem."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -9271,6 +9307,12 @@ msgstr "Odejde jako pošta ze složky Pošta k odeslání při dalším Odeslat/
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "Na server se dostane, jakmile MailCraft smí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu); do té doby neběží: poštu přeposílá jen server."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "Na server se dostane, jakmile MailCraft smí měnit pravidla na serveru (Soubor › Informace › Zeptat se znovu); do té doby běží v tomto počítači, když je MailCraft otevřený."
 
@@ -9492,6 +9534,12 @@ msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "Odstraní se i jeho pravidlo; pokud ho má jeho server, zůstane tam."
 msgstr[1] "Odstraní se i jeho {n} pravidla; ta, která má jeho server, tam zůstanou."
 msgstr[2] "Odstraní se i jeho {n} pravidel; ta, která má jeho server, tam zůstanou."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "Jeho server přeposílá novou poštu, jakmile přijde: Spustit pravidla teď toto pravidlo vynechá"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -13345,6 +13393,24 @@ msgid "Not read yet."
 msgstr "Zatím nepřečteno."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Zatím neběží: poštu přeposílá jen server a ten toto pravidlo ještě nemá ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Neběží: poštu přeposílá jen server a ten toto pravidlo nemá"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Neběží: server ho nepřijal ({why}) a poštu přeposílá jen server"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -13925,6 +13991,12 @@ msgstr "Online schůzka"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Poštu podle pravidla přeposílá jen server účtu Microsoft a MailCraft ukládá pravidla tohoto účtu v tomto počítači"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15763,6 +15835,12 @@ msgstr "Červená kategorie"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Port přesměrování"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Přesměrovat"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -25976,6 +26054,12 @@ msgstr "Vaše organizace dovoluje schválit nový program jen správci a žádn�
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Vaše organizace dovoluje schválit nový program jen správci. S vaším účtem ani heslem není nic v nepořádku a zde není na co čekat."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Vaše organizace možná nedovoluje přeposílat poštu mimo ni. Server ji pak nepřepošle a oznámení o nedoručení dostane odesílatel, ne vy."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26429,6 +26513,12 @@ msgstr "pravidlo nemůže přesunout ani zkopírovat poštu do složky Pošta k 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "pravidlo pro všechny účty poštu nepřeposílá: přeposílá jen server účtu"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "pravidlo je pro vlastní poštu účtu, ne pro sdílenou poštovní schránku"
 
@@ -26449,6 +26539,18 @@ msgstr "pravidlo jednoho účtu nemůže jít na server jiného účtu"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "pravidlo zůstává pro poštu svého účtu: pro jiný účet vytvořte nové"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "pravidlo, které přeposílá poštu, je uložené na serveru svého účtu, který toto pravidlo uložit nedokáže: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "pravidlo, které přeposílá poštu, je uložené na serveru svého účtu: poštu přeposílá jen server"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27068,6 +27170,18 @@ msgstr "pro poštu účtu {account}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "přeposlat jako přílohu: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "přeposlat: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "od obsahuje {words}"
 
@@ -27268,6 +27382,12 @@ msgstr "nešlo to odstranit"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "odstraňuje natrvalo"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "přeposílá nebo přesměrovává poštu jedním způsobem dvakrát a server bere pro každý způsob jeden seznam lidí"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27989,6 +28109,12 @@ msgstr "s intervalem"
 msgid "on"
 msgstr "v"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "poštu podle pravidla přeposílá jen server účtu Microsoft a MailCraft ukládá pravidla tohoto účtu v tomto počítači"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -28168,6 +28294,12 @@ msgstr "příjemce obsahuje {words}"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "adresa příjemce obsahuje {words}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "přesměrovat: {people}"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32986,6 +33118,12 @@ msgstr "{why} Co se načetlo dříve, zůstává; zbytek přinese opětovný imp
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}, takže se přihlášení nepamatují: MailCraft se při každém spuštění zeptá znovu."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Odeberte přeposílání, aby se pravidlo uložilo."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

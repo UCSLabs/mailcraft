@@ -877,6 +877,12 @@ msgstr "Tüm hesaplar için bir kural burada değiştirilemez: bunun yerine tek 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "Bu bilgisayarda tutulan bir kural postayı iletmez: bunu yalnızca bir sunucu yapar"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Bir kural için bir ad ve aranacak bir ölçüt gerekir."
 
@@ -915,6 +921,18 @@ msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurall
 #, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
 msgstr "Bir kural, MailCraft'a gelen postalarla ne yapacağını söyler. Kurallar yukarıdan aşağıya çalışır: önce bunlar, sonra Tüm hesaplar kuralları."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "Postayı ileten bir kural sunucuda tutulur, ancak sunucu bunu tutamaz: {why}. Kuralı kaydetmek için o kısmı çıkarın."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "Postayı ileten bir kural sunucuda tutulur: postayı yalnızca bir sunucu iletir"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -7518,6 +7536,24 @@ msgstr "Bu Yinelemeyi İlet…"
 msgid "Forward as Attachment"
 msgstr "Ek Olarak İlet"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Ek olarak ilet"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "İlet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "İlet, Ek olarak ilet ve Yeniden yönlendir, tam adresleri olan kişileri alır; toplamda en çok 10 kişi."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -9255,6 +9291,12 @@ msgstr "Bir sonraki Gönder/Al işleminde, öğe bir iCalendar dosyası olarak e
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Tekrar sor); o zamana kadar çalışmaz: postayı yalnızca sunucu iletir."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "MailCraft sunucunun kurallarını değiştirebildiğinde sunucuya gider (Dosya › Bilgi › Tekrar sor); o zamana kadar MailCraft açıkken bu bilgisayarda çalışır."
 
@@ -9475,6 +9517,12 @@ msgid "Its rule goes too; if its server keeps it, it stays there."
 msgid_plural "Its {n} rules go too; those its server keeps stay there."
 msgstr[0] "Kuralı da silinir; sunucusu saklıyorsa orada kalır."
 msgstr[1] "{n} kuralı da silinir; sunucusunun sakladıkları orada kalır."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "Sunucusu yeni postayı geldiği anda iletir: Kuralları Şimdi Çalıştır bu kuralı atlar"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -13325,6 +13373,24 @@ msgid "Not read yet."
 msgstr "Henüz okunmadı."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Henüz çalışmıyor: postayı yalnızca sunucu iletir ve sunucuda bu kural henüz yok ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Çalışmıyor: postayı yalnızca sunucu iletir ve sunucuda bu kural yok"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Çalışmıyor: sunucu kuralı kabul etmedi ({why}) ve postayı yalnızca sunucu iletir"
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Not saved"
@@ -13905,6 +13971,12 @@ msgstr "Çevrimiçi toplantı"
 #, fuzzy
 msgid "Only a Microsoft account signs in on the phone for now."
 msgstr "Şimdilik telefonda yalnızca bir Microsoft hesabıyla oturum açılabilir."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Kuralla postayı yalnızca bir Microsoft hesabının sunucusu iletir ve MailCraft bu hesabın kurallarını bu bilgisayarda tutar"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -15741,6 +15813,12 @@ msgstr "Kırmızı kategori"
 #, fuzzy
 msgid "Redirect port"
 msgstr "Yönlendirme bağlantı noktası"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Yeniden yönlendir"
 
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
@@ -25921,6 +25999,12 @@ msgstr "Kuruluşunuz yeni bir programı yalnızca bir yöneticinin onaylamasına
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "Kuruluşunuz yeni bir programı yalnızca bir yöneticinin onaylamasına izin veriyor. Hesabınızda veya parolanızda bir sorun yok ve burada beklenecek bir şey de yok."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Kuruluşunuz postanın kuruluş dışına iletilmesine izin vermeyebilir. O zaman sunucu postayı iletmez ve teslim edilmediğine dair bildirimi siz değil, gönderen alır."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -26374,6 +26458,12 @@ msgstr "Bir kural postaları Giden Kutusu'na taşıyamaz veya kopyalayamaz: bu i
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "tüm hesaplar için bir kural postayı iletmez: bunu yalnızca bir hesabın sunucusu yapar"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "bir kural paylaşılan bir posta kutusunun değil, hesabın kendi postaları içindir"
 
@@ -26394,6 +26484,18 @@ msgstr "bir hesabın kuralı başka bir hesabın sunucusuna gidemez"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "Bir kural kendi hesabının postası için kalır: başka bir hesap için yeni bir kural oluşturun"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "postayı ileten bir kural hesabının sunucusunda tutulur, ancak sunucu bunu tutamaz: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "postayı ileten bir kural hesabının sunucusunda tutulur: postayı yalnızca bir sunucu iletir"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27008,6 +27110,18 @@ msgstr "{account} postaları için"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "ek olarak {people} adresine ilet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "{people} adresine ilet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "gönderen {words} içerir"
 
@@ -27208,6 +27322,12 @@ msgstr "kaldırılamadı"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "kalıcı olarak siler"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "postayı aynı yolla iki kez iletiyor veya yönlendiriyor; sunucu her yol için tek bir kişi listesi alır"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -27929,6 +28049,12 @@ msgstr "her"
 msgid "on"
 msgstr "açık"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "kuralla postayı yalnızca bir Microsoft hesabının sunucusu iletir ve MailCraft bu hesabın kurallarını bu bilgisayarda tutar"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -28108,6 +28234,12 @@ msgstr "alıcı {words} içerir"
 #, fuzzy
 msgid "recipient's address contains {words}"
 msgstr "alıcının adresi {words} içerir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "{people} adresine yeniden yönlendir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32778,6 +32910,12 @@ msgstr "{why} Önceden aktarılanlar kalır; geri kalanı için dosyayı yeniden
 #, fuzzy
 msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it starts."
 msgstr "{why}; bu nedenle oturum açma bilgileri hatırlanmaz: MailCraft her başlangıçta yeniden sorar."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Kuralı kaydetmek için iletmeyi çıkarın."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs

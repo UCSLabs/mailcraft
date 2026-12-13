@@ -4366,6 +4366,14 @@ impl Mailbox {
                 }
                 continue;
             }
+            // Only its server forwards, new mail as it arrives (Rule::forwards): Run Rules Now does
+            // none of what it does, but its stop holds, as it does on the server.
+            if now && rule.forwards() {
+                if rule.stop {
+                    break;
+                }
+                continue;
+            }
             if now || !rule.on_server() {
                 // One that copies mail out of its account waits whole for the message: a copy in
                 // another mailbox is made of the whole message, which isn't here yet. It copies once
@@ -4581,8 +4589,9 @@ impl Mailbox {
             waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
         };
         for rule in order {
-            // (One its server has is on as the server last had it, as when it runs.)
-            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+            // (One its server has is on as the server last had it, as when it runs; one that
+            // forwards does nothing, nor stops the rest, until its server has it.)
+            if !rule.runs_anywhere() || !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
                 continue;
             }
             let zone = crate::Matching::default().zone;
@@ -4645,7 +4654,8 @@ impl Mailbox {
         // (Over an online archive's mail, one of its owner's rules: #2276.)
         let ruled = self.rules_owner(account);
         let Some(rule) = self.rules.iter().find(|r| r.id == rule && r.is_for(ruled)).cloned() else { return false };
-        if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
+        // Only its server forwards, new mail as it arrives (Rule::forwards).
+        if rule.forwards() || !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
         self.act(id, &rule.actions, clock).0
@@ -4729,6 +4739,8 @@ impl Mailbox {
                         _ => false,
                     };
                 }
+                // Only a server forwards mail ([`crate::Rule::forwards`]): Run Rules Now does the rest.
+                Action::ForwardTo(_) | Action::ForwardAsAttachmentTo(_) | Action::RedirectTo(_) => {}
                 change => {
                     let Ok(m) = self.message_mut(id) else { break };
                     // Only what it changes counts: a mark it has already is no change.

@@ -161,14 +161,15 @@ fn parts_this_version_does_not_know_are_named() {
     // that does is one with a part not known here.
     let for_good = ["perm", "anentDelete"].concat();
     let mut graph = json!({
-        "id": "A2", "displayName": "Forward", "sequence": 1, "isEnabled": true,
+        "id": "A2", "displayName": "Odd", "sequence": 1, "isEnabled": true,
         "conditions": {"senderContains": ["a@example.org"], "isEncrypted": true, "messageActionFlag": "call"},
         "exceptions": {"subjectContains": ["private"], "isSigned": true},
-        "actions": {"forwardTo": [{"emailAddress": {"address": "c@example.org"}}], "delete": true}
+        // An action Graph doesn't have now, as a later one may add.
+        "actions": {"playSound": true, "delete": true}
     });
     graph["actions"][for_good.as_str()] = json!(true);
     let rule = rule_of(&graph).unwrap();
-    for part in ["isEncrypted", "messageActionFlag", "exceptions.isSigned", "forwardTo", for_good.as_str()] {
+    for part in ["isEncrypted", "messageActionFlag", "exceptions.isSigned", "playSound", for_good.as_str()] {
         assert!(rule.unknown.iter().any(|u| u == part), "{part} in {:?}", rule.unknown);
     }
     assert_eq!(rule.unknown.len(), 5, "{:?}", rule.unknown);
@@ -321,6 +322,49 @@ fn the_servers_flag_for_an_action_is_never_taken_for_the_owners_flag() {
     ] {
         assert!(rule_body(&rule).is_err(), "{rule:?}");
     }
+}
+
+#[test]
+fn forwarding_is_read_whole_and_written_back_by_addresses_alone() {
+    let people = |a: &[&str]| json!(a.iter().map(|a| json!({"emailAddress": {"name": "Somebody", "address": a}})).collect::<Vec<_>>());
+    let rule = rule_of(&json!({
+        "id": "F1", "displayName": "On to the team", "sequence": 1, "isEnabled": true,
+        "conditions": {"senderContains": ["accounts"]},
+        "actions": {"forwardTo": people(&["ann@example.org", "bob@example.org"]), "forwardAsAttachmentTo": people(&["cat@example.org"]),
+                    "redirectTo": people(&["dan@example.org"]), "stopProcessingRules": true}
+    }))
+    .unwrap();
+    assert!(rule.unknown.is_empty(), "{:?}", rule.unknown);
+    for a in [
+        Action::ForwardTo(vec!["ann@example.org".into(), "bob@example.org".into()]),
+        Action::ForwardAsAttachmentTo(vec!["cat@example.org".into()]),
+        Action::RedirectTo(vec!["dan@example.org".into()]),
+    ] {
+        assert!(rule.actions.contains(&a), "{a:?} in {:?}", rule.actions);
+    }
+    // Written back by their addresses alone, as the server keeps them.
+    let body = rule_body(&rule).unwrap();
+    assert_eq!(
+        body["actions"]["forwardTo"],
+        json!([{"emailAddress": {"address": "ann@example.org"}}, {"emailAddress": {"address": "bob@example.org"}}])
+    );
+    assert_eq!(body["actions"]["forwardAsAttachmentTo"], json!([{"emailAddress": {"address": "cat@example.org"}}]));
+    assert_eq!(body["actions"]["redirectTo"], json!([{"emailAddress": {"address": "dan@example.org"}}]));
+    // Somebody without a whole address, or more people than a rule forwards to, isn't known here:
+    // such a rule is only switched on or off, moved or deleted.
+    for actions in [
+        json!({"forwardTo": [{"emailAddress": {"name": "No address"}}]}),
+        json!({"redirectTo": people(&["not an address"])}),
+        json!({"forwardTo": people(&["a1@example.org", "a2@example.org", "a3@example.org", "a4@example.org", "a5@example.org", "a6@example.org"]),
+               "redirectTo": people(&["b1@example.org", "b2@example.org", "b3@example.org", "b4@example.org", "b5@example.org"])}),
+    ] {
+        let odd = rule_of(&json!({"id": "F2", "displayName": "Odd", "conditions": {"subjectContains": ["x"]}, "actions": actions})).unwrap();
+        assert!(!odd.unknown.is_empty(), "{actions}");
+    }
+    // One way twice can't go up: the server keeps one list of people each way.
+    let mut twice = rule.clone();
+    twice.actions.push(Action::ForwardTo(vec!["eve@example.org".into()]));
+    assert!(rule_body(&twice).is_err());
 }
 
 #[test]
