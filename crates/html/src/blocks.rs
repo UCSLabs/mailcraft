@@ -3249,6 +3249,9 @@ impl Builder {
         if css.hidden || tag.has("hidden") {
             return self.push_node(name, Kind::Block(BlockNode::default()), delta, true);
         }
+        // A visible block outside a stray cell starts after its implied table. Finish the table
+        // before opening the block so its style applies to all its text.
+        self.settle();
         // Outlook's own paragraphs have no margin (its style sheet says so, and nothing is read
         // from style sheets); any other `<p>` has one unless it says it has none.
         let outlook = tag.attr("class").is_some_and(|c| c.split_whitespace().any(|c| c.starts_with("Mso")));
@@ -3305,11 +3308,6 @@ impl Builder {
                 bg_picture,
             }),
         };
-        // (A box after a stray cell ends the table that cell started, as text there does: it
-        // comes after that table, not before it.)
-        if boxed {
-            self.settle();
-        }
         if margin_above {
             self.want_space(1);
         }

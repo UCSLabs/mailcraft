@@ -989,6 +989,14 @@ fn an_inline_span_after_a_stray_cell_keeps_readable_text_visible() {
 }
 
 #[test]
+fn a_readable_block_after_a_stray_cell_keeps_its_text_visible() {
+    let html = "<td>First</td><span style='font-size:1px'><div style='font-size:16px'>One<i>Two</i>Three</div></span> tail";
+    let blocks = parse(html);
+    assert_eq!(blocks.iter().map(Block::text).collect::<Vec<_>>(), ["First", "OneTwoThree", "tail"]);
+    assert!(blocks.iter().flat_map(|block| &block.spans).any(|span| span.text == "Two" && span.italic && span.size == Some(16)));
+}
+
+#[test]
 fn tables_are_capped() {
     // Rows: the last row's cell takes what follows.
     let rows: String = (0..MAX_TABLE_ROWS + 50).map(|i| format!("<tr><td>k{i}</td><td>v{i}</td></tr>")).collect();
