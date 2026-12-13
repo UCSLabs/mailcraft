@@ -631,9 +631,15 @@ fn taken_back(s: &mut Session, account: Id, href: &str, offset_at: &dyn Fn(i64) 
 /// the next read gives one: [`settle_update`]). `tried`: it took that or one of these, and the read
 /// is to show which.
 fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offset_at: &dyn Fn(i64) -> i32, tried: Option<Vec<Event>>) {
+    let sent_days = s.dav_sent_days.remove(&id);
     let sent = s.dav_sent.remove(&id).or_else(|| tried.as_ref().map(|t| t.last().or(s.mailbox.event(id)).cloned())?);
     let (Some(mut sent), Some(now)) = (sent, s.mailbox.event(id)) else { return };
-    if tried.is_none() && !super::remote::dav_differs(&sent, now, offset_at) {
+    // (A day of the series changed on its own since it went: that goes up as well.)
+    let days = sent_days.is_some_and(|went| {
+        let now = days_of(&s.mailbox, now);
+        went.len() != now.len() || went.iter().zip(&now).any(|(a, b)| a.id != b.id || super::remote::dav_differs(a, b, offset_at))
+    });
+    if tried.is_none() && !days && !super::remote::dav_differs(&sent, now, offset_at) {
         return;
     }
     sent.origin = origin;
@@ -646,8 +652,16 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
         remote,
         base: Some(Box::new(sent)),
         tried: tried.unwrap_or_default(),
+        days,
         ..Default::default()
     });
+}
+
+/// The days of the calendar server's series `series` changed on their own, in the order of their ids.
+fn days_of(mailbox: &Mailbox, series: &Event) -> Vec<Event> {
+    let mut ids = super::remote::changed_days(mailbox, series);
+    ids.sort_unstable();
+    ids.into_iter().filter_map(|id| mailbox.event(id).cloned()).collect()
 }
 
 /// A change made here waits for the event `id`, and the server's version `theirs` came. It is what
@@ -1004,8 +1018,12 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .collect();
     let going: HashSet<Id> = creates.iter().map(|c| c.event).chain(updates.iter().filter_map(|u| changed(&u.href))).collect();
     s.dav_sent.retain(|_, e| e.origin.account != account.id);
+    s.dav_sent_days.retain(|id, _| s.dav_sent.contains_key(id));
     for id in going {
         if let Some(e) = s.mailbox.event(id).cloned() {
+            if e.recurrence.is_some() {
+                s.dav_sent_days.insert(id, days_of(&s.mailbox, &e));
+            }
             s.dav_sent.insert(id, e);
         }
     }

@@ -513,3 +513,32 @@ fn a_day_changed_again_before_the_read_goes_into_the_document_the_read_brought()
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_day_changed_while_the_change_of_another_was_on_its_way_goes_up_after_it() {
+    let (mut s, id, series, dir) = kept("day-while-out", &with_a_changed_day());
+    let moved = changed_days(&s, id)[0].id;
+    s.run("calendar.edit", &json!({"id": moved, "title": "Erst so"})).unwrap();
+    let sent = updates(&mut s, id);
+    // Another day changed on its own while the first went; the series itself stays as it was.
+    s.run("calendar.edit", &json!({"id": series, "occurrence": "2026-11-23", "title": "Nur heute"})).unwrap();
+    let server = server_of(&s, id);
+    let updated = vec![mailcraft_model::DavUpdated { href: format!("{COLLECTION}s.ics"), outcome: mailcraft_model::DavPutOver::Done }];
+    let download = mailcraft_model::DavDownload { account: id, email: "ada@example.org".into(), server, updated, ..Default::default() };
+    s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &sent[0].body)], false, true, "t2")]);
+    let mut titles: Vec<String> = changed_days(&s, id).iter().map(|e| e.title.clone()).collect();
+    titles.sort();
+    assert_eq!(titles, ["Erst so", "Nur heute"], "the read takes neither day away");
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1, "the second day isn't lost");
+    assert_eq!(up[0].etag, "\"2\"");
+    let body = up[0].body.clone();
+    for kept in ["RECURRENCE-ID;TZID=Europe/Berlin:20261123T090000", "SUMMARY:Nur heute", "SUMMARY:Erst so"] {
+        assert!(body.contains(kept), "{kept}:\n{body}");
+    }
+    assert!(!body.contains("EXDATE;TZID=Europe/Berlin:20261123"), "{body}");
+    read_back(&mut s, id, &body);
+    assert_eq!(changed_days(&s, id).len(), 2);
+    let _ = std::fs::remove_dir_all(dir);
+}

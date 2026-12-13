@@ -1719,6 +1719,9 @@ pub struct Session {
     /// D6): one changed or taken back while the request was out is settled once the answer comes. Never
     /// saved: a request out when the program ends brings no answer.
     pub dav_sent: std::collections::HashMap<Id, mailcraft_model::Event>,
+    /// For a series of [`Session::dav_sent`]: its days changed on their own as they went with it.
+    /// A day changed while the request was out goes up after it. Never saved.
+    pub dav_sent_days: std::collections::HashMap<Id, Vec<mailcraft_model::Event>>,
     /// The events of [`Session::dav_sent`] that had gone before without an answer (#209 D6): a
     /// server that says they changed there may mean that earlier try. Never saved.
     pub dav_again: std::collections::HashSet<Id>,
@@ -1973,6 +1976,7 @@ impl Session {
             dav_seen: Default::default(),
             dav_generation: Default::default(),
             dav_sent: Default::default(),
+            dav_sent_days: Default::default(),
             dav_again: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
@@ -2105,7 +2109,7 @@ impl Session {
         // What was sent to a calendar server and is still to be answered (#209 D6) moves as the
         // events do, so that its answer finds only what really changed here since.
         if let Some(from) = from.filter(|from| *from != zone && !zone.is_local()) {
-            for sent in self.dav_sent.values_mut() {
+            for sent in self.dav_sent.values_mut().chain(self.dav_sent_days.values_mut().flatten()) {
                 if let Some((fresh, _)) = sent.rebased(from, zone) {
                     *sent = fresh;
                 }
@@ -4521,6 +4525,7 @@ impl Session {
         self.dav_asked.clear();
         self.dav_seen.clear();
         self.dav_sent.clear();
+        self.dav_sent_days.clear();
         self.dav_again.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
