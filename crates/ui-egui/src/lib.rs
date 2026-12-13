@@ -119,6 +119,8 @@ mod dav_job_tests;
 mod dav_password_ask;
 #[cfg(test)]
 mod dav_password_ask_tests;
+#[cfg(test)]
+mod dav_runs_tests;
 mod dav_secret_read;
 #[cfg(test)]
 mod dav_secret_read_tests;
@@ -356,6 +358,9 @@ mod signatures;
 mod signatures_tests;
 #[cfg(test)]
 mod signing_problems_tests;
+mod smtp_permission;
+#[cfg(test)]
+mod smtp_permission_tests;
 #[cfg(test)]
 mod snooze_tell_tests;
 mod snooze_tick;
@@ -734,7 +739,7 @@ pub struct Services {
     /// tests: subscribed calendars are then listed with what they held and not updated.
     pub subscription: Option<Box<dyn Fn(SubscriptionJob) -> Receiver<SubscriptionDone>>>,
     /// Desktop: read an account's calendars from its CalDAV server (#209, `mailcraft_net::dav::look`),
-    /// on a background thread, when `MAILCRAFT_DAV=1` and the account is due. The job holds the
+    /// on a background thread, when the owner gave the account one and it is due. The job holds the
     /// account's passwords by origin; the host sends one only in answer to that origin's own
     /// challenge, over TLS, to the pinned certificate when one is set. Absent in the browser and
     /// the tests.
@@ -1637,7 +1642,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.allowSync",
         "Keep in Step with Outlook",
         "File › Info",
-        r#"{"account": number (a Microsoft account, not a shared mailbox), "confirmed": true} — asks the owner, on Microsoft's page in the browser, for everything a sign-in's page asks for today that the account's older sign-in doesn't cover (Microsoft shows only what wasn't given yet): keeping its to-dos, the rules of its server, its automatic replies and its list of categories in step with Outlook (Tasks.ReadWrite, MailboxSettings.ReadWrite) and, for an account that isn't a personal one, reading and sending from the shared mailboxes the owner was given access to and reading the calendars shared with him (Mail.ReadWrite.Shared, Mail.Send.Shared, Calendars.ReadWrite.Shared). One page for all of it; a page that can't have the shared ones is asked again without them. Only an account kept in step through Microsoft Graph (kind microsoft) has its rules and categories kept so: a Microsoft account still on IMAP keeps only its to-dos and its automatic replies in step, and the question names only those. The window asks first, when something finds the sign-in doesn't cover it (the first of the four; a send or a meeting answer from a shared mailbox; a shared mailbox's calendar ticked; a calendar opened by address), and File › Info has "Ask again" (the Categories window "Allow"); a shared mailbox the owner asked to be read opens the page without a question. Until it is allowed, tasks and rules stay on this computer, a change of the automatic replies waits for the answer, the account's categories are read-only here, nothing of a shared mailbox it lacks is read, mail and meeting answers from a shared mailbox wait (nothing goes from the owner's own address instead), and calendars shared with him aren't read. Allowed, all of it goes on at the next look; refused, or when an administrator has to approve first, the window says what to do next. Answers {"pending": "signIn", "account": number}"#,
+        r#"{"account": number (a Microsoft account, not a shared mailbox), "confirmed": true, "decline"?: true} — with `decline`, nothing is asked: the owner's no is kept with the account (the window's question does not come again by itself; `account.edit` `askToKeepInStep` turns it back on, File › Info's Ask again asks whatever it says). Otherwise asks the owner, on Microsoft's page in the browser, for everything a sign-in's page asks for today that the account's older sign-in doesn't cover (Microsoft shows only what wasn't given yet): keeping its to-dos, the rules of its server, its automatic replies and its list of categories in step with Outlook (Tasks.ReadWrite, MailboxSettings.ReadWrite) and, for an account that isn't a personal one, reading and sending from the shared mailboxes the owner was given access to and reading the calendars shared with him (Mail.ReadWrite.Shared, Mail.Send.Shared, Calendars.ReadWrite.Shared). One page for all of it; a page that can't have the shared ones is asked again without them. Only an account kept in step through Microsoft Graph (kind microsoft) has its rules and categories kept so: a Microsoft account still on IMAP keeps only its to-dos and its automatic replies in step, and the question names only those. The window asks first, when something finds the sign-in doesn't cover it (the first of the four; a send or a meeting answer from a shared mailbox; a shared mailbox's calendar ticked; a calendar opened by address), and File › Info has "Ask again" (the Categories window "Allow"); a shared mailbox the owner asked to be read opens the page without a question. Until it is allowed, tasks and rules stay on this computer, a change of the automatic replies waits for the answer, the account's categories are read-only here, nothing of a shared mailbox it lacks is read, mail and meeting answers from a shared mailbox wait (nothing goes from the owner's own address instead), and calendars shared with him aren't read. Allowed, all of it goes on at the next look; refused, or when an administrator has to approve first, the window says what to do next. Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.allowTasks",
@@ -2170,6 +2175,9 @@ pub struct MailApp {
     /// whose question went away unanswered in this session (not put again by itself).
     pub(crate) sync_asking: std::collections::HashSet<Id>,
     pub(crate) sync_declined: std::collections::HashSet<Id>,
+    /// The personal Microsoft accounts whose mail waits to go over SMTP for the owner's permission
+    /// (#2603, [`smtp_permission`]).
+    pub(crate) smtp_send_waits: std::collections::HashSet<Id>,
     /// The accounts whose page was answered with the shared mailboxes' permissions in this session:
     /// a job that still finds them missing doesn't open it again by itself.
     pub(crate) shared_page_given: std::collections::HashSet<Id>,
@@ -2597,6 +2605,7 @@ impl MailApp {
             sync_next: false,
             sync_asking: Default::default(),
             sync_declined: Default::default(),
+            smtp_send_waits: Default::default(),
             shared_page_given: Default::default(),
             shared_send_refused: Default::default(),
             tasks: Default::default(),
@@ -3897,6 +3906,9 @@ impl MailApp {
                 }
                 let Some(account) = p.get("account").and_then(Value::as_u64) else { return Some(Err(tl!("`account` is required").to_string())) };
                 let account = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+                if p.get("decline").and_then(Value::as_bool) == Some(true) {
+                    return Some(self.decline_sync(account));
+                }
                 let begun = self.begin_sync_sign_in(account);
                 if begun.is_ok() {
                     self.shared_page_given.remove(&account);
@@ -4930,7 +4942,9 @@ impl MailApp {
             // calendar and contacts are not part of it: they come in a job of their own after
             // the round ([`calendar_sync`]), so that they never hold up the mail (#276).
             let after_graph = p.get("afterGraph").and_then(Value::as_bool).unwrap_or(false);
-            let microsoft = oauth.provider == mailcraft_model::OAuthProvider::Microsoft;
+            // (Never a personal account's: Microsoft takes its mail through Graph and then bounces
+            // it, #2603. Its SMTP leg sends it.)
+            let microsoft = oauth.provider == mailcraft_model::OAuthProvider::Microsoft && !oauth.is_personal(&address);
             if !after_graph
                 && microsoft
                 && !refresh.is_empty()
@@ -5044,6 +5058,8 @@ impl MailApp {
                 return Err(why);
             }
         };
+        // A run that died without its last piece left its sums: this one starts from none (#2208).
+        self.sync_totals = Default::default();
         self.sync_rx = Some(MailRun::Imap { account, opening, rx });
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account}))
@@ -5237,6 +5253,7 @@ impl MailApp {
             // mailbox's accounts, goes too: its account ids may name others here (#661).
             self.sync_asking.clear();
             self.sync_declined.clear();
+            self.smtp_send_waits.clear();
             self.shared_page_given.clear();
             self.shared_send_refused.clear();
             // And a mailbox from a file is held back until its servers are confirmed.
@@ -5636,6 +5653,17 @@ impl MailApp {
             errors.append(&mut self.graph_problems);
             // What still waits after this run doesn't start another every few seconds.
             self.note_pushed(account);
+            // A personal account's mail waits to go over SMTP for the owner's permission (#2603):
+            // asked once; otherwise said.
+            if result.smtp_consent_needed {
+                if let Some(said) = self.smtp_send_needs_permission(account) {
+                    errors.push(said);
+                }
+            } else if result.smtp_allowed {
+                // (Only once a token for it was had: a run that couldn't ask, Microsoft busy, says
+                // nothing of the permission, and the wait stays with its Ask again.)
+                self.smtp_send_waits.remove(&account);
+            }
             // No token for the mail: Microsoft wants the owner's say-so for it, or the sign-in has
             // run out. There is no IMAP leg to ask instead, so the owner is asked here (#124).
             if result.mail.is_none() && (result.consent_needed || result.sign_in_refused) {
@@ -6195,6 +6223,7 @@ impl MailApp {
                     self.logged_problems.end_run(*whose, "mail");
                     self.session.end_run_unfinished(*whose);
                     (self.sync_rx, self.sync_password) = (None, None);
+                    self.sync_totals = Default::default();
                     self.session.sync_status = tl!("Send/Receive stopped unexpectedly").to_string();
                     return;
                 }
@@ -6352,7 +6381,7 @@ impl MailApp {
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
             self.status(summary);
             self.note_pushed(account);
-            self.graph_switch_after_sync(account, totals.errors.is_empty() && !totals.stopped);
+            self.graph_switch_after_sync(account, !totals.failed() && !totals.stopped);
             // (Not after the owner stopped the run.)
             if refused && !retried && !called_off && !totals.stopped {
                 self.retry_refused_token(account, quiet);

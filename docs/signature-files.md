@@ -10,6 +10,24 @@ The file is read again when a new message, reply or forward starts. Editing the 
 
 Supported files are UTF-8 text (`.txt`, `.text`), HTML (`.html`, `.htm`), and PNG, JPEG or GIF images. Text is limited to 10,000 characters, HTML to 64 KB, and images to 256 KB, matching the existing signature limits. Images are included as inline attachments rather than links to the file. HTML uses MailCraft's existing HTML signature support and its limitations; it does not load other local files or fetch remote resources while reading the signature file.
 
+An HTML file can embed PNG, JPEG, GIF or WebP images with `src="data:image/…;base64,…"`.
+These images appear in Preview and while composing an HTML message and are included as inline
+`cid:` parts in HTML drafts and outgoing mail. Supported inline styles (`style="…"`), such as font family,
+colour and bold text, and the image's width and height are kept; a `<style>` block is still dropped (#1652). The encoded image counts
+towards the HTML file's 64 KB limit. Relative image paths and `file:` URLs are not loaded;
+pictures linked from the web are not fetched for the preview or composer.
+
+Up to 32 supported embedded raster pictures are included; additional or unsupported pictures
+are omitted from both Preview and outgoing HTML. An unchanged signature with embedded pictures keeps its HTML
+and image parts when a draft is reopened, including explicit image width and height. This
+snapshot also survives saving in plain text and switching back to HTML after reopening;
+sending in plain text still omits the pictures. Existing attachment Content-IDs are kept
+separate from those allocated to the signature.
+For a signature containing only pictures, their descriptions (`alt`) remain its plain-text
+stand-in when a draft is reopened and saved again or sent in plain text.
+If an oversized draft cannot retain the full signature in the editor, its pictures remain
+ordinary attachments when it is reopened and saved again.
+
 Under a signature that comes from a file, a message shows no **Edit signature as text** link: the file is read again for each message, so edits made to a copy would be lost. Edit the file instead.
 
 Plain-text replies remain plain text. If a signature contains pictures, the editor warns that plain-text output omits them and offers **Switch to HTML**. HTML output includes the pictures as inline attachments. Reopened drafts retain their saved images even when the external signature file changes. An empty text file means no signature, without substituting the saved contents.

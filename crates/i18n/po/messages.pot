@@ -189,7 +189,7 @@ msgid "(no recipients)"
 msgstr ""
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 msgid "(no subject)"
 msgstr ""
 
@@ -2026,6 +2026,11 @@ msgid "Ask for permission to read and send from shared mailboxes and to read the
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
 msgstr ""
@@ -2053,6 +2058,11 @@ msgstr ""
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
 msgstr ""
 
 #. android
@@ -2697,6 +2707,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Calendars and contacts: {server}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars from another server: not set up"
 msgstr ""
 
 #. interface
@@ -3944,6 +3964,16 @@ msgstr ""
 msgid "Couldn't check for new mail"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 msgid "Couldn't delete messages from \"{name}\""
@@ -3970,7 +4000,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr ""
 
@@ -4102,6 +4132,11 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 msgid "Couldn't send mail: the account has no outgoing server"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+msgid "Couldn't send through Outlook.com's mail server"
 msgstr ""
 
 #. interface
@@ -5789,7 +5824,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Find signs in to one server at a time: leave one of the two addresses empty, or save and give each server its password in File › Info."
+msgid "Find signs in to one server at a time: leave one of the two addresses empty."
 msgstr ""
 
 #. interface
@@ -8005,6 +8040,11 @@ msgid "Keeping a copy of what was sent"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "Keeping in step"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "Kept Public key"
 msgstr ""
@@ -8602,6 +8642,31 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Mail to keep offline:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
 msgstr ""
 
 #. android
@@ -9304,6 +9369,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/server_search.rs
 msgid "Microsoft did not return valid mail authorization for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
 msgstr ""
 
 #. android
@@ -10299,6 +10374,16 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "No categories yet"
 msgstr ""
@@ -10629,6 +10714,11 @@ msgid "No window shows a message file"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "No, Don't Ask Again"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 msgid "Nobody has proposed another time."
 msgstr ""
@@ -10716,6 +10806,11 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Not Now"
 msgstr ""
 
 #. what a command says
@@ -12441,6 +12536,11 @@ msgstr ""
 msgid "Preview lines in the message list"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
 msgid "Previous"
@@ -13988,7 +14088,12 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Saving sends nothing itself. MailCraft then reads the servers on its own."
+msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
 msgstr ""
 
 #. interface
@@ -14345,6 +14450,11 @@ msgstr ""
 msgid "Send Local Tasks to To Do"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "Send Mail"
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid ""
@@ -14657,6 +14767,16 @@ msgid "Sending in {n} s"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Sending mail: asking for your permission…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+msgid "Sending mail: waiting for your permission"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "Sending the report…"
 msgstr ""
@@ -14720,7 +14840,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
 msgstr ""
 
 #. name
@@ -17052,7 +17172,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "The contacts are on another server: File › Info asks for its password."
+msgid "The contacts are on another server. Its password isn't needed yet."
 msgstr ""
 
 #. interface, what a command says
@@ -17812,6 +17932,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/server_sync.rs
 msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
 msgstr ""
 
 #. interface
@@ -19029,7 +19154,7 @@ msgstr ""
 
 #. what a command says
 #: crates/model/src/mailbox.rs
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
 msgstr ""
 
 #. interface
@@ -19100,6 +19225,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 msgid "This isn't an online meeting."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
 msgstr ""
 
 #. interface
@@ -19723,6 +19853,14 @@ msgid ""
 "To read and send from the shared mailboxes you open with {address}, and to show the calendars shared with you, MailCraft needs your permission. Microsoft's page opens in your browser to ask you, once, for everything MailCraft uses that you haven't allowed yet.\n"
 "\n"
 "Until you allow it, nothing of those mailboxes and calendars is read, mail and meeting answers from a shared mailbox wait on this computer, and nothing is sent from your own address in their place."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
 msgstr ""
 
 #. interface
@@ -20642,6 +20780,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
 msgid "When opened"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
 msgstr ""
 
 #. interface
@@ -21632,6 +21775,11 @@ msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr ""
 
@@ -22150,6 +22298,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "iCloud"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "iCloud needs an app-specific password, not your Apple Account password."
 msgstr ""
 
 #. name
@@ -22875,6 +23028,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "on"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+msgid "only a Microsoft sign-in sends this way"
 msgstr ""
 
 #. what a command says
@@ -23931,6 +24089,11 @@ msgstr ""
 msgid "the original is too large to edit as text"
 msgstr ""
 
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "the original signed bytes are missing"
+msgstr ""
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 msgid "the parent folder belongs to another account"
@@ -24827,7 +24990,7 @@ msgid "this series has too many cancelled days"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 msgid "this series has too many changed days"
 msgstr ""
 
@@ -25841,8 +26004,8 @@ msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "{n} calendar or address book read"
-msgid_plural "{n} calendars and address books read"
+msgid "{n} calendar read"
+msgid_plural "{n} calendars read"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -26037,6 +26200,20 @@ msgstr[1] ""
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} folder"
 msgid_plural "{n} folders"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -26597,6 +26774,13 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] ""
 msgstr[1] ""
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] ""
+msgstr[1] ""
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{n} s"
@@ -26783,6 +26967,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{phase}: {detail}"
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "{problem} It won't be tried again."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "{problem}. It won't be tried again."
 msgstr ""
 
 #. interface

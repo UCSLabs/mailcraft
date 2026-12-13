@@ -573,6 +573,7 @@ fn message() -> impl Strategy<Value = Message> {
             moving_out: None,
             returned: 0,
             placed: String::new(),
+            sent_signed: false,
             vanished: false,
             incomplete: false,
             headers_cut: false,
