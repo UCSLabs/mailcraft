@@ -22817,8 +22817,9 @@ msgstr "פרטי הכניסה של חשבון זה לעולם אינם נשלח�
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "זה והבאים אחריו"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

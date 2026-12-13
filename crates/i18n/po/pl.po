@@ -22861,8 +22861,9 @@ msgstr "Dane logowania tego konta nigdy nie trafiają do tych serwerów: potrzeb
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Ten i następne"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

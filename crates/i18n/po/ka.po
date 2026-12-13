@@ -22815,8 +22815,9 @@ msgstr "ამ ანგარიშის შესვლის მონაც
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "ეს და შემდეგი"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

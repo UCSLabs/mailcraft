@@ -22773,8 +22773,9 @@ msgstr "このアカウントのサインイン情報がこれらのサーバー
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "この回以降"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

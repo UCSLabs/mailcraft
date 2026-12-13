@@ -22203,8 +22203,9 @@ msgstr "L'identification de ce compte n'est jamais envoyée à ces serveurs : il
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Celle-ci et les suivantes"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

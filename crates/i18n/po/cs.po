@@ -22859,8 +22859,9 @@ msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílaj
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Tento a následující"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

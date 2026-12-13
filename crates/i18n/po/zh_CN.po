@@ -22760,8 +22760,9 @@ msgstr "此账户的登录凭据绝不会发送到这些服务器：它们需要
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "此日程及以后"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

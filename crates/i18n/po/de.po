@@ -21642,8 +21642,9 @@ msgstr "Die Anmeldedaten dieses Kontos werden nie an diese Server gesendet: Sie 
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Dieses und folgende"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

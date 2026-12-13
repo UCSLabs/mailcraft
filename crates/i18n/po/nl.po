@@ -22212,8 +22212,9 @@ msgstr "De aanmeldgegevens van dit account gaan nooit naar deze servers: ze hebb
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Deze en volgende"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

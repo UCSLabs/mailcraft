@@ -22820,8 +22820,9 @@ msgstr "Bu hesabın oturum açma bilgileri bu sunuculara asla gönderilmez: kend
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Bu ve Sonrakiler"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

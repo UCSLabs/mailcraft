@@ -22768,8 +22768,9 @@ msgstr "Le credenziali di accesso di questo account non vengono mai inviate a qu
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Questo e i successivi"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

@@ -22783,8 +22783,9 @@ msgstr "A fiók bejelentkezési adatai sosem jutnak el ezekhez a kiszolgálókho
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Ezt és a következőket"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

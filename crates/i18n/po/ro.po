@@ -22857,8 +22857,9 @@ msgstr "Datele de conectare ale acestui cont nu ajung niciodată la aceste serve
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Aceasta și următoarele"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

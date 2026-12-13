@@ -22789,8 +22789,9 @@ msgstr "El inicio de sesión de esta cuenta nunca se envía a estos servidores: 
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Esta y las siguientes"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

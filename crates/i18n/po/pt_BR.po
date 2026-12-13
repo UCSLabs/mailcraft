@@ -22816,8 +22816,9 @@ msgstr "O login desta conta nunca vai para esses servidores: eles precisam de um
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Esta e as Seguintes"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs

@@ -22908,8 +22908,9 @@ msgstr "Prijavni podatki tega računa nikoli ne gredo na te strežnike: potrebuj
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "This and Following"
-msgstr ""
+msgstr "Ta in naslednji"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
