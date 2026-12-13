@@ -432,6 +432,25 @@ fn alone(groups: &[Group<'_>], paths: &[Vec<String>], block: std::ops::Range<usi
     out
 }
 
+/// The `DTSTART` line of the event of `raw` that isn't one changed day (a series' own, or the one
+/// event's), unfolded.
+fn start_line(raw: &str) -> Option<String> {
+    let groups = groups(raw)?;
+    let paths = paths(&groups)?;
+    let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
+    groups.get(block.clone())?.iter().zip(paths.get(block)?).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))
+}
+
+/// Whether the event of `raw` (a series' own, or the one event) starts at a time by no zone's
+/// clock (a "floating" time: RFC 5545 section 3.3.5): a document written to go into it is then to
+/// name its times so too, or its skipped days name another moment than its occurrences.
+pub fn floating(raw: &str) -> bool {
+    start_line(raw).and_then(|line| crate::lines::ContentLine::parse(&line)).is_some_and(|line| {
+        let value = line.value.trim();
+        value.contains('T') && !value.ends_with(['Z', 'z']) && !line.params.iter().any(|p| p.name.eq_ignore_ascii_case("TZID"))
+    })
+}
+
 /// [`alone`] of the series' `block` as one day of it: without the lines that make it a series (its
 /// rule, and the days it adds or skips), for [`patch_event`] to make the day of it by. All else
 /// of the series (attachments, links, every alarm, what this doesn't read) the day has as well.
@@ -477,11 +496,7 @@ fn taken_apart(doc: &str, have: &[String]) -> Option<(Vec<String>, Vec<(String, 
 /// clock here; its date for a series of whole days), or `utc` for a `DTSTART` in UTC. (The two
 /// can name another date than the day here.) `None` when `raw` has no series with a start.
 pub fn recurrence_id(raw: &str, named: mailcraft_time::DateTime, utc: mailcraft_time::DateTime) -> Option<String> {
-    let groups = groups(raw)?;
-    let paths = paths(&groups)?;
-    let (block, _) = event_blocks(&groups, &paths).into_iter().find(|(_, rid)| rid.is_none())?;
-    let start =
-        groups.get(block.clone())?.iter().zip(paths.get(block)?).find(|(g, p)| is_event(p) && g.name == "DTSTART").map(|(g, _)| unfolded(g))?;
+    let start = start_line(raw)?;
     // (The parameters read with their quotes: a zone's name may hold a colon.)
     let line = crate::lines::ContentLine::parse(&start)?;
     let head = start.get(..start.len().checked_sub(line.value.len().checked_add(1)?)?)?;

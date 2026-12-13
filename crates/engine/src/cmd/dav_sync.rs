@@ -352,8 +352,16 @@ fn body_of(s: &Session, raw: &str, change: &EventChange) -> Option<String> {
     if several || change.days || !days.is_empty() {
         return series_patched(s, raw, change, event, &days, &opts, later);
     }
-    let fresh = mailcraft_ical::write_in(&[event], &[], &opts, Some(s.zone()));
+    let fresh = mailcraft_ical::write_in(&[event], &[], &opts, written_in(s, raw, event));
     mailcraft_ical::patch_event(raw, &fresh, &properties_changed(change.base.as_deref(), event), later, &offset_at)
+}
+
+/// The zone the times of `event` are written in to go into its server's document `raw`: none for
+/// one whose times are by no zone's clock there, unless a zone was given it here since; else the
+/// zone the calendar is shown in.
+fn written_in(s: &Session, raw: &str, event: &Event) -> Option<mailcraft_time::Zone> {
+    let floating = mailcraft_ical::floating(raw) && event.start_zone.is_empty() && event.end_zone.is_empty();
+    (!floating).then(|| s.zone())
 }
 
 /// [`body_of`] for a series' document with days changed on their own (`days`, the events of
@@ -371,7 +379,7 @@ fn series_patched(
     later: i64,
 ) -> Option<String> {
     let offset_at = super::remote::offset_of(s);
-    let zone = Some(s.zone());
+    let zone = written_in(s, raw, event);
     let uid = event.uid.clone();
     let prefix = format!("{uid}#");
     let file = mailcraft_ical::parse(raw, &offset_at);

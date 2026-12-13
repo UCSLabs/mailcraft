@@ -619,3 +619,20 @@ fn people_are_not_invited_to_a_day_or_the_rest_of_a_series_on_a_calendar_server(
     assert_eq!(s.mailbox.events.values().filter(|e| e.recurrence.is_some()).count(), 1);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_day_of_a_series_by_no_zone_is_skipped_by_no_zone() {
+    let floating = weekly()
+        .replace("DTSTART;TZID=Europe/Berlin:", "DTSTART:")
+        .replace("DTEND;TZID=Europe/Berlin:", "DTEND:")
+        .replace("EXDATE;TZID=Europe/Berlin:", "EXDATE:")
+        .replace(ZONE, "");
+    let (mut s, id, series, dir) = kept_in("floating", &floating, Some("Europe/Berlin"));
+    s.run("calendar.delete", &json!({"id": series, "occurrence": "2026-11-16"})).unwrap();
+    let up = updates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    let body = up[0].body.clone();
+    assert!(body.contains("EXDATE:20261109T090000") && body.contains("20261116T090000"), "{body}");
+    assert!(!body.contains("TZID") && body.contains("DTSTART:20261102T090000"), "{body}");
+    let _ = std::fs::remove_dir_all(dir);
+}
