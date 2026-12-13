@@ -4188,8 +4188,11 @@ mod task {
             let mailbox = &app.session.mailbox;
             let categories = mailbox.categories_of(self.category_account()).to_vec();
             let place = self.place.unwrap_or(0);
-            let places: Vec<(Id, String)> =
-                tasks_remote::task_accounts(mailbox).into_iter().chain([0]).map(|a| (a, crate::widgets::place_name(mailbox, a))).collect();
+            let places: Vec<(Id, String)> = tasks_remote::visible_task_accounts(mailbox, app.session.dav_enabled)
+                .into_iter()
+                .chain([0])
+                .map(|a| (a, crate::widgets::place_name(mailbox, a)))
+                .collect();
             // Nobody has said: it can still be offered to an account.
             let place_name =
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };

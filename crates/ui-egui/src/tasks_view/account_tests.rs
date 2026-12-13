@@ -86,3 +86,124 @@ fn one_accounts_tasks_are_remembered_for_that_account_only() {
     other.apply_prefs(serde_json::from_str(&saved).unwrap());
     assert_eq!(other.session.view.task_account, AccountChoice::All);
 }
+
+#[test]
+fn dav_task_lists_filter_label_and_render_in_light_and_dark() {
+    use mailcraft_model::{Account, AccountKind, DavCollectionState, DavServer, Origin};
+
+    const LIST_A: &str = "https://cloud.example.org/dav/ada/personnel/";
+    const LIST_B: &str = "https://cloud.example.org/dav/ada/courses/";
+    const EVENTS_ONLY: &str = "https://cloud.example.org/dav/ada/events/";
+
+    let mut w = testing::window("view.tasks");
+    w.state_mut().session.dav_enabled = true;
+    w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
+    w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
+
+    let dav_id = w.state_mut().session.mailbox.add_account(Account {
+        kind: AccountKind::Dav,
+        name: "Nextcloud".into(),
+        dav: Some(DavServer {
+            calendar_homes: vec!["https://cloud.example.org/dav/ada/".into()],
+            collections: vec![
+                DavCollectionState {
+                    href: LIST_A.into(),
+                    name: "Personnel".into(),
+                    components: vec!["VTODO".into()],
+                    read_only: false,
+                    ..Default::default()
+                },
+                DavCollectionState {
+                    href: LIST_B.into(),
+                    name: "Courses".into(),
+                    components: vec!["VTODO".into()],
+                    read_only: false,
+                    ..Default::default()
+                },
+                DavCollectionState {
+                    href: EVENTS_ONLY.into(),
+                    name: "Calendar".into(),
+                    components: vec!["VEVENT".into()],
+                    read_only: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let nameless_dav_id = w.state_mut().session.mailbox.add_account(Account {
+        kind: AccountKind::Dav,
+        name: String::new(),
+        dav: Some(DavServer {
+            calendar_homes: vec!["https://tasks.example.net/dav/".into()],
+            collections: vec![DavCollectionState {
+                href: "https://tasks.example.net/dav/work/".into(),
+                name: "Travail".into(),
+                components: vec![],
+                read_only: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    w.state_mut().session.mailbox.account_mut(nameless_dav_id).unwrap().name.clear();
+
+    // 1. place_name on AccountKind::Dav returns the connection name.
+    assert_eq!(widgets::place_name(&w.state().session.mailbox, dav_id), "Nextcloud");
+
+    // 2. <Liste> (<Connexion>) formatting + host fallback + VTODO filtering by AccountChoice.
+    let all_lists = visible_vtodo_lists(&w.state().session.mailbox, true, AccountChoice::All);
+    assert_eq!(
+        all_lists,
+        vec![
+            (LIST_A.into(), "Personnel (Nextcloud)".into()),
+            (LIST_B.into(), "Courses (Nextcloud)".into()),
+            ("https://tasks.example.net/dav/work/".into(), "Travail (tasks.example.net)".into()),
+        ]
+    );
+    assert_eq!(
+        visible_vtodo_lists(&w.state().session.mailbox, true, AccountChoice::Account(dav_id)),
+        vec![(LIST_A.into(), "Personnel (Nextcloud)".into()), (LIST_B.into(), "Courses (Nextcloud)".into())]
+    );
+    assert!(visible_vtodo_lists(&w.state().session.mailbox, true, AccountChoice::Here).is_empty());
+    assert!(visible_vtodo_lists(&w.state().session.mailbox, true, AccountChoice::Account(nameless_dav_id)).len() == 1);
+    assert!(visible_vtodo_lists(&w.state().session.mailbox, false, AccountChoice::All).is_empty());
+
+    // 3. Filtering by view.taskList invalidates lists() cache, updates add_hint and task_place_label.
+    let task_a = w.state_mut().session.mailbox.add_task(Task {
+        title: "Payer loyer".into(),
+        origin: Origin { account: dav_id, id: "uid-a".into(), ..Default::default() },
+        list: LIST_A.into(),
+        ..Default::default()
+    });
+    w.state_mut().session.mailbox.add_task(Task {
+        title: "Acheter lait".into(),
+        origin: Origin { account: dav_id, id: "uid-b".into(), ..Default::default() },
+        list: LIST_B.into(),
+        ..Default::default()
+    });
+    assert_eq!(task_place_label(&w.state().session.mailbox, w.state().session.mailbox.task(task_a).unwrap()), "Personnel (Nextcloud)");
+
+    let ctx = w.state().ctx.clone().unwrap();
+    w.state_mut().execute("view.taskAccount", json!({"value": dav_id})).unwrap();
+    let both = lists(w.state(), &ctx);
+    assert_eq!((both.counts[4], listed(&both.layout)), (2, 2));
+
+    w.state_mut().execute("view.taskList", json!({"value": LIST_A})).unwrap();
+    let only_a = lists(w.state(), &ctx);
+    assert_eq!((only_a.counts[4], listed(&only_a.layout)), (1, 1));
+    assert_eq!(add_hint(w.state(), false), "Add a task to Personnel (Nextcloud)");
+    assert_eq!(add_hint(w.state(), true), "Add a task due today to Personnel (Nextcloud)");
+
+    w.state_mut().execute("view.taskList", json!({"value": null})).unwrap();
+    let cleared = lists(w.state(), &ctx);
+    assert_eq!((cleared.counts[4], listed(&cleared.layout)), (2, 2));
+
+    // 4. Render filter_pane + task list in light and dark themes.
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        w.ctx.set_theme(theme);
+        w.run();
+    }
+}

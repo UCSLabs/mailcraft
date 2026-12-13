@@ -96,6 +96,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.taskAccount", "Show Tasks Of", "Tasks", task_account)
             .reads()
             .params(r#"{"value": "all" | "here" | number} — every account's tasks, those kept on this computer (0 is the same), or one account's"#),
+        CommandSpec::new("view.taskList", "Filter by Task List", "Tasks", task_list)
+            .reads()
+            .params(r#"{"value": string | null} — the href of a DAV VTODO task list, or null to show all lists"#),
         CommandSpec::new("view.peopleAccount", "Show Contacts Of", "People", people_account)
             .reads()
             .params(r#"{"value": "all" | "here" | number} — every account's contacts, those kept on this computer (0 is the same), or one account's"#),
@@ -706,13 +709,45 @@ fn task_filter(s: &mut Session, v: &Value) -> CmdResult {
 
 fn task_account(s: &mut Session, v: &Value) -> CmdResult {
     let value = v.get("value").and_then(AccountChoice::parse).ok_or_else(|| bad("`value` is all, here or an account's id"))?;
-    if matches!(value, AccountChoice::Account(account) if !keeps_tasks(&s.mailbox, account)) {
+    if matches!(value, AccountChoice::Account(account) if !keeps_tasks(&s.mailbox, account) && !super::tasks::dav_has_tasks(s, account)) {
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));
     }
     s.view.task_account = value;
+    s.view.task_list = None;
     // The selected task stays selected only where it is listed.
     s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| value.shows(&t.origin)));
     Ok(json!({"value": value.code()}))
+}
+
+fn task_list(s: &mut Session, v: &Value) -> CmdResult {
+    let href = match v.get("value") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(str)) if str.is_empty() => None,
+        Some(Value::String(str)) => Some(str.as_str()),
+        Some(_) => return Err(bad("`value` is a task list href or null")),
+    };
+    if let Some(href) = href {
+        let account_id = s
+            .dav_enabled
+            .then(|| {
+                s.mailbox
+                    .accounts
+                    .iter()
+                    .find(|a| {
+                        a.may_have_dav()
+                            && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| super::tasks::is_vtodo_col(c) && c.href == href))
+                    })
+                    .map(|a| a.id)
+            })
+            .flatten()
+            .ok_or_else(|| bad("no DAV VTODO task list with that href"))?;
+        s.view.task_list = Some(href.to_string());
+        s.view.task_account = AccountChoice::Account(account_id);
+        s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| t.origin.account == account_id && t.list == href));
+    } else {
+        s.view.task_list = None;
+    }
+    Ok(json!({"value": s.view.task_list}))
 }
 
 fn people_account(s: &mut Session, v: &Value) -> CmdResult {

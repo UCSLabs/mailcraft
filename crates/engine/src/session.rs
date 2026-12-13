@@ -371,6 +371,9 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// The DAV VTODO task list href Tasks filters by (`view.taskList`); none: all lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_list: Option<String>,
     /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
     /// (`view.todoList`, #2369).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -430,6 +433,7 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            task_list: None,
             tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
@@ -4545,6 +4549,7 @@ impl Session {
         self.view.open.clear();
         // An account's id means another account there, or none.
         self.view.task_account = AccountChoice::All;
+        self.view.task_list = None;
         self.view.people_account = AccountChoice::All;
         self.view.people_folder = None;
         self.dirty = false;

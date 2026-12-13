@@ -423,7 +423,10 @@ pub fn paint_label_tag(p: &egui::Painter, left_center: egui::Pos2, text: std::sy
 /// name), 0 this computer.
 pub fn place_name(mailbox: &mailcraft_model::Mailbox, account: mailcraft_model::Id) -> String {
     match mailbox.account(account) {
-        Some(a) => crate::people_view::one_line(&a.email, 200),
+        Some(a) => {
+            let text = if a.email.trim().is_empty() { &a.name } else { &a.email };
+            crate::people_view::one_line(text, 200)
+        }
         None => tl!("On this computer").to_string(),
     }
 }

@@ -86,6 +86,20 @@ pub fn task_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.accounts_in_order().into_iter().map(|a| a.id).filter(|id| keeps_tasks(mailbox, *id)).collect()
 }
 
+/// The accounts whose to-dos can be shown (Microsoft To Do or CalDAV VTODO), in the order the
+/// owner put the accounts in.
+pub fn visible_task_accounts(mailbox: &Mailbox, dav_enabled: bool) -> Vec<Id> {
+    mailbox
+        .accounts_in_order()
+        .into_iter()
+        .filter(|a| {
+            keeps_tasks(mailbox, a.id)
+                || (dav_enabled && a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(super::tasks::is_vtodo_col)))
+        })
+        .map(|a| a.id)
+        .collect()
+}
+
 /// How many changes wait to be told to `account`'s server.
 pub fn tasks_waiting(mailbox: &Mailbox, account: Id) -> usize {
     task_upload_of(mailbox, account).map_or(0, |ops| ops.len())

@@ -1455,3 +1455,165 @@ fn caldav_vtodo_task_lists_sync_down_and_upload() {
     assert_eq!(res["removed"], 1);
     assert!(s.mailbox.task(t1_id).is_none());
 }
+
+#[test]
+fn view_task_account_and_task_list_filter_dav_tasks() {
+    const LIST_A: &str = "https://dav.example.org/cal/ada/list-a/";
+    const LIST_B: &str = "https://dav.example.org/cal/ada/list-b/";
+    let (mut s, id) = session();
+    s.dav_writes = true;
+
+    let listing = DavListing {
+        task_lists: vec![
+            mailcraft_model::DavCalendar { href: LIST_A.into(), name: "List A".into(), components: vec!["VTODO".into()], ..Default::default() },
+            mailcraft_model::DavCalendar { href: LIST_B.into(), name: "List B".into(), components: vec!["VTODO".into()], ..Default::default() },
+        ],
+        complete: true,
+        ..Default::default()
+    };
+    let reads = vec![
+        DavRead {
+            href: LIST_A.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "ta-1".into(),
+            ctag: "ca-1".into(),
+            changes: vec![DavChange { href: format!("{LIST_A}a1.ics"), etag: "\"ea1\"".into(), raw: Some(vtodo_ics("a1", "Task A")), gone: false }],
+            members: Some(vec![format!("{LIST_A}a1.ics")]),
+        },
+        DavRead {
+            href: LIST_B.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tb-1".into(),
+            ctag: "cb-1".into(),
+            changes: vec![DavChange { href: format!("{LIST_B}b1.ics"), etag: "\"eb1\"".into(), raw: Some(vtodo_ics("b1", "Task B")), gone: false }],
+            members: Some(vec![format!("{LIST_B}b1.ics")]),
+        },
+    ];
+    apply(&mut s, id, Some(listing), reads);
+
+    assert_eq!(crate::cmd::tasks_remote::visible_task_accounts(&s.mailbox, true), vec![id]);
+    assert!(crate::cmd::tasks_remote::visible_task_accounts(&s.mailbox, false).is_empty());
+
+    // view.taskAccount accepts a DAV account with VTODO collections.
+    s.run("view.taskAccount", &json!({"value": id})).unwrap();
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::Account(id));
+    assert_eq!(s.view.task_list, None);
+
+    let all_tasks = s.run("tasks.list", &json!({})).unwrap();
+    assert_eq!(all_tasks["tasks"].as_array().unwrap().len(), 2);
+
+    // Filter by LIST_B via view.taskList.
+    s.run("view.taskList", &json!({"value": LIST_B})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_B));
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::Account(id));
+
+    let list_b_tasks = s.run("tasks.list", &json!({})).unwrap();
+    let titles_b: Vec<&str> = list_b_tasks["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles_b, vec!["Task B"]);
+
+    // tasks.new without explicit list uses the active view.taskList.
+    let new_id = s.run("tasks.new", &json!({"title": "Created In B"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.tasks[&new_id].list, LIST_B);
+
+    let list_b_after = s.run("tasks.list", &json!({})).unwrap();
+    assert_eq!(list_b_after["tasks"].as_array().unwrap().len(), 2);
+
+    // Unknown list href is rejected.
+    assert!(s.run("view.taskList", &json!({"value": "https://dav.example.org/cal/ada/missing/"})).is_err());
+
+    // view.taskList with null clears the list filter so both lists show again.
+    s.run("view.taskList", &json!({"value": null})).unwrap();
+    assert_eq!(s.view.task_list, None);
+    let all_after = s.run("tasks.list", &json!({})).unwrap();
+    assert_eq!(all_after["tasks"].as_array().unwrap().len(), 3);
+
+    // view.taskAccount resets task_list to None.
+    s.run("view.taskList", &json!({"value": LIST_A})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_A));
+    s.run("view.taskAccount", &json!({"value": id})).unwrap();
+    assert_eq!(s.view.task_list, None);
+}
+
+#[test]
+fn view_task_account_here_filters_to_local_tasks_with_only_dav_vtodo() {
+    const LIST_A: &str = "https://dav.example.org/cal/ada/list-a/";
+    let (mut s, id) = session();
+    s.dav_writes = true;
+
+    let listing = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: LIST_A.into(),
+            name: "List A".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let reads = vec![DavRead {
+        href: LIST_A.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "ta-1".into(),
+        ctag: "ca-1".into(),
+        changes: vec![DavChange { href: format!("{LIST_A}a1.ics"), etag: "\"ea1\"".into(), raw: Some(vtodo_ics("a1", "DAV Task")), gone: false }],
+        members: Some(vec![format!("{LIST_A}a1.ics")]),
+    }];
+    apply(&mut s, id, Some(listing), reads);
+
+    // Create a local task (account 0).
+    s.run("tasks.new", &json!({"title": "Local Task", "account": 0})).unwrap();
+
+    // Selecting "here" with only a DAV VTODO account present must show only local tasks.
+    s.run("view.taskAccount", &json!({"value": "here"})).unwrap();
+    assert_eq!(crate::cmd::tasks::shown_account(&s), mailcraft_model::AccountChoice::Here);
+    let listed = s.run("tasks.list", &json!({})).unwrap();
+    let titles: Vec<&str> = listed["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, vec!["Local Task"]);
+}
+
+#[test]
+fn tasks_new_under_read_only_task_list_falls_back_and_explicit_refuses() {
+    const WRITABLE: &str = "https://dav.example.org/cal/ada/writable/";
+    const READONLY: &str = "https://dav.example.org/cal/ada/readonly/";
+    let (mut s, id) = session();
+    s.dav_writes = true;
+
+    let listing = DavListing {
+        task_lists: vec![
+            mailcraft_model::DavCalendar { href: WRITABLE.into(), name: "Writable".into(), components: vec!["VTODO".into()], ..Default::default() },
+            mailcraft_model::DavCalendar {
+                href: READONLY.into(),
+                name: "ReadOnly".into(),
+                read_only: true,
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            },
+        ],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing), vec![]);
+
+    // Explicit read-only list is refused.
+    assert!(s.run("tasks.new", &json!({"title": "Nope", "list": READONLY})).is_err());
+
+    // Implicit view.taskList on read-only list falls back to writable default list and reveal clears task_list.
+    s.run("view.taskList", &json!({"value": READONLY})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(READONLY));
+    let t1 = s.run("tasks.new", &json!({"title": "Fallback Writable"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.tasks[&t1].origin.account, id);
+    assert_eq!(s.mailbox.tasks[&t1].list, WRITABLE);
+    assert_eq!(s.view.task_list, None);
+
+    // When dav_writes is off (no writable list), implicit read-only view.taskList falls back to local (account 0)
+    // and reveal clears task_list.
+    s.dav_writes = false;
+    s.run("view.taskList", &json!({"value": READONLY})).unwrap();
+    let t2 = s.run("tasks.new", &json!({"title": "Fallback Local"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.tasks[&t2].origin.account, 0);
+    assert_eq!(s.mailbox.tasks[&t2].list, "");
+    assert_eq!(s.view.task_list, None);
+}
