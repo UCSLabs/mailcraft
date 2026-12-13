@@ -535,6 +535,30 @@ fn r6_an_account_that_is_full_is_said_once_while_it_stays_so_and_neither_it_nor_
     assert!(run(&mut a, P::ServerErrors).is_empty(), "said once");
 }
 
+#[test]
+fn a_calendar_servers_calendar_that_takes_new_events_shows_no_lock() {
+    let (mut a, id) = app(false);
+    let calendar =
+        |name: &str, read_only: bool| DavCalendar { href: format!("{HOME}/cal/ada/{name}/"), name: name.into(), read_only, ..Default::default() };
+    let download = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: a.execute("sync.davRequest", json!({"account": id})).unwrap()["ask"]["server"].as_str().unwrap().to_string(),
+        listing: Some(DavListing { calendars: vec![calendar("work", false), calendar("shared", true)], complete: true, capped: false }),
+        signed_in: vec![HOME.into()],
+        ..Default::default()
+    };
+    a.execute("sync.applyDav", json!({"result": download})).unwrap();
+    let lock = |a: &MailApp, name: &str| {
+        let c = a.session.mailbox.calendars.iter().find(|c| c.name == name).unwrap();
+        crate::calendar_view::read_only(a, c.id)
+    };
+    assert!(lock(&a, "work") && lock(&a, "shared"), "while nothing is sent, both can only be read");
+    a.session.switch_dav(Some("1"));
+    assert!(!lock(&a, "work"), "new events go into it");
+    assert!(lock(&a, "shared"), "it can only be read");
+}
+
 /// A job whose answer, `problem` and the origins that took their password, waits until the test
 /// lets it go; and the passwords each job was given.
 fn held_job(a: &mut MailApp, problem: mailcraft_model::DavProblem, took: &[&str]) -> (Jobs, std::sync::mpsc::Sender<()>) {
@@ -680,6 +704,44 @@ fn the_wait_for_a_password_ends_when_the_servers_take_the_mail_password() {
     let given = jobs.lock().unwrap().iter().map(|passwords| passwords.get(HOME).cloned()).collect::<Vec<_>>();
     assert_eq!(given, [Some("mail".to_string())]);
     assert!(a.dav_trouble(id).is_none());
+}
+
+/// An undo while a job is out takes back what its reads go on from, not what the server did: that is
+/// still taken in. After a change of the settings neither is.
+#[test]
+fn what_the_server_did_counts_after_an_undo_and_not_after_other_settings() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    for settings in [false, true] {
+        let (mut a, id) = app(false);
+        a.passwords.insert(id, "mail".into());
+        let href = format!("{HOME}/cal/ada/work/a.ics");
+        let deleted = vec![mailcraft_model::DavDeleted { href: href.clone(), outcome: mailcraft_model::DavGone::Deleted }];
+        a.session.mailbox.event_changes.push(EventChange { account: id, kind: EventChangeKind::Delete, remote: href, ..Default::default() });
+        a.services.dav = Some(Box::new(move |job: DavJob| {
+            let (send, receive) = std::sync::mpsc::channel();
+            let download = DavDownload {
+                account: job.ask.account,
+                email: job.ask.email.clone(),
+                server: job.ask.server.clone(),
+                generation: job.ask.generation,
+                deleted: deleted.clone(),
+                ..Default::default()
+            };
+            send.send(DavDone { download }).unwrap();
+            receive
+        }));
+        a.dav_tick();
+        if settings {
+            for name in ["grace", ""] {
+                a.execute("account.davSet", json!({"id": id, "username": name})).unwrap();
+            }
+        } else {
+            // (As `Session::swap` does for an undo across a change of zone.)
+            *a.session.dav_generation.entry(id).or_default() += 1;
+        }
+        a.dav_tick();
+        assert_eq!(a.session.mailbox.event_changes.len(), usize::from(settings), "settings: {settings}");
+    }
 }
 
 /// While one account's calendars still arrive, the turns in between are that account's: another

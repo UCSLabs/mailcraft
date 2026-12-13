@@ -60,7 +60,7 @@ fn own_specs() -> Vec<CommandSpec> {
             .pure()
             .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
         CommandSpec::new("calendar.respond", "Respond", "Meeting › Respond", respond)
-            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}"#)
+            .params(r#"{"response": "accept"|"tentative"|"decline", "id"?: number, "send"?: bool (tell the organizer by mail; default false: the answer is kept in the calendar and nobody is written to), "comment"?: string (goes with the answer when it is sent), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — a declined meeting is taken out of the calendar; the answer says {"id", "response", "sent": bool}. A meeting on a calendar server (CalDAV) is answered there and its server tells the organizer by itself: `send` must be true, `comment` and one day of a series are refused, a declined meeting stays in the calendar, and "sent" is false when the server has that answer already"#)
             .selection(needs_event),
         CommandSpec::new("calendar.showAs", "Show As", "Appointment › Options", show_as)
             .params(r#"{"value": "free"|"tentative"|"busy"|"outOfOffice"|"workingElsewhere", "id"?: number}"#)
@@ -118,7 +118,30 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     may_alter(s, &e)?;
+    document_kept(s, &e, false)?;
     Ok(e)
+}
+
+/// A calendar server's event is changed in the document the server sent (#209 D6): without that
+/// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
+/// never go up, so it is refused. One just made here, waiting for the read that brings its document
+/// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
+pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
+    if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_takes(s, e.calendar) {
+        return Ok(());
+    }
+    if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, &e.origin.id)) {
+        return Ok(());
+    }
+    if deleting {
+        return Err(fail(
+            "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server.",
+        ));
+    }
+    Err(fail(
+        "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server.",
+    ))
 }
 
 /// Whether the event `e` may be changed or deleted here: refused for one in a calendar the account
@@ -127,9 +150,44 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
 pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || s.mailbox.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
-        writable(s, e.calendar)?;
+        // (A calendar server's event is checked for what may change when it is noted.)
+        remote::writable_for_new(s, e.calendar)?;
+        if remote::dav_takes(s, e.calendar) && !e.origin.id.is_empty() {
+            remote::dav_changeable(e, e)?;
+            remote::dav_shown(s, e)?;
+        }
     }
     Ok(())
+}
+
+/// The event to delete when it is in a calendar of a calendar server that may be written to (#209
+/// D6): a whole event or series, not one day of it, and not a meeting (its server could send the
+/// cancellations by itself). `None` for any other event, which [`changing`] looks at.
+fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
+    let id = target(s, v)?;
+    let Some(e) = s.mailbox.event(id).filter(|e| remote::dav_takes(s, e.calendar)).cloned() else { return Ok(None) };
+    // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
+    if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() || part(s, &e, v)? != Part::Series {
+        return Err(fail(
+            "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.",
+        ));
+    }
+    may_delete(s, &e)?;
+    Ok(Some(e))
+}
+
+/// Whether the event `e` may be deleted here: as [`may_alter`], but for one in a calendar server's
+/// calendar that may be written to, where a series can be deleted and not changed. For the command,
+/// and for whoever asks the owner first.
+pub fn may_delete(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if !remote::dav_takes(s, e.calendar) {
+        return may_alter(s, e);
+    }
+    if !e.attendees.is_empty() || e.origin.guest {
+        return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
+    }
+    remote::dav_shown(s, e)?;
+    document_kept(s, e, true)
 }
 
 /// The change to an event that was `before` is made: its server is told, when it has one.
@@ -144,9 +202,16 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
 }
 
 /// Whether the calendar can only be read here, so that every command that would change what is in it
-/// is refused: whoever asks the owner something first asks nothing about one.
+/// is refused: whoever asks the owner something first asks nothing about one. (A calendar server's
+/// that takes appointments, [`takes_new`], is one all the same for what it is asked about: nothing
+/// is pasted into it or cut from it, and no other time is proposed for what it has.)
 pub fn only_read(s: &Session, calendar: Id) -> bool {
     writable(s, calendar).is_err()
+}
+
+/// Whether a new event may be made in the calendar.
+pub fn takes_new(s: &Session, calendar: Id) -> bool {
+    remote::writable_for_new(s, calendar).is_ok()
 }
 
 /// Whether a calendar is one that an account's server keeps.
@@ -209,7 +274,7 @@ pub(crate) fn resolve_target(s: &Session, e: &Event, v: &Value) -> Result<Target
 }
 
 /// What of an event a command is about, as the command reads it.
-fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
+pub(super) fn part(s: &Session, e: &Event, v: &Value) -> Result<Part, CmdError> {
     resolve_target(s, e, v).map(|resolved| resolved.part)
 }
 
@@ -270,7 +335,7 @@ fn may_send(v: &Value, people: usize, doing: &str) -> Result<bool, CmdError> {
 }
 
 /// The note that goes with a cancellation or an answer: lines of text, not too long.
-fn comment(v: &Value) -> String {
+pub(super) fn comment(v: &Value) -> String {
     let words = p::str(v, "comment").unwrap_or("");
     words.chars().filter(|c| *c == '\n' || !c.is_control()).take(mailcraft_model::remote::MAX_COMMENT).collect::<String>().trim().to_string()
 }
@@ -320,7 +385,7 @@ fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
 
 /// Refuse to change what is in a calendar the account may only read.
 fn writable(s: &Session, calendar: Id) -> Result<(), CmdError> {
-    remote::writable(&s.mailbox, calendar)
+    remote::writable_now(s, calendar)
 }
 
 /// Our own palette for calendars, cycled.
@@ -515,7 +580,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
     let people = if served(s, e.calendar) { e.attendees.len() } else { 0 };
     let kept_here = people > 0 && p::bool(v, "send") == Some(false);
     if !kept_here {
-        writable(s, e.calendar)?;
+        remote::writable_for_new(s, e.calendar)?;
     }
     if kept_here {
         e.calendar = own_calendar_or_new(s)?;
@@ -525,7 +590,9 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
             "{who} invited to this meeting, and {TELLS_INVITE} Nothing was made. Say \"send\": true to invite them, or \"send\": false to keep the meeting on this computer and invite nobody."
         )));
     }
-    if served(s, e.calendar) {
+    if remote::dav_takes(s, e.calendar) {
+        remote::dav_new_fits(&e)?;
+    } else if served(s, e.calendar) {
         fits_server(s, &e)?;
         // The account whose calendar it is organizes it.
         let owner = s.mailbox.calendar(e.calendar).and_then(|c| remote::keeper(&s.mailbox, &c.origin)).map(|a| a.address());
@@ -568,7 +635,8 @@ fn new_meeting(s: &mut Session, v: &Value) -> CmdResult {
 /// Whether the owner said yes to that mail.
 fn may_change(s: &Session, v: &Value, before: &Event, e: &Event) -> Result<bool, CmdError> {
     let Some(who) = kept_by(s, before) else { return Ok(false) };
-    writable(s, before.calendar)?;
+    // (What a calendar server's event may change is checked when the change is noted.)
+    remote::writable_for_new(s, before.calendar)?;
     let fields = remote::changed_fields(before, e, &remote::offset_of(s));
     if before.origin.guest {
         let why = if fields.attendees.is_some() {
@@ -802,6 +870,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = kept_by(s, &before);
     let moved = e.calendar != before.calendar;
+    if moved && remote::dav_takes(s, before.calendar) && !before.origin.id.is_empty() {
+        return Err(fail("An appointment on a calendar server can't be moved to another calendar from here yet."));
+    }
     let mut send = false;
     meeting::online_fits(s, &e, Some(&before))?;
     if let Some(who) = &kept {
@@ -913,14 +984,17 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
     if delete_form(&s.sel, v)? == DeleteForm::Batch {
         return selection::delete_selected(s, v);
     }
-    let before = changing(s, v)?;
+    let before = match dav_deleting(s, v)? {
+        Some(event) => event,
+        None => changing(s, v)?,
+    };
     let id = before.id;
     if p::date(v, "occurrence")?.is_some() && before.recurrence.is_none() {
         return Err(fail("that event doesn't repeat"));
     }
     let kept = kept_by(s, &before).is_some();
     if kept {
-        writable(s, before.calendar)?;
+        remote::writable_for_new(s, before.calendar)?;
     }
     // Somebody else's meeting can be declined rather than only taken out of the calendar.
     let decline = p::bool(v, "decline") == Some(true) && kept && before.origin.guest && !before.origin.id.is_empty();
@@ -955,7 +1029,8 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         remote::note_responded(&mut s.mailbox, &before, Response::Declined, send, &note)?;
     } else {
         // Its server is to delete it too.
-        remote::note_deleted(&mut s.mailbox, &before)?;
+        let sent = super::dav_sync::as_sent(s, before.id);
+        remote::note_deleted(&mut s.mailbox, &before, sent)?;
         if send {
             remote::approve_mail(&mut s.mailbox, before.origin.account, id, &before.origin.id, &note);
         }
@@ -1068,6 +1143,10 @@ fn respond(s: &mut Session, v: &Value) -> CmdResult {
     // (Named wrongly, it is refused there, never taken for the selected appointment, #553.)
     if v.get("message").is_some() {
         return invitation::respond(s, v);
+    }
+    // One on a calendar server is answered in its document there, and its server tells the organizer.
+    if let Some(theirs) = super::dav_answers::meeting(s, target(s, v)?) {
+        return super::dav_answers::respond(s, v, &theirs);
     }
     let before = changing(s, v)?;
     let id = before.id;
@@ -1185,7 +1264,8 @@ pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Event, String, Id,
     let before = changing(s, v)?;
     let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     if kept_by(s, &before).is_some() {
-        writable(s, before.calendar)?;
+        // (A calendar server's that takes changes from here, too: categories go up, #209 D6.)
+        remote::writable_for_new(s, before.calendar)?;
     }
     let has = before.categories.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
     let on = p::bool(v, "value").unwrap_or(!has);

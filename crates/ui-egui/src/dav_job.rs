@@ -82,6 +82,9 @@ pub(crate) struct DavSync {
     /// For each account: jobs in a row that came to trouble, and when it may be asked again
     /// (milliseconds). One account's trouble holds up that account alone.
     pub(crate) trouble: HashMap<Id, (u32, f64)>,
+    /// Answers to meetings that were given up (#209): the account, what to say, and whether Send/Receive
+    /// Progress has shown it ([`crate::dav_answers`]).
+    pub(crate) unanswered: Vec<(Id, String, bool)>,
     /// What the job in flight was given, by origin: the password, and whether it is the account's
     /// mail password (which is looked up at every job and never held).
     sent: HashMap<String, (String, bool)>,
@@ -348,11 +351,13 @@ impl MailApp {
         // A job asked under settings that have changed since (another user name, server or
         // certificate) says nothing of the account as it is now: none of it is taken in, no
         // password it carried is held, and no trouble is counted. So for one asked before the
-        // settings were put away or changed, even when they are as they were again.
+        // settings were put away or changed, even when they are as they were again. (After an undo, what the
+        // server did still counts: the engine says.)
         let generation = self.session.dav_generation.get(&account).copied().unwrap_or(0);
+        let wanted = mailcraft_engine::cmd::dav_sync::takes_answer(&self.session, &download);
         let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let sent_own = std::mem::take(&mut self.dav.sent_own);
-        if sent_under != self.dav_identity(account) || download.generation != generation || sent_own != own_now {
+        if sent_under != self.dav_identity(account) || !wanted || sent_own != own_now {
             return;
         }
         let applied = match self.session.run("sync.applyDav", &json!({"result": download})) {
@@ -374,6 +379,30 @@ impl MailApp {
                 Value::Null
             }
         };
+        // New events the server wouldn't take are kept on this computer (D6): the owner is told.
+        let refused: Vec<&str> =
+            applied.get("refused").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let Some(first) = refused.first() {
+            let text = tln!(
+                refused.len(),
+                "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer.",
+                "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+            );
+            self.status(crate::i18n::fmt(&text, &[("title", first)]));
+        }
+        // Events changed or deleted here that the server kept (changed there since, or refused): they come
+        // back with the next read, and the owner is told why.
+        let kept: Vec<&str> = applied.get("kept").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let Some(first) = kept.first() {
+            let text = tln!(
+                kept.len(),
+                "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again.",
+                "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+            );
+            self.status(crate::i18n::fmt(&text, &[("title", first)]));
+        }
+        // Answers to meetings that the server doesn't show (#209): given up, and the owner is told.
+        self.answers_given_up(account, &applied, false);
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.

@@ -623,6 +623,25 @@ pub struct EventChange {
     /// within one account.
     #[serde(skip_serializing_if = "is_no_id")]
     pub copy_account: Id,
+    /// For an answer to a meeting on a calendar server (#209): it was given to the server, and
+    /// this is what the server said (`NotNow`: nothing). It
+    /// is not given again before the meeting was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out: Option<crate::DavPutOver>,
+    /// For such an answer: the runs in a row that the server answered without its calendar being
+    /// read to the end. Counted apart from `failures`, the times it was tried.
+    #[serde(skip_serializing_if = "is_none_yet")]
+    pub unread: u32,
+    /// When the last of those runs was (Unix seconds).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unread_at: Option<i64>,
+    /// The time between those runs, added up (seconds).
+    #[serde(skip_serializing_if = "is_none_yet")]
+    pub unread_for: u32,
+}
+
+fn is_none_yet(count: &u32) -> bool {
+    *count == 0
 }
 
 fn is_no_id(id: &Id) -> bool {

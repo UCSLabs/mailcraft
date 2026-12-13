@@ -273,7 +273,7 @@ impl Event {
     /// none, so that it goes on repeating by the clock it was made by, and the days it names
     /// one by one are moved by as many days as its first occurrence moves; the number of days is
     /// returned for what else names days of that series.
-    fn rebased(&self, from: Zone, to: Zone) -> Option<(Event, i64)> {
+    pub fn rebased(&self, from: Zone, to: Zone) -> Option<(Event, i64)> {
         if self.all_day {
             return None;
         }

@@ -2013,12 +2013,21 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     if matches!(id, "calendar.new" | "calendar.newMeeting") {
         // A new meeting in a calendar an account's server keeps: the server sends the invitations.
         let Some(Mail::Invitation(n)) = mail_of(&app.session, id, params).filter(|_| has("title") && !has("send")) else { return None };
+        let keep = tl!("Don't Send, Keep on This Computer");
+        // (A calendar server's calendar takes no meeting from here, sent or not: keeping it on this
+        // computer is the one way on.)
+        let into = params.get("calendar").and_then(Value::as_u64).unwrap_or_else(|| mailcraft_engine::cmd::calendar::current_calendar(&app.session));
+        if mailcraft_engine::cmd::remote::dav_takes(&app.session, into) {
+            let why = tl!(
+                "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+            );
+            return Some(Question::new(tl!("New Meeting"), format!("{} {why}", invited_line(n)), keep, json!({"send": false})));
+        }
         let text = format!(
             "{} {}",
             invited_line(n),
             tl!("Send the invitation to them? The account's server sends it by mail as soon as the meeting is saved.")
         );
-        let keep = tl!("Don't Send, Keep on This Computer");
         return Some(Question::new(tl!("Send This Invitation?"), text, tl!("Send"), json!({"send": true})).or(keep, json!({"send": false})));
     }
     // A batch of calendar items is asked about as the set it names, never as the one in focus:
@@ -2037,6 +2046,18 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     // nothing about an occurrence left selected (by a reminder that was opened, #1152).
     let named = if opening { Some(params.get("event").and_then(Value::as_u64)?) } else { mailcraft_engine::p::id_strict(params, "id").ok()? };
     let e = mb.event(named.or(app.session.sel.event)?)?;
+    // Somebody else's meeting on a calendar server (#209): that server tells the organizer, whatever
+    // is answered, so there is one question, and no to it is no answer. (What the command refuses
+    // it refuses in words, and nothing is asked.)
+    if id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(&app.session, e) {
+        let day = e.recurrence.is_some() && params.get("scope").and_then(Value::as_str) == Some("occurrence");
+        if has("send") || day || !mailcraft_engine::cmd::dav_answers::takes(&app.session, e) {
+            return None;
+        }
+        let who = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).unwrap_or_default();
+        let days = mailcraft_engine::cmd::dav_answers::changed_days(&app.session.mailbox, e);
+        return Some(server_tells_question(&who, e.recurrence.is_some(), days));
+    }
     // 1. Just this one, or the entire series? Asked of the occurrence that is selected (the
     // grid selects the one it acts on); nothing is asked about what is the same for both.
     // (An occurrence is named by the day it starts on here, whatever zone its series repeats in.)
@@ -2065,6 +2086,12 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
             _ => tl!("Change Recurring Item"),
         };
         let name: String = e.title.chars().filter(|c| !c.is_control()).take(80).collect();
+        // (On a calendar server only the whole series can go.)
+        if id == "calendar.delete" && mailcraft_engine::cmd::remote::dav_takes(&app.session, e.calendar) {
+            let why =
+                tl!("One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server.");
+            return Some(Question::new(title, format!("\"{name}\"\n\n{why}"), tl!("The Entire Series"), json!({"scope": "series"})));
+        }
         let text = crate::i18n::fmt(
             tl!("\"{name}\" is one of a series. Do you mean just the one on {day}, or the entire series?"),
             &[("name", &name), ("day", &crate::dates::long(day))],
@@ -2137,20 +2164,40 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     }
 }
 
+/// The question before an answer to a meeting on a calendar server (#209), which tells the organizer
+/// (`who`) by itself: for the series, when it is one, but for the days of it that were changed on their
+/// own (`days`: there are some), which keep the answer they have.
+pub(crate) fn server_tells_question(who: &str, series: bool, days: bool) -> Question {
+    let who = if who.is_empty() { tl!("Somebody else") } else { who };
+    let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", who)]);
+    let mut text = format!("{lead} {}", tl!("Your answer is saved on the calendar server, and the server tells the organizer."));
+    if series {
+        let whole = if days {
+            tl!("It is for the series, but not for the days of it that were changed on their own: they are answered separately.")
+        } else {
+            tl!("It is for the entire series.")
+        };
+        text = format!("{text} {whole}");
+    }
+    Question::new(tl!("Send a Response?"), text, tl!("Send the Response Now"), json!({"send": true}))
+}
+
 /// Whether the command would change what is in a calendar that can only be read here (a calendar
 /// server's, #209, say): it is refused, whatever the owner would answer. Opening an item changes
-/// nothing, and the answer to an invitation in a message goes by mail.
+/// nothing, and an answer is asked about where it goes: by mail for an invitation in a message,
+/// through the calendar server for its meeting ([`calendar_question`]).
 fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
-    use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, only_read};
+    use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, may_delete, only_read, takes_new};
     use mailcraft_engine::p;
     if id == "ui.openWindow" || params.get("message").is_some_and(|m| !m.is_null()) {
         return false;
     }
     let (s, makes) = (&app.session, matches!(id, "calendar.new" | "calendar.newMeeting"));
+    let set = names_a_set(app, id, params);
     // What it changes: a copy leaves the items as they are.
     let events: Vec<Id> = if makes || (id == "calendar.paste" && p::bool(params, "cut") != Some(true)) {
         Vec::new()
-    } else if names_a_set(app, id, params) {
+    } else if set {
         set_items(app, id, params).into_iter().flatten().map(|item| item.id).collect()
     } else {
         p::id_strict(params, "id").ok().and_then(|id| id.or(s.sel.event)).into_iter().collect()
@@ -2165,7 +2212,13 @@ fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
         ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
         (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
     };
-    into.is_some_and(|calendar| only_read(s, calendar)) || events.iter().any(|e| may_alter(s, e).is_err())
+    let theirs = |e: &mailcraft_model::Event| id == "calendar.respond" && mailcraft_engine::cmd::dav_answers::is_theirs(s, e);
+    let refused = |e: &mailcraft_model::Event| match id {
+        "calendar.paste" => only_read(s, e.calendar),
+        "calendar.delete" if !set => may_delete(s, e).is_err(),
+        _ => !theirs(e) && may_alter(s, e).is_err(),
+    };
+    into.is_some_and(|calendar| if makes { !takes_new(s, calendar) } else { only_read(s, calendar) }) || events.into_iter().any(refused)
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the
