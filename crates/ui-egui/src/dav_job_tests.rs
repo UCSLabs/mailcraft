@@ -81,6 +81,7 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
                 calendars: vec![DavCalendar { href: collection.clone(), name: "Work".into(), ..Default::default() }],
                 complete: true,
                 capped: false,
+                ..Default::default()
             }),
             collections: vec![DavRead {
                 href: collection.clone(),

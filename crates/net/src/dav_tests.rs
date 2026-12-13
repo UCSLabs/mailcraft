@@ -7,7 +7,7 @@ use std::cell::RefCell;
 
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use mailcraft_dav::standin::{Quirks, StandIn};
-use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState};
+use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState, DavUpload, DavUploadKind, DavUploadOp};
 
 use super::*;
 
@@ -69,6 +69,7 @@ fn next(read: &DavRead, known: &[(&str, &str)]) -> DavAskCollection {
         sync_token: read.sync_token.clone(),
         ctag: read.ctag.clone(),
         known: known.iter().map(|(h, e)| DavKnown { href: (*h).into(), etag: (*e).into() }).collect(),
+        ..Default::default()
     }
 }
 
@@ -1464,4 +1465,225 @@ fn r6_the_generation_asked_under_comes_back_with_the_download() {
     ask.generation = 3;
     let x = Scripted::new(|_| multistatus(""));
     assert_eq!(run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).generation, 3);
+}
+
+fn card(uid: &str, name: &str) -> String {
+    format!("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:{uid}\r\nFN:{name}\r\nEND:VCARD\r\n")
+}
+
+fn card_home(_: &StandIn) -> String {
+    format!("{ORIGIN}/dav/card/owner/")
+}
+
+#[test]
+fn carddav_only_discovers_addressbooks_and_reads_vcards() {
+    let s = server();
+    s.put_directly("people", "alice.vcf", &card("alice", "Alice")).unwrap();
+    s.put_directly("people", "bob.vcf", &card("bob", "Bob")).unwrap();
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        contact_homes: vec![card_home(&s)],
+        list_homes: true,
+        ..Default::default()
+    };
+    let out = read(&s, &ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.calendars.is_empty());
+    assert_eq!(listing.addressbooks.len(), 1);
+    assert_eq!(listing.addressbooks[0].name, "People");
+    assert!(listing.complete);
+    let people = out.collections.iter().find(|c| c.href == s.collection_url("people")).unwrap();
+    assert_eq!(names(people), vec!["alice.vcf", "bob.vcf"]);
+    assert!(people.complete);
+    assert!(people.changes.iter().all(|c| c.raw.as_deref().is_some_and(|r| r.contains("BEGIN:VCARD")) && !c.etag.is_empty()));
+}
+
+#[test]
+fn empty_homes_and_contact_homes_returns_not_calendar_server() {
+    let s = server();
+    let ask = DavAsk { account: 7, email: USER.into(), username: USER.into(), list_homes: true, ..Default::default() };
+    let out = read(&s, &ask);
+    assert_eq!(out.problem, DavProblem::NotCalendarServer);
+}
+
+#[test]
+fn push_with_caldav_create_update_delete_and_conflict() {
+    let s = server();
+    let work = s.collection_url("work");
+    let held = Held::new(Some(PASSWORD));
+
+    // 1. Create
+    let create_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 1,
+            kind: DavUploadKind::Create,
+            collection_href: work.clone(),
+            href: "ev1".into(),
+            raw: event("ev1", "20261201T100000Z"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&create_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert!(s.violations().is_empty(), "{:?}", s.violations());
+    assert_eq!(res.items.len(), 1);
+    let created = &res.items[0];
+    assert_eq!(created.problem, DavProblem::None);
+    assert!(!created.conflict && !created.gone);
+    assert_eq!(created.new_href, format!("{work}ev1.ics"));
+    assert!(!created.new_etag.is_empty());
+
+    // 2. Update with current etag succeeds, stale etag returns 412 conflict
+    let update_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![
+            DavUploadOp {
+                id: 2,
+                kind: DavUploadKind::Update,
+                collection_href: work.clone(),
+                href: created.new_href.clone(),
+                etag: created.new_etag.clone(),
+                raw: event("ev1", "20261202T100000Z"),
+                ..Default::default()
+            },
+            DavUploadOp {
+                id: 3,
+                kind: DavUploadKind::Update,
+                collection_href: work.clone(),
+                href: created.new_href.clone(),
+                etag: created.new_etag.clone(), // stale now!
+                raw: event("ev1", "20261203T100000Z"),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let res = push_with(&update_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items.len(), 2);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(!res.items[0].new_etag.is_empty());
+    assert_ne!(res.items[0].new_etag, created.new_etag);
+    assert!(res.items[1].conflict);
+
+    // 3. Delete with current etag succeeds, second delete returns gone
+    let delete_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![
+            DavUploadOp {
+                id: 4,
+                kind: DavUploadKind::Delete,
+                collection_href: work.clone(),
+                href: created.new_href.clone(),
+                etag: res.items[0].new_etag.clone(),
+                ..Default::default()
+            },
+            DavUploadOp {
+                id: 5,
+                kind: DavUploadKind::Delete,
+                collection_href: work,
+                href: created.new_href.clone(),
+                etag: res.items[0].new_etag.clone(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let res = push_with(&delete_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items.len(), 2);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(res.items[1].gone);
+}
+
+#[test]
+fn push_with_carddav_create_update_delete_and_conflict() {
+    let s = server();
+    let people = s.collection_url("people");
+    let held = Held::new(Some(PASSWORD));
+
+    let create_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 10,
+            kind: DavUploadKind::Create,
+            collection_href: people.clone(),
+            href: "c1".into(),
+            raw: card("c1", "Alice"),
+            contacts: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&create_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert!(s.violations().is_empty(), "{:?}", s.violations());
+    let created = &res.items[0];
+    assert_eq!(created.new_href, format!("{people}c1.vcf"));
+    assert!(!created.new_etag.is_empty());
+
+    let update_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![
+            DavUploadOp {
+                id: 11,
+                kind: DavUploadKind::Update,
+                collection_href: people.clone(),
+                href: created.new_href.clone(),
+                etag: created.new_etag.clone(),
+                raw: card("c1", "Alice Updated"),
+                contacts: true,
+            },
+            DavUploadOp {
+                id: 12,
+                kind: DavUploadKind::Update,
+                collection_href: people.clone(),
+                href: created.new_href.clone(),
+                etag: created.new_etag.clone(),
+                raw: card("c1", "Alice Stale"),
+                contacts: true,
+            },
+        ],
+        ..Default::default()
+    };
+    let res = push_with(&update_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(!res.items[0].new_etag.is_empty());
+    assert!(res.items[1].conflict);
+
+    let delete_upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 13,
+            kind: DavUploadKind::Delete,
+            collection_href: people,
+            href: created.new_href.clone(),
+            etag: res.items[0].new_etag.clone(),
+            contacts: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&delete_upload, &held.lookup(), &s, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert_eq!(s.count("people"), 0);
 }

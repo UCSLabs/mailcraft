@@ -350,8 +350,8 @@ impl DavSettings {
         self.calendars.trim().is_empty() && self.contacts.trim().is_empty() && is_google(a)
     }
 
-    /// Whether a contacts address is all there is: nothing is read from it yet.
-    fn contacts_alone(&self) -> bool {
+    /// Whether only a contacts address is filled in.
+    pub(crate) fn contacts_alone(&self) -> bool {
         self.calendars.trim().is_empty() && !self.contacts.trim().is_empty()
     }
 
@@ -453,9 +453,9 @@ impl DavSettings {
     }
 }
 
-/// What the preview does and doesn't do (#209).
+/// How calendars and contacts sync (#209).
 fn preview() -> &'static str {
-    tl!("Preview: calendars are read-only for now, and contacts aren't read yet.")
+    tl!("Calendars and contacts sync with your server in the background.")
 }
 
 /// What iCloud wants for a password, when the server at `origin` is iCloud's, or, before there is
@@ -569,8 +569,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
             if d.contacts_elsewhere() {
                 hint(ui, t, tl!("The contacts are on another server. Its password isn't needed yet."));
             }
-            // (A contacts server isn't signed in to yet, so its password is never taken, nor kept.)
-            let said = if remember && !d.contacts_alone() {
+            let said = if remember {
                 tl!("Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it.")
             } else {
                 tl!("MailCraft keeps it in memory until you close the app. It is never written to disk.")
@@ -679,10 +678,11 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
                 .on_hover_text(tl!("Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."))
                 .clicked();
         }
+        default_places(ui, app, t, &mut d.error);
         let saving = if d.contacts_alone() {
-            tl!("Saving sends nothing. Contacts aren't read yet: the address is kept for when they are.")
+            tl!("Saving sends nothing itself. MailCraft then syncs contacts on its own.")
         } else {
-            tl!("Saving sends nothing itself. MailCraft then reads the calendars on its own.")
+            tl!("Saving sends nothing itself. MailCraft then syncs calendars and contacts on its own.")
         };
         hint(ui, t, saving);
         let ready = !(d.calendars.trim().is_empty() && d.contacts.trim().is_empty());
@@ -764,4 +764,192 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         });
     }
     ui.add_space(4.0);
+}
+
+/// Editable non-subscribed calendars offered as the default calendar.
+fn editable_calendars(app: &MailApp) -> Vec<(Id, String)> {
+    app.session
+        .mailbox
+        .calendars
+        .iter()
+        .filter(|c| !c.is_subscribed() && c.can_edit())
+        .map(|c| {
+            let name = if c.name.trim().is_empty() { tl!("Calendar").to_string() } else { c.name.trim().to_string() };
+            (c.id, name)
+        })
+        .collect()
+}
+
+/// Editable contact folders offered as the default contacts place (`0` for On this computer, plus
+/// writable remote folders).
+fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
+    let mut items = vec![(0, tl!("On this computer").to_string())];
+    for f in &app.session.mailbox.contact_folders {
+        if f.writable {
+            let name = if f.name.trim().is_empty() { tl!("Contacts").to_string() } else { f.name.trim().to_string() };
+            items.push((f.id, name));
+        }
+    }
+    items
+}
+
+/// Theme-compliant section to pick the default calendar and default contacts folder.
+fn default_places(ui: &mut Ui, app: &mut MailApp, t: &Tokens, error: &mut String) {
+    let calendars = editable_calendars(app);
+    let folders = editable_contact_folders(app);
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(tl!("Defaults")).font(regular(12.5)).color(t.text));
+    if !calendars.is_empty() {
+        let current = app.session.mailbox.default_calendar();
+        let current_label = current
+            .and_then(|id| calendars.iter().find(|(cid, _)| *cid == id).map(|(_, name)| name.clone()))
+            .unwrap_or_else(|| calendars[0].1.clone());
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(tl!("Default calendar")).font(regular(12.0)).color(t.text_dim));
+            let combo = egui::ComboBox::from_id_salt("dav_default_calendar").selected_text(current_label.clone()).show_ui(ui, |ui| {
+                for (id, name) in &calendars {
+                    if ui.selectable_label(current == Some(*id), name).clicked()
+                        && let Err(e) = app.execute("calendar.setDefault", json!({"calendar": *id}))
+                    {
+                        *error = e;
+                    }
+                }
+            });
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default calendar"));
+                info.current_text_value = Some(current_label.clone());
+                info
+            });
+        });
+    }
+    let current_folder = app.session.mailbox.default_contact_folder().unwrap_or(0);
+    let current_folder_label = folders
+        .iter()
+        .find(|(fid, _)| *fid == current_folder)
+        .map(|(_, name)| name.clone())
+        .unwrap_or_else(|| tl!("On this computer").to_string());
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("Default contacts")).font(regular(12.0)).color(t.text_dim));
+        let combo = egui::ComboBox::from_id_salt("dav_default_contacts").selected_text(current_folder_label.clone()).show_ui(ui, |ui| {
+            for (id, name) in &folders {
+                if ui.selectable_label(current_folder == *id, name).clicked()
+                    && let Err(e) = app.execute("contacts.setDefault", json!({"folder": *id}))
+                {
+                    *error = e;
+                }
+            }
+        });
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default contacts"));
+            info.current_text_value = Some(current_folder_label.clone());
+            info
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use mailcraft_engine::Session;
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Calendar, Id, Rights};
+    use serde_json::json;
+
+    use super::{DavSettings, editable_calendars, editable_contact_folders, show};
+    use crate::theme::{Accent, Tokens};
+    use crate::{MailApp, Services};
+
+    const NOW: i64 = 1_791_993_600;
+    const CARD: &str = "https://cards.example.org";
+
+    fn app() -> (MailApp, Id) {
+        let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+        let mut a = MailApp::new(session, Services::default());
+        a.autosave = false;
+        a.session.dav_enabled = true;
+        let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        (a, id)
+    }
+
+    #[test]
+    fn contacts_alone_can_be_saved_for_sync() {
+        let (mut a, id) = app();
+        let mut d = DavSettings::open(&a, id).unwrap();
+        d.contacts = format!("{CARD}/addressbooks/ada/");
+        assert!(d.contacts_alone());
+        assert!(d.save(&mut a));
+        let server = a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap();
+        assert!(server.calendar_homes.is_empty());
+        assert_eq!(server.contact_homes, vec![format!("{CARD}/addressbooks/ada/")]);
+    }
+
+    #[test]
+    fn default_calendar_and_contacts_lists_filter_editable_only() {
+        let (mut a, id) = app();
+        a.session.mailbox.calendars.push(Calendar {
+            id: 500,
+            name: "Writable Cal".into(),
+            rights: Rights::Edit,
+            ..Default::default()
+        });
+        a.session.mailbox.calendars.push(Calendar {
+            id: 501,
+            name: "ReadOnly Cal".into(),
+            rights: Rights::Read,
+            ..Default::default()
+        });
+        a.session.mailbox.calendars.push(Calendar {
+            id: 502,
+            name: "Subscribed Cal".into(),
+            subscription: Some(Default::default()),
+            rights: Rights::Edit,
+            ..Default::default()
+        });
+        let cals = editable_calendars(&a);
+        assert!(cals.iter().any(|(cid, _)| *cid == 500));
+        assert!(!cals.iter().any(|(cid, _)| *cid == 501 || *cid == 502));
+
+        a.session.mailbox.contact_folders.push(ContactFolder {
+            id: 600,
+            account: id,
+            name: "Work CardDAV".into(),
+            writable: true,
+            ..Default::default()
+        });
+        a.session.mailbox.contact_folders.push(ContactFolder {
+            id: 601,
+            account: id,
+            name: "Shared RO".into(),
+            writable: false,
+            ..Default::default()
+        });
+        let folders = editable_contact_folders(&a);
+        assert_eq!(folders[0].0, 0);
+        assert!(folders.iter().any(|(fid, _)| *fid == 600));
+        assert!(!folders.iter().any(|(fid, _)| *fid == 601));
+
+        a.execute("calendar.setDefault", json!({"calendar": 500})).unwrap();
+        assert_eq!(a.session.mailbox.default_calendar(), Some(500));
+        a.execute("contacts.setDefault", json!({"folder": 600})).unwrap();
+        assert_eq!(a.session.mailbox.default_contact_folder(), Some(600));
+        a.execute("contacts.setDefault", json!({"folder": 0})).unwrap();
+        assert_eq!(a.session.mailbox.default_contact_folder(), Some(0));
+    }
+
+    #[test]
+    fn settings_dialog_renders_cleanly_in_light_and_dark_themes() {
+        for dark in [false, true] {
+            let (mut a, id) = app();
+            let mut d = DavSettings::open(&a, id).unwrap();
+            let ctx = egui::Context::default();
+            let t = Tokens::build(dark, Accent::default(), false);
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = show(ui.ctx(), &mut d, &mut a, &t, false);
+            });
+            out.textures_delta.clear();
+        }
+    }
 }

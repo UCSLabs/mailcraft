@@ -427,7 +427,7 @@ use serde_json::{Value, json};
 
 pub use approval::{AdminConsentAnswer, AdminConsentRequest};
 pub use control::ControlRequest;
-pub use dav_job::{DavDone, DavJob};
+pub use dav_job::{DavDone, DavJob, DavPushDone, DavPushJob};
 pub use files::FileDialogRequest;
 pub use idle_watch::IdleWatch;
 pub use scheduling::{FreeBusyRequest, FreeBusyResult};
@@ -744,6 +744,11 @@ pub struct Services {
     /// challenge, over TLS, to the pinned certificate when one is set. Absent in the browser and
     /// the tests.
     pub dav: Option<Box<dyn Fn(DavJob) -> Receiver<DavDone>>>,
+    /// Desktop: upload local calendar and contacts changes to an account's CalDAV/CardDAV server
+    /// (#209, `mailcraft_net::dav::push`), on a background thread. The job holds the account's
+    /// passwords by origin; the host sends one only in answer to that origin's own challenge,
+    /// over TLS, to the pinned certificate when one is set. Absent in the browser and the tests.
+    pub dav_push: Option<Box<dyn Fn(DavPushJob) -> Receiver<DavPushDone>>>,
     /// Desktop: search for an account's calendar and contacts servers (#209, D7,
     /// `mailcraft_net::dav_find`), on a thread of its own, once the owner pressed Find in File ›
     /// Info › Calendars and Contacts. It asks before the password may go to a host that isn't the

@@ -1491,3 +1491,87 @@ fn outgoing_sign_in_details_are_kept_and_old_files_open_without_them() {
     assert_eq!(back.outgoing_username, "relay@example.org");
     assert!(back.outgoing_own_sign_in);
 }
+
+#[test]
+fn default_calendar_prefers_valid_default_calendar_id_and_falls_back() {
+    let mut m = Mailbox::default();
+    let cal1 = Calendar { id: 10, name: "First".into(), ..Default::default() };
+    let cal2 = Calendar { id: 20, name: "Second".into(), ..Default::default() };
+    let ro = Calendar { id: 30, name: "ReadOnly".into(), rights: Rights::Read, ..Default::default() };
+    let sub = Calendar { id: 40, name: "Web".into(), subscription: Some(crate::subscription::Subscription::default()), ..Default::default() };
+    m.calendars = vec![cal1, cal2, ro, sub];
+
+    assert_eq!(m.default_calendar(), Some(10));
+
+    m.default_calendar_id = Some(20);
+    assert_eq!(m.default_calendar(), Some(20));
+
+    m.default_calendar_id = Some(30); // read-only
+    assert_eq!(m.default_calendar(), Some(10));
+
+    m.default_calendar_id = Some(40); // subscribed
+    assert_eq!(m.default_calendar(), Some(10));
+
+    m.default_calendar_id = Some(999); // nonexistent
+    assert_eq!(m.default_calendar(), Some(10));
+}
+
+#[test]
+fn default_contact_folder_prefers_default_then_contact_place() {
+    let mut m = Mailbox::default();
+    let acc = m.add_account(Account { email: "ada@example.org".into(), ..Default::default() });
+    let rw_id = m.add_contact_folder(crate::contact_sync::ContactFolder {
+        account: acc,
+        name: "Work".into(),
+        writable: true,
+        ..Default::default()
+    }).unwrap();
+    let ro_id = m.add_contact_folder(crate::contact_sync::ContactFolder {
+        account: acc,
+        name: "Directory".into(),
+        writable: false,
+        ..Default::default()
+    }).unwrap();
+
+    assert_eq!(m.default_contact_folder(), None);
+
+    m.contact_place = Some(rw_id);
+    assert_eq!(m.default_contact_folder(), Some(rw_id));
+
+    m.default_contact_folder_id = Some(0);
+    assert_eq!(m.default_contact_folder(), Some(0));
+
+    m.default_contact_folder_id = Some(ro_id);
+    assert_eq!(m.default_contact_folder(), Some(rw_id));
+
+    m.default_contact_folder_id = Some(9999);
+    assert_eq!(m.default_contact_folder(), Some(rw_id));
+
+    m.contact_place = Some(ro_id);
+    assert_eq!(m.default_contact_folder(), None);
+}
+
+#[test]
+fn repair_clears_missing_default_calendar_and_contact_folder() {
+    let mut m = Mailbox::default();
+    let acc = m.add_account(Account { email: "ada@example.org".into(), ..Default::default() });
+    let cal_id = 100;
+    m.calendars.push(Calendar { id: cal_id, name: "Cal".into(), ..Default::default() });
+    let cf_id = m.add_contact_folder(crate::contact_sync::ContactFolder::main(acc)).unwrap();
+
+    m.default_calendar_id = Some(cal_id);
+    m.default_contact_folder_id = Some(cf_id);
+    m.repair();
+    assert_eq!(m.default_calendar_id, Some(cal_id));
+    assert_eq!(m.default_contact_folder_id, Some(cf_id));
+
+    m.calendars.clear();
+    m.contact_folders.clear();
+    m.repair();
+    assert_eq!(m.default_calendar_id, None);
+    assert_eq!(m.default_contact_folder_id, None);
+
+    m.default_contact_folder_id = Some(0);
+    m.repair();
+    assert_eq!(m.default_contact_folder_id, Some(0));
+}

@@ -56,6 +56,9 @@ pub struct DavAskCollection {
     /// ETag is not fetched again. (One the server gave no ETag for is left out once a day, so that
     /// a read fetches it again: nothing else would show that it changed.)
     pub known: Vec<DavKnown>,
+    /// True for a CardDAV address book collection; false for a CalDAV calendar.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
 }
 
 /// A resource that is in the mailbox already.
@@ -81,6 +84,9 @@ pub struct DavAsk {
     pub trusted: String,
     /// The calendar homes of the settings.
     pub homes: Vec<String>,
+    /// The CardDAV address book homes of the settings.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contact_homes: Vec<String>,
     /// List the homes' collections before reading them (first run, or when it is time to look for
     /// calendars that came or went).
     pub list_homes: bool,
@@ -92,6 +98,9 @@ pub struct DavAsk {
     /// The mailbox has no room for another calendar: a listing reads only `collections`, never
     /// one it finds that isn't among them.
     pub no_room: bool,
+    /// The mailbox has no room for another contacts folder.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts_no_room: bool,
     /// The account's settings were put away or changed this many times this session: handed
     /// back in the download, so that one read before an off and on again is not taken in.
     pub generation: u64,
@@ -101,6 +110,7 @@ impl std::fmt::Debug for DavAsk {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DavAsk")
             .field("homes", &self.homes.len())
+            .field("contact_homes", &self.contact_homes.len())
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
             .finish()
@@ -122,11 +132,14 @@ pub struct DavCalendar {
     pub components: Vec<String>,
 }
 
-/// The calendars found in the homes.
+/// The calendars and address books found in the homes.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DavListing {
     pub calendars: Vec<DavCalendar>,
+    /// Address books found in the CardDAV homes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub addressbooks: Vec<DavCalendar>,
     /// Every home was listed to its end. Only then does a calendar that isn't listed go.
     pub complete: bool,
     /// More collections came than are kept.
@@ -261,6 +274,98 @@ impl std::fmt::Debug for DavDownload {
     }
 }
 
+/// What kind of upload operation to perform on a CalDAV/CardDAV resource.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DavUploadKind {
+    #[default]
+    Create,
+    Update,
+    Delete,
+}
+
+/// One CalDAV (`.ics`) or CardDAV (`.vcf`) upload operation.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUploadOp {
+    #[serde(skip_serializing_if = "crate::is_zero_id")]
+    pub id: Id,
+    pub kind: DavUploadKind,
+    pub collection_href: String,
+    pub href: String,
+    pub etag: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub raw: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
+}
+
+/// Batch of CalDAV/CardDAV upload operations for an account.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUpload {
+    pub account: Id,
+    pub email: String,
+    pub username: String,
+    pub trusted: String,
+    pub server: String,
+    pub generation: u64,
+    pub ops: Vec<DavUploadOp>,
+}
+
+impl std::fmt::Debug for DavUpload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavUpload")
+            .field("account", &self.account)
+            .field("ops", &self.ops.len())
+            .finish()
+    }
+}
+
+/// Result of one DAV upload operation.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUploadedItem {
+    #[serde(skip_serializing_if = "crate::is_zero_id")]
+    pub id: Id,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub href: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub new_href: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub new_etag: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub conflict: bool,
+    pub problem: DavProblem,
+}
+
+/// Results of a DAV upload batch for an account.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DavUploaded {
+    pub account: Id,
+    pub email: String,
+    pub server: String,
+    pub generation: u64,
+    pub items: Vec<DavUploadedItem>,
+    pub problem: DavProblem,
+    pub wait: u64,
+    pub signed_in: Vec<String>,
+    pub refused: Vec<String>,
+}
+
+impl std::fmt::Debug for DavUploaded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavUploaded")
+            .field("account", &self.account)
+            .field("items", &self.items.len())
+            .field("problem", &self.problem)
+            .finish()
+    }
+}
+
 macro_rules! counts_only {
     ($($t:ty),*) => {$(impl std::fmt::Debug for $t {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -268,7 +373,7 @@ macro_rules! counts_only {
         }
     })*};
 }
-counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead);
+counts_only!(DavAskCollection, DavKnown, DavCalendar, DavListing, DavChange, DavRead, DavUploadOp, DavUploadedItem);
 
 #[cfg(test)]
 #[path = "dav_down_tests.rs"]

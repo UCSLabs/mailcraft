@@ -56,7 +56,7 @@ fn the_desktop_app_reads_by_default_and_writes_only_when_told_to() {
     let mut s = Session::empty();
     assert!(!s.dav_writes_on());
     for (said, reads, writes) in
-        [(None, true, false), (Some(""), true, false), (Some("yes"), true, false), (Some("0"), false, false), (Some("1"), true, true)]
+        [(None, true, true), (Some(""), true, true), (Some("yes"), true, true), (Some("0"), false, false), (Some("1"), true, true)]
     {
         s.switch_dav(said);
         assert_eq!((s.dav_enabled, s.dav_writes_on()), (reads, writes), "{said:?}");

@@ -66,3 +66,113 @@ fn a_download_reads_back_from_json_and_junk_reads_as_nothing() {
     assert_eq!(junk.problem, DavProblem::WrongPassword);
     assert!(serde_json::from_str::<DavDownload>(r#"{"problem": "nonsense"}"#).is_err());
 }
+
+#[test]
+fn carddav_ask_and_listing_roundtrip_and_debug_stays_silent() {
+    let ask = DavAsk {
+        account: 1,
+        contact_homes: vec!["https://cards.example.org/ab/".into()],
+        contacts_no_room: true,
+        collections: vec![DavAskCollection {
+            href: "https://cards.example.org/ab/work/".into(),
+            contacts: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let json = serde_json::to_string(&ask).unwrap();
+    assert!(json.contains("\"contactHomes\""), "{json}");
+    assert!(json.contains("\"contactsNoRoom\":true"), "{json}");
+    assert!(json.contains("\"contacts\":true"), "{json}");
+    let back: DavAsk = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, ask);
+    assert!(!format!("{ask:?}").contains("cards.example.org"));
+
+    let listing = DavListing {
+        addressbooks: vec![DavCalendar {
+            href: "https://cards.example.org/ab/work/".into(),
+            name: "Work".into(),
+            read_only: false,
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let back_listing: DavListing = serde_json::from_value(serde_json::to_value(&listing).unwrap()).unwrap();
+    assert_eq!(back_listing, listing);
+}
+
+#[test]
+fn dav_upload_and_uploaded_roundtrip_and_debug_hides_secrets() {
+    let upload = DavUpload {
+        account: 7,
+        email: "ada@example.org".into(),
+        username: "ada-secret-user".into(),
+        trusted: "AA:BB:CC".into(),
+        server: "https://dav.example.org".into(),
+        generation: 4,
+        ops: vec![
+            DavUploadOp {
+                id: 11,
+                kind: DavUploadKind::Create,
+                collection_href: "https://dav.example.org/cal/".into(),
+                raw: "BEGIN:VCALENDAR secret-event".into(),
+                ..Default::default()
+            },
+            DavUploadOp {
+                id: 12,
+                kind: DavUploadKind::Update,
+                collection_href: "https://cards.example.org/ab/".into(),
+                href: "https://cards.example.org/ab/c1.vcf".into(),
+                etag: "\"e1\"".into(),
+                raw: "BEGIN:VCARD secret-card".into(),
+                contacts: true,
+            },
+            DavUploadOp {
+                id: 13,
+                kind: DavUploadKind::Delete,
+                collection_href: "https://cards.example.org/ab/".into(),
+                href: "https://cards.example.org/ab/c2.vcf".into(),
+                etag: "\"e2\"".into(),
+                contacts: true,
+                ..Default::default()
+            },
+        ],
+    };
+    let shown = format!("{upload:?} {:?}", upload.ops[0]);
+    assert!(!shown.contains("ada") && !shown.contains("secret") && !shown.contains("example.org") && !shown.contains("AA:BB"), "{shown}");
+    let json = serde_json::to_string(&upload).unwrap();
+    assert!(json.contains("\"create\"") && json.contains("\"update\"") && json.contains("\"delete\""), "{json}");
+    let back: DavUpload = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, upload);
+
+    let uploaded = DavUploaded {
+        account: 7,
+        email: "ada@example.org".into(),
+        server: "https://dav.example.org".into(),
+        generation: 4,
+        items: vec![
+            DavUploadedItem {
+                id: 11,
+                new_href: "https://dav.example.org/cal/new.ics".into(),
+                new_etag: "\"e9\"".into(),
+                ..Default::default()
+            },
+            DavUploadedItem {
+                id: 12,
+                href: "https://cards.example.org/ab/c1.vcf".into(),
+                conflict: true,
+                problem: DavProblem::Refused,
+                ..Default::default()
+            },
+        ],
+        problem: DavProblem::None,
+        wait: 0,
+        signed_in: vec!["https://dav.example.org".into()],
+        refused: vec!["https://other.example.org".into()],
+    };
+    let shown_up = format!("{uploaded:?} {:?}", uploaded.items[0]);
+    assert!(!shown_up.contains("ada") && !shown_up.contains("example.org"), "{shown_up}");
+    let back_up: DavUploaded = serde_json::from_value(serde_json::to_value(&uploaded).unwrap()).unwrap();
+    assert_eq!(back_up, uploaded);
+}

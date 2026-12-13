@@ -1248,6 +1248,7 @@ fn services(
     let unsubscribe_ctx = ctx.clone();
     let subscription_ctx = ctx.clone();
     let dav_ctx = ctx.clone();
+    let dav_push_ctx = ctx.clone();
     let dav_find_ctx = ctx.clone();
     let pictures_kept = kept_pictures.clone();
     let (images_ctx, images_kept) = (ctx.clone(), kept_pictures.clone());
@@ -1570,6 +1571,17 @@ fn services(
                     log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
                 }
                 mailcraft_ui_egui::DavDone { download }
+            })
+        })),
+        // Local calendar and contacts changes uploaded to the account's CalDAV/CardDAV server.
+        dav_push: Some(Box::new(move |job: mailcraft_ui_egui::DavPushJob| {
+            background(&dav_push_ctx, "calendar server upload", move || {
+                let passwords = job.passwords;
+                let (uploaded, certificate) = mailcraft_net::dav::push(&job.upload, &|origin: &str| passwords.get(origin).cloned());
+                if certificate.is_some() {
+                    log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
+                }
+                mailcraft_ui_egui::DavPushDone { uploaded }
             })
         })),
         // Find in File › Info › Calendars and Contacts: the search, on the owner's click, asking

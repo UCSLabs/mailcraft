@@ -63,7 +63,7 @@ const KINDS: [&str; 4] = ["IMAP", "Microsoft", "Exchange", "JMAP"];
 
 fn world(which: &str) -> World {
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
-    s.switch_dav(None);
+    s.dav_enabled = true;
     assert!(s.dav_enabled && !s.dav_writes_on());
     let incoming = json!({"host": "imap.example.org"});
     let added = s.run("account.add", &json!({"email": "ada@example.org", "name": "Ada", "incoming": incoming})).unwrap();
@@ -259,6 +259,11 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
         "calendar.select" => vec![(json!({"id": meeting}), did(move |s, _| s.sel.event == Some(meeting)))],
         "calendar.selectAll" => vec![(json!({}), did(move |s, _| s.sel.events.iter().any(|e| e.id == meeting)))],
         "calendar.setCurrent" => vec![(json!({"id": calendar}), did(move |s, _| s.view.in_calendar == calendar))],
+        "calendar.setDefault" => vec![
+            (json!({"calendar": calendar}), Refused),
+            (json!({"calendar": here}), did(move |s, _| s.mailbox.default_calendar_id == Some(here))),
+            (json!({"calendar": null}), did(|s, _| s.mailbox.default_calendar_id.is_none())),
+        ],
         "calendar.showCalendar" => {
             let hidden = did(move |s, _| s.mailbox.calendar(calendar).is_some_and(|c| !c.visible));
             vec![(json!({"id": calendar, "value": false}), hidden)]

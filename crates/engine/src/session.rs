@@ -1700,8 +1700,8 @@ pub struct Session {
     /// window offers nothing. On, nothing is sent until the owner gives an account a server.
     /// Never saved.
     pub dav_enabled: bool,
-    /// Whether changes may go up to calendar servers (#209 D6): off unless the desktop app is
-    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    /// Whether changes may go up to calendar servers (#209 D6): on in the desktop app unless
+    /// `MAILCRAFT_DAV=0`, off everywhere else. Ask [`Session::dav_writes_on`], not this. Never saved.
     pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
@@ -1983,12 +1983,12 @@ impl Session {
         s
     }
 
-    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
-    /// unless it is `0`, and written to only when it is `1`.
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read and
+    /// written to unless it is `0`.
     pub fn switch_dav(&mut self, said: Option<&str>) {
         let said = said.map(str::trim);
         self.dav_enabled = said != Some("0");
-        self.dav_writes = said == Some("1");
+        self.dav_writes = said != Some("0");
     }
 
     /// Whether a change made here may be sent to a calendar server (#209 D6). The one place this

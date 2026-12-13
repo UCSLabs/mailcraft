@@ -1573,7 +1573,13 @@ pub struct Mailbox {
     /// until they have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_place: Option<Id>,
+    /// The owner's chosen default contacts folder (0: On this computer); `None` until set.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub default_contact_folder_id: Option<Id>,
     pub calendars: Vec<Calendar>,
+    /// The owner's chosen default calendar; `None` until set.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub default_calendar_id: Option<Id>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
     pub events: BTreeMap<Id, Arc<Event>>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
@@ -1806,7 +1812,9 @@ impl Default for Mailbox {
             contact_folders: Vec::new(),
             contact_changes: Vec::new(),
             contact_place: None,
+            default_contact_folder_id: None,
             calendars: Vec::new(),
+            default_calendar_id: None,
             events: BTreeMap::new(),
             tasks: BTreeMap::new(),
             notes: BTreeMap::new(),
@@ -2159,6 +2167,9 @@ impl Mailbox {
         self.contact_changes.retain(|change| !going.contains(&change.account));
         let folders: HashSet<Id> = self.contact_folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.contact_folders.retain(|f| !going.contains(&f.account));
+        if self.default_contact_folder_id.is_some_and(|id| folders.contains(&id)) {
+            self.default_contact_folder_id = None;
+        }
         for c in self.contacts.values_mut().filter(|c| folders.contains(&c.folder)) {
             let c = Arc::make_mut(c);
             (c.folder, c.origin) = (0, crate::Origin::default());
@@ -4932,7 +4943,24 @@ impl Mailbox {
     pub fn default_calendar(&self) -> Option<Id> {
         // (A copy of a calendar on the web, or one that may only be read: never where an event
         // goes unasked.)
+        if let Some(id) = self.default_calendar_id
+            && self.calendars.iter().any(|c| c.id == id && !c.is_subscribed() && c.can_edit())
+        {
+            return Some(id);
+        }
         self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit()).map(|c| c.id)
+    }
+
+    /// The default contacts folder: `default_contact_folder_id` if it points to 0 (this computer)
+    /// or an existing writable [`ContactFolder`], otherwise `contact_place` if valid/writable.
+    pub fn default_contact_folder(&self) -> Option<Id> {
+        let usable = |id: Id| id == 0 || self.contact_folder(id).is_some_and(|f| f.writable);
+        if let Some(id) = self.default_contact_folder_id
+            && usable(id)
+        {
+            return Some(id);
+        }
+        self.contact_place.filter(|&id| usable(id))
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6794,6 +6822,19 @@ impl Mailbox {
         self.repair_default_account(&mut fixed);
         // (After the ids are put right: a folder it makes takes a new one.)
         fixed.extend(self.repair_contact_folders());
+        if let Some(id) = self.default_calendar_id
+            && !self.calendars.iter().any(|c| c.id == id)
+        {
+            self.default_calendar_id = None;
+            fixed.push("default calendar that is gone cleared".to_string());
+        }
+        if let Some(id) = self.default_contact_folder_id
+            && id != 0
+            && self.contact_folder(id).is_none()
+        {
+            self.default_contact_folder_id = None;
+            fixed.push("default contacts folder that is gone cleared".to_string());
+        }
         fixed
     }
 

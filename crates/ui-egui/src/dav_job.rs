@@ -30,7 +30,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::mpsc::Receiver;
 
-use mailcraft_model::{DavAsk, DavDownload, DavProblem, Id};
+use mailcraft_model::{DavAsk, DavDownload, DavProblem, DavUpload, DavUploaded, Id};
 use serde_json::{Value, json};
 
 use crate::{MailApp, now_ms};
@@ -68,12 +68,38 @@ pub struct DavDone {
     pub download: DavDownload,
 }
 
+/// What the host is to upload: local calendar and contacts changes for one account, with its
+/// passwords by origin.
+pub struct DavPushJob {
+    pub upload: DavUpload,
+    /// The passwords the account has for its origins, which the host sends only in answer to that
+    /// origin's own challenge.
+    pub passwords: HashMap<String, String>,
+}
+
+/// Shows nothing of the changes and no password.
+impl std::fmt::Debug for DavPushJob {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DavPushJob").field("passwords", &self.passwords.len()).finish()
+    }
+}
+
+/// What the host uploaded.
+#[derive(Debug)]
+pub struct DavPushDone {
+    pub uploaded: DavUploaded,
+}
+
 /// What the window remembers of the job.
 #[derive(Default)]
 pub(crate) struct DavSync {
     opening: u64,
-    /// The job in flight: its account, and the answer to come.
+    /// The download job in flight: its account, and the answer to come.
     job: Option<(Id, Receiver<DavDone>)>,
+    /// The upload job in flight: its account, and the answer to come.
+    push_job: Option<(Id, Receiver<DavPushDone>)>,
+    /// Alternates upload and download turns so neither starves the other when both have work.
+    push_last: bool,
     /// When the next job may start (milliseconds), whichever account it is for.
     pub(crate) next: f64,
     /// While an account has more to come, jobs for it come before the next that any account may
@@ -263,6 +289,20 @@ impl MailApp {
             self.take_in_dav(done);
             return;
         }
+        if let Some((account, receive)) = &self.dav.push_job {
+            let account = *account;
+            let done = match receive.try_recv() {
+                Ok(done) => done,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    let generation = self.dav.sent_generation;
+                    DavPushDone { uploaded: DavUploaded { account, generation, problem: DavProblem::Unreachable, ..Default::default() } }
+                }
+            };
+            self.dav.push_job = None;
+            self.take_in_dav_push(done);
+            return;
+        }
         let now = now_ms();
         // (While the credential store's read is out, a password it holds isn't here yet: a job
         // now would end in `NeedsPassword` for nothing and tell the owner so. It waits.)
@@ -272,7 +312,7 @@ impl MailApp {
             || self.unconfirmed
             || self.opening.is_some()
             || self.offline()
-            || self.services.dav.is_none()
+            || (self.services.dav.is_none() && self.services.dav_push.is_none())
         {
             return;
         }
@@ -287,7 +327,7 @@ impl MailApp {
         // given now (left alone for hours, and until it has other passwords).
         let ids: Vec<Id> = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id).collect();
         let mut skip: Vec<Id> = Vec::new();
-        for id in ids {
+        for &id in &ids {
             if between && !self.dav.more.get(&id).is_some_and(|runs| *runs <= MOST_SOON) {
                 skip.push(id);
                 continue;
@@ -306,18 +346,66 @@ impl MailApp {
                 }
             }
         }
-        let Ok(asked) = self.session.run("sync.davRequest", &json!({"skip": skip})) else { return };
-        let Some(ask) = asked.get("ask").and_then(|a| serde_json::from_value::<DavAsk>(a.clone()).ok()) else { return };
+        if !self.dav.push_last && self.try_start_dav_push(&ids, &skip) {
+            self.dav.push_last = true;
+            return;
+        }
+        if self.try_start_dav_pull(&skip) {
+            self.dav.push_last = false;
+            return;
+        }
+        if self.dav.push_last && self.try_start_dav_push(&ids, &skip) {
+            self.dav.push_last = true;
+            return;
+        }
+        self.dav.push_last = false;
+    }
+
+    fn try_start_dav_pull(&mut self, skip: &[Id]) -> bool {
+        if self.services.dav.is_none() {
+            return false;
+        }
+        let Ok(asked) = self.session.run("sync.davRequest", &json!({"skip": skip})) else { return false };
+        let Some(ask) = asked.get("ask").and_then(|a| serde_json::from_value::<DavAsk>(a.clone()).ok()) else { return false };
         let account = ask.account;
         let sent = self.dav_passwords_of(account);
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
-        let Some(start) = &self.services.dav else { return };
+        let Some(start) = &self.services.dav else { return false };
         self.dav.sent = sent;
         self.dav.sent_under = ask.server.clone();
         self.dav.sent_generation = ask.generation;
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
+        true
+    }
+
+    fn try_start_dav_push(&mut self, ids: &[Id], skip: &[Id]) -> bool {
+        if self.services.dav_push.is_none() || !self.session.dav_writes_on() {
+            return false;
+        }
+        for &id in ids {
+            if skip.contains(&id) {
+                continue;
+            }
+            let Ok(asked) = self.session.run("sync.davChanges", &json!({"account": id})) else { continue };
+            let Some(upload) = asked.get("upload").and_then(|u| serde_json::from_value::<DavUpload>(u.clone()).ok()) else { continue };
+            if upload.ops.is_empty() {
+                continue;
+            }
+            let account = upload.account;
+            let sent = self.dav_passwords_of(account);
+            let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
+            let Some(start) = &self.services.dav_push else { return false };
+            self.dav.sent = sent;
+            self.dav.sent_under = upload.server.clone();
+            self.dav.sent_generation = upload.generation;
+            self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+            let receive = start(DavPushJob { upload, passwords });
+            self.dav.push_job = Some((account, receive));
+            return true;
+        }
+        false
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
@@ -374,10 +462,61 @@ impl MailApp {
                 Value::Null
             }
         };
+        let wait_ms = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
+        let now = now_ms();
+        // What is left comes soon.
+        let runs = self.dav.more.remove(&account).unwrap_or(0).saturating_add(1);
+        if problem == DavProblem::Limits && brought {
+            self.dav.more.insert(account, runs);
+        }
+        let mailbox = &self.session.mailbox;
+        self.dav.more.retain(|id, _| mailbox.account(*id).is_some_and(|a| a.dav.is_some()));
+        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
+            self.dav.turn = self.dav.next;
+            self.dav.next = self.dav.turn.min(now + SOON);
+        }
+        self.settle_dav_outcome(account, generation, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+    }
+
+    fn take_in_dav_push(&mut self, done: DavPushDone) {
+        let uploaded = done.uploaded;
+        let (account, mut problem, mut signed_in) = (uploaded.account, uploaded.problem, uploaded.signed_in.clone());
+        let refusing = uploaded.refused.clone();
+        let wait_ms = uploaded.wait as f64 * 1000.0;
+        let sent = std::mem::take(&mut self.dav.sent);
+        let sent_under = std::mem::take(&mut self.dav.sent_under);
+        let generation = self.session.dav_generation.get(&account).copied().unwrap_or(0);
+        let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+        let sent_own = std::mem::take(&mut self.dav.sent_own);
+        if sent_under != self.dav_identity(account) || uploaded.generation != generation || sent_own != own_now {
+            return;
+        }
+        if self.session.run("sync.applyDavUploaded", &json!({"result": uploaded})).is_err() {
+            log::warn!("a calendar server's upload couldn't be taken in");
+            signed_in.clear();
+            if matches!(problem, DavProblem::None | DavProblem::Limits) {
+                problem = DavProblem::Unreachable;
+            }
+        }
+        self.settle_dav_outcome(account, generation, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn settle_dav_outcome(
+        &mut self,
+        account: Id,
+        generation: u64,
+        problem: DavProblem,
+        wait_ms: f64,
+        signed_in: &[String],
+        refusing: &[String],
+        sent: &HashMap<String, (String, bool)>,
+        sent_under: &str,
+    ) {
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.
-        for origin in &signed_in {
+        for origin in signed_in {
             if let Some((password, false)) = sent.get(origin)
                 && self.hold_dav_password(account, origin, password)
             {
@@ -387,7 +526,7 @@ impl MailApp {
         let now = now_ms();
         self.dav.needed.remove(&account);
         if problem == DavProblem::NeedsPassword {
-            let mark = self.dav.mark(&sent_under, &sent);
+            let mark = self.dav.mark(sent_under, sent);
             self.dav.needed.insert(account, mark);
         }
         if problem == DavProblem::WrongPassword {
@@ -406,7 +545,7 @@ impl MailApp {
             // at every start. File › Info asks for another.
             let mut refused_kept = Vec::new();
             if let Some(a) = self.session.mailbox.account(account).cloned() {
-                for (origin, (password, mail)) in &sent {
+                for (origin, (password, mail)) in sent {
                     let Some(key) = Self::dav_secret_key(&a, origin) else { continue };
                     if !*mail
                         && refused(origin, password)
@@ -421,23 +560,12 @@ impl MailApp {
                 }
             }
             self.forget_refused_dav_entries(refused_kept);
-            let mark = self.dav.mark(&sent_under, &sent);
+            let mark = self.dav.mark(sent_under, sent);
             self.dav.refused.insert(account, (mark, now));
         }
         // That the account is full is said again once a run finds room (or the settings change).
         if problem != DavProblem::Full {
             self.dav.full_said.remove(&account);
-        }
-        // What is left comes soon.
-        let runs = self.dav.more.remove(&account).unwrap_or(0).saturating_add(1);
-        if problem == DavProblem::Limits && brought {
-            self.dav.more.insert(account, runs);
-        }
-        let mailbox = &self.session.mailbox;
-        self.dav.more.retain(|id, _| mailbox.account(*id).is_some_and(|a| a.dav.is_some()));
-        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
-            self.dav.turn = self.dav.next;
-            self.dav.next = self.dav.turn.min(now + SOON);
         }
         // (A run that stopped at its limits did what it could, and goes on at the next. So does
         // one that found the account full or met errors of the server's: held up, every other
@@ -450,9 +578,8 @@ impl MailApp {
                 self.dav.trouble.remove(&account);
             } else {
                 let failing = self.dav.trouble.get(&account).map_or(0, |(n, _)| *n).saturating_add(1);
-                let wait = applied.get("wait").and_then(Value::as_f64).unwrap_or(0.0) * 1000.0;
                 let backoff = (EVERY * 2f64.powi(i32::try_from(failing).unwrap_or(10).min(10))).min(LONGEST);
-                self.dav.trouble.insert(account, (failing, now + wait.max(backoff)));
+                self.dav.trouble.insert(account, (failing, now + wait_ms.max(backoff)));
             }
             // Said to the owner once for each account and kind of trouble, naming the account as
             // the folder pane does (nothing of the server, nor the name that signs in). That it
@@ -491,5 +618,133 @@ impl MailApp {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use mailcraft_engine::Session;
+    use mailcraft_model::{Calendar, DavCollectionState, DavProblem, DavUploaded, DavUploadedItem, Id, Origin, Rights};
+    use serde_json::json;
+
+    use super::{DavPushDone, DavPushJob};
+    use crate::{MailApp, Services};
+
+    const NOW: i64 = 1_791_993_600;
+    const HOME: &str = "https://dav.example.org";
+
+    fn app_with_push(writes: bool) -> (MailApp, Id, Id) {
+        let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+        session.switch_dav(Some(if writes { "1" } else { "0" }));
+        let mut a = MailApp::new(session, Services::default());
+        a.autosave = false;
+        let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let cal_href = format!("{HOME}/cal/ada/work/");
+        a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": false})).unwrap();
+        a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(DavCollectionState {
+            href: cal_href.clone(),
+            contacts: false,
+            read_only: false,
+            ..Default::default()
+        });
+        let cal_id = 900;
+        a.session.mailbox.calendars.push(Calendar {
+            id: cal_id,
+            name: "Work".into(),
+            origin: Origin { account: id, id: cal_href, ..Default::default() },
+            rights: Rights::Edit,
+            ..Default::default()
+        });
+        a.passwords.insert(id, "mail".into());
+        (a, id, cal_id)
+    }
+
+    #[test]
+    fn dav_push_uploads_changes_and_applies_uploaded_result() {
+        let (mut a, id, cal_id) = app_with_push(true);
+        let ev_id = a
+            .execute(
+                "calendar.new",
+                json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"}),
+            )
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        assert!(!a.session.mailbox.event_changes.is_empty());
+
+        let seen: Arc<Mutex<Vec<(usize, Vec<String>)>>> = Arc::default();
+        let seen_clone = seen.clone();
+        a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+            seen_clone.lock().unwrap().push((job.upload.ops.len(), job.passwords.keys().cloned().collect()));
+            let (send, receive) = std::sync::mpsc::channel();
+            let items = job
+                .upload
+                .ops
+                .iter()
+                .map(|op| DavUploadedItem {
+                    id: op.id,
+                    href: op.href.clone(),
+                    new_etag: "\"2\"".into(),
+                    ..Default::default()
+                })
+                .collect();
+            let uploaded = DavUploaded {
+                account: job.upload.account,
+                email: job.upload.email.clone(),
+                server: job.upload.server.clone(),
+                generation: job.upload.generation,
+                items,
+                signed_in: vec![HOME.into()],
+                ..Default::default()
+            };
+            send.send(DavPushDone { uploaded }).unwrap();
+            receive
+        }));
+
+        // First tick starts the push job; second tick takes in the completed answer.
+        a.dav_tick();
+        a.dav_tick();
+
+        let recorded = seen.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].0, 1);
+        assert_eq!(recorded[0].1, vec![HOME.to_string()]);
+        assert!(a.session.mailbox.event_changes.is_empty(), "uploaded change must be cleared");
+        assert_eq!(a.session.mailbox.event(ev_id).unwrap().origin.change_key, "\"2\"");
+        assert!(a.dav_trouble(id).is_none());
+    }
+
+    #[test]
+    fn dav_push_sets_backoff_and_trouble_on_certificate_problem() {
+        let (mut a, id, cal_id) = app_with_push(true);
+        a.execute(
+            "calendar.new",
+            json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"}),
+        )
+        .unwrap();
+
+        a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+            let (send, receive) = std::sync::mpsc::channel();
+            let uploaded = DavUploaded {
+                account: job.upload.account,
+                email: job.upload.email.clone(),
+                server: job.upload.server.clone(),
+                generation: job.upload.generation,
+                problem: DavProblem::Certificate,
+                ..Default::default()
+            };
+            send.send(DavPushDone { uploaded }).unwrap();
+            receive
+        }));
+
+        a.dav_tick();
+        a.dav_tick();
+
+        assert_eq!(a.dav_trouble(id), Some(DavProblem::Certificate));
+        assert!(a.dav.trouble.contains_key(&id));
     }
 }

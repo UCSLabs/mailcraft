@@ -56,7 +56,30 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("sync.applyContactChanges", "Apply Sent Contact Changes", "Send / Receive", apply_contact_changes_command)
             .pure()
             .params(r#"{"result": ContactsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": ContactOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "status"?: number, "error"?: string, "retryAfter"?: seconds}], "tokenRefused"?: bool} — answers {"done", "refused", "failed", "denied", "waiting", "messages": [string]}"#),
+        CommandSpec::new("contacts.setDefault", "Default Contacts Folder", "People", set_default_command)
+            .pure()
+            .params(r#"{"folder": number | null} — chooses the default contacts folder (0 for On this computer)"#),
     ]
+}
+
+fn set_default_command(s: &mut Session, v: &Value) -> CmdResult {
+    let default_id = match v.get("folder") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let id = p::u64(v, "folder").ok_or_else(|| bad("`folder` is a contacts folder's id, or 0 for On this computer"))?;
+            if id != 0 {
+                let f = home(&s.mailbox, id).ok_or_else(|| failed!("no contacts folder with id {id}", id))?;
+                if !f.writable {
+                    return Err(failed!("The contacts folder \"{name}\" can only be read.", name = f.name));
+                }
+            }
+            Some(id)
+        }
+    };
+    s.mailbox.default_contact_folder_id = default_id;
+    s.dirty = true;
+    s.mailbox_changed();
+    Ok(json!({"folder": s.mailbox.default_contact_folder_id}))
 }
 
 /// The contacts folder `folder` when a server keeps it: its account is in the mailbox.

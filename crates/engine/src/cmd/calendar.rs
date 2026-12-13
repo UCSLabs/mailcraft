@@ -85,6 +85,9 @@ fn own_specs() -> Vec<CommandSpec> {
         CommandSpec::new("calendar.setCurrent", "Work in Calendar", "Home › Manage Calendars", set_current)
             .pure()
             .params(r#"{"id": number | null} — the calendar new events go into (null: the account's server calendar when there is one, else the mailbox's own)"#),
+        CommandSpec::new("calendar.setDefault", "Default Calendar", "Home › Manage Calendars", set_default)
+            .pure()
+            .params(r#"{"calendar": number | null} — chooses the default calendar for the mailbox"#),
     ]
 }
 
@@ -1384,6 +1387,25 @@ fn set_current(s: &mut Session, v: &Value) -> CmdResult {
         }
     };
     Ok(json!({"id": current_calendar(s)}))
+}
+
+fn set_default(s: &mut Session, v: &Value) -> CmdResult {
+    let default_id = match v.get("calendar") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let id = p::req_id(v, "calendar")?;
+            let c = s.mailbox.calendar(id).ok_or_else(|| failed!("no calendar with id {id}", id))?;
+            if c.is_subscribed() || !c.can_edit() {
+                remote::writable(&s.mailbox, id)?;
+                return Err(failed!("The calendar \"{name}\" can only be read.", name = c.name));
+            }
+            Some(id)
+        }
+    };
+    s.mailbox.default_calendar_id = default_id;
+    s.dirty = true;
+    s.mailbox_changed();
+    Ok(json!({"calendar": s.mailbox.default_calendar_id}))
 }
 
 fn show_calendar(s: &mut Session, v: &Value) -> CmdResult {

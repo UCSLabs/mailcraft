@@ -394,6 +394,7 @@ const SAFE: &[&str] = &[
     "calendar.addCalendar",
     "calendar.showCalendar",
     "calendar.setCurrent",
+    "calendar.setDefault",
     "calendar.invitation",
     "calendar.removeCancelled",
     "calendar.showInvitation",
@@ -436,6 +437,7 @@ const SAFE: &[&str] = &[
     // opened for the owner to send.
     "people.meeting",
     "people.forward",
+    "contacts.setDefault",
     "tasks.statusReport",
     "tasks.new",
     "tasks.edit",
