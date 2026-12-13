@@ -844,9 +844,10 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
         // (As a single delete asks it: a calendar the account may only read, or a copy of one on
         // the web, #209.)
         super::may_alter(s, &r.event)?;
+        super::document_kept(s, &r.event, true)?;
         if let Some(day) = r.item.day {
             // (A calendar server's series skips it: a change of its document, which must be here.)
-            super::document_kept(s, &r.event)?;
+            super::document_kept(s, &r.event, false)?;
             // Every day of this series that the batch takes, not just this one, has to fit.
             let more = resolved.iter().filter(|other| other.event.id == r.event.id && other.item.day.is_some()).count();
             if r.event.exceptions.len().saturating_add(more) > super::MAX_SERIES_EXCEPTIONS {
@@ -902,8 +903,7 @@ pub(super) fn delete_selected(s: &mut Session, v: &Value) -> CmdResult {
                     remote::note_responded(&mut s.mailbox, before, Response::Declined, send, &note)?;
                     said.push(json!({"id": before.id, "response": Response::Declined}));
                 } else {
-                    let sent = crate::cmd::dav_sync::as_sent(s, before.id);
-                    remote::note_deleted(&mut s.mailbox, before, sent)?;
+                    remote::note_deleted(&mut s.mailbox, before)?;
                     if send && cancels.contains(&r.item) {
                         approvals.push(before);
                     }

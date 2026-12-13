@@ -116,15 +116,16 @@ fn changing(s: &Session, v: &Value) -> Result<Event, CmdError> {
     let id = target(s, v)?;
     let e = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     may_alter(s, &e)?;
-    document_kept(s, &e)?;
+    document_kept(s, &e, false)?;
     Ok(e)
 }
 
 /// A calendar server's event is changed in the document the server sent (#209 D6): without that
 /// document kept here (no mailbox file, too large, let go of for room, or cleared), a change could
 /// never go up, so it is refused. One just made here, waiting for the read that brings its document
-/// and its ETag, is not: its change waits for that read. (Deleting it whole needs no document.)
-fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
+/// and its ETag, is not: its change waits for that read. Nor is it deleted (`deleting`): only the
+/// document tells whether it holds more than the event shows ([`remote::dav_shown`]).
+pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<(), CmdError> {
     if e.origin.id.is_empty() || e.origin.change_key.is_empty() || !remote::dav_addable(&s.mailbox, e.calendar) {
         return Ok(());
     }
@@ -132,6 +133,11 @@ fn document_kept(s: &Session, e: &Event) -> Result<(), CmdError> {
     let document = if e.origin.series.is_empty() { &e.origin.id } else { &e.origin.series };
     if s.path.as_deref().is_some_and(|file| super::dav_sync::raw::has(file, e.origin.account, document)) {
         return Ok(());
+    }
+    if deleting {
+        return Err(fail(
+            "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server.",
+        ));
     }
     Err(fail(
         "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server.",
@@ -148,6 +154,7 @@ fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
         remote::writable_for_new(s, e.calendar)?;
         if remote::dav_addable(&s.mailbox, e.calendar) && !e.origin.id.is_empty() {
             remote::dav_changeable(&s.mailbox, e, e)?;
+            remote::dav_shown(s, e)?;
         }
     }
     Ok(())
@@ -166,14 +173,16 @@ fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     if !e.origin.series.is_empty() {
         let series = s.mailbox.events.values().find(|m| m.origin.account == e.origin.account && m.origin.id == e.origin.series);
         let series = series.ok_or_else(|| fail("This day's series isn't here any more: read the calendar again."))?;
-        document_kept(s, series)?;
+        document_kept(s, series, false)?;
     } else if part(s, &e, v)? != Part::Series {
         // (The series skips it: a change of its document.)
-        document_kept(s, &e)?;
+        document_kept(s, &e, false)?;
     }
     if !e.attendees.is_empty() || e.origin.guest {
         return Err(fail("A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."));
     }
+    remote::dav_shown(s, &e)?;
+    document_kept(s, &e, true)?;
     Ok(Some(e))
 }
 
@@ -651,7 +660,7 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     // gives it (`RECURRENCE-ID`), and the day is kept here under that name, as a read keeps it.
     let dav = kept && remote::dav_addable(&s.mailbox, series.calendar);
     let named = if dav {
-        document_kept(s, series)?;
+        document_kept(s, series, false)?;
         if series.uid.is_empty() || series.origin.change_key.is_empty() {
             return Err(fail("This series is still on its way from the calendar server. Change one of its days once it is here (in a moment)."));
         }
@@ -1175,8 +1184,7 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
         remote::note_responded(&mut s.mailbox, &before, Response::Declined, send, &note)?;
     } else {
         // Its server is to delete it too.
-        let sent = super::dav_sync::as_sent(s, before.id);
-        remote::note_deleted(&mut s.mailbox, &before, sent)?;
+        remote::note_deleted(&mut s.mailbox, &before)?;
         if send {
             remote::approve_mail(&mut s.mailbox, before.origin.account, id, &before.origin.id, &note);
         }

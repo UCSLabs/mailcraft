@@ -2524,6 +2524,12 @@ msgstr "Prosi za obvestilo, ko je sporočilo prebrano"
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Prosi za obvestilo, ko sporočilo doseže nabiralnik prejemnika. Račun JMAP tega še ne zahteva"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Vprašaj, ali naj se opravila, pravila in nastavitve usklajujejo z Outlookom"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9757,6 +9763,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Shranjevanje kopije poslanega"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Usklajevanje"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -12579,6 +12591,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Za ta naslov ni bilo najdenega strežnika za koledarje ali stike. Vnesite naslov strežnika."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Na naslovu, shranjenem za račun {account}, ni bilo najdenih koledarjev. Kaj storiti, piše v Datoteka › Informacije."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Na tem naslovu ni bilo najdenih koledarjev: morda to ni mapa koledarjev. Najdi v Spremeni… poišče pravi naslov. Če ne najde ničesar, počistite naslov in znova poskusite Najdi."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
@@ -12975,6 +12999,12 @@ msgid "No window shows a message file"
 msgstr "Nobeno okno ne prikazuje datoteke sporočila"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Ne, ne sprašuj več"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -13081,6 +13111,12 @@ msgstr "Običajna pomembnost"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Ni neželena pošta"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Ne zdaj"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -22881,6 +22917,18 @@ msgstr ""
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Dokument tega sestanka s strežnika koledarja ni shranjen v tem računalniku, zato ga od tu ni mogoče spremeniti: spremenite ga na strežniku."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Dokument tega sestanka s strežnika koledarja ni shranjen v tem računalniku, zato ga od tu ni mogoče izbrisati: izbrišite ga na strežniku."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Dokument tega sestanka na strežniku koledarja vsebuje več, kot od njega prikazuje MailCraft (druge dni, osebe ali več kot en sestanek), zato ga od tu ni mogoče spremeniti ali izbrisati: to storite na strežniku."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
@@ -25220,6 +25268,12 @@ msgid "When opened"
 msgstr "Ob odpiranju"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Če prijava tega računa nima dovoljenja, ga MailCraft zahteva. Izklopite, da vas ne bo več spraševal; Datoteka › Informacije › Vprašaj znova vseeno vpraša."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -26406,6 +26460,12 @@ msgstr "skupni poštni predal ne more odpreti drugega: navedite račun, prek kat
 #, fuzzy
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "skupni poštni predal nima mape Odloženo"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "skupni nabiralnik se z Outlookom usklajuje kot račun, prek katerega je odprt: namesto tega spremenite nastavitev »Vprašaj, ali naj se opravila, pravila in nastavitve usklajujejo z Outlookom« tega računa"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -31787,6 +31847,26 @@ msgstr[1] "{n} mapi"
 msgstr[2] "{n} mape"
 msgstr[3] "{n} map"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} mapa ni več na poštnem strežniku; ostane v tem računalniku v \"{kept}\", s pošto, ki jo ima samo ta računalnik: {names}"
+msgstr[1] "{n} mapi nista več na poštnem strežniku; ostaneta v tem računalniku v \"{kept}\", s pošto, ki jo ima samo ta računalnik: {names}"
+msgstr[2] "{n} mape niso več na poštnem strežniku; ostanejo v tem računalniku v \"{kept}\", s pošto, ki jo ima samo ta računalnik: {names}"
+msgstr[3] "{n} map ni več na poštnem strežniku; ostanejo v tem računalniku v \"{kept}\", s pošto, ki jo ima samo ta računalnik: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} mapa je bila odstranjena, ker je poštni strežnik nima več: {names}"
+msgstr[1] "{n} mapi sta bili odstranjeni, ker ju poštni strežnik nima več: {names}"
+msgstr[2] "{n} mape so bile odstranjene, ker jih poštni strežnik nima več: {names}"
+msgstr[3] "{n} map je bilo odstranjenih, ker jih poštni strežnik nima več: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -32577,6 +32657,16 @@ msgstr[1] "{n} pravili, izbrisani tukaj, sta še na strežniku, dokler MailCraft
 msgstr[2] "{n} pravila, izbrisana tukaj, so še na strežniku, dokler MailCraft ne sme spreminjati pravil strežnika (Datoteka › Informacije › Vprašaj znova)."
 msgstr[3] "{n} pravil, izbrisanih tukaj, je še na strežniku, dokler MailCraft ne sme spreminjati pravil strežnika (Datoteka › Informacije › Vprašaj znova)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} pravilo je bilo izklopljeno, ker mape, v katero premika, ni več na poštnem strežniku: {names}"
+msgstr[1] "{n} pravili sta bili izklopljeni, ker map, v katere premikata, ni več na poštnem strežniku: {names}"
+msgstr[2] "{n} pravila so bila izklopljena, ker map, v katere premikajo, ni več na poštnem strežniku: {names}"
+msgstr[3] "{n} pravil je bilo izklopljenih, ker map, v katere premikajo, ni več na poštnem strežniku: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -33160,6 +33250,13 @@ msgstr "−Vrstice"
 #~ msgstr "Koledar „{name}“ je na koledarskem strežniku: ta različica ga bere, vendar mu še ne more pošiljati sprememb."
 
 #, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "skupni nabiralnik se usklajuje kot račun, prek katerega je odprt: spremenite nastavitev tega računa"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Pošlje se, kot je napisano, brez vsega, kar se zažene ali sledi. Slike pridejo s svojega spletnega naslova, programi prejemnikov pa odločijo, ali jih naložijo. Sporočilo, ki ga pišete, pokaže preprostejšo kopijo tega podpisa; če jo tam uredite, se namesto tega pošlje ta kopija."
 

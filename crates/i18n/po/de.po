@@ -2410,6 +2410,12 @@ msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht gelesen
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Bitten Sie darum, benachrichtigt zu werden, sobald die Nachricht das Postfach des Empfängers erreicht. Ein JMAP-Konto fragt das noch nicht an"
 
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Nachfragen, ob Aufgaben, Regeln und Einstellungen mit Outlook abgeglichen werden sollen"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -9198,6 +9204,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Kopie des Gesendeten wird gespeichert"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Abgleich"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "Kept Public key"
 msgstr "Gespeicherter öffentlicher Schlüssel"
@@ -11876,6 +11888,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Für diese Adresse wurde kein Kalender- oder Kontakteserver gefunden. Geben Sie die Adresse des Servers ein."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Unter der für {account} gespeicherten Adresse wurden keine Kalender gefunden. Was zu tun ist, steht unter Datei › Informationen."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Unter dieser Adresse wurden keine Kalender gefunden: Sie ist vielleicht nicht der Ordner der Kalender. „Suchen“ unter „Ändern…“ sucht die richtige. Wenn das nichts findet, leeren Sie die Adresse und versuchen Sie „Suchen“ erneut."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
@@ -12252,6 +12276,12 @@ msgid "No window shows a message file"
 msgstr "In keinem Fenster wird eine Nachrichtendatei angezeigt."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Nein, nicht mehr fragen"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12355,6 +12385,12 @@ msgstr "Normale Wichtigkeit"
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/ribbon.rs
 msgid "Not Junk"
 msgstr "Keine Junk-E-Mail"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Jetzt nicht"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -21615,6 +21651,18 @@ msgstr ""
 msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here: change it on the server."
 msgstr "Das Dokument dieses Termins vom Kalenderserver ist auf diesem Computer nicht gespeichert, daher kann er hier nicht geändert werden: Ändern Sie ihn auf dem Server."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here: delete it on the server."
+msgstr "Das Dokument dieses Termins vom Kalenderserver ist auf diesem Computer nicht gespeichert, daher kann er hier nicht gelöscht werden: Löschen Sie ihn auf dem Server."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Das Dokument dieses Termins auf dem Kalenderserver enthält mehr, als MailCraft davon zeigt (weitere Tage, Personen oder mehr als einen Termin), daher kann er hier weder geändert noch gelöscht werden: Erledigen Sie das auf dem Server."
+
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "This attachment could not be previewed."
@@ -23834,6 +23882,12 @@ msgid "When opened"
 msgstr "Beim Öffnen"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Fehlt der Anmeldung dieses Kontos die Berechtigung, fragt MailCraft danach. Ausschalten, damit nicht mehr gefragt wird; Datei › Informationen › Erneut fragen fragt trotzdem."
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "When you switch:"
@@ -24958,6 +25012,12 @@ msgstr "ein freigegebenes Postfach kann kein anderes öffnen: Geben Sie das Kont
 #: crates/model/src/mailbox_snooze.rs
 msgid "a shared mailbox has no Snoozed folder"
 msgstr "ein freigegebenes Postfach hat keinen Ordner für zurückgestellte Nachrichten"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "Ein freigegebenes Postfach wird wie das Konto mit Outlook abgeglichen, über das es geöffnet wird: Ändern Sie stattdessen die Einstellung „Nachfragen, ob Aufgaben, Regeln und Einstellungen mit Outlook abgeglichen werden sollen“ dieses Kontos"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -30029,6 +30089,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} Ordner"
 msgstr[1] "{n} Ordner"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} Ordner ist nicht mehr auf seinem Mailserver; er wird auf diesem Computer in \"{kept}\" behalten, mit den Nachrichten, die nur dieser Computer hat: {names}"
+msgstr[1] "{n} Ordner sind nicht mehr auf ihrem Mailserver; sie werden auf diesem Computer in \"{kept}\" behalten, mit den Nachrichten, die nur dieser Computer hat: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} Ordner wurde entfernt, weil sein Mailserver ihn nicht mehr hat: {names}"
+msgstr[1] "{n} Ordner wurden entfernt, weil ihr Mailserver sie nicht mehr hat: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -30633,6 +30709,14 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} hier gelöschte Regel ist weiterhin auf dem Server vorhanden, bis MailCraft die Serverregeln ändern darf (Datei › Informationen › Erneut fragen)."
 msgstr[1] "{n} hier gelöschte Regeln sind weiterhin auf dem Server vorhanden, bis MailCraft die Serverregeln ändern darf (Datei › Informationen › Erneut fragen)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} Regel wurde ausgeschaltet, weil der Ordner, in den sie ablegt, nicht mehr auf dem Mailserver ist: {names}"
+msgstr[1] "{n} Regeln wurden ausgeschaltet, weil die Ordner, in die sie ablegen, nicht mehr auf dem Mailserver sind: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 msgid "{n} s"
@@ -31150,6 +31234,14 @@ msgstr "−Zeilen"
 #, fuzzy
 #~ msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 #~ msgstr "Der Kalender \"{name}\" liegt auf einem Kalenderserver: Diese Version liest ihn, kann aber noch keine Änderungen an ihn senden."
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "Ein freigegebenes Postfach wird wie das Konto abgeglichen, über das es geöffnet wird: Ändern Sie dessen Einstellung"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
 
 #~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
 #~ msgstr "Wird unverändert versendet, ohne ausführbare oder nachverfolgende Elemente. Die Bilder werden über ihre Webadresse bereitgestellt und das Empfänger E-Mail-Programm entscheiden, ob die Bilder geladen werden. Beim Verfassen einer Nachricht wird eine vereinfachte Version dieser Signatur angezeigt. Wenn Sie diese dort bearbeiten, wird stattdessen diese Version versendet."

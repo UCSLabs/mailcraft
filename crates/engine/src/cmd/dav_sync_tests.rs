@@ -1099,12 +1099,33 @@ fn an_unsent_appointment_stays_the_owners_when_the_server_is_put_away() {
     assert!(!s.mailbox.event_changes.iter().any(|c| c.event == event));
 }
 
-/// A server event in a writable calendar, read in: the session, the account and the event.
-fn theirs() -> (Session, Id, Id) {
+/// A folder of its own for a session's mailbox file, so that the documents its calendar servers
+/// send are kept (#209 D6): taken away when the test is done with it.
+struct Kept(std::path::PathBuf);
+impl Drop for Kept {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn kept(s: &mut Session) -> Kept {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("mc-dav-kept-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    s.path = Some(dir.join("mailbox.mailcraft"));
+    Kept(dir)
+}
+
+/// A server event in a writable calendar, read in with its document kept: the session, the
+/// account, the event, and the folder that keeps it.
+fn theirs() -> (Session, Id, Id, Kept) {
     let (mut s, id) = session();
+    let folder = kept(&mut s);
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &event("a", 22, "Vom Server"))], true, true, "t1")]);
     let e = s.mailbox.events.values().find(|e| e.title == "Vom Server").unwrap().id;
-    (s, id, e)
+    (s, id, e, folder)
 }
 
 fn deletes(s: &mut Session, id: Id) -> Vec<mailcraft_model::DavDelete> {
@@ -1120,7 +1141,7 @@ fn gone_answer(s: &mut Session, id: Id, outcome: mailcraft_model::DavGone) -> Va
 
 #[test]
 fn deleting_a_servers_event_goes_up_only_while_it_is_as_read_and_a_read_meanwhile_brings_nothing_back() {
-    let (mut s, id, e) = theirs();
+    let (mut s, id, e, _kept) = theirs();
     s.run("calendar.delete", &json!({"id": e})).unwrap();
     assert!(s.mailbox.event(e).is_none());
     let up = deletes(&mut s, id);
@@ -1138,7 +1159,7 @@ fn deleting_a_servers_event_goes_up_only_while_it_is_as_read_and_a_read_meanwhil
 
 #[test]
 fn a_deletion_the_server_kept_is_given_up_and_the_calendar_is_read_whole_again() {
-    let (mut s, id, e) = theirs();
+    let (mut s, id, e, _kept) = theirs();
     s.run("calendar.delete", &json!({"id": e})).unwrap();
     let r = gone_answer(&mut s, id, mailcraft_model::DavGone::Changed);
     assert_eq!(r["kept"], json!(["Vom Server"]));
@@ -1150,7 +1171,9 @@ fn a_deletion_the_server_kept_is_given_up_and_the_calendar_is_read_whole_again()
 
 #[test]
 fn one_day_of_a_series_without_its_document_kept_is_not_deleted_from_here() {
-    let (mut s, id, _) = theirs();
+    let (mut s, id, _, _kept) = theirs();
+    // (No mailbox file: no document is kept.)
+    s.path = None;
     let series = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20261123T100000Z\r\nDTEND:20261123T110000Z\r\nRRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY:Serie\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"8\"", series)], false, true, "t3")]);
     let serie = s.mailbox.events.values().find(|e| e.title == "Serie").unwrap().id;
@@ -1320,6 +1343,7 @@ fn what_mailcraft_knows_of_a_servers_event_changes_from_here_and_the_rest_is_ref
 fn a_batch_deletes_a_calendar_servers_events_as_one_delete_does_and_refuses_a_meeting_among_them() {
     use mailcraft_model::remote::EventChangeKind;
     let (mut s, id) = session();
+    let _kept = kept(&mut s);
     let docs = vec![change("a.ics", "\"1\"", &event("a", 2, "A")), change("b.ics", "\"1\"", &event("b", 3, "B"))];
     apply(&mut s, id, Some(listing()), vec![read(docs, true, true, "t1")]);
     let of = |s: &Session, title: &str| s.mailbox.events.values().find(|e| e.title == title).unwrap().id;
@@ -1451,7 +1475,7 @@ fn what_was_settled_with_the_server_is_not_undone_here_alone() {
         let _ = std::fs::remove_dir_all(dir);
     }
     for outcome in [DavGone::Deleted, DavGone::Changed] {
-        let (mut s, id, e) = theirs();
+        let (mut s, id, e, _kept) = theirs();
         s.run("calendar.delete", &json!({"id": e})).unwrap();
         assert_eq!(deletes(&mut s, id).len(), 1);
         gone_answer(&mut s, id, outcome);
@@ -1476,9 +1500,8 @@ fn an_appointment_taken_back_while_it_was_on_its_way_is_deleted_on_the_server() 
             id,
             vec![mailcraft_model::DavCreated { href: "https://elsewhere.example/x.ics".into(), ..answer(event, "x", DavPut::Created) }],
         );
-        // Deleted, it leaves a deletion for where it would go there (its put may have been made);
-        // undone, nothing.
-        assert_eq!(s.mailbox.event_changes.len(), usize::from(how == "delete"), "{how}");
+        // It leaves a deletion for where it would go there: its put may have been made.
+        assert_eq!(s.mailbox.event_changes.len(), 1, "{how}");
         for _ in 0..2 {
             answered(&mut s, id, vec![answer(event, &up[0].name, DavPut::Created)]);
             assert_eq!(s.mailbox.event_changes.len(), 1, "{how}");
@@ -1523,7 +1546,7 @@ fn a_change_taken_back_while_it_was_on_its_way_is_taken_back_on_the_server() {
 fn a_deletion_undone_while_it_was_on_its_way_loses_nothing() {
     use mailcraft_model::DavGone;
     // An appointment is made anew on the server.
-    let (mut s, id, e) = theirs();
+    let (mut s, id, e, _kept) = theirs();
     s.run("calendar.delete", &json!({"id": e})).unwrap();
     assert_eq!(deletes(&mut s, id).len(), 1);
     assert!(s.undo());
@@ -1535,6 +1558,7 @@ fn a_deletion_undone_while_it_was_on_its_way_loses_nothing() {
     assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Vom Server"), "{up:?}");
     // A series is kept in a calendar on this computer, and that is said.
     let (mut s, id) = session();
+    let _kept = kept(&mut s);
     let series = event("a", 22, "Serie").replace("SUMMARY", "RRULE:FREQ=DAILY;COUNT=5\r\nSUMMARY");
     apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"7\"", &series)], true, true, "t1")]);
     let e = s.mailbox.events.values().next().unwrap().id;
@@ -1657,11 +1681,18 @@ fn a_meeting_never_reaches_a_calendar_server_from_here_and_a_series_does() {
     assert!(up.len() == 2 && up.iter().all(|c| !c.body.contains("ATTENDEE")), "{up:?}");
 }
 
+/// The mailbox saved and opened again: what the session alone remembers of a run is gone.
+fn opened_again(s: &mut Session) {
+    s.mailbox = serde_json::from_str(&serde_json::to_string(&s.mailbox).unwrap()).unwrap();
+    s.dav_sent.clear();
+    s.dav_again.clear();
+    s.forget_history();
+}
+
 /// The answer to a create was lost, and the mailbox was opened again before the retry: what the
-/// first try sent is no longer known, so the next read shows whether the server has the event as
-/// it is here. A change made in between is never taken back without the owner being told.
+/// first try sent is kept with the change that waits, so a change made in between goes up over it.
 #[test]
-fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_the_server() {
+fn a_create_found_there_after_the_mailbox_was_opened_again_keeps_what_was_changed_since() {
     for edited in [true, false] {
         let dir = std::env::temp_dir().join(format!("mc-dav-reopen-{edited}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1673,17 +1704,17 @@ fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_th
         if edited {
             s.run("calendar.edit", &json!({"id": event, "title": "Unterwegs geändert"})).unwrap();
         }
-        // Opened again: what was sent is kept for one run only.
-        s.dav_sent.clear();
-        s.dav_first_sent.clear();
+        opened_again(&mut s);
         let again = creates(&mut s, id);
         assert_eq!(again[0].name, up[0].name);
         answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Exists)]);
         let name = format!("{}.ics", up[0].name);
         let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
-        assert_eq!(said["kept"].to_string().contains("Unterwegs geändert"), edited, "edited={edited}: told: {said}");
-        assert_eq!(titles(&s), ["Zahnarzt"], "edited={edited}: the server's version");
-        assert!(updates(&mut s, id).is_empty(), "edited={edited}: nothing is left to send");
+        assert_eq!(said["kept"], json!([]), "edited={edited}: {said}");
+        assert_eq!(titles(&s), [if edited { "Unterwegs geändert" } else { "Zahnarzt" }], "edited={edited}");
+        let up = updates(&mut s, id);
+        assert_eq!(up.len(), usize::from(edited), "edited={edited}");
+        assert!(up.iter().all(|u| u.etag == "\"e2\"" && u.body.contains("SUMMARY:Unterwegs geändert")), "{up:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -1692,7 +1723,7 @@ fn a_create_found_there_after_the_mailbox_was_opened_again_is_checked_against_th
 #[test]
 fn switched_off_nothing_is_made_changed_or_deleted_for_a_calendar_server() {
     let (mut s, id, cal, _) = made();
-    let (mut t, tid, e) = theirs();
+    let (mut t, tid, e, _kept) = theirs();
     s.dav_enabled = false;
     t.dav_enabled = false;
     let before = s.mailbox.event_changes.len();
@@ -1708,10 +1739,10 @@ fn switched_off_nothing_is_made_changed_or_deleted_for_a_calendar_server() {
     assert_eq!(s.mailbox.event_changes.len(), before);
 }
 
-/// A server's event whose document isn't kept here can't be changed from here (#209 D6): without
-/// a mailbox file, or once the document is let go of. With it, it can.
+/// A server's event whose document isn't kept here can't be changed or deleted from here (#209
+/// D6): without a mailbox file, or once the document is let go of. With it, it can.
 #[test]
-fn a_servers_event_without_its_document_kept_is_not_changed_from_here() {
+fn a_servers_event_without_its_document_kept_is_not_changed_or_deleted_from_here() {
     let (mut s, id, e, dir) = theirs_kept("no-doc");
     let href = format!("{COLLECTION}a.ics");
     let file = s.path.clone().unwrap();
@@ -1722,9 +1753,12 @@ fn a_servers_event_without_its_document_kept_is_not_changed_from_here() {
     crate::dav_raw::drop_one(&file, id, &href);
     assert!(s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).is_err());
     assert!(s.mailbox.event_changes.is_empty() && titles(&s) == ["Vom Server"]);
-    // Deleting needs no document.
-    s.run("calendar.delete", &json!({"id": e})).unwrap();
-    assert_eq!(s.mailbox.event_changes.len(), 1);
+    // Nor deleted: only its document tells whether it holds more than MailCraft shows.
+    let refused = s.run("calendar.delete", &json!({"id": e})).unwrap_err().to_string();
+    assert!(refused.contains("can't be deleted from here"), "{refused}");
+    let refused = s.run("calendar.delete", &json!({"items": [{"id": e}]})).unwrap_err().to_string();
+    assert!(refused.contains("can't be deleted from here"), "{refused}");
+    assert!(s.mailbox.event_changes.is_empty() && titles(&s) == ["Vom Server"]);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1836,6 +1870,16 @@ fn what_was_sent_moves_with_the_events_when_the_zone_changes() {
     assert!(s.settle_zone());
     let now = s.mailbox.event(event).unwrap().clone();
     assert_eq!((s.dav_sent[&event].start, s.dav_sent[&event].end), (now.start, now.end));
+    let tried = |s: &Session| s.mailbox.event_changes[0].tried.iter().map(|e| (e.start, e.end)).collect::<Vec<_>>();
+    assert_eq!(tried(&s), [(now.start, now.end)]);
+    // An edit made before the clock moved is undone after it: what went stays at its moment.
+    s.run("calendar.edit", &json!({"id": event, "title": "Anders"})).unwrap();
+    s.clock.zone = Some(mailcraft_time::Zone::named("Europe/Berlin").unwrap());
+    assert!(s.settle_zone() && s.undo());
+    s.settle_zone();
+    let now = s.mailbox.event(event).unwrap().clone();
+    assert_eq!(now.title, "Zahnarzt");
+    assert_eq!(tried(&s), [(now.start, now.end)]);
 }
 
 /// A calendar the server stops listing stays while an appointment made in it waits to be sent,
@@ -1925,3 +1969,717 @@ fn an_appointment_changed_after_a_lost_answer_and_deleted_is_deleted_as_it_went(
 
 #[path = "dav_series_tests.rs"]
 mod series;
+
+/// A calendar server's document that holds more than MailCraft shows of it (#209 D6): days of its
+/// own, a rule MailCraft doesn't read, a day of a series alone, people named only by `urn:uuid:`,
+/// or a second appointment. What is read of it may look like one appointment, but changing or
+/// deleting it from here would lose the rest on the server: refused, alone or in a batch, and a
+/// category renamed is renamed here only. The answer comes from the document, not the event.
+#[test]
+fn a_document_holding_more_than_mailcraft_shows_is_neither_changed_nor_deleted_from_here() {
+    let doc = |extra: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261122T100000Z\r\nDTEND:20261122T110000Z\r\nSUMMARY:Mehr\r\nCATEGORIES:Rot\r\n{extra}END:VEVENT\r\nEND:VCALENDAR\r\n"
+        )
+    };
+    let second = "BEGIN:VEVENT\r\nUID:y\r\nDTSTART:20261123T100000Z\r\nDTEND:20261123T110000Z\r\nSUMMARY:Zweites\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    let cases = [
+        ("days of its own", doc("RDATE:20261124T100000Z\r\n")),
+        ("a rule not read", doc("RRULE:FREQ=HOURLY;COUNT=3\r\n")),
+        ("a day alone", doc("RECURRENCE-ID:20261122T100000Z\r\n")),
+        ("people by urn:uuid", doc("ORGANIZER:urn:uuid:77aa0000\r\nATTENDEE:urn:uuid:5f0c0000\r\n")),
+        ("two appointments", doc("").replace("END:VCALENDAR", second)),
+    ];
+    for (what, raw) in cases {
+        let (mut s, id) = session();
+        let _kept = kept(&mut s);
+        apply(&mut s, id, Some(listing()), vec![read(vec![change("x.ics", "\"1\"", &raw)], true, true, "t1")]);
+        let e = s.mailbox.events.values().find(|e| e.title == "Mehr").unwrap_or_else(|| panic!("{what}: read")).id;
+        let before = s.mailbox.event(e).unwrap().clone();
+        let holds_more = |r: Result<Value, crate::CmdError>| r.is_err_and(|e| e.to_string().contains("holds more than MailCraft shows"));
+        assert!(holds_more(s.run("calendar.edit", &json!({"id": e, "title": "Meins"}))), "{what}: changed");
+        assert!(holds_more(s.run("calendar.delete", &json!({"id": e}))), "{what}: deleted");
+        assert!(holds_more(s.run("calendar.delete", &json!({"items": [{"id": e}]}))), "{what}: deleted in a batch");
+        s.run("category.set", &json!({"name": "Rot", "color": "#CC3333"})).unwrap();
+        s.run("category.rename", &json!({"from": "Rot", "to": "Blau"})).unwrap();
+        assert_eq!(s.mailbox.event(e).unwrap().categories, ["Blau"], "{what}");
+        assert!(s.mailbox.event_changes.is_empty(), "{what}: nothing goes up");
+        assert_eq!(s.mailbox.event(e).unwrap().title, before.title, "{what}");
+    }
+}
+
+// ----- Writes whose answer was lost (#209 D6) -----
+
+/// A change the server took, its answer lost, and a second one made since: the second goes up over
+/// the first, whether the read shows the server's version before the next put or the put finds it
+/// changed, and whether the program was closed in between. Nothing of it reads as a conflict.
+#[test]
+fn a_change_made_after_a_lost_answer_goes_up_over_what_the_server_took() {
+    use mailcraft_model::DavPutOver;
+    for (read_first, reopened) in [(true, false), (true, true), (false, false), (false, true)] {
+        let case = format!("lost-{read_first}-{reopened}");
+        let (mut s, id, e, dir) = theirs_kept(&case);
+        s.run("calendar.edit", &json!({"id": e, "title": "Erste"})).unwrap();
+        let sent = updates(&mut s, id);
+        update_answer(&mut s, id, DavPutOver::NotNow);
+        s.run("calendar.edit", &json!({"id": e, "title": "Zweite"})).unwrap();
+        if reopened {
+            opened_again(&mut s);
+        }
+        if !read_first {
+            // The put finds another ETag: that may be the first change, so it is not given up.
+            assert_eq!(updates(&mut s, id)[0].etag, "\"7\"", "{case}");
+            let said = update_answer(&mut s, id, DavPutOver::Conflict);
+            assert_eq!(said["kept"], json!([]), "{case}");
+            let state = &s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0];
+            assert_eq!(state.sync_token, "", "{case}: read whole next");
+            assert!(updates(&mut s, id).is_empty(), "{case}: waits for that read");
+        }
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], true, true, "t2")]);
+        assert_eq!(said["kept"], json!([]), "{case}");
+        assert_eq!(titles(&s), ["Zweite"], "{case}");
+        let up = updates(&mut s, id);
+        assert!(up.len() == 1 && up[0].etag == "\"8\"" && up[0].body.contains("SUMMARY:Zweite"), "{case}: {up:?}");
+        // Taken this time: nothing is left to go.
+        update_answer(&mut s, id, DavPutOver::Done);
+        assert!(s.mailbox.event_changes.is_empty(), "{case}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Several tries, each changed since and none answered: the server took one of them, whichever.
+#[test]
+fn whichever_of_several_unanswered_tries_the_server_took_is_known_again() {
+    for taken in 0..3 {
+        let (mut s, id, e, dir) = theirs_kept(&format!("tries-{taken}"));
+        let mut bodies = Vec::new();
+        for title in ["Eins", "Zwei", "Drei"] {
+            s.run("calendar.edit", &json!({"id": e, "title": title})).unwrap();
+            bodies.push(updates(&mut s, id)[0].body.clone());
+            // (The same try again is kept once.)
+            updates(&mut s, id);
+            update_answer(&mut s, id, mailcraft_model::DavPutOver::NotNow);
+        }
+        assert_eq!(s.mailbox.event_changes[0].tried.len(), 3);
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &bodies[taken])], false, true, "t2")]);
+        assert_eq!((said["kept"].clone(), titles(&s)), (json!([]), vec!["Drei".to_string()]), "taken={taken}");
+        let up = updates(&mut s, id);
+        assert_eq!(up.len(), usize::from(taken < 2), "taken={taken}: {up:?}");
+        assert!(up.iter().all(|u| u.etag == "\"8\"" && u.body.contains("SUMMARY:Drei")), "taken={taken}: {up:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// What was tried is kept within bounds, however often it is changed and sent without an answer.
+#[test]
+fn unanswered_tries_are_kept_within_bounds() {
+    let (mut s, id, e, dir) = theirs_kept("bounds");
+    for n in 0..20 {
+        s.run("calendar.edit", &json!({"id": e, "title": format!("Nr. {n}")})).unwrap();
+        updates(&mut s, id);
+    }
+    let tried: Vec<&str> = s.mailbox.event_changes[0].tried.iter().map(|e| e.title.as_str()).collect();
+    assert_eq!((tried.len(), tried.last()), (mailcraft_model::remote::MAX_TRIED, Some(&"Nr. 19")));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// After a lost answer, a change really made elsewhere still wins, and the owner is told; and a
+/// server whose ETag never matches is not asked for good.
+#[test]
+fn after_a_lost_answer_a_change_made_elsewhere_still_wins_and_nothing_is_tried_for_good() {
+    use mailcraft_model::DavPutOver;
+    let (mut s, id, e, dir) = theirs_kept("elsewhere");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    updates(&mut s, id);
+    updates(&mut s, id);
+    update_answer(&mut s, id, DavPutOver::Conflict);
+    let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &event("a", 22, "Am Telefon"))], true, true, "t2")]);
+    assert_eq!(said["kept"], json!(["Vom Server"]), "told");
+    assert!(titles(&s) == ["Am Telefon"] && s.mailbox.event_changes.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+    // The read shows what the change was made on, as before: tried once more, then given up.
+    let (mut s, id, e, dir) = theirs_kept("never-matches");
+    let doc = crate::dav_raw::read(s.path.as_deref().unwrap(), id, &format!("{COLLECTION}a.ics")).unwrap();
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    updates(&mut s, id);
+    updates(&mut s, id);
+    update_answer(&mut s, id, DavPutOver::Conflict);
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"7\"", &doc)], true, true, "t2")]);
+    assert_eq!(updates(&mut s, id).len(), 1);
+    let said = update_answer(&mut s, id, DavPutOver::Conflict);
+    assert!(said["kept"] == json!(["Vom Server"]) && s.mailbox.event_changes.is_empty(), "{said}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A change whose answer was lost and that is taken back here, by Undo or by hand: it is taken
+/// back on the server too, never brought back by the next read.
+#[test]
+fn a_change_taken_back_after_a_lost_answer_is_taken_back_on_the_server() {
+    use mailcraft_model::DavPutOver;
+    for (how, taken) in [("undo", true), ("undo", false), ("by hand", true), ("by hand", false)] {
+        let (mut s, id, e, dir) = theirs_kept(&format!("lost-back-{}-{taken}", how.len()));
+        s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+        let sent = updates(&mut s, id);
+        update_answer(&mut s, id, DavPutOver::NotNow);
+        if how == "undo" {
+            assert!(s.undo());
+        } else {
+            s.run("calendar.edit", &json!({"id": e, "title": "Vom Server"})).unwrap();
+        }
+        assert_eq!(titles(&s), ["Vom Server"]);
+        if taken {
+            let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], false, true, "t2")]);
+            assert_eq!((said["kept"].clone(), titles(&s)), (json!([]), vec!["Vom Server".to_string()]), "{how}");
+            let up = updates(&mut s, id);
+            assert!(up.len() == 1 && up[0].etag == "\"8\"" && up[0].body.contains("SUMMARY:Vom Server"), "{how}: {up:?}");
+        } else {
+            // Never taken: the server has what is here, and the put says so.
+            assert_eq!(updates(&mut s, id)[0].etag, "\"7\"", "{how}");
+        }
+        update_answer(&mut s, id, DavPutOver::Done);
+        assert!(s.mailbox.event_changes.is_empty() && titles(&s) == ["Vom Server"], "{how} {taken}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// An undone change that is done again after its lost answer is known on the server as it went.
+#[test]
+fn a_change_undone_and_done_again_after_a_lost_answer_is_settled_by_the_read() {
+    let (mut s, id, e, dir) = theirs_kept("redo");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    let sent = updates(&mut s, id);
+    assert!(s.undo() && s.redo());
+    assert_eq!(s.mailbox.event_changes.iter().map(|c| c.tried.len()).collect::<Vec<_>>(), [1]);
+    let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], false, true, "t2")]);
+    assert_eq!((said["kept"].clone(), titles(&s)), (json!([]), vec!["Meins".to_string()]));
+    assert!(s.mailbox.event_changes.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An appointment whose making is undone after a lost answer is deleted on the server, not brought
+/// back by the next read; done again, it is the one the server has.
+#[test]
+fn an_appointment_undone_after_a_lost_answer_does_not_come_back() {
+    use mailcraft_model::DavPut;
+    for redone in [false, true] {
+        let (mut s, id, _, event) = made();
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, DavPut::NotNow)]);
+        assert!(s.undo());
+        assert!(titles(&s).is_empty());
+        if redone {
+            assert!(s.redo());
+        }
+        let name = format!("{}.ics", up[0].name);
+        let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], true, true, "t2")]);
+        assert_eq!(said["kept"], json!([]), "redone={redone}");
+        if redone {
+            assert_eq!(titles(&s), ["Zahnarzt"], "once");
+            assert!(creates(&mut s, id).is_empty() && s.mailbox.event_changes.is_empty());
+        } else {
+            assert!(titles(&s).is_empty(), "it doesn't come back");
+            let gone = deletes(&mut s, id);
+            assert_eq!((gone.len(), gone.first().map(|d| d.etag.as_str())), (1, Some("\"e2\"")));
+        }
+    }
+}
+
+/// The read brings an appointment made here before its lost answer is asked for again: it is the
+/// same one, and what was changed since goes up over it.
+#[test]
+fn an_appointment_the_read_brings_before_the_retry_is_not_there_twice_and_keeps_its_change() {
+    for reopened in [false, true] {
+        let (mut s, id, _, event) = made();
+        let _kept = kept(&mut s);
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+        s.run("calendar.edit", &json!({"id": event, "title": "Zahnarzt, verschoben"})).unwrap();
+        if reopened {
+            opened_again(&mut s);
+        }
+        let name = format!("{}.ics", up[0].name);
+        let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
+        assert_eq!((said["kept"].clone(), titles(&s)), (json!([]), vec!["Zahnarzt, verschoben".to_string()]), "reopened={reopened}");
+        assert!(creates(&mut s, id).is_empty(), "reopened={reopened}");
+        let changes = updates(&mut s, id);
+        assert!(changes.len() == 1 && changes[0].etag == "\"e2\"" && changes[0].body.contains("verschoben"), "reopened={reopened}: {changes:?}");
+    }
+}
+
+/// Deleted after a change whose answer was lost: the deletion goes over what the server took.
+#[test]
+fn an_appointment_deleted_after_a_changes_lost_answer_is_deleted_on_the_server() {
+    use mailcraft_model::{DavGone, DavPutOver};
+    let (mut s, id, e, dir) = theirs_kept("lost-deleted");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    let sent = updates(&mut s, id);
+    update_answer(&mut s, id, DavPutOver::NotNow);
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert_eq!(deletes(&mut s, id)[0].etag, "\"7\"");
+    let said = gone_answer(&mut s, id, DavGone::Changed);
+    assert_eq!(said["kept"], json!([]));
+    assert!(deletes(&mut s, id).is_empty(), "waits for the read");
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], true, true, "t2")]);
+    assert!(titles(&s).is_empty(), "it doesn't come back");
+    assert_eq!(deletes(&mut s, id)[0].etag, "\"8\"");
+    // The server changed it since all the same: given up, the owner told.
+    let said = gone_answer(&mut s, id, DavGone::Changed);
+    assert_eq!(said["kept"].as_array().map(Vec::len), Some(1), "{said}");
+    assert!(s.mailbox.event_changes.is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A deletion the server made, its answer lost, and undone here: the appointment is made anew
+/// there, never taken away by the read that finds it gone; a deletion it never made leaves it.
+#[test]
+fn a_deletion_undone_after_a_lost_answer_loses_nothing() {
+    use mailcraft_model::{DavGone, DavPutOver};
+    for (there, listed) in [("gone", true), ("gone", false), ("kept", false)] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        assert_eq!(deletes(&mut s, id).len(), 1);
+        gone_answer(&mut s, id, DavGone::NotNow);
+        assert!(s.undo());
+        assert_eq!(titles(&s), ["Vom Server"]);
+        assert_eq!(updates(&mut s, id)[0].etag, "\"7\"", "{there}: asked whether it is there still");
+        if there == "kept" {
+            update_answer(&mut s, id, DavPutOver::Done);
+            assert!(s.mailbox.event_changes.is_empty());
+        } else {
+            update_answer(&mut s, id, DavPutOver::Conflict);
+            let word = if listed { read(vec![], true, true, "t2") } else { read(vec![gone("a.ics")], false, true, "t2") };
+            let said = apply(&mut s, id, None, vec![word]);
+            assert_eq!(said["kept"], json!([]), "listed={listed}");
+            let up = creates(&mut s, id);
+            assert!(up.len() == 1 && up[0].body.contains("SUMMARY:Vom Server"), "listed={listed}: {up:?}");
+        }
+        assert_eq!(titles(&s), ["Vom Server"], "{there} listed={listed}");
+    }
+}
+
+/// A deletion the server made, its answer lost: asked again, a server may say the resource is not
+/// as it was (412) rather than gone. The read shows it is gone, and nothing is told as kept.
+#[test]
+fn a_deletion_asked_again_after_a_lost_answer_is_done_once_the_read_says_it_is_gone() {
+    use mailcraft_model::DavGone;
+    let (mut s, id, e, _kept) = theirs();
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    deletes(&mut s, id);
+    gone_answer(&mut s, id, DavGone::NotNow);
+    opened_again(&mut s);
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    let said = gone_answer(&mut s, id, DavGone::Changed);
+    assert_eq!(said["kept"], json!([]));
+    apply(&mut s, id, None, vec![read(vec![], true, true, "t2")]);
+    assert!(titles(&s).is_empty() && s.mailbox.event_changes.is_empty());
+}
+
+/// What goes is saved with the mailbox before its answer comes, or a program closed meanwhile
+/// would not know of it; asked again as it went, there is nothing new to save.
+#[test]
+fn what_goes_to_the_server_is_to_be_saved() {
+    for what in ["change", "deletion"] {
+        let (mut s, id, e, dir) = theirs_kept(&format!("saved-{what}"));
+        if what == "change" {
+            s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+        } else {
+            s.run("calendar.delete", &json!({"id": e})).unwrap();
+        }
+        for first in [true, false] {
+            s.dirty = false;
+            updates(&mut s, id);
+            assert_eq!(s.dirty, first, "{what}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Once the read has shown that the server took a change whose answer was lost, undoing it here
+/// alone would only be reversed by the next read: the history goes, as it does with an answer.
+#[test]
+fn a_change_the_read_shows_the_server_took_is_settled_with_it() {
+    let (mut s, id, e, dir) = theirs_kept("settled-by-read");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    let sent = updates(&mut s, id);
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::NotNow);
+    assert!(s.can_undo());
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], false, true, "t2")]);
+    assert!(s.mailbox.event_changes.is_empty() && !s.can_undo());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An edit of an appointment not known to be on the server, undone after it went up with the
+/// edit: the read brings that version, which is the same appointment, and it is taken back there.
+#[test]
+fn an_edit_undone_after_the_appointment_went_up_with_it_is_taken_back_there() {
+    let (mut s, id, _, event) = made();
+    let _kept = kept(&mut s);
+    s.run("calendar.edit", &json!({"id": event, "title": "Anders"})).unwrap();
+    let up = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+    assert!(s.undo());
+    let name = format!("{}.ics", up[0].name);
+    apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
+    assert_eq!(titles(&s), ["Zahnarzt"], "once, as it is here");
+    let changes = updates(&mut s, id);
+    assert!(changes.len() == 1 && changes[0].body.contains("SUMMARY:Zahnarzt"), "{changes:?}");
+}
+
+/// A change waiting for the read that settles it, undone meanwhile: the event isn't named by its
+/// old ETag again, or a server that still has that one would never bring it.
+#[test]
+fn an_undo_does_not_bring_back_an_etag_the_server_said_is_not_its_own() {
+    let (mut s, id, e, dir) = theirs_kept("undo-etag");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    updates(&mut s, id);
+    updates(&mut s, id);
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::Conflict);
+    assert!(s.undo());
+    assert_eq!((titles(&s), s.mailbox.event(e).unwrap().origin.change_key.as_str()), (vec!["Vom Server".to_string()], ""));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A deletion done again (Redo) after a change went up without an answer goes over that change.
+#[test]
+fn a_deletion_done_again_after_a_changes_lost_answer_goes_over_it() {
+    use mailcraft_model::{DavGone, DavPutOver};
+    let (mut s, id, e, dir) = theirs_kept("redo-delete");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert!(s.undo());
+    let sent = updates(&mut s, id);
+    update_answer(&mut s, id, DavPutOver::NotNow);
+    assert!(s.redo() && titles(&s).is_empty());
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    let said = gone_answer(&mut s, id, DavGone::Changed);
+    assert_eq!(said["kept"], json!([]));
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &sent[0].body)], true, true, "t2")]);
+    assert!(titles(&s).is_empty());
+    assert_eq!(deletes(&mut s, id)[0].etag, "\"8\"");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Sent twice, changed in between, neither answered, then deleted: whichever the server made, the
+/// deletion goes over it.
+#[test]
+fn an_appointment_deleted_after_two_unanswered_puts_is_deleted_whichever_was_made() {
+    for taken in 0..2 {
+        let (mut s, id, _, event) = made();
+        let mut up = creates(&mut s, id);
+        s.run("calendar.edit", &json!({"id": event, "title": "Anders"})).unwrap();
+        up.extend(creates(&mut s, id));
+        s.run("calendar.delete", &json!({"id": event})).unwrap();
+        let name = format!("{}.ics", up[0].name);
+        let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[taken].body)], true, true, "t2")]);
+        assert!(titles(&s).is_empty() && said["kept"] == json!([]), "taken={taken}: {said}");
+        assert_eq!(deletes(&mut s, id).len(), 1, "taken={taken}");
+    }
+}
+
+/// Deleted, undone and deleted again while no answer came: the server may have deleted it the
+/// first time, so a 412 waits for the read, and nothing is told as kept.
+#[test]
+fn a_deletion_made_again_after_an_undone_one_is_known_to_have_been_asked() {
+    use mailcraft_model::DavGone;
+    let (mut s, id, e, _kept) = theirs();
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    deletes(&mut s, id);
+    gone_answer(&mut s, id, DavGone::NotNow);
+    assert!(s.undo());
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    assert_eq!(gone_answer(&mut s, id, DavGone::Changed)["kept"], json!([]));
+    apply(&mut s, id, None, vec![read(vec![], true, true, "t2")]);
+    assert!(titles(&s).is_empty() && s.mailbox.event_changes.is_empty());
+}
+
+/// A deletion the read shows as done is settled with the server as one it answers is: undoing it
+/// here alone would only bring the appointment back until the next read takes it away.
+#[test]
+fn a_deletion_the_read_shows_as_done_is_not_undone_here_alone() {
+    for listed in [true, false] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        deletes(&mut s, id);
+        gone_answer(&mut s, id, mailcraft_model::DavGone::NotNow);
+        assert!(s.can_undo());
+        let word = if listed { read(vec![], true, true, "t2") } else { read(vec![gone("a.ics")], false, true, "t2") };
+        apply(&mut s, id, None, vec![word]);
+        assert!(s.mailbox.event_changes.is_empty() && !s.can_undo(), "listed={listed}");
+    }
+}
+
+/// The document of an appointment whose deletion waits stays, though no event names it: undone,
+/// the appointment is put again into it, not given up as one the server kept.
+#[test]
+fn the_document_of_a_waiting_deletion_stays_for_its_undo() {
+    let (mut s, id, e, dir) = theirs_kept("swept");
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    deletes(&mut s, id);
+    gone_answer(&mut s, id, mailcraft_model::DavGone::NotNow);
+    apply(&mut s, id, Some(listing()), vec![]);
+    assert!(crate::dav_raw::has(s.path.as_deref().unwrap(), id, &format!("{COLLECTION}a.ics")));
+    assert!(s.undo());
+    let said = apply(&mut s, id, None, vec![]);
+    assert_eq!(said["kept"], json!([]));
+    assert_eq!(updates(&mut s, id).len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// An undo that brings back an appointment yet to be made keeps what it went up as before, also
+/// when the deletion undone had been settled against it already.
+#[test]
+fn an_undo_keeps_what_an_appointment_went_up_as_before_its_deletion() {
+    use mailcraft_model::{DavGone, DavPut};
+    let (mut s, id, _, event) = made();
+    let _kept = kept(&mut s);
+    let up = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &up[0].name, DavPut::NotNow)]);
+    s.run("calendar.edit", &json!({"id": event, "title": "Anders"})).unwrap();
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    let name = format!("{}.ics", up[0].name);
+    let there = || read(vec![change(&name, "\"e2\"", &up[0].body)], true, true, "t2");
+    apply(&mut s, id, None, vec![there()]);
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    let answer_lost = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        deleted: vec![mailcraft_model::DavDeleted { href: format!("{COLLECTION}{name}"), outcome: DavGone::NotNow }],
+        ..Default::default()
+    };
+    s.run("sync.applyDav", &json!({"result": answer_lost})).unwrap();
+    assert!(s.undo());
+    let again = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &again[0].name, DavPut::Exists)]);
+    let said = apply(&mut s, id, None, vec![there()]);
+    assert_eq!((said["kept"].clone(), titles(&s)), (json!([]), vec!["Anders".to_string()]));
+    assert!(updates(&mut s, id)[0].body.contains("SUMMARY:Anders"));
+}
+
+/// On a server that gives no ETag, an appointment found there after a lost answer is settled by
+/// what the read shows: nothing waits for an ETag that never comes.
+#[test]
+fn without_etags_an_appointment_found_there_as_it_is_here_is_settled() {
+    let (mut s, id, _, event) = made();
+    let up = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+    let name = format!("{}.ics", up[0].name);
+    apply(&mut s, id, None, vec![read(vec![change(&name, "", &up[0].body)], true, true, "t2")]);
+    assert!(s.mailbox.event_changes.is_empty() && titles(&s) == ["Zahnarzt"]);
+    // So what changes there comes down.
+    let theirs = up[0].body.replace("SUMMARY:Zahnarzt", "SUMMARY:Am Telefon");
+    apply(&mut s, id, None, vec![read(vec![change(&name, "", &theirs)], true, true, "t3")]);
+    assert_eq!(titles(&s), ["Am Telefon"]);
+}
+
+/// A deletion that takes a new ETag takes the document that came with it: undone, the appointment
+/// goes into that one, and what another program wrote there since stays. One that holds more than
+/// MailCraft shows by now is not deleted unseen.
+#[test]
+fn a_deletion_settled_by_a_read_keeps_the_document_that_came() {
+    use mailcraft_model::DavGone;
+    for (added, deleted) in [("URL:https://example.org/plan", true), ("RDATE:20261129T100000Z", false)] {
+        let (mut s, id, e, dir) = theirs_kept(&format!("newer-doc-{deleted}"));
+        let doc = crate::dav_raw::read(s.path.as_deref().unwrap(), id, &format!("{COLLECTION}a.ics")).unwrap();
+        s.run("calendar.delete", &json!({"id": e})).unwrap();
+        deletes(&mut s, id);
+        deletes(&mut s, id);
+        gone_answer(&mut s, id, DavGone::Changed);
+        let newer = doc.replace("SUMMARY", &format!("{added}\r\nSUMMARY"));
+        let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &newer)], true, true, "t2")]);
+        assert_eq!(said["kept"] == json!([]), deleted, "{added}: {said}");
+        assert_eq!(deletes(&mut s, id).len(), usize::from(deleted), "{added}");
+        if deleted {
+            gone_answer(&mut s, id, DavGone::NotNow);
+            assert!(s.undo());
+            let up = updates(&mut s, id);
+            assert!(up.len() == 1 && up[0].etag == "\"8\"" && up[0].body.contains(added), "{up:?}");
+        } else {
+            assert!(titles(&s).contains(&"Vom Server".to_string()), "{added}: it comes back");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Refused when it is asked again, though the server made it at the first try: the read of the
+/// same run brings it, so it is that one, not a second one kept on this computer.
+#[test]
+fn an_appointment_refused_at_the_retry_but_made_before_is_not_there_twice() {
+    use mailcraft_model::DavPut;
+    let (mut s, id, _, event) = made();
+    let up = creates(&mut s, id);
+    answered(&mut s, id, vec![answer(event, &up[0].name, DavPut::NotNow)]);
+    creates(&mut s, id);
+    let name = format!("{}.ics", up[0].name);
+    let download = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        created: vec![answer(event, &up[0].name, DavPut::Refused)],
+        collections: vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")],
+        ..Default::default()
+    };
+    let said = s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    assert_eq!((said["refused"].clone(), titles(&s)), (json!([]), vec!["Zahnarzt".to_string()]));
+    assert!(s.mailbox.event_changes.is_empty());
+}
+
+// ----- Changes that can't be written, alarms, and texts as they come back (#209 D6) -----
+
+/// A document that begins with a byte order mark takes a change as any other does; one that
+/// becomes a document of two appointments while a change waits can't, so the change is given up
+/// and the owner told, not skipped for good. (The second appointment is one of its own, not a
+/// day of the first.)
+#[test]
+fn a_change_goes_into_a_marked_document_and_is_given_up_for_one_that_can_not_take_it() {
+    let (mut s, id, e, dir) = theirs_kept("mark");
+    let marked = format!("\u{feff}{}", event("a", 22, "Mit Marke"));
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &marked)], false, true, "t2")]);
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    assert!(updates(&mut s, id)[0].body.contains("SUMMARY:Meins"));
+    let two = event("a", 22, "Am Telefon")
+        .replace("END:VCALENDAR", "BEGIN:VEVENT\r\nUID:z\r\nDTSTART:20261128T100000Z\r\nSUMMARY:Zweiter\r\nEND:VEVENT\r\nEND:VCALENDAR");
+    // (Given up by the read that brings it: what waits is looked at after the reads.)
+    let said = apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &two)], false, true, "t3")]);
+    assert_eq!(said["kept"], json!(["Mit Marke"]), "told");
+    assert!(s.mailbox.event_changes.is_empty());
+    let state = &s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0];
+    assert_eq!(state.sync_token, "", "read whole next");
+    assert!(s.mailbox.events.values().all(|e| e.origin.series.is_empty()), "no day of a series");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A moved appointment goes off at the time it says here: a reminder the server's document gives
+/// as a moment is moved along, and every other alarm of that kind as far as the appointment.
+#[test]
+fn a_moved_appointment_takes_its_alarms_along() {
+    let (mut s, id, e, dir) = theirs_kept("alarms");
+    let alarm = |at: &str| format!("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:x\r\nTRIGGER;VALUE=DATE-TIME:{at}\r\nEND:VALARM\r\n");
+    let doc = event("a", 22, "Zug").replace("END:VEVENT", &format!("{}{}END:VEVENT", alarm("20261122T093000Z"), alarm("20261121T180000Z")));
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &doc)], false, true, "t2")]);
+    assert_eq!(s.mailbox.event(e).unwrap().reminder_minutes, Some(30));
+    s.run("calendar.move", &json!({"id": e, "start": "2026-11-23T12:00"})).unwrap();
+    let body = updates(&mut s, id)[0].body.clone();
+    assert!(body.contains("TRIGGER:-PT30M") && body.contains("20261122T200000Z") && !body.contains("20261121T180000Z"), "{body}");
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::Done);
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"9\"", &body)], false, true, "t3")]);
+    assert_eq!(s.mailbox.event(e).unwrap().reminder_minutes, Some(30), "as it said here");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// What is cut away of a text on its way in (two spaces in a title, a joiner in a note) makes no
+/// conflict: an appointment made with it, changed or deleted before the first read, is the one
+/// the server has.
+#[test]
+fn texts_that_come_back_tidied_are_no_conflict() {
+    for what in ["change", "deletion", "nothing"] {
+        let (mut s, id) = session();
+        let _kept = kept(&mut s);
+        apply(&mut s, id, Some(listing()), vec![read(vec![], true, true, "t1")]);
+        let cal = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
+        let new = json!({"title": "Zahnarzt", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal});
+        let event = s.run("calendar.new", &new).unwrap()["id"].as_u64().unwrap();
+        {
+            let e = s.mailbox.event_mut(event).unwrap();
+            (e.title, e.description) = ("Zahnarzt  mit  Kind".into(), "Familie 👨\u{200d}👩\u{200d}👧".into());
+        }
+        let up = creates(&mut s, id);
+        answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Created)]);
+        match what {
+            "change" => drop(s.run("calendar.edit", &json!({"id": event, "location": "Raum 2"})).unwrap()),
+            "deletion" => drop(s.run("calendar.delete", &json!({"id": event})).unwrap()),
+            _ => {}
+        }
+        let name = format!("{}.ics", up[0].name);
+        let said = apply(&mut s, id, None, vec![read(vec![change(&name, "\"e2\"", &up[0].body)], false, true, "t2")]);
+        assert_eq!(said["kept"], json!([]), "{what}");
+        assert_eq!(updates(&mut s, id).iter().filter(|u| u.body.contains("LOCATION:Raum 2")).count(), usize::from(what == "change"), "{what}");
+        assert_eq!(deletes(&mut s, id).len(), usize::from(what == "deletion"), "{what}");
+    }
+}
+
+/// A calendar that is gone from the server takes along what waited for a read of it: nothing
+/// waits for good, and the owner is told of a change that got lost.
+#[test]
+fn what_waits_for_a_read_of_a_calendar_that_is_gone_ends_with_it() {
+    for what in ["calendar.edit", "calendar.delete"] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run(what, &json!({"id": e, "title": "Meins"})).unwrap();
+        for outcome in [mailcraft_model::DavPutOver::NotNow, mailcraft_model::DavPutOver::Conflict] {
+            updates(&mut s, id);
+            update_answer(&mut s, id, outcome);
+        }
+        assert_eq!(s.mailbox.event_changes.len(), 1, "{what}: waits for the read");
+        let none = DavListing { calendars: vec![], ..listing() };
+        let said = apply(&mut s, id, Some(none), vec![]);
+        assert!(s.mailbox.event_changes.is_empty() && !s.can_undo(), "{what}");
+        assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != COLLECTION), "{what}: the calendar goes");
+        assert_eq!(said["kept"], if what == "calendar.edit" { json!(["Vom Server"]) } else { json!([]) }, "{what}");
+    }
+}
+
+/// A calendar the server lets the account only read by now: a change that waits is given up and
+/// an appointment that waits stays on this computer, both told; neither waits for good.
+#[test]
+fn what_waits_for_a_calendar_that_may_only_be_read_by_now_is_given_up() {
+    let (mut s, id, e, _kept) = theirs();
+    let cal = s.mailbox.event(e).unwrap().calendar;
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.new", &json!({"title": "Neu", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": cal})).unwrap();
+    let mut shut = listing();
+    shut.calendars[0].read_only = true;
+    let said = apply(&mut s, id, Some(shut), vec![]);
+    assert_eq!((&said["kept"], &said["refused"]), (&json!(["Vom Server"]), &json!(["Neu"])));
+    assert!(s.mailbox.event_changes.is_empty());
+    assert!(s.mailbox.events.values().any(|e| e.title == "Neu" && e.calendar != cal), "kept on this computer");
+}
+
+/// A document that can't be read just now is no reason to give a change up.
+#[test]
+fn a_document_that_can_not_be_read_just_now_keeps_the_change() {
+    let (mut s, id, e, dir) = theirs_kept("unreadable");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    let mut files = vec![dir.clone()];
+    while let Some(at) = files.pop() {
+        if at.is_dir() {
+            files.extend(std::fs::read_dir(&at).unwrap().map(|f| f.unwrap().path()));
+        } else if std::fs::read_to_string(&at).is_ok_and(|t| t.contains("BEGIN:VCALENDAR")) {
+            std::fs::write(&at, [0xff, 0xfe]).unwrap();
+        }
+    }
+    let said = apply(&mut s, id, None, vec![]);
+    assert_eq!((said["kept"].clone(), s.mailbox.event_changes.len()), (json!([]), 1));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Documents that came to hold what MailCraft doesn't show while a change waits: the change is
+/// given up, not written into them.
+#[test]
+fn a_change_is_given_up_for_a_document_that_holds_more_by_now() {
+    for more in ["ATTENDEE:mailto:bo@example.org", "RDATE:20261129T100000Z"] {
+        let (mut s, id, e, _kept) = theirs();
+        s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+        let doc = event("a", 22, "Am Telefon").replace("SUMMARY", &format!("{more}\r\nSUMMARY"));
+        let file = s.path.clone().unwrap();
+        assert!(crate::dav_raw::Store::open(&file, id).keep(&format!("{COLLECTION}a.ics"), &doc, i64::MAX, &Default::default));
+        assert!(updates(&mut s, id).is_empty(), "{more}");
+        let said = apply(&mut s, id, None, vec![]);
+        assert_eq!((&said["kept"], s.mailbox.event_changes.len()), (&json!(["Vom Server"]), 0), "{more}");
+    }
+}
+
+/// What waits in another calendar of the account stays when one is gone.
+#[test]
+fn a_calendar_that_is_gone_takes_nothing_of_another_along() {
+    const OTHER: &str = "https://dav.example.org/cal/ada/home/";
+    let (mut s, id, e, _kept) = theirs();
+    let other = || mailcraft_model::DavCalendar { href: OTHER.into(), name: "Home".into(), ..Default::default() };
+    let both = DavListing { calendars: vec![listing().calendars[0].clone(), other()], ..listing() };
+    apply(&mut s, id, Some(both), vec![]);
+    s.run("calendar.delete", &json!({"id": e})).unwrap();
+    assert_eq!(deletes(&mut s, id).len(), 1);
+    apply(&mut s, id, Some(listing()), vec![]);
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != OTHER), "gone");
+    assert_eq!(deletes(&mut s, id).len(), 1, "still to go");
+}

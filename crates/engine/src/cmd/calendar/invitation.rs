@@ -1230,8 +1230,7 @@ fn remove_cancelled(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => {
             s.mailbox.remove_event(id)?;
-            let sent = crate::cmd::dav_sync::as_sent(s, before.id);
-            remote::note_deleted(&mut s.mailbox, &before, sent)?;
+            remote::note_deleted(&mut s.mailbox, &before)?;
             if s.sel.event == Some(id) {
                 (s.sel.event, s.sel.event_day) = (None, None);
             }
