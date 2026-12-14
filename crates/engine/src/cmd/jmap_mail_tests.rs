@@ -910,3 +910,25 @@ fn the_identities_a_run_brings_are_the_accounts_from_list_and_a_signature_chosen
     let typed = s.run("account.setSenderAddresses", &json!({"id": account, "addresses": [{"email": "eve@example.net"}]}));
     assert!(typed.is_err());
 }
+
+#[test]
+fn the_state_the_identities_were_read_at_is_kept_and_asked_from_next_time() {
+    let (mut s, account) = session();
+    let since = |s: &Session, light: bool| jmap_mail_request(s, account, light).unwrap().identities_since;
+    assert_eq!(since(&s, false), None, "no state yet: the whole list is read");
+    let listed = vec![SenderAddress { email: "ada@work.example".into(), ..Default::default() }];
+    let with =
+        |state: Option<&str>| JmapMailResult { identities: Some(listed.clone()), identities_state: state.map(str::to_string), ..piece(account) };
+    apply_jmap_mail(&mut s, with(Some("i1"))).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i1"));
+    assert_eq!(since(&s, true), None, "a light run asks nothing of them");
+    // A run that brought no list (nothing changed, or it could not be read) keeps the state.
+    apply_jmap_mail(&mut s, JmapMailResult { whole: true, partial: false, ..piece(account) }).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i1"));
+    // A new state alone is a change to keep, though the list is the same.
+    apply_jmap_mail(&mut s, with(Some("i2"))).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().sender_state, "i2");
+    // A list that came without one: the next run reads the whole list again.
+    apply_jmap_mail(&mut s, with(None)).unwrap();
+    assert_eq!(since(&s, false), None);
+}

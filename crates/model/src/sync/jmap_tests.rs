@@ -24,6 +24,7 @@ fn request() -> JmapMailRequest {
         window: 300,
         list_folders: true,
         identities: true,
+        identities_since: Some("i7".into()),
         scope: JmapScope::Light { also: vec![format!("M-{ME}"), "M2".into()] },
         known: vec![
             JmapKnown { mailbox: "M1".into(), ids: vec![format!("E-{ME}"), "E2".into(), "E3".into()] },
@@ -64,6 +65,7 @@ fn result() -> JmapMailResult {
         email: ME.into(),
         session: SESSION.into(),
         identities: Some(vec![crate::SenderAddress { email: ME.into(), display_name: format!("Ada {ME}"), ..Default::default() }]),
+        identities_state: Some("i8".into()),
         changes: vec![
             JmapChangeDone { change: JmapChange::Destroy { id: "E9".into() }, outcome: JmapOutcome::Done { id: String::new() } },
             JmapChangeDone {
@@ -219,6 +221,7 @@ fn the_pieces_of_a_run_come_together() {
             errors: vec!["One".into()],
             progress: Some(GraphProgress { folder: "M1".into(), read: 0, total: 2, number: 1, folders: 2 }),
             identities: Some(vec![SenderAddress { email: ME.into(), ..Default::default() }]),
+            identities_state: Some("i8".into()),
             ..Default::default()
         },
         JmapMailResult {
@@ -241,7 +244,7 @@ fn the_pieces_of_a_run_come_together() {
     // The progress of the piece that had one stays until another says more.
     assert_eq!(whole.progress.map(|p| p.total), Some(2));
     // Likewise the identities (#2377).
-    assert_eq!(whole.identities.map(|all| all.len()), Some(1));
+    assert_eq!((whole.identities.map(|all| all.len()), whole.identities_state.as_deref()), (Some(1), Some("i8")));
 }
 
 /// The address of the account is in everything a request and a result are made of, and in

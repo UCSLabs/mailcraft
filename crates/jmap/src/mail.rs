@@ -11,7 +11,9 @@
 //! - First what the request brings to the server, so that what is read afterwards already shows it: the
 //!   changes of messages made here ([`JmapMailRequest::changes`]: marks, moves, messages deleted for good)
 //!   with `Email/set`, as `changes` tells; then, when the request asks ([`JmapMailRequest::identities`]),
-//!   the identities the account sends as (`Identity/get`, a piece of its own: its From list, #2377); then
+//!   the identities the account sends as (`Identity/get`, a piece of its own: its From list, #2377; with
+//!   a state kept, [`JmapMailRequest::identities_since`], `Identity/changes` first, and the list only
+//!   when something changed); then
 //!   what waits in the Outbox ([`JmapMailRequest::sends`]) is sent, as `send` tells (`Identity/get`, unless
 //!   it was just asked, and a `Mailbox/get` for the roles, once; then for each message an upload and one
 //!   request of `Email/import` and `EmailSubmission/set`).

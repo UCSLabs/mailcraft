@@ -102,6 +102,9 @@ const MAX_ADDRESS: usize = 254;
 const MAX_LOCAL: usize = 64;
 /// The most an answer may be, in bytes: the identities, and the import with the submission.
 const IDENTITY_BYTES: usize = 1 << 20;
+/// The most an answer to `Identity/changes` may be, in bytes, and the longest state kept.
+const IDENTITY_CHANGES_BYTES: usize = 1 << 16;
+const MAX_STATE: usize = 256;
 const SUBMIT_BYTES: usize = 1 << 20;
 /// The creation ids of the email imported and of its submission, within their request.
 const EMAIL: &str = "m";
@@ -221,6 +224,19 @@ pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     // A list of nothing but entries that are no identity, or whose address is none, is no answer: the From list stays as it was.
     // (One that is empty, or lists only identities for a whole domain, says the account has none.)
     (usable || list.is_empty()).then_some(out)
+}
+
+/// A state as it is kept: a string of a few printable characters, else none.
+pub(super) fn state_of(state: &str) -> Option<String> {
+    (!state.is_empty() && state.len() <= MAX_STATE && state.chars().all(|c| c.is_ascii_graphic())).then(|| state.to_string())
+}
+
+/// Whether an answer to `Identity/changes` says, beyond doubt, that nothing changed: no id created,
+/// updated or destroyed, and no more to come. Anything else (and an answer that is no answer) is a
+/// change, so that the whole list is read.
+pub(super) fn unchanged(answer: &Value) -> bool {
+    let empty = |key: &str| answer.get(key).and_then(Value::as_array).is_some_and(Vec::is_empty);
+    empty("created") && empty("updated") && empty("destroyed") && answer.get("hasMoreChanges") == Some(&Value::Bool(false))
 }
 
 /// The mailbox a sent message is filed in, of those an answer to `Mailbox/get` lists: the first whose role
@@ -569,20 +585,35 @@ impl<H: HttpExchange> Run<'_, H> {
     }
 
     /// The identities the server lists for the account, read when the request asks for them and
-    /// it sends mail for the account: they are sent back as its From list (#2377), and the answer is
-    /// kept for sending. Trouble here is a line, and a run that is not whole (the list stays as it was);
+    /// it sends mail for the account: they are sent back as its From list (#2377), with the state they
+    /// were read at, and the answer is kept for sending. With a state kept, `Identity/changes` is asked
+    /// first, and the list is read only when something changed since (or the server can't say). Trouble here is a line, and a run that is not whole (the list stays as it was);
     /// a stop that ends any step ends the run.
     pub(super) async fn identities(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
         let client = self.connection.client();
         if !self.request.identities || !client.has_capability(CAPABILITY_SUBMISSION) || !client.account_has_capability(CAPABILITY_SUBMISSION) {
             return Ok(None);
         }
+        // With a state kept, only what changed since is asked: nothing, and the list stays.
+        if let Some(since) = self.request.identities_since.as_deref().filter(|since| state_of(since).is_some()) {
+            self.check()?;
+            let args = json!({"accountId": self.account(), "sinceState": since, "maxChanges": MAX_IDENTITIES});
+            match self.submission_call("Identity/changes", args, IDENTITY_CHANGES_BYTES).await {
+                Ok(answer) if unchanged(&answer) => return Ok(None),
+                // Something changed, or the answer says not what (a server that can't count the
+                // changes from that state, `cannotCalculateChanges`, or one that answers what is no
+                // answer): the whole list is read.
+                Ok(_) | Err(Stop::Failed(_) | Stop::Down(_)) => {}
+                Err(stop) => return Err(stop),
+            }
+        }
         self.check()?;
         let args = json!({"accountId": self.account(), "properties": ["id", "name", "email"]});
         match self.submission_call("Identity/get", args, IDENTITY_BYTES).await {
             Ok(answer) => {
                 if let Some(identities) = senders_of(&answer) {
-                    emit(self.piece(JmapMailResult { identities: Some(identities), partial: true, ..Default::default() }));
+                    let state = answer.get("state").and_then(Value::as_str).and_then(state_of);
+                    emit(self.piece(JmapMailResult { identities: Some(identities), identities_state: state, partial: true, ..Default::default() }));
                 }
                 Ok(Some(answer))
             }

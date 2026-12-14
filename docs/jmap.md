@@ -96,8 +96,10 @@ to its server, and sends mail through it. The command line has no way to reach a
 - **The addresses the account sends from are the server's** (#2377): its identities (RFC 8621
   §6), each with the name the server gives it, are offered in From under the account's own
   address, as an IMAP account's other addresses are, and a reply is from the address the original
-  was sent to. Each Send/Receive that reads every mailbox reads them (`Identity/get`), and the
-  Outbox goes with the same answer. The account's own address, one for a whole domain (`*@domain`) and
+  was sent to. With each Send/Receive that reads every mailbox, the account asks what changed
+  since the state it kept (`Identity/changes`), and reads the whole list (`Identity/get`) only
+  when there is no state yet, when something changed, or when the server can't say what did
+  (`cannotCalculateChanges`); the Outbox goes with that answer. The account's own address, one for a whole domain (`*@domain`) and
   one that is no address are left out; 50 at most. A list the server answers with nothing usable,
   or that could not be read, leaves the one kept as it was. They are not typed in: Account
   Settings › Other addresses you send from shows them, read only. A signature chosen for one stays

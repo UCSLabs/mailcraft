@@ -68,6 +68,10 @@ pub struct JmapMailRequest {
     /// reads every mailbox.
     #[serde(skip_serializing_if = "is_false")]
     pub identities: bool,
+    /// The state of the identities the account's list was read at, when it has one: the run asks
+    /// what changed since (`Identity/changes`), and reads the whole list again only when something did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities_since: Option<String>,
     /// Which mailboxes are read.
     pub scope: JmapScope,
     /// The messages each mailbox has here, so that the host asks for the whole of only those it
@@ -297,6 +301,10 @@ pub struct JmapMailResult {
     /// listed them this run: they become the account's sender addresses (#2377).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identities: Option<Vec<SenderAddress>>,
+    /// The state that list was read at, kept with it for the next run's `Identity/changes`; `None`
+    /// when the server gave none (the next run then reads the whole list again).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identities_state: Option<String>,
     /// What became of the messages sent.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SendDone>,
@@ -373,6 +381,7 @@ impl JmapMailResult {
         }
         if piece.identities.is_some() {
             self.identities = piece.identities;
+            self.identities_state = piece.identities_state;
         }
         self.pages.extend(piece.pages);
         self.threads.extend(piece.threads);

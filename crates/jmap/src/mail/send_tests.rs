@@ -20,7 +20,7 @@ use super::changes_tests::{
 use super::send::{
     BAD_RECIPIENT, BAD_SENDER, BAD_SENDER_ACCOUNT, Filing, MAX_RECIPIENTS, NO_IDENTITY, NO_MAILBOX, NO_RECIPIENTS, NO_SUBMISSION, NOT_SIGNED,
     NOTHING, Settled, TOO_LARGE, TOO_MANY, blob_of_size, existing_of, filing_for, filing_of, identity_of, is_address, not_made, recipients,
-    same_octets, senders_of, settled, written,
+    same_octets, senders_of, settled, state_of, unchanged, written,
 };
 use super::*;
 use crate::connection::tests::any_json;
@@ -261,6 +261,60 @@ fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_a
         let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: asked, ..asks(SESSION) });
         assert!(pieces.iter().all(|piece| piece.identities.is_none()));
         assert!(!stand_in.calls().iter().any(|call| call == "Identity/get"));
+    }
+}
+
+#[test]
+fn with_a_state_kept_only_what_changed_is_asked_and_the_list_read_again_when_something_did() {
+    let (stand_in, _) = world();
+    let run = |since: Option<&str>| {
+        let before = stand_in.calls().len();
+        let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, identities_since: since.map(str::to_string), ..asks(SESSION) });
+        let calls: Vec<String> = stand_in.calls()[before..].iter().filter(|call| call.starts_with("Identity/")).cloned().collect();
+        let listed = pieces.iter().find_map(|piece| piece.identities.clone().map(|list| (list.len(), piece.identities_state.clone())));
+        (calls, listed)
+    };
+    // No state: the whole list, with the state it was read at.
+    let (calls, listed) = run(None);
+    assert_eq!(calls, ["Identity/get"]);
+    let (had, state) = listed.expect("the list is read");
+    let state = state.expect("a state comes with the list");
+    // Nothing changed since: one call, and no list, so the one kept stays.
+    assert_eq!(run(Some(&state)), (vec!["Identity/changes".to_string()], None));
+    // An identity added: the whole list again, with a new state.
+    stand_in.with(|d| {
+        d.identity("ada@work.example");
+    });
+    let (calls, listed) = run(Some(&state));
+    assert_eq!(calls, ["Identity/changes", "Identity/get"]);
+    let (count, new_state) = listed.unwrap();
+    assert_eq!(count, had + 1);
+    assert!(new_state.is_some_and(|new| new != state));
+    // A server that can't count the changes from that state, and a state that is none: the whole list.
+    stand_in.with(|d| d.forget_identity_states = true);
+    assert_eq!(run(Some(&state)).0, ["Identity/changes", "Identity/get"]);
+    stand_in.with(|d| d.forget_identity_states = false);
+    assert_eq!(run(Some("a state\r\nwith a line break")).0, ["Identity/get"]);
+}
+
+#[test]
+fn an_answer_to_identity_changes_is_nothing_changed_only_beyond_doubt() {
+    let clean = json!({"created": [], "updated": [], "destroyed": [], "hasMoreChanges": false, "newState": "i2"});
+    assert!(unchanged(&clean));
+    for hostile in [
+        json!({"created": ["I1"], "updated": [], "destroyed": [], "hasMoreChanges": false}),
+        json!({"created": [], "updated": [], "destroyed": [], "hasMoreChanges": true}),
+        json!({"created": [], "updated": [], "destroyed": []}),
+        json!({"created": "none", "updated": [], "destroyed": [], "hasMoreChanges": false}),
+        json!({"created": [], "updated": null, "destroyed": [], "hasMoreChanges": false}),
+        json!([]),
+        json!(null),
+    ] {
+        assert!(!unchanged(&hostile), "{hostile}");
+    }
+    assert_eq!(state_of("i2"), Some("i2".to_string()));
+    for none in ["", "a b", "line\nbreak", &"s".repeat(300)] {
+        assert_eq!(state_of(none), None, "{none}");
     }
 }
 

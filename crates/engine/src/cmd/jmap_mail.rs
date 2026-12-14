@@ -147,6 +147,7 @@ pub fn jmap_mail_request(s: &Session, account: Id, light: bool) -> Result<JmapMa
         window,
         list_folders: !light || !listed || s.graph_listed_short.contains(&account),
         identities: !light,
+        identities_since: (!light && a.sender_addresses_from_server() && !a.sender_state.is_empty()).then(|| a.sender_state.clone()),
         scope,
         known: jmap_down::known(mb, account, read.as_deref(), usize::try_from(window).unwrap_or(usize::MAX)),
         changes: jmap_up::changes(mb, account, MAX_JMAP_CHANGES).0,
@@ -354,8 +355,15 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     }
     // The addresses the server sends from for the account (#2377): its From list.
-    let senders_changed =
-        result.identities.as_deref().is_some_and(|listed| s.mailbox.account_mut(account).is_ok_and(|a| a.take_server_senders(listed)));
+    // With the state it was read at, for the next run's `Identity/changes`.
+    let senders_changed = result.identities.as_deref().is_some_and(|listed| {
+        s.mailbox.account_mut(account).is_ok_and(|a| {
+            let state = if a.sender_addresses_from_server() { result.identities_state.clone().unwrap_or_default() } else { String::new() };
+            let state_changed = a.sender_state != state;
+            a.sender_state = state;
+            a.take_server_senders(listed) | state_changed
+        })
+    });
     if let Some(listing) = &result.listing {
         down.removed = jmap_down::keep_what_is_only_here(&mut s.mailbox, account, listing);
         graph_mail::take_listing(&mut s.mailbox, account, listing, &mut taken);
