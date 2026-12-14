@@ -209,17 +209,16 @@ pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     let mut usable = false;
     for identity in list.iter().take(MAX_IDENTITIES) {
         let (Some(id), Some(email)) = (identity.get("id").and_then(Value::as_str), identity.get("email").and_then(Value::as_str)) else { continue };
-        if Id::new(id).is_err() {
-            continue;
-        }
+        // (As strict as the engine is when it takes the list in: an entry it would pass over does not count.)
+        let Some(email) = mailcraft_model::mailbox_address(email).filter(|_| Id::new(id).is_ok()) else { continue };
         usable = true;
         if email.starts_with("*@") {
             continue;
         }
         let name = identity.get("name").and_then(Value::as_str).unwrap_or_default();
-        out.push(SenderAddress { email: email.to_string(), display_name: name.to_string(), ..Default::default() });
+        out.push(SenderAddress { email, display_name: name.to_string(), ..Default::default() });
     }
-    // A list of nothing but entries that are no identity is no answer: the From list stays as it was.
+    // A list of nothing but entries that are no identity, or whose address is none, is no answer: the From list stays as it was.
     // (One that is empty, or lists only identities for a whole domain, says the account has none.)
     (usable || list.is_empty()).then_some(out)
 }

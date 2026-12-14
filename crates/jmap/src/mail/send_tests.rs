@@ -276,6 +276,7 @@ fn the_identities_are_read_from_a_hostile_list() {
     // Nothing but entries that are no identity: no answer, and the list stays. Empty, or only a whole
     // domain: the account has none.
     assert_eq!(senders_of(&json!({"list": [null, {"id": "a b", "email": ME}, {"email": ME}]})), None);
+    assert_eq!(senders_of(&json!({"list": [{"id": "I1", "email": "not an address"}, {"id": "I2", "email": "*@"}]})), None);
     assert_eq!(senders_of(&json!({"list": []})), Some(vec![]));
     assert_eq!(senders_of(&json!({"list": [{"id": "I3", "email": "*@example.org"}]})), Some(vec![]));
     let thousands: Vec<_> = (0..1_500).map(|n| json!({"id": format!("I{n}"), "email": ME})).collect();
