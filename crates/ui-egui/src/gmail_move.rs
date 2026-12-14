@@ -101,7 +101,7 @@ pub(crate) fn menu(app: &mut MailApp, ui: &mut Ui) {
     match offer(app) {
         Offer::Hidden => {}
         Offer::Open => {
-            ui.menu_button(tl!("Move to Category"), |ui| {
+            crate::rtl::menu_button(ui, tl!("Move to Category"), |ui| {
                 for category in GmailCategory::ALL {
                     if ui.add(egui::Button::new(gmail_name(category)).min_size(vec2(160.0, 0.0))).clicked() {
                         // The selection, unnamed: in conversation view the command takes the

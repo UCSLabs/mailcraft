@@ -389,7 +389,7 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
 /// font menu's search for a family installed here (#1493).
 fn keeps_clicks(ui: &mut Ui, name: &str, content: impl FnOnce(&mut Ui)) {
     let config = egui::containers::menu::MenuConfig::default().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-    egui::containers::menu::MenuButton::new(name).config(config).ui(ui, |ui| content(ui));
+    crate::rtl::menu_button_config(ui, name, config, |ui| content(ui));
 }
 
 /// A rich signature: its formatting bar, the editor, its pictures and the size they add.
@@ -399,12 +399,12 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // The font menu holds a field to search in: a click inside it is for the field, not a way
         // out of the menu (#1493).
         keeps_clicks(ui, tl!("Font"), |ui| crate::ribbon::font_menu(ui, app));
-        ui.menu_button(tl!("Size"), |ui| crate::ribbon::size_menu(ui, app));
+        crate::rtl::menu_button(ui, tl!("Size"), |ui| crate::ribbon::size_menu(ui, app));
         // The colour menu holds a field for a colour of the owner's own: a click in it is for the
         // field, not a way out of the menu, as on the ribbon (#1493, #1464).
         let colour = ui.button(tl!("Colour"));
-        egui::Popup::menu(&colour).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::ribbon::color_menu(ui, app));
-        ui.menu_button(tl!("Highlight"), |ui| crate::ribbon::highlight_menu(ui, app));
+        crate::rtl::popup_menu(&colour).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::ribbon::color_menu(ui, app));
+        crate::rtl::menu_button(ui, tl!("Highlight"), |ui| crate::ribbon::highlight_menu(ui, app));
         if ui.add(egui::Button::selectable(look.link, tl!("Link"))).clicked() {
             let _ = app.run("compose.link", json!({}));
         }

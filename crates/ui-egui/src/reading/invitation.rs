@@ -725,7 +725,7 @@ fn answers(app: &mut MailApp, ui: &mut Ui, t: &Tokens, message: Id, info: &Info,
             app.hit.add(hit_kind(place, Part::Menu(said)), message, more.rect);
         }
         let mut chosen: Option<Value> = None;
-        egui::Popup::menu(&more).show(|ui| {
+        crate::rtl::popup_menu(&more).show(|ui| {
             ui.set_min_width(230.0);
             let mut item = |ui: &mut Ui, label: &str, enabled: bool, with: Value| {
                 if ui.add_enabled(enabled, egui::Button::new(tl!(label)).min_size(vec2(220.0, 0.0))).clicked() {

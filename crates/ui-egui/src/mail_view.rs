@@ -409,7 +409,7 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
     let line = Stroke::new(1.2, t.text);
     ui.painter().line(vec![chevron + vec2(-4.5, -2.5), chevron + vec2(0.0, 2.5), chevron + vec2(4.5, -2.5)], line);
     let filter = app.session.view.filter;
-    egui::Popup::menu(&sresp).show(|ui| {
+    crate::rtl::popup_menu(&sresp).show(|ui| {
         ui.set_min_width(170.0);
         for s in SortBy::ALL {
             crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
@@ -1704,7 +1704,7 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
     }
     let (read, flagged, pinned) = (m.read, m.flag == FlagStatus::Flagged, m.pinned);
     let sent = app.session.mailbox.folder(m.folder).is_some_and(|f| f.kind == mailcraft_model::FolderKind::Sent);
-    resp.context_menu(|ui| {
+    crate::rtl::context_menu(resp, |ui| {
         ui.set_min_width(200.0);
         use crate::widgets::mi;
         if m.draft {
@@ -1739,7 +1739,7 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
         );
         crate::ribbon::follow_up_items(ui, app);
         mi(ui, app, if pinned { tl_later!("Unpin") } else { tl_later!("Pin") }, "mail.pin", json!({}));
-        ui.menu_button(tl!("Categorize"), |ui| {
+        crate::rtl::menu_button(ui, tl!("Categorize"), |ui| {
             let ids = app.session.sel.messages.clone();
             let accounts = crate::ribbon::selected_accounts(app);
             let carried = crate::ribbon::selected_categories(app);
@@ -1757,18 +1757,18 @@ fn clicks(app: &mut MailApp, ui: &Ui, resp: &egui::Response, row: &Row, m: &Mess
         // (Greyed for mail a JMAP account's server has, which stays where it is for now.)
         let movable = app.session.enabled("mail.move");
         ui.add_enabled_ui(movable, |ui| {
-            ui.menu_button(tl!("Move"), |ui| {
+            crate::rtl::menu_button(ui, tl!("Move"), |ui| {
                 crate::ribbon::folder_menu_all(ui, app, |app, folder| {
                     let _ = app.run("mail.move", json!({"folder": folder}));
                 });
             });
         });
         // Create Rule… and Always Move for this row's message, as Home › Rules has them (#2257).
-        ui.menu_button(tl!("Rules"), |ui| crate::ribbon::rules_menu(ui, app, Some(id)));
+        crate::rtl::menu_button(ui, tl!("Rules"), |ui| crate::ribbon::rules_menu(ui, app, Some(id)));
         // Gmail's categories, for mail of a Gmail Inbox, where moves between them are on (#911).
         crate::gmail_move::menu(app, ui);
         mi(ui, app, "Archive", "mail.archive", json!({}));
-        ui.menu_button(tl!("Junk"), |ui| crate::ribbon::junk_menu(ui, app));
+        crate::rtl::menu_button(ui, tl!("Junk"), |ui| crate::ribbon::junk_menu(ui, app));
         mi(ui, app, "Delete", "mail.delete", json!({}));
         ui.separator();
         mi(ui, app, "Add to Tasks", "tasks.fromMessage", json!({}));

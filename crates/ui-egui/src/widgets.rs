@@ -533,11 +533,11 @@ pub fn color_swatch_in(
     }
     let resp = resp.on_hover_text(tl!("Change the colour"));
     let mut picked = None;
-    egui::Popup::menu(&resp).show(|ui| {
+    crate::rtl::popup_menu(&resp).show(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         // (The twelve in two rows of six, Outlook's 25 in five rows of five.)
         for line in palette.chunks(if palette.len() == mailcraft_model::PALETTE.len() { 6 } else { 5 }) {
-            ui.horizontal(|ui| {
+            crate::rtl::line(ui, |ui| {
                 for choice in line {
                     let (cell, cell_resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
                     let current = Some(*choice) == color;

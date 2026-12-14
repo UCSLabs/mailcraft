@@ -270,7 +270,7 @@ fn menu_with(resp: &Response, kind: Kind, selected: bool, takes: Takes, text_onl
     let paste = ctx.data(|d| d.get_temp::<bool>(pasting())).unwrap_or(false);
     let (mut chosen, mut keyboard) = (None, false);
     let mut contents = |ui: &mut Ui| {
-        crate::rtl::body(ui, |ui| {
+        crate::rtl::menu_body(ui, |ui| {
             let extra_keyboard = extra(ui);
             (chosen, keyboard) = items(ui, kind, text_only, selected, paste);
             keyboard |= extra_keyboard;
@@ -285,14 +285,14 @@ fn menu_with(resp: &Response, kind: Kind, selected: bool, takes: Takes, text_onl
             if crate::keys::list_escape(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 n.open = false;
             }
-            Popup::menu(resp).open_bool(&mut n.open).at_position(at).show(contents);
+            crate::rtl::popup_menu(resp).open_bool(&mut n.open).at_position(at).show(contents);
             if n.open {
                 MenuState::from_id(ctx, resp.layer_id.id, |state| state.open_item = Some(id));
             }
             n.open
         }
         None => {
-            Popup::context_menu(resp).show(&mut contents);
+            crate::rtl::context_menu(resp, &mut contents);
             Popup::is_id_open(ctx, id)
         }
     };

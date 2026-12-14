@@ -290,8 +290,7 @@ pub(crate) fn button_menus(b: &Button<'_>) -> Vec<Menu> {
 }
 
 fn popup_menu(resp: &egui::Response) -> egui::Popup<'_> {
-    let popup = egui::Popup::menu(resp);
-    if crate::rtl::is_rtl() { popup.align(egui::RectAlign::BOTTOM_END) } else { popup }
+    crate::rtl::popup_menu(resp)
 }
 
 /// A menu's popup: one that holds a text field keeps a click made inside it (#1493). Only menus
@@ -310,13 +309,13 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
     if menu_usable(app, menu) {
         if holds_a_field(menu) {
             let config = egui::containers::menu::MenuConfig::default().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-            egui::containers::menu::MenuButton::new(name).config(config).ui(ui, |ui| {
-                crate::rtl::body(ui, |ui| menu_contents(ui, app, menu));
+            crate::rtl::menu_button_config(ui, name, config, |ui| {
+                crate::rtl::menu_body(ui, |ui| menu_contents(ui, app, menu));
                 app.hit.add("ribbonPopup", 0, ui.min_rect());
             });
         } else {
-            ui.menu_button(name, |ui| {
-                crate::rtl::body(ui, |ui| menu_contents(ui, app, menu));
+            crate::rtl::menu_button(ui, name, |ui| {
+                crate::rtl::menu_body(ui, |ui| menu_contents(ui, app, menu));
                 app.hit.add("ribbonPopup", 0, ui.min_rect());
             });
         }
@@ -1728,7 +1727,7 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
 
     ui.add_space(2.0);
     egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-        crate::rtl::body(ui, |ui| {
+        crate::rtl::menu_body(ui, |ui| {
             if shown.is_empty() {
                 ui.label(egui::RichText::new(tl!("No folders match")).color(Tokens::get(ui.ctx()).text_dim));
             }
@@ -1899,8 +1898,8 @@ pub(crate) fn rules_menu(ui: &mut Ui, app: &mut MailApp, message: Option<Id>) {
             if plain_item(ui, tl!("Create Rule…")) {
                 let _ = app.run("ui.dialog", json!({"name": "rules", "message": id}));
             }
-            ui.menu_button(tl!("Always Move Messages From This Sender"), |ui| {
-                crate::rtl::body(ui, |ui| {
+            crate::rtl::menu_button(ui, tl!("Always Move Messages From This Sender"), |ui| {
+                crate::rtl::menu_body(ui, |ui| {
                     folder_menu_rules(ui, app, id, |app, folder| {
                         // The New rule filled in, for the owner to see and add, where it is kept too.
                         let _ = app.run("ui.dialog", json!({"name": "rules", "folder": folder, "id": id}));
@@ -1982,8 +1981,8 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
                 }),
             }
             ui.separator();
-            ui.menu_button(tl!("Copy to Folder"), |ui| {
-                crate::rtl::body(ui, |ui| {
+            crate::rtl::menu_button(ui, tl!("Copy to Folder"), |ui| {
+                crate::rtl::menu_body(ui, |ui| {
                     folder_menu_copy(ui, app, |app, folder| {
                         let _ = app.run("mail.copy", json!({"folder": folder}));
                     });
@@ -2276,7 +2275,7 @@ pub(crate) fn font_menu(ui: &mut Ui, app: &mut MailApp) {
     let total = shown.clone().count();
     let room = ui.available_height().min(320.0);
     egui::ScrollArea::vertical().id_salt("font-menu").max_height(room.max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
-        crate::rtl::body(ui, |ui| {
+        crate::rtl::menu_body(ui, |ui| {
             for family in shown.take(MOST_FONTS) {
                 let checked = chosen.as_deref() == Some(family.folded.as_str());
                 let mark = egui::RichText::new("✓");
@@ -2571,8 +2570,8 @@ fn more_entries(ui: &mut Ui, app: &mut MailApp, b: &Button<'_>) {
         match b.item.menu {
             Some(menu) if b.drops.is_empty() => submenu(ui, app, b.item.name(), menu),
             _ => {
-                ui.menu_button(b.item.name(), |ui| {
-                    crate::rtl::body(ui, |ui| drop_menu(ui, app, b));
+                crate::rtl::menu_button(ui, b.item.name(), |ui| {
+                    crate::rtl::menu_body(ui, |ui| drop_menu(ui, app, b));
                     app.hit.add("ribbonPopup", 0, ui.min_rect());
                 });
             }
@@ -3006,8 +3005,8 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
                 ui.set_min_width(200.0);
                 for i in &plan.behind {
                     if let Some(group_of) = groups.get(*i) {
-                        ui.menu_button(tl!(group_of.title), |ui| {
-                            crate::rtl::body(ui, |ui| group_entries(ui, app, group_of));
+                        crate::rtl::menu_button(ui, tl!(group_of.title), |ui| {
+                            crate::rtl::menu_body(ui, |ui| group_entries(ui, app, group_of));
                             app.hit.add("ribbonPopup", 0, ui.min_rect());
                         });
                     }
@@ -3059,7 +3058,7 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
         // The group as it normally looks; as small buttons when even that is wider than the window.
         let room = ui.ctx().content_rect().width() - 24.0;
         let open = if widths.get(i).is_some_and(|w| w[0] - fit::GROUP_TAIL <= room) { Stage::Full } else { Stage::Small };
-        ribbon_popup(app, egui::Popup::menu(&resp), |ui, app| {
+        ribbon_popup(app, popup_menu(&resp), |ui, app| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
                 classic_cells(app, ui, group_of, &items, open);
@@ -3074,11 +3073,11 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
         bg(ui, rect, &resp, false, t);
         icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
         let resp = resp.on_hover_text(tl!("More commands"));
-        ribbon_popup(app, egui::Popup::menu(&resp), |ui, app| {
+        ribbon_popup(app, popup_menu(&resp), |ui, app| {
             ui.set_min_width(200.0);
             for i in &plan.behind {
                 if let Some(group_of) = groups.get(*i) {
-                    ui.menu_button(tl!(group_of.title), |ui| {
+                    crate::rtl::menu_button(ui, tl!(group_of.title), |ui| {
                         group_entries(ui, app, group_of);
                         app.hit.add("ribbonPopup", 0, ui.min_rect());
                     });

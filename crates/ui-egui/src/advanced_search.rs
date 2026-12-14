@@ -471,7 +471,7 @@ pub(crate) fn show(app: &mut MailApp, ctx: &egui::Context, anchor: Rect, button:
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.menu_button(format!("+ {}", tl!("Add filters")), |ui| {
+                crate::rtl::menu_button(ui, format!("+ {}", tl!("Add filters")), |ui| {
                     for (label, which) in [(tl!("Cc"), Filter::Cc), (tl!("Read status"), Filter::Read), (tl!("Importance"), Filter::Importance)] {
                         let mut on = panel.shows(filters, which);
                         if ui.checkbox(&mut on, label).changed() {

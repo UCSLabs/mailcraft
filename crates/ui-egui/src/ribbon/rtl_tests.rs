@@ -191,7 +191,7 @@ fn context_menu_items_place_label_right_of_shortcut_in_hebrew() {
     for _ in 0..2 {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                crate::rtl::body(ui, |ui| {
+                crate::rtl::menu_body(ui, |ui| {
                     let _ = crate::text_menu::menu_item(ui, true, "Copy", "Mod+C");
                 });
             });
@@ -228,4 +228,198 @@ fn context_menu_items_place_label_right_of_shortcut_in_hebrew() {
     }
     let (lx, sx) = (label_x.expect("painted label"), shortcut_x.expect("painted shortcut"));
     assert!(lx > sx, "RTL menu item label ({lx}) should sit right of shortcut ({sx})");
+}
+
+#[test]
+fn submenus_place_arrow_left_of_label_and_open_to_the_left_in_hebrew() {
+    fn collect_shapes(
+        shape: &egui::epaint::Shape,
+        parent_label: &str,
+        child_label: &str,
+        parent_text: &mut Option<Rect>,
+        child_text: &mut Option<Rect>,
+        arrow_points: &mut Option<Vec<egui::Pos2>>,
+    ) {
+        match shape {
+            egui::epaint::Shape::Text(ts) => {
+                let text = ts.galley.text();
+                let rect = Rect::from_min_size(ts.pos, ts.galley.size());
+                if text == parent_label {
+                    *parent_text = Some(rect);
+                } else if text == child_label {
+                    *child_text = Some(rect);
+                }
+            }
+            egui::epaint::Shape::Path(path) if path.points.len() == 3 => {
+                *arrow_points = Some(path.points.clone());
+            }
+            egui::epaint::Shape::Vec(v) => {
+                for s in v {
+                    collect_shapes(s, parent_label, child_label, parent_text, child_text, arrow_points);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let _language = RestoreLanguage::hold();
+    for (lang, expect_rtl) in [(crate::i18n::Lang::Hebrew, true), (crate::i18n::Lang::English, false)] {
+        crate::i18n::set_current(lang);
+        let ctx = egui::Context::default();
+        let parent_label = "תיקייה";
+        let child_label = "דואר נכנס";
+        let mut parent_btn_rect = Rect::NOTHING;
+        let mut click_sent = false;
+        let mut last_out = None;
+
+        for pass in 0..5 {
+            let mut input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), ..Default::default() };
+            if pass >= 1 && parent_btn_rect != Rect::NOTHING {
+                let pos = parent_btn_rect.center();
+                input.events.push(egui::Event::PointerMoved(pos));
+                if !click_sent {
+                    click_sent = true;
+                    input.events.push(egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    input.events.push(egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::Area::new(egui::Id::unique("rtl_submenu_test_anchor")).fixed_pos(pos2(550.0, 80.0)).show(ui.ctx(), |ui| {
+                    let trigger = ui.button("Open Menu");
+                    crate::rtl::popup_menu(&trigger).open_memory(Some(egui::SetOpenCommand::Bool(true))).show(|ui| {
+                        ui.set_min_width(180.0);
+                        let sub = crate::rtl::menu_button(ui, parent_label, |ui| {
+                            let _ = ui.button(child_label);
+                        });
+                        parent_btn_rect = sub.response.rect;
+                    });
+                });
+            });
+            out.textures_delta.clear();
+            last_out = Some(out);
+        }
+
+        let out = last_out.expect("test frame output");
+        let mut parent_text = None;
+        let mut child_text = None;
+        let mut arrow_points = None;
+        for cs in &out.shapes {
+            collect_shapes(&cs.shape, parent_label, child_label, &mut parent_text, &mut child_text, &mut arrow_points);
+        }
+        let parent_text = parent_text.expect("parent submenu label painted");
+        let child_text = child_text.expect("child submenu label painted");
+        let points = arrow_points.expect("submenu triangle arrow painted");
+        let arrow_center_x = points.iter().map(|p| p.x).sum::<f32>() / 3.0;
+
+        if expect_rtl {
+            assert!(arrow_center_x < parent_text.min.x, "RTL submenu arrow ({arrow_center_x}) should sit left of label ({parent_text:?})");
+            let min_pt = points.iter().min_by(|a, b| a.x.total_cmp(&b.x)).expect("triangle vertex");
+            let max_pt = points.iter().max_by(|a, b| a.x.total_cmp(&b.x)).expect("triangle vertex");
+            let mid_y = points.iter().map(|p| p.y).sum::<f32>() / 3.0;
+            assert!((min_pt.y - mid_y).abs() < 1.0 && (max_pt.y - mid_y).abs() > 0.5, "RTL arrow {points:?} should point left");
+            assert!(
+                child_text.max.x < parent_btn_rect.min.x,
+                "RTL submenu item ({child_text:?}) should open left of parent button ({parent_btn_rect:?})"
+            );
+        } else {
+            assert!(arrow_center_x > parent_text.max.x, "LTR submenu arrow ({arrow_center_x}) should sit right of label ({parent_text:?})");
+            assert!(
+                child_text.min.x > parent_btn_rect.max.x,
+                "LTR submenu item ({child_text:?}) should open right of parent button ({parent_btn_rect:?})"
+            );
+        }
+    }
+}
+
+#[test]
+fn context_menus_right_align_plain_buttons_and_checkmarks_in_hebrew() {
+    fn collect_text(shape: &egui::epaint::Shape, target: &str, out: &mut Option<Rect>) {
+        match shape {
+            egui::epaint::Shape::Text(ts) if ts.galley.text() == target => {
+                *out = Some(Rect::from_min_size(ts.pos, ts.galley.size()));
+            }
+            egui::epaint::Shape::Vec(v) => {
+                for s in v {
+                    collect_text(s, target, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Hebrew);
+    let ctx = egui::Context::default();
+    let mut output = None;
+    for _ in 0..2 {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.allocate_ui(vec2(220.0, 200.0), |ui| {
+                    crate::rtl::menu_body(ui, |ui| {
+                        let _ = ui.button("מחק");
+                        let _ = ui.add(egui::Button::new((egui::RichText::new("תאריך"), egui::RichText::new("✓"))).min_size(vec2(190.0, 0.0)));
+                    });
+                });
+            });
+        });
+        out.textures_delta.clear();
+        output = Some(out);
+    }
+    let out = output.expect("menu frame");
+    let mut delete_rect = None;
+    let mut date_rect = None;
+    let mut check_rect = None;
+    for cs in &out.shapes {
+        collect_text(&cs.shape, "מחק", &mut delete_rect);
+        collect_text(&cs.shape, "תאריך", &mut date_rect);
+        collect_text(&cs.shape, "✓", &mut check_rect);
+    }
+    let delete_rect = delete_rect.expect("plain button label");
+    let date_rect = date_rect.expect("checked label");
+    let check_rect = check_rect.expect("checkmark");
+    assert!(delete_rect.max.x > 150.0, "RTL plain menu button ({delete_rect:?}) should hug right edge");
+    assert!(check_rect.min.x > date_rect.min.x, "RTL checkmark ({check_rect:?}) should sit right of label ({date_rect:?})");
+}
+
+#[test]
+fn message_and_folder_context_menus_open_in_hebrew_without_panic() {
+    let _language = RestoreLanguage::hold();
+    let mut h = window(app("he"), 1200.0);
+    let _ = h.state_mut().execute("mail.first", json!({}));
+    h.run_steps(2);
+
+    let msg_id = *h.state().session.sel.messages.first().expect("selected message");
+    let msg_pos = h.state().hit.rect("message", msg_id).expect("message row").center();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: msg_pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(2);
+    assert!(egui::Popup::is_any_open(&h.ctx), "message context menu should open in Hebrew");
+
+    h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.run_steps(2);
+    assert!(!egui::Popup::is_any_open(&h.ctx), "Escape should close message context menu");
+
+    let inbox = h.state().session.view.folder;
+    let folder_pos = h.state().hit.rect("folder", inbox).expect("Inbox folder row").center();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: folder_pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.run_steps(2);
+    assert!(egui::Popup::is_any_open(&h.ctx), "folder context menu should open in Hebrew");
+    let screen = h.ctx.content_rect();
+    assert!(screen.is_positive(), "screen rect stays valid: {screen:?}");
 }

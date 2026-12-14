@@ -287,7 +287,7 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let galley = ui.painter().layout_job(job);
     let sresp = if galley.elided { sresp.on_hover_text(label) } else { sresp };
     ui.painter().galley(scope_rect.center() - galley.size() / 2.0, galley, t.text_dim);
-    egui::Popup::menu(&sresp).show(|ui| {
+    crate::rtl::popup_menu(&sresp).show(|ui| {
         for (scope, name, code) in scopes {
             if ui.selectable_label(scope == now, name).clicked() {
                 let query = app.session.view.search.clone();

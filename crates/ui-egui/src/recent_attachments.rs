@@ -39,7 +39,7 @@ pub(super) fn arrow(ui: &mut Ui, app: &mut MailApp) {
     let response = crate::widgets::icon_button(ui, "dropdown", label, ARROW, enabled);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     if enabled {
-        egui::Popup::menu(&response).show(|ui| contents(ui, app));
+        crate::rtl::popup_menu(&response).show(|ui| contents(ui, app));
     }
 }
 
