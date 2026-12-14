@@ -2435,6 +2435,154 @@ fn the_probes_own_listing_does_not_veto_the_confirmation_it_settled() {
     assert!(read.sighted.iter().any(|said| said == "s"), "the listing stands as a sighting for the carries that settle elsewhere");
 }
 
+/// The retained download held two masters sharing one uid and a day explicitly linked to the
+/// one that stands; the fell retry's probe disowned the other by name. The day's own series
+/// link decides: a uid another master shares must not pull it out of the download while its
+/// series stands. The disowned master leaves, the day and its master stay (#1365 review).
+#[test]
+fn a_day_linked_to_a_standing_master_keeps_its_place_when_a_uid_sharing_master_is_disowned() {
+    let denied_view = response(
+        "FindItem",
+        r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+    );
+    let server = Script::new(&[view(""), whole(&[None]), denied_view]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let master = |id: &str| mailcraft_model::remote::RemoteEvent {
+        id: id.to_owned(),
+        uid: "shared-uid".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::SeriesMaster,
+        ..Default::default()
+    };
+    let day = mailcraft_model::remote::RemoteEvent {
+        id: "o".to_owned(),
+        uid: "shared-uid".to_owned(),
+        series: "t".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::Occurrence,
+        ..Default::default()
+    };
+    let other = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    // (s and t share the uid; the day carries its link to t. The probe disowns s.)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![master("t"), master("s"), day, other], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["t", "o", "a"],
+        "the disowned master leaves; the day linked to the standing one keeps its place"
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmation travels: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "the leaving body handed its place back to the run's room");
+}
+
+/// A rejected retry confirmed a master gone by name. The same rule as for a retry that fell
+/// outright applies to the retained download: the master leaves with the day that refers to it
+/// — a kept day would rebuild its master's shape in the merge and swallow the deletion the
+/// retry just confirmed — and each leaving body hands its place back exactly once (#1365
+/// review).
+#[test]
+fn a_rejected_retry_takes_a_confirmed_masters_day_out_of_the_retained_download_too() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (The probe disowns s by name; the retry's own view lists z and can't read it: it can't
+    // stand for the stretch and is rejected.)
+    let server = Script::new(&[view(""), whole(&[None]), view(&named("z")), whole(&[None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let master = mailcraft_model::remote::RemoteEvent {
+        id: "s".to_owned(),
+        uid: "uid-s".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::SeriesMaster,
+        ..Default::default()
+    };
+    let day = mailcraft_model::remote::RemoteEvent {
+        id: "o".to_owned(),
+        uid: "uid-s".to_owned(),
+        series: "s".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::Occurrence,
+        ..Default::default()
+    };
+    let a = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let q = mailcraft_model::remote::RemoteEvent { id: "q".to_owned(), ..Default::default() };
+    // (q is what the retry couldn't account for: the reason it stands rejected.)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![master, day, a, q], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a", "q"],
+        "the confirmed master and its day leave; the rest of the cut read stands"
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmation travels: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "each leaving body handed its place back exactly once");
+}
+
+/// The same id came back twice in one by-name read: "no such item" at one position and a live
+/// copy at the next — one the room couldn't pay for. The live answer is this read's word on the
+/// id as much as the view's sightings are: the cached series may not be deleted on the strength
+/// of the disowning the same read contradicted (#1365 review).
+#[test]
+fn a_live_by_name_answer_keeps_the_cached_series_even_when_the_copy_cant_be_paid_for() {
+    let master = |extra: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject>{extra}<t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let big = "z".repeat(10_000);
+    // (The engine asks about s twice: one answer disowns it, the next says the server has it —
+    // too large for the room left, read but not kept.)
+    let server = Script::new(&[view(""), whole(&[None, Some(master(&format!(r#"<t:Body BodyType="Text">{big}</t:Body>"#)))]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let known = ["s".to_owned(), "s".to_owned()];
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut crate::directory_run::EventsRoom::for_tests(2, 4096),
+    )) else {
+        panic!("not read")
+    };
+    assert!(read.gone.iter().all(|said| said != "s"), "the same read answered the id alive: the disowning is not its newest word: {:?}", read.gone);
+}
+
 /// The cut read confirmed a series gone; the retry finds it again — the server answers it, but
 /// the copy doesn't fit the room left. The retry replaces the cut read, yet its answer beats the
 /// older removal: the removal may not ride along into the accepted download, and the series

@@ -920,19 +920,10 @@ impl<E: HttpExchange> Run<'_, E> {
                             // goes, and with it the days that refer to it; only the bodies that
                             // actually leave the retained download give their place back, and
                             // the failed trial's charges stay uncommitted (#1365 review).)
-                            let masters: Vec<String> = old
-                                .events
-                                .iter()
-                                .filter(|held| {
-                                    heard_gone.contains(held.id.as_str()) && held.kind == RemoteEventKind::SeriesMaster && !held.uid.is_empty()
-                                })
-                                .map(|held| held.uid.clone())
-                                .collect();
+                            let masters = confirmed_master_uids(&old.events, &heard_gone);
                             let mut leaving: Vec<RemoteEvent> = Vec::new();
                             old.events.retain(|held| {
-                                let goes = heard_gone.contains(held.id.as_str())
-                                    || (matches!(held.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception)
-                                        && (heard_gone.contains(held.series.as_str()) || masters.contains(&held.uid)));
+                                let goes = held_leaves_for_the_heard(held, &heard_gone, &masters);
                                 if goes {
                                     leaving.push(held.clone());
                                 }
@@ -992,15 +983,28 @@ impl<E: HttpExchange> Run<'_, E> {
                         // room itself — the trial room's refund of the held events is thrown
                         // away with the rejected retry, and the shared room still carries the
                         // cut read's charges (#1270 review).)
-                        for said in &download.gone {
-                            // (The confirmation travels with or without a held copy: the cut
-                            // read may have said nothing about the id and the retry's probe was
-                            // the first to hear the server disown it (#1365 review). Only a copy
-                            // actually leaving refunds its place.)
-                            if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
-                                old.events.retain(|held| held.id != *said);
-                                room.give_back(std::slice::from_ref(&held));
+                        // (The same rule as for a retry that fell outright: a confirmed master
+                        // leaves with the days that refer to it — a kept day would rebuild its
+                        // master's shape in the merge and swallow the deletion the retry just
+                        // confirmed — and each body actually leaving refunds its place exactly
+                        // once (#1365 review).)
+                        let heard_gone: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).collect();
+                        let masters = confirmed_master_uids(&old.events, &heard_gone);
+                        let mut leaving: Vec<RemoteEvent> = Vec::new();
+                        old.events.retain(|held| {
+                            let goes = held_leaves_for_the_heard(held, &heard_gone, &masters);
+                            if goes {
+                                leaving.push(held.clone());
                             }
+                            !goes
+                        });
+                        if !leaving.is_empty() {
+                            room.give_back(&leaving);
+                        }
+                        // (The confirmation travels with or without a held copy: the cut read
+                        // may have said nothing about the id and the retry's probe was the first
+                        // to hear the server disown it (#1365 review).)
+                        for said in &download.gone {
                             if !old.gone.iter().any(|kept| kept == said) {
                                 old.gone.push(said.clone());
                             }
@@ -1585,8 +1589,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // (`sightings` and `confirmed` fill as each batch answers: what the read saw stands even
         // when a later request fails.)
         let mut changed_kind = Vec::new();
+        // (The by-name read's live answers stand as this read's word on those ids — kept or
+        // not — and the final filter reads them from here: an earlier "no such item" for the
+        // same id in one read may not outvote the answer that says the server has it.)
+        let mut answered_by_name: Vec<String> = Vec::new();
         let (read, all_read, gone) =
-            self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new(), sightings, confirmed).await?;
+            self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut answered_by_name, sightings, confirmed).await?;
         // (An id the whole read got an answer for is a sighting of the strongest kind: the
         // server has it now, in whatever shape, kept or not (#1365 review).)
         for id in sightings.iter() {
@@ -1926,8 +1934,19 @@ impl<E: HttpExchange> Run<'_, E> {
         // later read brings it, while the removal would delete it meanwhile. One that stayed
         // outside keeps its removal (#1270 review).)
         if !download.gone.is_empty() {
-            let held: std::collections::HashSet<&str> =
-                download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
+            // (Kept copies and whole answers alike: every answer this read got that said the
+            // server has the id, whoever got to keep a copy of it. A by-name answer counts only
+            // where the view's read said nothing later on the id — the view walked after the
+            // probes, and its answer, a kind change or a confirmation of its own, is the newer
+            // word (#1365 review).)
+            let view_spoke: std::collections::HashSet<&str> =
+                answered.iter().chain(view_gone.iter()).chain(turned_kind.iter()).map(String::as_str).collect();
+            let held: std::collections::HashSet<&str> = download
+                .events
+                .iter()
+                .map(|event| event.id.as_str())
+                .chain(answered.iter().chain(answered_by_name.iter().filter(|id| !view_spoke.contains(id.as_str()))).map(|id| id.as_str()))
+                .collect();
             // (A by-name "no such item" and the view listing the id a moment later: the read
             // behind that listing either disowns the id again — the second "no such item" is a
             // confirmation and the removal stands — or says nothing usable about it: a failed
@@ -2457,6 +2476,27 @@ fn took(
         }
     }
     whole
+}
+
+/// The uids of the retained masters a retry's confirmations disown: a day stored without a
+/// series link is judged by them (#1365 review).
+fn confirmed_master_uids(held_events: &[RemoteEvent], heard_gone: &std::collections::HashSet<&str>) -> Vec<String> {
+    held_events
+        .iter()
+        .filter(|held| heard_gone.contains(held.id.as_str()) && held.kind == RemoteEventKind::SeriesMaster && !held.uid.is_empty())
+        .map(|held| held.uid.clone())
+        .collect()
+}
+
+/// Whether a body the earlier read kept leaves the retained download when a retry confirmed
+/// `heard_gone`: the body the server disowned itself, or a day of a series the confirmation
+/// covers. A day that carries its series id is judged by that link alone — a uid two masters
+/// share must not pull a day out while the series it names stands; only a day stored without a
+/// link falls back to the uid of a confirmed master (#1365 review).
+fn held_leaves_for_the_heard(held: &RemoteEvent, heard_gone: &std::collections::HashSet<&str>, masters: &[String]) -> bool {
+    heard_gone.contains(held.id.as_str())
+        || (matches!(held.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception)
+            && if held.series.is_empty() { masters.contains(&held.uid) } else { heard_gone.contains(held.series.as_str()) })
 }
 
 /// Cut `download` to what a download is taken with: one cut is not whole, so nothing cut is
