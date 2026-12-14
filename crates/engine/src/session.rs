@@ -874,6 +874,11 @@ pub struct Compose {
     /// `Some(false)` it couldn't be taken out here, and it is still there, in Drafts. Not kept.
     #[serde(skip)]
     pub clear_copy_deleted: Option<bool>,
+    /// The message it answers names people only inside its encryption whom this reply leaves out
+    /// ([`Session::note_names_left_out`], #1520): the window says so, without their names. Not kept,
+    /// and told to no command.
+    #[serde(skip)]
+    pub names_left_out: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1695,22 +1700,29 @@ pub struct Session {
     /// is disabled, the window offers nothing, and no move is put in a request for Gmail's API.
     /// Never saved.
     pub gmail_category_moves: bool,
-    /// Whether calendar and contacts servers (CalDAV and CardDAV, #209) are switched on: the host
-    /// reads `MAILCRAFT_DAV=1` and sets it; off, their commands are disabled and the window offers
-    /// nothing. Ships off until the feature is ready. Never saved.
+    /// Whether calendar and contacts servers (CalDAV and CardDAV, #209) are read: a preview, on in the desktop app
+    /// ([`Session::switch_dav`]) and off everywhere else. Off, their commands are disabled and the
+    /// window offers nothing. On, nothing is sent until the owner gives an account a server.
+    /// Never saved.
     pub dav_enabled: bool,
+    /// Whether changes may go up to calendar servers (#209 D6): off unless the desktop app is
+    /// started with `MAILCRAFT_DAV=1`. Ask [`Session::dav_writes_on`], not this. Never saved.
+    pub dav_writes: bool,
     /// When each account's calendar server was last asked which calendars it has (Unix seconds):
     /// the homes are listed again after an hour ([`crate::cmd::dav_sync`]). Never saved.
     pub dav_listed: std::collections::HashMap<Id, i64>,
     /// When each account's calendar server was last asked for anything (a Unix time that goes up
-    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn. Never saved.
-    pub dav_asked: std::collections::HashMap<Id, i64>,
+    /// by at least one at each ask): the one asked longest ago is next, so that every account has its turn.
+    /// And how many times, so that each of its calendars has its turn at being read first. Never saved.
+    pub dav_asked: std::collections::HashMap<Id, (i64, usize)>,
     /// Resources of a calendar server read in that no event here names, by account and address:
     /// one without an ETag (read again after a day, since nothing else shows that it changed) or
     /// one that gave no event (a to-do, a document that isn't a calendar), so that it is not
     /// fetched again until it changes ([`crate::cmd::dav_sync`]). Never saved: after a restart
     /// each is read once.
     pub dav_seen: std::collections::HashMap<Id, std::collections::HashMap<String, crate::cmd::dav_sync::Seen>>,
+    /// The same of each account's contacts server ([`crate::cmd::dav_contacts`]). Never saved.
+    pub dav_contacts: crate::cmd::dav_contacts::Memory,
     /// How many times each account's calendar server settings were put away or changed: a read
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
@@ -1961,9 +1973,11 @@ impl Session {
             date_region: None,
             gmail_category_moves: crate::gmail::GMAIL_CATEGORY_MOVES,
             dav_enabled: false,
+            dav_writes: false,
             dav_listed: Default::default(),
             dav_asked: Default::default(),
             dav_seen: Default::default(),
+            dav_contacts: Default::default(),
             dav_generation: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
@@ -1975,6 +1989,22 @@ impl Session {
         s.normalize();
         s.find_opaque_to_read_again();
         s
+    }
+
+    /// Calendar servers (#209) as the desktop app has them, from what `MAILCRAFT_DAV` says: read
+    /// unless it is `0`, and written to only when it is `1`.
+    pub fn switch_dav(&mut self, said: Option<&str>) {
+        let said = said.map(str::trim);
+        self.dav_enabled = said != Some("0");
+        self.dav_writes = said == Some("1");
+    }
+
+    /// Whether a change made here may be sent to a calendar server (#209 D6). The one place this
+    /// is decided: whatever lets a server's calendar be changed, or puts a change in a request,
+    /// asks here and never `dav_enabled`, which only says that calendars are read. Nothing asks
+    /// yet: in this version every change to a server's calendar is refused.
+    pub fn dav_writes_on(&self) -> bool {
+        self.dav_enabled && self.dav_writes
     }
 
     /// A session on an empty mailbox with one local account.
@@ -4501,6 +4531,7 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.dav_contacts = Default::default();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
         self.openings = self.openings.wrapping_add(1);
@@ -4766,6 +4797,25 @@ impl Session {
         let now = std::mem::take(&mut self.mailbox);
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
         self.mailbox = back;
+        // (A calendar server's read under way says only what is new since events that a calendar
+        // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
+        let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
+        // (What went may be gone from the server: whether it is there is asked at the next read.)
+        self.dav_listed.retain(|account, _| !behind.contains(account));
+        if self.mailbox.zone != now.zone {
+            behind.extend(self.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id));
+        }
+        for account in behind {
+            let generation = self.dav_generation.entry(account).or_default();
+            *generation = generation.wrapping_add(1);
+        }
+        // (A calendar of its server's that this mailbox lacks is asked for at once, not at the
+        // next listing in its turn.)
+        for c in now.calendars.iter().filter(|c| crate::cmd::remote::from_dav(&now, c)) {
+            if !self.mailbox.calendars.iter().any(|have| (have.origin.account, &have.origin.id) == (c.origin.account, &c.origin.id)) {
+                self.dav_listed.remove(&c.origin.account);
+            }
+        }
         self.recount(&now);
         // The counts of the mailbox as it was, brought in step with what this puts back, under
         // the revision after (rather than counted again over every message).
@@ -5565,9 +5615,10 @@ impl Session {
                         drop(counts_before);
                     }
                     self.counts_through(&changes, (rev_before, messages_at_run), stood, counts_aside);
-                    if history && wipes_history(id) {
+                    if history && (wipes_history(id) || dav_changed(&before.mailbox, &self.mailbox)) {
                         // The mail is gone from this computer (#177): no step brings it back,
-                        // and none holds its content on disk.
+                        // and none holds its content on disk. (Or a server's calendars and
+                        // contacts came or went, [`dav_changed`].)
                         self.dirty = true;
                         self.history.clear();
                         self.redo.clear();
@@ -5697,6 +5748,7 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
     // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
     (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
+    saved.names_left_out = now.names_left_out;
     saved != *now && !as_it_was(&saved, now)
 }
 
@@ -5704,6 +5756,21 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
 /// to undo, as the content they remove would have to stay on disk for it.
 fn wipes_history(id: &str) -> bool {
     matches!(id, "account.remove" | "account.removeSharedMailbox")
+}
+
+/// Whether an account was given a calendar or contacts server, another one, another name to sign in
+/// to it under (its address is one, without a user name), or none (#209). No
+/// step is undone past that: its settings would come back without what was read from it, or go
+/// and leave that behind, and the next read would make it all a second time.
+fn dav_changed(before: &Mailbox, now: &Mailbox) -> bool {
+    before.accounts.iter().filter(|a| a.may_have_dav()).any(|was| {
+        let Some(is) = now.account(was.id) else { return false };
+        match (&was.dav, &is.dav) {
+            (None, None) => false,
+            (Some(a), Some(b)) => a.is_another_place(&was.email, b, &is.email) || was.contacts_in_dav() != is.contacts_in_dav(),
+            _ => true,
+        }
+    })
 }
 
 /// Whether an attachment is a calendar part (an invitation, an answer to one).

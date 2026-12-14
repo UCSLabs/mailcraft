@@ -55,6 +55,13 @@ mod conversation_thread_tests;
 pub mod dav_account;
 #[cfg(test)]
 mod dav_account_tests;
+#[cfg(test)]
+mod dav_beside_tests;
+pub mod dav_contacts;
+#[cfg(test)]
+mod dav_contacts_tests;
+#[cfg(test)]
+mod dav_settings_change_tests;
 pub mod dav_sync;
 #[cfg(test)]
 mod dav_sync_tests;
