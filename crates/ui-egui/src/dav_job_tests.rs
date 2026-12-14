@@ -1004,3 +1004,81 @@ fn dav_push_reports_server_errors_when_uploaded_items_fail_under_none_problem() 
     assert_eq!(a.dav_trouble(id), Some(DavProblem::ServerErrors));
     assert_eq!(a.dav.shown.get(&id), Some(&DavProblem::ServerErrors));
 }
+
+#[test]
+fn dav_push_reconciles_upload_when_password_source_changed_without_holding_old_credentials() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+
+    let (send, receive) = std::sync::mpsc::channel();
+    let receive = std::sync::Mutex::new(Some(receive));
+    let seen_job = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let seen_job_c = seen_job.clone();
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        *seen_job_c.lock().unwrap() = Some(job);
+        receive.lock().unwrap().take().unwrap()
+    }));
+
+    a.dav_tick();
+    let job = seen_job.lock().unwrap().take().expect("push started");
+
+    // Flip password source from separate to mail password while push is in flight.
+    a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().separate_password = false;
+    a.note_dav_own_password(id);
+    a.dav_passwords.clear();
+
+    let items = job
+        .upload
+        .ops
+        .iter()
+        .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+        .collect();
+    send.send(DavPushDone {
+        uploaded: DavUploaded {
+            account: job.upload.account,
+            email: job.upload.email,
+            server: job.upload.server,
+            generation: job.upload.generation,
+            signed_in: vec![HOME.into()],
+            items,
+            ..Default::default()
+        },
+    })
+    .unwrap();
+
+    a.dav_tick();
+
+    let pending = a.session.run("sync.davChanges", &json!({"account": id})).unwrap();
+    assert!(
+        pending.get("upload").and_then(|u| u.get("ops")).and_then(|o| o.as_array()).is_none_or(|ops| ops.is_empty()),
+        "upload must be reconciled with engine: {pending}"
+    );
+    assert!(a.dav_passwords.is_empty(), "old password source must not be held after source change");
+}
+
+#[test]
+fn settle_dav_outcome_marks_only_paths_whose_homes_use_refused_origin() {
+    let (mut a, id, _) = app_with_push(true);
+    let cal_origin = "https://cal.example.org";
+    let card_origin = "https://card.example.org";
+    {
+        let dav = a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        dav.calendar_homes = vec![format!("{cal_origin}/cal/")];
+        dav.contact_homes = vec![format!("{card_origin}/card/")];
+    }
+    let identity = a.dav_identity(id);
+    let sent = std::collections::HashMap::from([(card_origin.to_string(), ("bad".to_string(), false))]);
+
+    a.settle_dav_outcome(id, 0, false, false, DavProblem::WrongPassword, 0.0, &[], &[card_origin.to_string()], &sent, &identity);
+
+    assert!(!a.dav.refused.contains_key(&id), "calendar path does not use refusing origin");
+    assert!(a.dav.contacts.refused.contains_key(&id), "contacts path uses refusing origin");
+
+    a.dav.refused.clear();
+    a.dav.contacts.refused.clear();
+    a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().contact_homes = vec![format!("{cal_origin}/card/")];
+    a.settle_dav_outcome(id, 0, false, false, DavProblem::WrongPassword, 0.0, &[], &[cal_origin.to_string()], &sent, &identity);
+
+    assert!(a.dav.refused.contains_key(&id));
+    assert!(a.dav.contacts.refused.contains_key(&id));
+}

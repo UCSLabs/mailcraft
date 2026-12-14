@@ -153,6 +153,9 @@ pub struct DavListing {
     pub complete: bool,
     /// More collections came than are kept.
     pub capped: bool,
+    /// A complete listing covered `contact_homes` even when `addressbooks` is empty.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contact_homes_listed: bool,
 }
 
 /// One resource that changed, or is gone.

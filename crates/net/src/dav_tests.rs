@@ -1918,6 +1918,50 @@ fn push_with_put_without_etag_detects_concurrent_edit_via_get() {
 }
 
 #[test]
+fn push_with_put_without_etag_ignores_redirected_get_etag() {
+    struct RedirectedGetAfterPut {
+        inner: StandIn,
+        body: Vec<u8>,
+    }
+    impl HttpExchange for RedirectedGetAfterPut {
+        fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            if req.method().as_str() == "GET" {
+                if req.url().ends_with("/other.ics") {
+                    Ok(HttpResponse::new(200, self.body.clone()).with_field("etag", "\"other\""))
+                } else {
+                    Ok(HttpResponse::new(307, Vec::new()).with_field("Location", "/dav/cal/owner/work/other.ics"))
+                }
+            } else {
+                let resp = self.inner.handle(req);
+                if req.method().as_str() == "PUT" && (200..300).contains(&resp.status()) {
+                    Ok(HttpResponse::new(resp.status(), resp.body().to_vec()))
+                } else {
+                    Ok(resp)
+                }
+            }
+        }
+    }
+    let s = server();
+    let work = s.collection_url("work");
+    let raw = event("ev-noetag", "20261201T100000Z");
+    let proxy = RedirectedGetAfterPut { inner: s, body: raw.as_bytes().to_vec() };
+    let held = Held::new(Some(PASSWORD));
+    let upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp { id: 1, kind: DavUploadKind::Create, collection_href: work, href: "ev-noetag".into(), raw, ..Default::default() }],
+        ..Default::default()
+    };
+    let res = push_with(&upload, &held.lookup(), &proxy, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items.len(), 1);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(!res.items[0].conflict, "redirected follow-up GET must not mark conflict");
+    assert!(res.items[0].new_etag.is_empty(), "redirected follow-up GET must leave new_etag empty");
+}
+
+#[test]
 fn push_with_redirect_updates_new_href_and_rejects_off_collection() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct RedirectPut {
@@ -2007,12 +2051,13 @@ fn relist_rotates_across_calendars_task_lists_and_addressbooks() {
 fn contacts_ask_lists_only_contact_homes_as_carddav() {
     let s = server();
     s.put_directly("people", "alice.vcf", &card("alice", "Alice")).unwrap();
+    let cal_h = home(&s);
     let card_h = card_home(&s);
     let ask = DavAsk {
         account: 7,
         email: USER.into(),
         username: USER.into(),
-        homes: vec![card_h.clone()],
+        homes: vec![cal_h],
         contact_homes: vec![card_h],
         contacts: true,
         list_homes: true,
@@ -2026,6 +2071,33 @@ fn contacts_ask_lists_only_contact_homes_as_carddav() {
     assert_eq!(listing.addressbooks.len(), 1);
     assert_eq!(listing.addressbooks[0].name, "People");
     assert!(listing.complete);
+    assert!(listing.contact_homes_listed);
+}
+
+#[test]
+fn contacts_ask_falls_back_to_homes_when_contact_homes_empty() {
+    let s = server();
+    s.put_directly("people", "alice.vcf", &card("alice", "Alice")).unwrap();
+    let card_h = card_home(&s);
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![card_h],
+        contact_homes: Vec::new(),
+        contacts: true,
+        list_homes: true,
+        ..Default::default()
+    };
+    let out = read(&s, &ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.calendars.is_empty());
+    assert!(listing.task_lists.is_empty());
+    assert_eq!(listing.addressbooks.len(), 1);
+    assert_eq!(listing.addressbooks[0].name, "People");
+    assert!(listing.complete);
+    assert!(listing.contact_homes_listed);
 }
 
 #[test]

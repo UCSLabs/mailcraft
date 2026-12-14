@@ -130,7 +130,7 @@ fn available(s: &Session) -> Option<&'static str> {
         if s.mailbox
             .accounts
             .iter()
-            .any(|a| a.may_have_dav() && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty() || !d.contact_homes.is_empty()))
+            .any(|a| a.may_have_dav() && (a.contacts_in_dav() || a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty())))
         {
             None
         } else {
@@ -182,7 +182,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .find(|a| {
             a.may_have_dav()
-                && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty() || !d.contact_homes.is_empty())
+                && (a.contacts_in_dav() || a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()))
                 && wanted.is_none_or(|id| id == a.id)
         })
         .ok_or_else(|| fail("no account has a calendar and contacts server"))?;
@@ -282,7 +282,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
     }
 
     let held_deletions = super::contacts_move::held_deletions(&s.mailbox);
-    for change in &s.mailbox.contact_changes {
+    for change in s.mailbox.contact_changes.iter().filter(|_| account.may_have_contacts_in_dav()) {
         if change.account != account.id {
             continue;
         }
@@ -504,19 +504,28 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
             && s.mailbox.task(item.id).is_some_and(|t| t.origin.account == account);
         if item.gone {
             if let Some(at) = ev_pos {
-                s.dav_sent.remove(&(account, 0, item.id));
+                let sent = s.dav_sent.remove(&(account, 0, item.id));
                 s.dav_create_uids.remove(&(account, 0, item.id));
                 s.dav_in_flight_creates.remove(&(account, 0, item.id));
-                s.mailbox.event_changes.remove(at);
-                let _ = s.mailbox.remove_event(item.id);
-                gone += 1;
+                if s.mailbox.event_changes[at].kind == EventChangeKind::Create && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete) {
+                    // A DELETE was in flight while Undo restored a Create: keep it queued for the next PUT.
+                } else {
+                    s.mailbox.event_changes.remove(at);
+                    let _ = s.mailbox.remove_event(item.id);
+                    gone += 1;
+                }
             } else if let Some(at) = ct_pos {
-                s.dav_sent.remove(&(account, 1, item.id));
+                let sent = s.dav_sent.remove(&(account, 1, item.id));
                 s.dav_create_uids.remove(&(account, 1, item.id));
                 s.dav_in_flight_creates.remove(&(account, 1, item.id));
-                s.mailbox.contact_changes.remove(at);
-                let _ = s.mailbox.remove_contact(item.id);
-                gone += 1;
+                if s.mailbox.contact_changes[at].kind == ContactChangeKind::Create && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete)
+                {
+                    // A DELETE was in flight while Undo restored a Create: keep it queued for the next PUT.
+                } else {
+                    s.mailbox.contact_changes.remove(at);
+                    let _ = s.mailbox.remove_contact(item.id);
+                    gone += 1;
+                }
             } else if let Some(at) = tg_pos {
                 s.mailbox.task_gone.remove(at);
                 gone += 1;
@@ -538,11 +547,19 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
         if item.conflict {
             let mut conflict_href = String::new();
             if let Some(at) = ev_pos {
-                s.dav_sent.remove(&(account, 0, item.id));
+                let sent = s.dav_sent.remove(&(account, 0, item.id));
                 s.dav_create_uids.remove(&(account, 0, item.id));
                 s.dav_in_flight_creates.remove(&(account, 0, item.id));
+                let edited = (s.mailbox.event_changes[at].kind != EventChangeKind::Delete
+                    && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete))
+                    || matches!(
+                        (sent.as_ref(), s.mailbox.event(item.id)),
+                        (Some(DavSent { item: DavSentItem::Event(b), .. }), Some(e)) if **b != *e
+                    );
                 let remote = s.mailbox.event_changes[at].remote.clone();
-                s.mailbox.event_changes.remove(at);
+                if !edited {
+                    s.mailbox.event_changes.remove(at);
+                }
                 let href = if let Ok(e) = s.mailbox.event_mut(item.id) {
                     e.origin.change_key.clear();
                     if e.origin.id.is_empty() { remote } else { resource_of(&e.origin.id).to_string() }
@@ -554,11 +571,19 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     conflict_href = href;
                 }
             } else if let Some(at) = ct_pos {
-                s.dav_sent.remove(&(account, 1, item.id));
+                let sent = s.dav_sent.remove(&(account, 1, item.id));
                 s.dav_create_uids.remove(&(account, 1, item.id));
                 s.dav_in_flight_creates.remove(&(account, 1, item.id));
+                let edited = (s.mailbox.contact_changes[at].kind != ContactChangeKind::Delete
+                    && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete))
+                    || matches!(
+                        (sent.as_ref(), s.mailbox.contact(item.id)),
+                        (Some(DavSent { item: DavSentItem::Contact(b), .. }), Some(c)) if **b != *c
+                    );
                 let remote = s.mailbox.contact_changes[at].remote.clone();
-                s.mailbox.contact_changes.remove(at);
+                if !edited {
+                    s.mailbox.contact_changes.remove(at);
+                }
                 let href = if let Ok(c) = s.mailbox.contact_mut(item.id) {
                     c.origin.change_key.clear();
                     if c.origin.id.is_empty() { remote } else { resource_of(&c.origin.id).to_string() }
@@ -577,11 +602,15 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     conflict_href = id_href;
                 }
             } else if task_hit && let Ok(t) = s.mailbox.task_mut(item.id) {
-                s.dav_sent.remove(&(account, 2, item.id));
+                let sent = s.dav_sent.remove(&(account, 2, item.id));
                 s.dav_create_uids.remove(&(account, 2, item.id));
                 s.dav_in_flight_creates.remove(&(account, 2, item.id));
                 t.origin.change_key.clear();
-                t.synced = Some(t.fields());
+                let synced_fields = match sent {
+                    Some(DavSent { item: DavSentItem::Task(fields), .. }) if fields != t.fields() => fields,
+                    _ => t.fields(),
+                };
+                t.synced = Some(synced_fields);
                 let href = resource_of(&t.origin.id).to_string();
                 if !href.is_empty() {
                     forget_seen(s, account, &href);
@@ -735,7 +764,19 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 applied += 1;
             }
         } else if let Some(at) = tg_pos {
-            s.mailbox.task_gone.remove(at);
+            s.dav_create_uids.remove(&(account, 2, item.id));
+            s.dav_in_flight_creates.remove(&(account, 2, item.id));
+            let sent = if item.id != 0 { s.dav_sent.remove(&(account, 2, item.id)) } else { None };
+            if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update) {
+                if let Some(g) = s.mailbox.task_gone.get_mut(at) {
+                    if !final_href.is_empty() {
+                        g.id = final_href.to_string();
+                    }
+                    g.etag = item.new_etag.clone();
+                }
+            } else {
+                s.mailbox.task_gone.remove(at);
+            }
             applied += 1;
         } else if task_hit {
             s.dav_create_uids.remove(&(account, 2, item.id));
@@ -965,7 +1006,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .iter()
         .filter(|a| {
             a.may_have_dav()
-                && a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty() || !d.contact_homes.is_empty())
+                && (a.contacts_in_dav() || a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()))
                 && wanted.is_none_or(|id| id == a.id)
                 && !skip.contains(&a.id)
         })
@@ -975,8 +1016,10 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let now = s.now();
     let listed = s.dav_listed.get(&account.id).copied().unwrap_or(0);
     let relist = v.get("relist").and_then(Value::as_bool).unwrap_or(false);
+    let contacts_allowed = account.may_have_contacts_in_dav();
     let calendars: Vec<&DavCollectionState> = server.collections.iter().filter(|c| !c.contacts).take(DavServer::MAX_COLLECTIONS).collect();
-    let addressbooks: Vec<&DavCollectionState> = server.collections.iter().filter(|c| c.contacts).take(DavServer::MAX_COLLECTIONS).collect();
+    let addressbooks: Vec<&DavCollectionState> =
+        if contacts_allowed { server.collections.iter().filter(|c| c.contacts).take(DavServer::MAX_COLLECTIONS).collect() } else { Vec::new() };
     let list_homes = relist || (calendars.is_empty() && addressbooks.is_empty()) || now.saturating_sub(listed) >= RELIST_AFTER || listed > now;
     // (Only a collection with a calendar or contacts folder here is read: one that found no room is never fetched.)
     let held: HashSet<&str> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account.id).map(|c| c.origin.id.as_str()).collect();
@@ -1037,9 +1080,23 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // is named first: a new version that gave no item (a document that can't be read) is what
     // the server has now, not the item kept of the version before, which would otherwise be
     // fetched again at every run.
+    let needs_task_init: Vec<bool> = collections
+        .iter()
+        .map(|ask| {
+            !ask.contacts
+                && server
+                    .collections
+                    .iter()
+                    .find(|c| !c.contacts && c.href == ask.href)
+                    .is_some_and(|c| supports_vtodo(&c.components) && !c.tasks_synced)
+        })
+        .collect();
     let by_href: HashMap<String, usize> = collections.iter().enumerate().map(|(at, c)| (c.href.clone(), at)).collect();
     for (href, r) in read_in.into_iter().flatten().filter(|(_, r)| r.bare) {
         let Some(&at) = by_href.get(r.collection.as_str()) else { continue };
+        if needs_task_init.get(at).copied().unwrap_or(false) {
+            continue;
+        }
         let (Some(ask), Some(seen)) = (collections.get_mut(at), seen.get_mut(at)) else { continue };
         if ask.known.len() < MAX_KNOWN && seen.insert(href.as_str()) && !due(href, &r.etag) {
             ask.known.push(DavKnown { href: href.clone(), etag: r.etag.clone() });
@@ -1085,7 +1142,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         username: if server.username.trim().is_empty() { account.email.trim().to_string() } else { server.username.trim().to_string() },
         trusted: server.trusted.clone(),
         homes: server.calendar_homes.clone(),
-        contact_homes: server.contact_homes.clone(),
+        contact_homes: if contacts_allowed { server.contact_homes.clone() } else { Vec::new() },
         contacts: false,
         list_homes,
         server: server.identity(&account.email),
@@ -1199,18 +1256,19 @@ pub(super) fn settings_of(s: &Session, download: &DavDownload) -> Result<(Id, Da
 }
 
 fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
-    let (account, server) = settings_of(s, download)?;
+    let (account, _) = settings_of(s, download)?;
     let mut took = Took::default();
     let offset_at = super::remote::offset_of(s);
     let now = s.now();
     let file = s.path.clone();
     let mut docs = Docs { file: file.as_deref(), account, store: None };
     let mut changed = false;
-    let homes = server.home_origins();
+    let contacts_allowed = s.mailbox.account(account).is_some_and(mailcraft_model::Account::may_have_contacts_in_dav);
+    let homes = s.mailbox.account(account).map(mailcraft_model::Account::dav_read_origins).unwrap_or_default();
     let ok_collection = |href: &str| DavServer::check_home(href).is_ok() && origin_of(href).is_some_and(|o| homes.contains(&o));
 
     if let Some(listing) = &download.listing {
-        changed |= take_listing(s, account, listing, &ok_collection, &mut took, file.as_deref());
+        changed |= take_listing(s, account, listing, contacts_allowed, &ok_collection, &mut took, file.as_deref());
         if listing.complete {
             s.dav_listed.insert(account, now);
         }
@@ -1249,6 +1307,10 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
             break;
         }
         let read_in = if state.contacts {
+            if !contacts_allowed {
+                took.skipped += 1;
+                continue;
+            }
             let Some(folder) = s.mailbox.contact_folders.iter().find(|f| f.account == account && f.remote == state.href).map(|f| f.id) else {
                 took.skipped += 1;
                 continue;
@@ -1318,6 +1380,7 @@ fn take_listing(
     s: &mut Session,
     account: Id,
     listing: &DavListing,
+    contacts_allowed: bool,
     ok_collection: &dyn Fn(&str) -> bool,
     took: &mut Took,
     file: Option<&std::path::Path>,
@@ -1351,19 +1414,23 @@ fn take_listing(
             listed_tasks.push(task_list);
         }
     }
-    let mut whole_books = listing.complete
+    let mut whole_books = contacts_allowed
+        && listing.complete
         && !listing.capped
         && listing.addressbooks.len() <= DavServer::MAX_COLLECTIONS
-        && (!listing.addressbooks.is_empty()
-            || (!s.dav_contacts.has_listed(account) && listing.calendars.is_empty() && listing.task_lists.is_empty()));
+        && (listing.contact_homes_listed || !listing.addressbooks.is_empty());
     let mut listed_books: Vec<&mailcraft_model::DavCalendar> = Vec::new();
-    for book in listing.addressbooks.iter().take(DavServer::MAX_COLLECTIONS) {
-        if !ok_collection(&book.href) {
-            took.skipped += 1;
-            whole_books = false;
-        } else if listed_books.iter().all(|l| l.href != book.href) {
-            listed_books.push(book);
+    if contacts_allowed {
+        for book in listing.addressbooks.iter().take(DavServer::MAX_COLLECTIONS) {
+            if !ok_collection(&book.href) {
+                took.skipped += 1;
+                whole_books = false;
+            } else if listed_books.iter().all(|l| l.href != book.href) {
+                listed_books.push(book);
+            }
         }
+    } else {
+        took.skipped += listing.addressbooks.len();
     }
     if whole {
         // What the server no longer lists goes (first, so that a calendar that replaces one finds
@@ -1829,6 +1896,9 @@ fn take_read(
     }
     // What a whole listing of the collection doesn't name is gone: a resource goes whole, its
     // series, its changed occurrences and all, unless something here waits to be sent for it.
+    if read.members.as_ref().is_some_and(|m| m.len() > MAX_RESOURCES) {
+        all = false;
+    }
     if let Some(members) = read.members.as_ref().filter(|m| m.len() <= MAX_RESOURCES) {
         let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.iter().copied()).collect();
         // (What is held of the collection now: a listing that takes all of it is believed, but its
@@ -2002,6 +2072,9 @@ fn take_tasks_read(
             }
         }
     }
+    if read.members.as_ref().is_some_and(|m| m.len() > MAX_RESOURCES) {
+        all = false;
+    }
     if let Some(members) = read.members.as_ref().filter(|m| m.len() <= MAX_RESOURCES) {
         let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.iter().copied()).collect();
         let held: usize = of_resource.values().map(Vec::len).sum();
@@ -2146,6 +2219,9 @@ fn take_contacts_read(
             store.drop_one(&change.href);
             store.keep(&change.href, raw, i64::MAX, &|| ends_of(s, account, offset_at));
         }
+    }
+    if read.members.as_ref().is_some_and(|m| m.len() > MAX_RESOURCES) {
+        all = false;
     }
     if let Some(members) = read.members.as_ref().filter(|m| m.len() <= MAX_RESOURCES) {
         let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.iter().copied()).collect();

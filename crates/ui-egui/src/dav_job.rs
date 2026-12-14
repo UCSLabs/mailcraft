@@ -523,7 +523,7 @@ impl MailApp {
         let generation = self.session.dav_generation.get(&account).copied().unwrap_or(0);
         let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let sent_own = std::mem::take(&mut self.dav.sent_own);
-        if sent_under != self.dav_identity(account) || uploaded.generation != generation || sent_own != own_now {
+        if sent_under != self.dav_identity(account) || uploaded.generation != generation {
             return;
         }
         match self.session.run("sync.applyDavUploaded", &json!({"result": uploaded})) {
@@ -542,11 +542,13 @@ impl MailApp {
                 }
             }
         }
-        self.settle_dav_outcome(account, generation, false, false, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+        if sent_own == own_now {
+            self.settle_dav_outcome(account, generation, false, false, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn settle_dav_outcome(
+    pub(crate) fn settle_dav_outcome(
         &mut self,
         account: Id,
         generation: u64,
@@ -610,11 +612,26 @@ impl MailApp {
             }
             self.forget_refused_dav_entries(refused_kept);
             let mark = self.dav.mark(sent_under, sent);
-            // (The other of the two is held up as well where it would give its password to the same server.)
-            if contacts || self.dav_shares_refusal(account, refusing) {
+            // (Each refused origin is classified against both calendar homes and contact homes,
+            // holding up both paths only where they share the refusing origin.)
+            let (cal_refused, card_refused) = if refusing.is_empty() {
+                let shared = !self.dav_contacts_apart(account);
+                (!contacts || shared, contacts || shared)
+            } else {
+                self.session
+                    .mailbox
+                    .account(account)
+                    .and_then(|a| a.dav.as_ref())
+                    .map(|d| {
+                        let on = |homes: &[String]| homes.iter().any(|h| mailcraft_model::origin_of(h).is_some_and(|o| refusing.contains(&o)));
+                        (on(&d.calendar_homes), on(&d.contact_homes))
+                    })
+                    .unwrap_or((false, false))
+            };
+            if card_refused {
                 self.dav.contacts.refused.insert(account, (mark, now));
             }
-            if !contacts || self.dav_shares_refusal(account, refusing) {
+            if cal_refused {
                 self.dav.refused.insert(account, (mark, now));
             }
             // The owner has given others since for all that were refused: those are tried at the next

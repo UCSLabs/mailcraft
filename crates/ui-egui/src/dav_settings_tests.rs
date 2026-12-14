@@ -1466,3 +1466,43 @@ fn renaming_a_standalone_dav_account_alone_advances_rev() {
     assert!(a.session.dirty);
     assert!(a.session.rev() > rev_before, "autosave needs rev to advance on rename alone");
 }
+
+#[test]
+fn existing_standalone_dav_account_needs_address_for_find_when_both_urls_are_empty() {
+    let (mut a, mail_id) = app();
+    a.services.dav_find = Some(Box::new(|_| std::sync::mpsc::channel().1));
+
+    let mut d = DavSettings::open_standalone(&a).unwrap();
+    d.account_name = "Nextcloud".into();
+    d.calendars = format!("{CAL}/cal/");
+    d.password = "secret".into();
+    assert!(d.save(&mut a));
+    let dav_id = a.session.mailbox.accounts.iter().find(|acc| acc.kind == mailcraft_model::AccountKind::Dav).unwrap().id;
+
+    // Standalone DAV account with both URLs cleared cannot run Find until an address is typed.
+    let mut d_dav = DavSettings::open(&a, dav_id).unwrap();
+    d_dav.calendars.clear();
+    d_dav.contacts.clear();
+    assert!(!d_dav.find(&a));
+    d_dav.calendars = format!("{CAL}/cal/");
+    assert!(d_dav.find(&a));
+
+    // Mail accounts still allow domain discovery with empty URLs.
+    a.passwords.insert(mail_id, "mail-secret".into());
+    let mut d_mail = DavSettings::open(&a, mail_id).unwrap();
+    d_mail.calendars.clear();
+    d_mail.contacts.clear();
+    assert!(d_mail.find(&a));
+}
+
+#[test]
+fn standalone_dialog_reads_contacts_before_account_is_created() {
+    let (mut a, _) = app();
+    let t = crate::theme::Tokens::light();
+    let mut d = DavSettings::open_standalone(&a).unwrap();
+    d.contacts = format!("{CARD}/ada/");
+    let texts = shown(|ui| {
+        let _ = crate::dav_settings::show(ui.ctx(), &mut d, &mut a, &t, false);
+    });
+    assert!(!texts.iter().any(|line| line == "Contacts at this address aren't read for this kind of account."));
+}

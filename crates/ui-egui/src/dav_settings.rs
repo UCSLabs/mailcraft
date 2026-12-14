@@ -391,9 +391,10 @@ impl DavSettings {
     }
 
     /// Whether Find has nothing to look for until an address is typed: a Google account's own domain
-    /// and mail server lead only to Google, which is never asked.
+    /// and mail server lead only to Google, which is never asked, and a standalone DAV account has no
+    /// mail domain.
     fn needs_address(&self, a: &Account) -> bool {
-        self.calendars.trim().is_empty() && self.contacts.trim().is_empty() && is_google(a)
+        self.calendars.trim().is_empty() && self.contacts.trim().is_empty() && (is_google(a) || a.kind == AccountKind::Dav)
     }
 
     /// Whether only a contacts address is filled in.
@@ -670,7 +671,7 @@ pub fn show(ctx: &egui::Context, d: &mut DavSettings, app: &mut MailApp, t: &Tok
         );
         hint(ui, t, tl!("The https:// addresses your provider gives for calendars (CalDAV) and contacts (CardDAV). Either may be left empty."));
         // (Its own server keeps them: an Exchange server's, a JMAP account's, Microsoft's.)
-        let reads_contacts = account.as_ref().is_some_and(Account::may_have_contacts_in_dav);
+        let reads_contacts = d.standalone || account.as_ref().is_some_and(Account::may_have_contacts_in_dav);
         let unread = !reads_contacts && d.contacts_alone();
         if !reads_contacts && !d.contacts.trim().is_empty() {
             hint(ui, t, tl!("Contacts at this address aren't read for this kind of account."));

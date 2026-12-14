@@ -122,7 +122,7 @@ fn dav_writable_vtodo(s: &Session, account: Id, list: &str) -> bool {
             .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && is_vtodo_col(c) && c.href == list))
 }
 
-fn active_task_list(s: &Session, account: AccountChoice) -> Option<&str> {
+pub(super) fn active_task_list(s: &Session, account: AccountChoice) -> Option<&str> {
     let href = s.view.task_list.as_deref().filter(|h| !h.is_empty())?;
     if !s.dav_enabled {
         return None;
@@ -168,6 +168,13 @@ pub fn new_task_place(s: &Session) -> Option<Id> {
     }
 }
 
+fn writable_task_place(s: &Session) -> Option<Id> {
+    match new_task_place(s) {
+        Some(account) if account != 0 && !keeps_tasks(&s.mailbox, account) && dav_default_task_list(s, account).is_none() => Some(0),
+        place => place,
+    }
+}
+
 /// Where `tasks.new` puts a task: where `v` says, else [`new_task_place`].
 fn place_of_new(s: &Session, v: &Value) -> Result<Option<Id>, CmdError> {
     if let Some(list) = p::str(v, "list").filter(|l| !l.is_empty()) {
@@ -202,16 +209,17 @@ fn place_of_new(s: &Session, v: &Value) -> Result<Option<Id>, CmdError> {
             return Ok(Some(account));
         }
     }
-    match new_task_place(s) {
-        Some(account) if account != 0 && !keeps_tasks(&s.mailbox, account) && dav_default_task_list(s, account).is_none() => Ok(Some(0)),
-        place => Ok(place),
-    }
+    Ok(writable_task_place(s))
 }
 
 /// Where a to-do made from a message goes: that message's account when it keeps to-dos, else
 /// where a new one goes.
 pub(crate) fn place_of_message(s: &Session, message: &Message) -> Option<Id> {
-    if keeps_tasks(&s.mailbox, message.account) { Some(message.account) } else { new_task_place(s) }
+    if keeps_tasks(&s.mailbox, message.account) || dav_default_task_list(s, message.account).is_some() {
+        Some(message.account)
+    } else {
+        writable_task_place(s)
+    }
 }
 
 /// Where the task `id` would make with `v` goes, for the agent gate: `None` when it makes none or

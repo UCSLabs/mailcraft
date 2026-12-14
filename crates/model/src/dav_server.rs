@@ -469,7 +469,7 @@ impl crate::Account {
     /// Whether a contacts server named in the account's settings is read: no other server keeps
     /// its contacts (an Exchange server, a JMAP server, Microsoft for one that signs in there).
     pub fn may_have_contacts_in_dav(&self) -> bool {
-        self.may_have_dav() && self.kind == crate::AccountKind::Imap && !self.keeps_contacts()
+        self.may_have_dav() && matches!(self.kind, crate::AccountKind::Imap | crate::AccountKind::Dav) && !self.keeps_contacts()
     }
 
     /// Whether the account's mail secret never goes to a calendar or contacts server, whatever a

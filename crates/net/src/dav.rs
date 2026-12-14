@@ -395,7 +395,9 @@ pub fn push_with(upload: &DavUpload, passwords: Passwords<'_>, x: &dyn HttpExcha
                             item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
                             if matches!(op.kind, DavUploadKind::Create | DavUploadKind::Update) && item.new_etag.is_empty() {
                                 match run.call(site, &item.new_href, &|ep, url| ep.get(url)) {
-                                    Ok((response, _)) if matches!(status::classify(&response, now), Verdict::Done) => {
+                                    Ok((response, get_url))
+                                        if matches!(status::classify(&response, now), Verdict::Done) && get_url == item.new_href =>
+                                    {
                                         if response.body() == op.raw.as_bytes() {
                                             item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
                                         } else {
@@ -518,10 +520,14 @@ impl Run<'_> {
         };
         if ask.list_homes {
             let mut listing = DavListing { complete: !left_out, ..Default::default() };
+            let mut contacts_complete = !left_out && home_targets.iter().any(|(_, contacts)| *contacts);
             for &(home, contacts) in &home_targets {
                 match self.list_home(home, contacts) {
                     Ok(listed) => {
                         listing.complete &= listed.whole;
+                        if contacts {
+                            contacts_complete &= listed.whole;
+                        }
                         without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty() && listed.task_lists.is_empty()));
                         self.errors |= listed.no_home;
                         let target = if contacts { &mut found_books } else { &mut found };
@@ -532,16 +538,21 @@ impl Run<'_> {
                     }
                     Err(Fail::Stop(problem)) => {
                         listing.complete = false;
+                        contacts_complete = false;
                         stopped = Some(problem);
                         break;
                     }
                     Err(_) => {
                         listing.complete = false;
+                        if contacts {
+                            contacts_complete = false;
+                        }
                         self.errors = true;
                     }
                 }
             }
             listing.complete &= !listing.capped;
+            listing.contact_homes_listed = stopped.is_none() && contacts_complete && !listing.capped;
             listing.calendars = found.iter().map(|f| f.calendar.clone()).collect();
             listing.task_lists = found_tasks.iter().map(|f| f.calendar.clone()).collect();
             listing.addressbooks = found_books.iter().map(|f| f.calendar.clone()).collect();
