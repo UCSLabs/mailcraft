@@ -4998,6 +4998,7 @@ fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
     let mut answer: Option<Option<bool>> = None;
     egui::Popup::new(id, ctx.clone(), egui::PopupAnchor::Position(ask.pos), ui.layer_id())
         .kind(egui::PopupKind::Menu)
+        .align(crate::rtl::menu_align())
         .layout(crate::rtl::menu_layout())
         .open_memory(None)
         .show(|ui| {

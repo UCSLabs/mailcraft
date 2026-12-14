@@ -2962,6 +2962,54 @@ pub(crate) fn last_fit(ctx: &egui::Context) -> Vec<(&'static str, Stage, bool)> 
     ctx.data(|d| d.get_temp::<Vec<(&'static str, Stage, bool)>>(egui::Id::NULL.with("ribbon_fit"))).unwrap_or_default()
 }
 
+/// The `…` overflow button and its submenu popup for classic groups that did not fit.
+fn classic_more(app: &mut MailApp, ui: &mut Ui, t: &Tokens, groups: &[&Group], behind: &[usize]) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(MORE_W, CONTENT_H + LABEL_H), Sense::click());
+    app.hit.add("ribbonMore", 0, rect);
+    bg(ui, rect, &resp, false, t);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
+    let resp = resp.on_hover_text(tl!("More commands"));
+    ribbon_popup(app, popup_menu(&resp), |ui, app| {
+        ui.set_min_width(200.0);
+        for i in behind {
+            if let Some(group_of) = groups.get(*i) {
+                crate::rtl::menu_button(ui, tl!(group_of.title), |ui| {
+                    crate::rtl::menu_body(ui, |ui| group_entries(ui, app, group_of));
+                    app.hit.add("ribbonPopup", 0, ui.min_rect());
+                });
+            }
+        }
+    });
+}
+
+/// One visible classic ribbon group, either expanded or folded into a popup trigger.
+fn classic_group(app: &mut MailApp, ui: &mut Ui, group_of: &Group, stage: Stage, full_width: Option<f32>, rtl: bool) {
+    let items = fit::shown(group_of);
+    if stage != Stage::Folded {
+        group(ui, group_of.title, app, |ui, app| classic_cells(app, ui, group_of, &items, stage));
+        return;
+    }
+    let top = ui.cursor().min.y;
+    if rtl {
+        widgets::group_end(ui, top);
+    }
+    let icon = items.first().map_or("more", |item| item.icon);
+    let resp = widgets::fold_frame(ui, icon, tl!(group_of.title));
+    app.hit.add("ribbonFold", hit_id(group_of.title), resp.rect);
+    // The group as it normally looks; as small buttons when even that is wider than the window.
+    let room = ui.ctx().content_rect().width() - 24.0;
+    let open = if full_width.is_some_and(|w| w - fit::GROUP_TAIL <= room) { Stage::Full } else { Stage::Small };
+    ribbon_popup(app, popup_menu(&resp), |ui, app| {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
+            classic_cells(app, ui, group_of, &items, open);
+        });
+    });
+    if !rtl {
+        widgets::group_end(ui, top);
+    }
+}
+
 /// The classic layout: `tab` in its groups, large buttons side by side and small ones three to a
 /// column. In less than `available` wide, groups shrink, fold and go behind `…` ([`fit::fit`]).
 fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32) {
@@ -2996,94 +3044,26 @@ fn classic(app: &mut MailApp, ui: &mut Ui, t: &Tokens, tab: &Tab, available: f32
             ui.add_space(fit::NOTE_GAP);
         }
         if !plan.behind.is_empty() {
-            let (rect, resp) = ui.allocate_exact_size(vec2(MORE_W, CONTENT_H + LABEL_H), Sense::click());
-            app.hit.add("ribbonMore", 0, rect);
-            bg(ui, rect, &resp, false, t);
-            icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
-            let resp = resp.on_hover_text(tl!("More commands"));
-            ribbon_popup(app, popup_menu(&resp), |ui, app| {
-                ui.set_min_width(200.0);
-                for i in &plan.behind {
-                    if let Some(group_of) = groups.get(*i) {
-                        crate::rtl::menu_button(ui, tl!(group_of.title), |ui| {
-                            crate::rtl::menu_body(ui, |ui| group_entries(ui, app, group_of));
-                            app.hit.add("ribbonPopup", 0, ui.min_rect());
-                        });
-                    }
-                }
-            });
+            classic_more(app, ui, t, &groups, &plan.behind);
             ui.add_space(2.0);
         }
         for (i, group_of) in groups.iter().enumerate().rev() {
-            let items = fit::shown(group_of);
-            let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
-            if plan.behind.contains(&i) {
-                continue;
+            if !plan.behind.contains(&i) {
+                let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
+                classic_group(app, ui, group_of, stage, widths.get(i).map(|w| w[0]), true);
             }
-            if stage != Stage::Folded {
-                group(ui, group_of.title, app, |ui, app| classic_cells(app, ui, group_of, &items, stage));
-                continue;
-            }
-            let top = ui.cursor().min.y;
-            widgets::group_end(ui, top);
-            let icon = items.first().map_or("more", |item| item.icon);
-            let resp = widgets::fold_frame(ui, icon, tl!(group_of.title));
-            app.hit.add("ribbonFold", hit_id(group_of.title), resp.rect);
-            // The group as it normally looks; as small buttons when even that is wider than the window.
-            let room = ui.ctx().content_rect().width() - 24.0;
-            let open = if widths.get(i).is_some_and(|w| w[0] - fit::GROUP_TAIL <= room) { Stage::Full } else { Stage::Small };
-            ribbon_popup(app, popup_menu(&resp), |ui, app| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
-                    classic_cells(app, ui, group_of, &items, open);
-                });
-            });
         }
         return;
     }
     for (i, group_of) in groups.iter().enumerate() {
-        let items = fit::shown(group_of);
-        let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
-        if plan.behind.contains(&i) {
-            continue;
+        if !plan.behind.contains(&i) {
+            let stage = plan.stages.get(i).copied().unwrap_or(Stage::Full);
+            classic_group(app, ui, group_of, stage, widths.get(i).map(|w| w[0]), false);
         }
-        if stage != Stage::Folded {
-            group(ui, group_of.title, app, |ui, app| classic_cells(app, ui, group_of, &items, stage));
-            continue;
-        }
-        let top = ui.cursor().min.y;
-        let icon = items.first().map_or("more", |item| item.icon);
-        let resp = widgets::fold_frame(ui, icon, tl!(group_of.title));
-        app.hit.add("ribbonFold", hit_id(group_of.title), resp.rect);
-        // The group as it normally looks; as small buttons when even that is wider than the window.
-        let room = ui.ctx().content_rect().width() - 24.0;
-        let open = if widths.get(i).is_some_and(|w| w[0] - fit::GROUP_TAIL <= room) { Stage::Full } else { Stage::Small };
-        ribbon_popup(app, popup_menu(&resp), |ui, app| {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
-                classic_cells(app, ui, group_of, &items, open);
-            });
-        });
-        widgets::group_end(ui, top);
     }
     if !plan.behind.is_empty() {
         ui.add_space(2.0);
-        let (rect, resp) = ui.allocate_exact_size(vec2(MORE_W, CONTENT_H + LABEL_H), Sense::click());
-        app.hit.add("ribbonMore", 0, rect);
-        bg(ui, rect, &resp, false, t);
-        icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
-        let resp = resp.on_hover_text(tl!("More commands"));
-        ribbon_popup(app, popup_menu(&resp), |ui, app| {
-            ui.set_min_width(200.0);
-            for i in &plan.behind {
-                if let Some(group_of) = groups.get(*i) {
-                    crate::rtl::menu_button(ui, tl!(group_of.title), |ui| {
-                        group_entries(ui, app, group_of);
-                        app.hit.add("ribbonPopup", 0, ui.min_rect());
-                    });
-                }
-            }
-        });
+        classic_more(app, ui, t, &groups, &plan.behind);
     }
     if plan.note {
         ui.add_space(fit::NOTE_GAP);

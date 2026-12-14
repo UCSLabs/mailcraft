@@ -423,3 +423,221 @@ fn message_and_folder_context_menus_open_in_hebrew_without_panic() {
     let screen = h.ctx.content_rect();
     assert!(screen.is_positive(), "screen rect stays valid: {screen:?}");
 }
+
+#[test]
+fn rtl_checkbox_places_box_right_of_label_and_toggles_in_hebrew() {
+    fn collect_checkbox_geometry(shape: &egui::epaint::Shape, label: &str, text_rect: &mut Option<Rect>, box_rect: &mut Option<Rect>) {
+        match shape {
+            egui::epaint::Shape::Text(ts) if ts.galley.text() == label => {
+                *text_rect = Some(Rect::from_min_size(ts.pos, ts.galley.size()));
+            }
+            egui::epaint::Shape::Rect(rs)
+                if (rs.rect.width() - rs.rect.height()).abs() < 2.0 && rs.rect.width() <= 24.0 && rs.rect.width() >= 10.0 =>
+            {
+                *box_rect = Some(rs.rect);
+            }
+            egui::epaint::Shape::Vec(v) => {
+                for s in v {
+                    collect_checkbox_geometry(s, label, text_rect, box_rect);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let _language = RestoreLanguage::hold();
+    for (lang, expect_rtl) in [(crate::i18n::Lang::Hebrew, true), (crate::i18n::Lang::English, false)] {
+        crate::i18n::set_current(lang);
+        let ctx = egui::Context::default();
+        let label = if expect_rtl { "חשיבות" } else { "Importance" };
+        let mut checked = true;
+        let mut changed = false;
+        let mut cb_rect = Rect::NOTHING;
+        let mut last_out = None;
+        for pass in 0..3 {
+            let mut input = egui::RawInput::default();
+            if pass == 2 {
+                let pos = cb_rect.center();
+                input.events.push(egui::Event::PointerMoved(pos));
+                input.events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                input.events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    ui.allocate_ui(vec2(200.0, 120.0), |ui| {
+                        crate::rtl::menu_body(ui, |ui| {
+                            let resp = crate::rtl::checkbox(ui, &mut checked, label);
+                            cb_rect = resp.rect;
+                            if resp.changed() {
+                                changed = true;
+                            }
+                        });
+                    });
+                });
+            });
+            out.textures_delta.clear();
+            last_out = Some(out);
+        }
+        assert!(changed && !checked, "clicking checkbox in {lang:?} toggles value and reports changed()");
+        let out = last_out.expect("checkbox output");
+        let (mut text_rect, mut box_rect) = (None, None);
+        for cs in &out.shapes {
+            collect_checkbox_geometry(&cs.shape, label, &mut text_rect, &mut box_rect);
+        }
+        let text_rect = text_rect.expect("checkbox label rect");
+        let box_rect = box_rect.expect("checkbox box rect");
+        if expect_rtl {
+            assert!(box_rect.min.x > text_rect.min.x, "RTL checkbox box ({box_rect:?}) sits right of label ({text_rect:?})");
+        } else {
+            assert!(box_rect.max.x <= text_rect.min.x + 1.0, "LTR checkbox box ({box_rect:?}) sits left of label ({text_rect:?})");
+        }
+    }
+}
+
+#[test]
+fn menu_align_mirrors_position_anchored_popup_in_hebrew() {
+    let _language = RestoreLanguage::hold();
+    let anchor = pos2(450.0, 200.0);
+    for (lang, expect_rtl) in [(crate::i18n::Lang::Hebrew, true), (crate::i18n::Lang::English, false)] {
+        crate::i18n::set_current(lang);
+        assert_eq!(crate::rtl::menu_align(), if expect_rtl { egui::RectAlign::BOTTOM_END } else { egui::RectAlign::BOTTOM_START });
+        let ctx = egui::Context::default();
+        let popup_id = egui::Id::unique("calendar_drop_menu_align_test");
+        let mut popup_rect = Rect::NOTHING;
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    if let Some(resp) = egui::Popup::new(popup_id, ui.ctx().clone(), egui::PopupAnchor::Position(anchor), ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .align(crate::rtl::menu_align())
+                        .layout(crate::rtl::menu_layout())
+                        .open(true)
+                        .show(|ui| {
+                            let _ = ui.allocate_exact_size(vec2(150.0, 26.0), Sense::click());
+                        })
+                    {
+                        popup_rect = resp.response.rect;
+                    }
+                });
+            });
+            out.textures_delta.clear();
+        }
+        assert!(popup_rect.width() >= 150.0, "popup rendered: {popup_rect:?}");
+        if expect_rtl {
+            assert!(popup_rect.max.x <= anchor.x + 1.0, "RTL position popup ({popup_rect:?}) opens left of anchor ({anchor:?})");
+        } else {
+            assert!(popup_rect.min.x >= anchor.x - 1.0, "LTR position popup ({popup_rect:?}) opens right of anchor ({anchor:?})");
+        }
+    }
+}
+
+#[test]
+fn rtl_submenu_keyboard_navigation_enters_and_returns_with_arrow_right() {
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Hebrew);
+
+    let ctx = egui::Context::default();
+    let mut parent_id = None;
+    let mut sibling_id = None;
+    let mut child1_id = None;
+    let mut child2_id = None;
+    let mut child_open = false;
+
+    let run = |events: Vec<egui::Event>,
+               parent_id: &mut Option<egui::Id>,
+               sibling_id: &mut Option<egui::Id>,
+               child1_id: &mut Option<egui::Id>,
+               child2_id: &mut Option<egui::Id>,
+               child_open: &mut bool| {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::Area::new(egui::Id::unique("rtl_submenu_kb_anchor")).fixed_pos(pos2(550.0, 80.0)).show(ui.ctx(), |ui| {
+                let trigger = ui.button("Open");
+                crate::rtl::popup_menu(&trigger).open_memory(Some(egui::SetOpenCommand::Bool(true))).show(|ui| {
+                    ui.set_min_width(180.0);
+                    let sub = crate::rtl::menu_button(ui, "תיקייה", |ui| {
+                        *child1_id = Some(ui.button("דואר נכנס").id);
+                        *child2_id = Some(ui.button("ארכיון").id);
+                    });
+                    *parent_id = Some(sub.response.id);
+                    *child_open = sub.inner.is_some();
+                    *sibling_id = Some(ui.button("הגדרות").id);
+                });
+            });
+        });
+        out.textures_delta.clear();
+    };
+
+    let key = |k: egui::Key| vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+
+    for _ in 0..3 {
+        run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    }
+    let parent = parent_id.expect("parent submenu button id");
+    let sibling = sibling_id.expect("sibling menu button id");
+
+    // Focus the submenu button and enter with ArrowLeft -> child opens and focuses first item.
+    ctx.memory_mut(|m| m.request_focus(parent));
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(key(egui::Key::ArrowLeft), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    let c1 = child1_id.expect("first child item id");
+    let c2 = child2_id.expect("second child item id");
+    assert!(child_open, "ArrowLeft should open RTL submenu");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(c1), "ArrowLeft entry should focus first child item");
+
+    // ArrowDown moves inside child popup, not parent menu.
+    run(key(egui::Key::ArrowDown), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(c2), "ArrowDown should move to second child item");
+    assert_ne!(ctx.memory(|m| m.focused()), Some(sibling));
+
+    // ArrowRight inside child returns focus to parent submenu button and closes child.
+    run(key(egui::Key::ArrowRight), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowRight should return focus to submenu button");
+    assert!(!child_open, "ArrowRight should close RTL submenu");
+
+    // Enter on parent submenu button also opens child and focuses first item.
+    run(key(egui::Key::Enter), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert!(child_open, "Enter should open RTL submenu");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(c1), "Enter entry should focus first child item");
+
+    // Existing egui ArrowLeft return path still returns focus to parent submenu button.
+    run(key(egui::Key::ArrowLeft), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowLeft inside child keeps egui return path to submenu button");
+    assert!(!child_open, "ArrowLeft return closes RTL submenu");
+
+    // Pointer click opening does not move keyboard focus into the child.
+    let parent_rect = ctx.read_response(parent).expect("parent button response").rect;
+    let pos = parent_rect.center();
+    ctx.memory_mut(|m| m.surrender_focus(parent));
+    run(
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ],
+        &mut parent_id,
+        &mut sibling_id,
+        &mut child1_id,
+        &mut child2_id,
+        &mut child_open,
+    );
+    run(Vec::new(), &mut parent_id, &mut sibling_id, &mut child1_id, &mut child2_id, &mut child_open);
+    assert!(child_open, "pointer click still opens RTL submenu");
+    assert_ne!(ctx.memory(|m| m.focused()), Some(c1), "pointer opening must not move keyboard focus to child item");
+}

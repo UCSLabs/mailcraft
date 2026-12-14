@@ -110,17 +110,77 @@ pub fn menu_body<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     if is_rtl() { ui.with_layout(menu_layout(), add).inner } else { add(ui) }
 }
 
+/// The anchor alignment of a popup or context menu: `BOTTOM_END` in Hebrew, `BOTTOM_START`
+/// otherwise.
+pub fn menu_align() -> egui::RectAlign {
+    if is_rtl() { egui::RectAlign::BOTTOM_END } else { egui::RectAlign::BOTTOM_START }
+}
+
+/// A checkbox whose box sits to the right of its label in Hebrew, and egui's own
+/// [`egui::Ui::checkbox`] otherwise.
+pub fn checkbox<'a>(ui: &mut Ui, checked: &'a mut bool, atoms: impl egui::IntoAtoms<'a>) -> egui::Response {
+    if !is_rtl() {
+        return ui.checkbox(checked, atoms);
+    }
+    let mut atoms = atoms.into_atoms();
+    let id = ui.next_auto_id();
+    let egui::widget_style::CheckboxStyle { atom_layout, check_size, checkbox_frame, checkbox_size, check_stroke } =
+        ui.widget_style(id, &egui::class::Classes::default());
+    let min_size = egui::vec2(atom_layout.min_size.x, atom_layout.min_size.y.max(checkbox_size));
+    let icon_size = egui::vec2(checkbox_size, checkbox_size.max(min_size.y));
+    let rect_id = egui::IdSalt::new("rtl_checkbox_icon");
+    atoms.push_right(egui::Atom::custom(rect_id, icon_size));
+
+    let text = atoms.text().map(String::from);
+    let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
+    let mut prepared = atom_layout.apply(layout).min_size(min_size).allocate(ui);
+    if prepared.response.clicked() {
+        *checked = !*checked;
+        prepared.response.mark_changed();
+    }
+    prepared.response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *checked, text.as_deref().unwrap_or("")));
+
+    if ui.is_rect_visible(prepared.response.rect) {
+        let response = prepared.paint(ui);
+        if let Some(rect) = response.rect(rect_id) {
+            let big_icon_rect =
+                egui::Rect::from_center_size(egui::pos2(rect.right() - checkbox_size * 0.5, rect.center().y), egui::Vec2::splat(checkbox_size));
+            let small_icon_rect = egui::Rect::from_center_size(big_icon_rect.center(), egui::Vec2::splat(check_size));
+            ui.painter().add(egui::epaint::RectShape::new(
+                big_icon_rect.expand(checkbox_frame.inner_margin.left.into()),
+                checkbox_frame.corner_radius,
+                checkbox_frame.fill,
+                checkbox_frame.stroke,
+                egui::epaint::StrokeKind::Inside,
+            ));
+            if *checked {
+                ui.painter().add(egui::epaint::Shape::line(
+                    vec![
+                        egui::pos2(small_icon_rect.left(), small_icon_rect.center().y),
+                        egui::pos2(small_icon_rect.center().x, small_icon_rect.bottom()),
+                        egui::pos2(small_icon_rect.right(), small_icon_rect.top()),
+                    ],
+                    check_stroke,
+                ));
+            }
+        }
+        response.response
+    } else {
+        prepared.response
+    }
+}
+
 /// A popup menu anchored to `resp`: aligned to its trailing edge with RTL item layout in Hebrew,
 /// and egui's own [`egui::Popup::menu`] otherwise.
 pub fn popup_menu(resp: &egui::Response) -> egui::Popup<'_> {
     let popup = egui::Popup::menu(resp);
-    if is_rtl() { popup.align(egui::RectAlign::BOTTOM_END).layout(menu_layout()) } else { popup }
+    if is_rtl() { popup.align(menu_align()).layout(menu_layout()) } else { popup }
 }
 
 /// A right-click context menu on `resp`, opening leftward from the pointer with right-aligned
 /// items in Hebrew, and egui's own [`egui::Response::context_menu`] otherwise.
 pub fn context_menu(resp: &egui::Response, add: impl FnOnce(&mut Ui)) -> Option<egui::InnerResponse<()>> {
-    if is_rtl() { egui::Popup::context_menu(resp).align(egui::RectAlign::BOTTOM_END).layout(menu_layout()).show(add) } else { resp.context_menu(add) }
+    if is_rtl() { egui::Popup::context_menu(resp).align(menu_align()).layout(menu_layout()).show(add) } else { resp.context_menu(add) }
 }
 
 /// A menu button or nested submenu button, mirroring the arrow (`◂`) and opening direction to the
@@ -234,7 +294,7 @@ fn rtl_submenu_show<R>(
     let clicked_by_pointer = button_response.clicked_by(egui::PointerButton::Primary);
     let clicked_by_keyboard_or_access = clicked && !clicked_by_pointer;
     let focused = button_response.enabled() && button_response.has_focus();
-    let arrow_left = focused && ui.input(|i| i.key_pressed(egui::Key::ArrowLeft));
+    let arrow_left = focused && ui.input_mut(|i| i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft));
     if arrow_left {
         ui.memory_mut(|mem| mem.move_focus(egui::FocusDirection::None));
     }
@@ -242,19 +302,38 @@ fn rtl_submenu_show<R>(
 
     let pointer_changed = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO || i.pointer.any_click());
     let ignore_hover_id = id.with("rtl_ignore_hover");
-    let ignore_hover = ui.ctx().data_mut(|d| {
+    let focus_first_id = id.with("rtl_focus_first");
+    let child_focused_id = id.with("rtl_child_focused");
+    let (ignore_hover, prev_child_focused) = ui.ctx().data_mut(|d| {
         let val = d.get_temp_mut_or_default::<bool>(ignore_hover_id);
         if enter {
             *val = true;
         } else if !was_open || pointer_changed {
             *val = false;
         }
-        *val
+        let ignore = *val;
+        let ff = d.get_temp_mut_or_default::<bool>(focus_first_id);
+        if enter {
+            *ff = true;
+        } else if !was_open {
+            *ff = false;
+        }
+        let child_focused = d.get_temp_mut_or_default::<bool>(child_focused_id);
+        let prev = *child_focused;
+        if !was_open {
+            *child_focused = false;
+        }
+        (ignore, prev)
     });
 
-    if is_open && clicked_by_keyboard_or_access && !enter {
+    let returned_from_child_prev = was_open && !enter && !clicked && focused && prev_child_focused;
+    if is_open && (returned_from_child_prev || (clicked_by_keyboard_or_access && !enter)) {
         set_open = Some(false);
         is_open = false;
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(focus_first_id, false);
+            d.insert_temp(child_focused_id, false);
+        });
     }
 
     let should_open = button_response.enabled() && (enter || (!was_open && clicked) || (is_hovered && !is_any_open));
@@ -271,6 +350,7 @@ fn rtl_submenu_show<R>(
     let expand = egui::Vec2::new(0.0, measurement_frame.total_margin().sum().y * 0.5);
     response.interact_rect = response.interact_rect.expand2(expand);
 
+    let mut returned_right = false;
     let popup_response = egui::Popup::from_response(&response)
         .id(id)
         .kind(egui::PopupKind::Menu)
@@ -285,8 +365,46 @@ fn rtl_submenu_show<R>(
             if button_response.clicked() || button_response.is_pointer_button_down_on() {
                 ui.ctx().move_to_top(ui.layer_id());
             }
-            content(ui)
+            let focused_before = ui.memory(|mem| mem.focused());
+            let inner = content(ui);
+            let active = !ui.is_sizing_pass() && ui.memory(|mem| mem.allows_interaction(ui.layer_id()));
+            if active {
+                let entries: Vec<egui::Id> = ui.ctx().viewport(|vp| {
+                    vp.this_pass.widgets.get_layer(ui.layer_id()).filter(|w| w.enabled && w.sense.is_focusable()).map(|w| w.id).collect()
+                });
+                let take_focus_first = ui.ctx().data_mut(|d| core::mem::take(d.get_temp_mut_or_default::<bool>(focus_first_id)));
+                if take_focus_first && ui.memory(|mem| mem.focused()) == Some(button_response.id) {
+                    if let Some(&first) = entries.first() {
+                        ui.memory_mut(|mem| {
+                            mem.move_focus(egui::FocusDirection::None);
+                            mem.request_focus(first);
+                        });
+                        ui.request_repaint();
+                    }
+                } else if focused_before.is_some_and(|f| entries.contains(&f))
+                    && ui.memory(|mem| mem.focused()) == focused_before
+                    && ui.input_mut(|i| i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight))
+                {
+                    ui.memory_mut(|mem| {
+                        mem.move_focus(egui::FocusDirection::None);
+                        mem.request_focus(button_response.id);
+                    });
+                    ui.request_repaint();
+                    returned_right = true;
+                }
+                let child_has_focus = !returned_right && ui.memory(|mem| mem.focused()).is_some_and(|f| entries.contains(&f));
+                ui.ctx().data_mut(|d| d.insert_temp(child_focused_id, child_has_focus));
+            }
+            inner
         });
+
+    if returned_right {
+        set_open = Some(false);
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(focus_first_id, false);
+            d.insert_temp(child_focused_id, false);
+        });
+    }
 
     if let Some(popup_response) = &popup_response {
         let is_deepest_submenu = MenuState::is_deepest_open_sub_menu(ui.ctx(), id);
