@@ -507,8 +507,20 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 let sent = s.dav_sent.remove(&(account, 0, item.id));
                 s.dav_create_uids.remove(&(account, 0, item.id));
                 s.dav_in_flight_creates.remove(&(account, 0, item.id));
-                if s.mailbox.event_changes[at].kind == EventChangeKind::Create && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete) {
+                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete) && s.mailbox.event_changes[at].kind == EventChangeKind::Create {
                     // A DELETE was in flight while Undo restored a Create: keep it queued for the next PUT.
+                } else if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete)
+                    && s.mailbox.event_changes[at].kind == EventChangeKind::Update
+                {
+                    // A DELETE was in flight while Undo restored an Update: re-queue as a Create.
+                    if let Ok(e) = s.mailbox.event_mut(item.id) {
+                        e.origin.id.clear();
+                        e.origin.change_key.clear();
+                    }
+                    let ch = &mut s.mailbox.event_changes[at];
+                    ch.kind = EventChangeKind::Create;
+                    ch.remote = String::new();
+                    ch.base = None;
                 } else {
                     s.mailbox.event_changes.remove(at);
                     let _ = s.mailbox.remove_event(item.id);
@@ -518,9 +530,21 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 let sent = s.dav_sent.remove(&(account, 1, item.id));
                 s.dav_create_uids.remove(&(account, 1, item.id));
                 s.dav_in_flight_creates.remove(&(account, 1, item.id));
-                if s.mailbox.contact_changes[at].kind == ContactChangeKind::Create && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete)
+                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete) && s.mailbox.contact_changes[at].kind == ContactChangeKind::Create
                 {
                     // A DELETE was in flight while Undo restored a Create: keep it queued for the next PUT.
+                } else if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete)
+                    && s.mailbox.contact_changes[at].kind == ContactChangeKind::Change
+                {
+                    // A DELETE was in flight while Undo restored an Update: re-queue as a Create.
+                    if let Ok(c) = s.mailbox.contact_mut(item.id) {
+                        c.origin.id.clear();
+                        c.origin.change_key.clear();
+                    }
+                    let ch = &mut s.mailbox.contact_changes[at];
+                    ch.kind = ContactChangeKind::Create;
+                    ch.remote = String::new();
+                    ch.base = None;
                 } else {
                     s.mailbox.contact_changes.remove(at);
                     let _ = s.mailbox.remove_contact(item.id);
@@ -552,6 +576,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 s.dav_in_flight_creates.remove(&(account, 0, item.id));
                 let edited = (s.mailbox.event_changes[at].kind != EventChangeKind::Delete
                     && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete))
+                    || (s.mailbox.event_changes[at].kind == EventChangeKind::Delete
+                        && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update))
                     || matches!(
                         (sent.as_ref(), s.mailbox.event(item.id)),
                         (Some(DavSent { item: DavSentItem::Event(b), .. }), Some(e)) if **b != *e
@@ -559,6 +585,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 let remote = s.mailbox.event_changes[at].remote.clone();
                 if !edited {
                     s.mailbox.event_changes.remove(at);
+                } else if let Some(base) = s.mailbox.event_changes[at].base.as_mut() {
+                    base.origin.change_key.clear();
                 }
                 let href = if let Ok(e) = s.mailbox.event_mut(item.id) {
                     e.origin.change_key.clear();
@@ -576,6 +604,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 s.dav_in_flight_creates.remove(&(account, 1, item.id));
                 let edited = (s.mailbox.contact_changes[at].kind != ContactChangeKind::Delete
                     && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Delete))
+                    || (s.mailbox.contact_changes[at].kind == ContactChangeKind::Delete
+                        && sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update))
                     || matches!(
                         (sent.as_ref(), s.mailbox.contact(item.id)),
                         (Some(DavSent { item: DavSentItem::Contact(b), .. }), Some(c)) if **b != *c
@@ -583,6 +613,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 let remote = s.mailbox.contact_changes[at].remote.clone();
                 if !edited {
                     s.mailbox.contact_changes.remove(at);
+                } else if let Some(base) = s.mailbox.contact_changes[at].base.as_mut() {
+                    base.origin.change_key.clear();
                 }
                 let href = if let Ok(c) = s.mailbox.contact_mut(item.id) {
                     c.origin.change_key.clear();
@@ -595,8 +627,15 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     conflict_href = href;
                 }
             } else if let Some(at) = tg_pos {
+                let sent = s.dav_sent.remove(&(account, 2, item.id));
+                s.dav_create_uids.remove(&(account, 2, item.id));
+                s.dav_in_flight_creates.remove(&(account, 2, item.id));
                 let id_href = resource_of(&s.mailbox.task_gone[at].id).to_string();
-                s.mailbox.task_gone.remove(at);
+                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update) {
+                    s.mailbox.task_gone[at].etag.clear();
+                } else {
+                    s.mailbox.task_gone.remove(at);
+                }
                 if !id_href.is_empty() {
                     forget_seen(s, account, &id_href);
                     conflict_href = id_href;
@@ -1415,10 +1454,9 @@ fn take_listing(
         }
     }
     let mut whole_books = contacts_allowed
-        && listing.complete
         && !listing.capped
         && listing.addressbooks.len() <= DavServer::MAX_COLLECTIONS
-        && (listing.contact_homes_listed || !listing.addressbooks.is_empty());
+        && (listing.contact_homes_listed || (listing.complete && !listing.addressbooks.is_empty()));
     let mut listed_books: Vec<&mailcraft_model::DavCalendar> = Vec::new();
     if contacts_allowed {
         for book in listing.addressbooks.iter().take(DavServer::MAX_COLLECTIONS) {

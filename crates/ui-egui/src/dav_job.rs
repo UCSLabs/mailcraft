@@ -105,7 +105,7 @@ pub(crate) struct DavSync {
     /// The upload job in flight: its account, and the answer to come.
     push_job: Option<(Id, Receiver<DavPushDone>)>,
     /// Alternates upload and download turns so neither starves the other when both have work.
-    push_last: bool,
+    pub(crate) push_last: bool,
     /// Last account for which an upload job was started, so a failing account doesn't starve others.
     push_last_account: Option<Id>,
     /// When the next job may start (milliseconds), whichever account it is for.
@@ -349,11 +349,13 @@ impl MailApp {
             if !refused {
                 self.dav.refused.remove(&id);
             }
-            if refused || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
+            let contacts_refused = self.dav_contacts_still_refused(id, now);
+            let has_calendar = self.session.mailbox.account(id).and_then(|a| a.dav.as_ref()).is_some_and(|d| !d.calendar_homes.is_empty());
+            if refused || (contacts_refused && !has_calendar) || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
                 skip.push(id);
             }
         }
-        if !self.dav.push_last && self.try_start_dav_push(&ids, &skip) {
+        if !self.dav.push_last && self.try_start_dav_push(&ids, &skip, now) {
             self.dav.push_last = true;
             return;
         }
@@ -361,7 +363,7 @@ impl MailApp {
             self.dav.push_last = false;
             return;
         }
-        if self.dav.push_last && self.try_start_dav_push(&ids, &skip) {
+        if self.dav.push_last && self.try_start_dav_push(&ids, &skip, now) {
             self.dav.push_last = true;
             return;
         }
@@ -372,9 +374,22 @@ impl MailApp {
         if self.services.dav.is_none() {
             return false;
         }
-        let Some(ask) = self.next_dav_ask(skip, now, between) else { return false };
+        let Some(mut ask) = self.next_dav_ask(skip, now, between) else { return false };
         let account = ask.account;
-        let sent = self.dav_passwords_of(account);
+        let mut sent = self.dav_passwords_of(account);
+        if self.dav_contacts_still_refused(account, now) {
+            if ask.contacts {
+                return false;
+            }
+            ask.contact_homes.clear();
+            ask.collections.retain(|c| !c.contacts);
+            for origin in self.dav_refused_contact_origins(account) {
+                sent.remove(&origin);
+            }
+            if ask.homes.is_empty() && ask.collections.is_empty() {
+                return false;
+            }
+        }
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
         let Some(start) = &self.services.dav else { return false };
         self.dav.sent = sent;
@@ -386,7 +401,7 @@ impl MailApp {
         true
     }
 
-    fn try_start_dav_push(&mut self, ids: &[Id], skip: &[Id]) -> bool {
+    fn try_start_dav_push(&mut self, ids: &[Id], skip: &[Id], now: f64) -> bool {
         if self.services.dav_push.is_none() || !self.session.dav_writes_on() || ids.is_empty() {
             return false;
         }
@@ -397,12 +412,23 @@ impl MailApp {
                 continue;
             }
             let Ok(asked) = self.session.run("sync.davChanges", &json!({"account": id})) else { continue };
-            let Some(upload) = asked.get("upload").and_then(|u| serde_json::from_value::<DavUpload>(u.clone()).ok()) else { continue };
+            let Some(mut upload) = asked.get("upload").and_then(|u| serde_json::from_value::<DavUpload>(u.clone()).ok()) else { continue };
+            let account = upload.account;
+            let mut sent = self.dav_passwords_of(account);
+            if self.dav_contacts_still_refused(account, now) {
+                let refused_origins = self.dav_refused_contact_origins(account);
+                upload.ops.retain(|op| {
+                    !op.contacts
+                        && !mailcraft_model::origin_of(&op.collection_href).is_some_and(|o| refused_origins.contains(&o))
+                        && !mailcraft_model::origin_of(&op.href).is_some_and(|o| refused_origins.contains(&o))
+                });
+                for origin in &refused_origins {
+                    sent.remove(origin);
+                }
+            }
             if upload.ops.is_empty() {
                 continue;
             }
-            let account = upload.account;
-            let sent = self.dav_passwords_of(account);
             let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
             let Some(start) = &self.services.dav_push else { return false };
             self.dav.sent = sent;
@@ -445,6 +471,22 @@ impl MailApp {
     pub(crate) fn dav_still_refused(&self, account: Id, refused: Option<(u64, f64)>, now: f64) -> bool {
         refused
             .is_some_and(|(mark, at)| now < at + REFUSED_FOR && self.dav.mark(&self.dav_identity(account), &self.dav_passwords_of(account)) == mark)
+    }
+
+    fn dav_contacts_still_refused(&mut self, account: Id, now: f64) -> bool {
+        let still = self.dav_still_refused(account, self.dav.contacts.refused.get(&account).copied(), now);
+        if !still {
+            self.dav.contacts.refused.remove(&account);
+        }
+        still
+    }
+
+    fn dav_refused_contact_origins(&self, account: Id) -> Vec<String> {
+        let Some(d) = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()) else {
+            return Vec::new();
+        };
+        let cal_origins: Vec<String> = d.calendar_homes.iter().filter_map(|h| mailcraft_model::origin_of(h)).collect();
+        d.contact_homes.iter().filter_map(|h| mailcraft_model::origin_of(h)).filter(|o| !cal_origins.contains(o)).collect()
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
@@ -579,6 +621,7 @@ impl MailApp {
             let mark = self.dav.mark(sent_under, sent);
             self.dav.needed.insert((account, contacts), mark);
         }
+        let (mut cal_refused, mut card_refused) = (false, false);
         if problem == DavProblem::WrongPassword {
             // Not held, not sent again (at every back-off: a lockout) until the owner gives
             // another, or for hours (a password changed on the server, a mistaken refusal). Only
@@ -611,10 +654,14 @@ impl MailApp {
                 }
             }
             self.forget_refused_dav_entries(refused_kept);
-            let mark = self.dav.mark(sent_under, sent);
+            let mut mark_passwords = now_given.clone();
+            for (origin, entry) in sent {
+                mark_passwords.insert(origin.clone(), entry.clone());
+            }
+            let mark = self.dav.mark(sent_under, &mark_passwords);
             // (Each refused origin is classified against both calendar homes and contact homes,
             // holding up both paths only where they share the refusing origin.)
-            let (cal_refused, card_refused) = if refusing.is_empty() {
+            (cal_refused, card_refused) = if refusing.is_empty() {
                 let shared = !self.dav_contacts_apart(account);
                 (!contacts || shared, contacts || shared)
             } else {
@@ -664,6 +711,12 @@ impl MailApp {
             self.dav.next = self.dav.turn.min(now + SOON);
         }
         if contacts {
+            self.note_dav_contacts(account, problem, wait_ms, now);
+            return;
+        }
+        if problem == DavProblem::WrongPassword && card_refused && !cal_refused {
+            self.dav.trouble.remove(&account);
+            self.dav.shown.remove(&account);
             self.note_dav_contacts(account, problem, wait_ms, now);
             return;
         }

@@ -1008,6 +1008,8 @@ fn dav_push_reports_server_errors_when_uploaded_items_fail_under_none_problem() 
 #[test]
 fn dav_push_reconciles_upload_when_password_source_changed_without_holding_old_credentials() {
     let (mut a, id, cal_id) = app_with_push(true);
+    a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().separate_password = true;
+    a.dav_passwords.insert((id, HOME.into()), "dav-pw".into());
     a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
 
     let (send, receive) = std::sync::mpsc::channel();
@@ -1021,11 +1023,11 @@ fn dav_push_reconciles_upload_when_password_source_changed_without_holding_old_c
 
     a.dav_tick();
     let job = seen_job.lock().unwrap().take().expect("push started");
+    assert_eq!(job.passwords.get(HOME).map(String::as_str), Some("dav-pw"), "push must use separate DAV password");
 
     // Flip password source from separate to mail password while push is in flight.
     a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().separate_password = false;
     a.note_dav_own_password(id);
-    a.dav_passwords.clear();
 
     let items = job
         .upload
@@ -1081,4 +1083,155 @@ fn settle_dav_outcome_marks_only_paths_whose_homes_use_refused_origin() {
 
     assert!(a.dav.refused.contains_key(&id));
     assert!(a.dav.contacts.refused.contains_key(&id));
+}
+
+#[test]
+fn contacts_refused_blocks_carddav_push_and_unified_pull_while_calendar_stays_eligible() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    let cal_origin = "https://cal.example.org";
+    let card_origin = "https://card.example.org";
+    let cal_href = format!("{cal_origin}/cal/ada/work/");
+    let card_href = format!("{card_origin}/card/ada/book/");
+    {
+        let dav = a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        dav.calendar_homes = vec![format!("{cal_origin}/cal/ada/")];
+        dav.contact_homes = vec![format!("{card_origin}/card/ada/")];
+        dav.collections = vec![
+            DavCollectionState { href: cal_href.clone(), contacts: false, read_only: false, ..Default::default() },
+            DavCollectionState { href: card_href.clone(), contacts: true, read_only: false, ..Default::default() },
+        ];
+    }
+    a.session.mailbox.calendars.retain(|c| c.id != cal_id);
+    a.session.mailbox.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: Origin { account: id, id: cal_href.clone(), ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    let folder_id = 901;
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: folder_id,
+        account: id,
+        name: "Contacts".into(),
+        remote: card_href.clone(),
+        writable: true,
+        ..Default::default()
+    });
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+    a.execute("people.new", json!({"name": "Carol", "emails": ["carol@example.org"], "folder": folder_id})).unwrap();
+
+    // Refuse only the CardDAV origin.
+    let identity = a.dav_identity(id);
+    let sent = a.dav_passwords_of(id);
+    a.settle_dav_outcome(id, 0, false, false, DavProblem::WrongPassword, 0.0, &[], &[card_origin.to_string()], &sent, &identity);
+    let card_mark = *a.dav.contacts.refused.get(&id).expect("contacts path refused");
+    assert!(!a.dav.refused.contains_key(&id), "calendar path must not be refused");
+    assert!(!a.dav.trouble.contains_key(&id), "calendar path must not be backed off");
+
+    // 1. Push starts only for the healthy calendar op and never sends CardDAV credentials.
+    let push_jobs: Arc<Mutex<Vec<DavPushJob>>> = Arc::default();
+    let push_jobs_c = push_jobs.clone();
+    let (push_tx, push_rx) = std::sync::mpsc::channel();
+    let push_rx = Mutex::new(Some(push_rx));
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        push_jobs_c.lock().unwrap().push(job);
+        push_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav_tick();
+    let push_job = push_jobs.lock().unwrap().pop().expect("healthy calendar push started");
+    assert_eq!(push_job.upload.ops.len(), 1);
+    assert!(!push_job.upload.ops[0].contacts);
+    assert_eq!(push_job.passwords.keys().cloned().collect::<Vec<_>>(), vec![cal_origin.to_string()]);
+
+    let items = push_job
+        .upload
+        .ops
+        .iter()
+        .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+        .collect();
+    push_tx
+        .send(DavPushDone {
+            uploaded: DavUploaded {
+                account: id,
+                email: push_job.upload.email,
+                server: push_job.upload.server,
+                generation: push_job.upload.generation,
+                signed_in: vec![cal_origin.into()],
+                items,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+
+    // 2. With only the CardDAV contact change left, push is withheld.
+    let push_started_again = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let push_started_c = push_started_again.clone();
+    a.services.dav_push = Some(Box::new(move |_job: DavPushJob| {
+        push_started_c.store(true, std::sync::atomic::Ordering::SeqCst);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        rx
+    }));
+    a.dav.next = 0.0;
+    a.dav.push_last = false;
+    a.dav_tick();
+    assert!(!push_started_again.load(std::sync::atomic::Ordering::SeqCst), "CardDAV-only push must be withheld while refused");
+
+    // 3. Unified pull runs only for calendar, without contact_homes, contact collections, or CardDAV credentials.
+    let pull_jobs: Arc<Mutex<Vec<DavJob>>> = Arc::default();
+    let pull_jobs_c = pull_jobs.clone();
+    let (pull_tx, pull_rx) = std::sync::mpsc::channel();
+    let pull_rx = Mutex::new(Some(pull_rx));
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        pull_jobs_c.lock().unwrap().push(job);
+        pull_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav.next = 0.0;
+    a.dav.push_last = true;
+    a.dav.contacts.last = true;
+    a.dav_tick();
+    let pull_job = pull_jobs.lock().unwrap().pop().expect("healthy calendar unified pull started");
+    assert!(!pull_job.ask.contacts);
+    assert_eq!(pull_job.ask.homes, vec![format!("{cal_origin}/cal/ada/")]);
+    assert!(pull_job.ask.contact_homes.is_empty(), "contact_homes must be stripped while CardDAV is refused");
+    assert!(pull_job.ask.collections.iter().all(|c| !c.contacts), "contact collections must be stripped while CardDAV is refused");
+    assert_eq!(pull_job.passwords.keys().cloned().collect::<Vec<_>>(), vec![cal_origin.to_string()]);
+
+    // 4. Calendar refusal does not overwrite contacts.refused, and remains active.
+    pull_tx
+        .send(DavDone {
+            download: DavDownload {
+                account: id,
+                email: pull_job.ask.email,
+                server: pull_job.ask.server,
+                generation: pull_job.ask.generation,
+                problem: DavProblem::WrongPassword,
+                refused: vec![cal_origin.into()],
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+    assert!(a.dav.refused.contains_key(&id));
+    assert_eq!(a.dav.contacts.refused.get(&id).copied(), Some(card_mark), "calendar refusal must not overwrite contacts.refused");
+    assert!(a.dav_still_refused(id, a.dav.refused.get(&id).copied(), crate::now_ms()));
+
+    // 5. Once CardDAV refusal expires (and calendar refusal is cleared), CardDAV push resumes with credentials.
+    a.dav.refused.clear();
+    a.dav.trouble.clear();
+    a.dav.contacts.refused.get_mut(&id).unwrap().1 = 0.0;
+    let resumed_push: Arc<Mutex<Vec<DavPushJob>>> = Arc::default();
+    let resumed_push_c = resumed_push.clone();
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        resumed_push_c.lock().unwrap().push(job);
+        let (_tx, rx) = std::sync::mpsc::channel();
+        rx
+    }));
+    a.dav.next = 0.0;
+    a.dav.push_last = false;
+    a.dav_tick();
+    let resumed = resumed_push.lock().unwrap().pop().expect("CardDAV push resumes after refusal expires");
+    assert!(resumed.upload.ops.iter().any(|op| op.contacts));
+    assert!(resumed.passwords.contains_key(card_origin));
 }
