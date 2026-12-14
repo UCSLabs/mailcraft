@@ -374,6 +374,9 @@ pub struct ViewState {
     /// The DAV VTODO task list href Tasks filters by (`view.taskList`); none: all lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_list: Option<String>,
+    /// The account whose `task_list` is shown (`view.taskList`); none: unset or legacy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_list_account: Option<Id>,
     /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
     /// (`view.todoList`, #2369).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -434,6 +437,7 @@ impl Default for ViewState {
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
             task_list: None,
+            task_list_account: None,
             tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
@@ -1727,6 +1731,12 @@ pub struct Session {
     /// Snapshots of local items handed to the host by `sync.davChanges`, keyed by
     /// `(account, kind_tag, item_id)`. Never saved.
     pub dav_sent: std::collections::HashMap<(Id, u8, Id), crate::cmd::dav_sync::DavSent>,
+    /// Unique resource UIDs generated once per pending `Create` upload, keyed by
+    /// `(account, kind_tag, item_id)` and reused across retries. Never saved.
+    pub dav_create_uids: std::collections::HashMap<(Id, u8, Id), String>,
+    /// Pending `Create` uploads currently in flight, keyed by `(account, kind_tag, item_id)`
+    /// mapping to `(collection_href, target_href)`. Never saved.
+    pub dav_in_flight_creates: std::collections::HashMap<(Id, u8, Id), (String, String)>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -1979,6 +1989,8 @@ impl Session {
             dav_seen: Default::default(),
             dav_generation: Default::default(),
             dav_sent: Default::default(),
+            dav_create_uids: Default::default(),
+            dav_in_flight_creates: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -4532,6 +4544,8 @@ impl Session {
         self.dav_asked.clear();
         self.dav_seen.clear();
         self.dav_sent.clear();
+        self.dav_create_uids.clear();
+        self.dav_in_flight_creates.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
         self.openings = self.openings.wrapping_add(1);
@@ -4555,6 +4569,7 @@ impl Session {
         // An account's id means another account there, or none.
         self.view.task_account = AccountChoice::All;
         self.view.task_list = None;
+        self.view.task_list_account = None;
         self.view.people_account = AccountChoice::All;
         self.view.people_folder = None;
         self.dirty = false;

@@ -346,6 +346,13 @@ impl Endpoint {
         self.put(kind, &url, body, ("If-None-Match", "*")).map(|r| (url, r))
     }
 
+    /// `PUT` that creates `resource` (inside `collection`) and nothing that exists
+    /// (`If-None-Match: *`, RFC 9110 §13.1.2), without appending a file name.
+    pub fn put_create_at(&self, kind: Kind, collection: &str, resource: &str, body: &str) -> Result<HttpRequest, RequestError> {
+        let url = self.inside(collection, resource)?;
+        self.put(kind, &url, body, ("If-None-Match", "*"))
+    }
+
     /// `PUT` that replaces `resource` (inside `collection`) only while it still has exactly the
     /// entity-tag `etag` (`If-Match`); a wildcard or a list is refused.
     pub fn put_change(&self, kind: Kind, collection: &str, resource: &str, etag: &str, body: &str) -> Result<HttpRequest, RequestError> {

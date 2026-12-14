@@ -36,12 +36,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::contact_sync::{ContactChangeKind, ContactFolder, MAX_CONTACT_FOLDERS};
+use mailcraft_model::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, MAX_CONTACT_FOLDERS};
 use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
-use mailcraft_model::remote::{EventChangeKind, MAX_CONTACTS, MAX_KEY};
+use mailcraft_model::remote::{EventChange, EventChangeKind, MAX_CONTACTS, MAX_KEY};
 use mailcraft_model::{
     Calendar, Contact, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
-    DavServer, DavUpload, DavUploadKind, DavUploadOp, DavUploaded, Event, Id, Origin, Rights, Task, TaskFields, origin_of,
+    DavServer, DavUpload, DavUploadKind, DavUploadOp, DavUploaded, Event, Id, Origin, Rights, Task, TaskFields, TaskGone, origin_of,
 };
 use serde_json::{Value, json};
 
@@ -74,7 +74,14 @@ pub struct Seen {
 
 /// Snapshot of a local item as last handed to the host by `sync.davChanges`.
 #[derive(Clone, Debug, PartialEq)]
-pub enum DavSent {
+pub struct DavSent {
+    pub kind: DavUploadKind,
+    pub item: DavSentItem,
+}
+
+/// Snapshot payload of a [`DavSent`] entry.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DavSentItem {
     Event(Box<Event>),
     Contact(Box<Contact>),
     Task(TaskFields),
@@ -144,20 +151,30 @@ fn supports_vtodo(components: &[String]) -> bool {
     components.is_empty() || components.iter().any(|c| c == "VTODO")
 }
 
-fn new_uid(id: Id, salt: u64) -> String {
-    let mut a = id.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ salt;
+static UID_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn create_uid(uids: &mut HashMap<(Id, u8, Id), String>, key: (Id, u8, Id), salt: u64, rev: u64, now: i64) -> String {
+    if let Some(existing) = uids.get(&key) {
+        return existing.clone();
+    }
+    let seq = UID_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut a = key.2.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ salt ^ seq.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     a ^= a >> 30;
     a = a.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     a ^= a >> 27;
-    let mut b = a.wrapping_mul(0x94D0_49BB_1331_11EB) ^ id;
+    let mut b = a.wrapping_mul(0x94D0_49BB_1331_11EB) ^ rev ^ (now as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     b ^= b >> 31;
-    format!("{:08x}-{:04x}-4{:03x}-a{:03x}-{:012x}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
+    let uid = format!("{:08x}-{:04x}-4{:03x}-a{:03x}-{:012x}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF);
+    uids.insert(key, uid.clone());
+    uid
 }
 
 fn changes(s: &mut Session, v: &Value) -> CmdResult {
     if !s.dav_writes_on() {
         return Err(fail(NOT_YET));
     }
+    let now = s.now();
+    let rev = s.rev();
     let wanted = v.get("account").and_then(Value::as_u64);
     let account = s
         .mailbox
@@ -172,7 +189,8 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
     let Some(server) = account.dav.as_ref() else { return Err(fail("no account has a calendar and contacts server")) };
     let mut ops: Vec<DavUploadOp> = Vec::new();
     let mut sent_ops: Vec<((Id, u8, Id), DavSent)> = Vec::new();
-    let opts = mailcraft_ical::WriteOptions { now: s.now(), ..Default::default() };
+    let mut in_flight_creates: Vec<((Id, u8, Id), (String, String))> = Vec::new();
+    let opts = mailcraft_ical::WriteOptions { now, ..Default::default() };
     let zone = Some(s.zone());
 
     for change in &s.mailbox.event_changes {
@@ -195,10 +213,14 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         match change.kind {
             EventChangeKind::Create => {
                 let Some(event) = s.mailbox.event(change.event) else { continue };
-                let uuid = new_uid(change.event, EVENT_UID_SALT);
+                let uuid = create_uid(&mut s.dav_create_uids, (account.id, 0, change.event), EVENT_UID_SALT, rev, now);
                 let href = format!("{}{uuid}.ics", slash(&collection_href));
                 let raw = mailcraft_ical::write_in(&[event], &[], &opts, zone);
-                sent_ops.push(((account.id, 0, change.event), DavSent::Event(Box::new(event.clone()))));
+                sent_ops.push((
+                    (account.id, 0, change.event),
+                    DavSent { kind: DavUploadKind::Create, item: DavSentItem::Event(Box::new(event.clone())) },
+                ));
+                in_flight_creates.push(((account.id, 0, change.event), (collection_href.clone(), href.clone())));
                 ops.push(DavUploadOp {
                     id: change.event,
                     kind: DavUploadKind::Create,
@@ -218,7 +240,10 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = event.origin.change_key.clone();
                 let raw = mailcraft_ical::write_in(&[event], &[], &opts, zone);
-                sent_ops.push(((account.id, 0, change.event), DavSent::Event(Box::new(event.clone()))));
+                sent_ops.push((
+                    (account.id, 0, change.event),
+                    DavSent { kind: DavUploadKind::Update, item: DavSentItem::Event(Box::new(event.clone())) },
+                ));
                 ops.push(DavUploadOp {
                     id: change.event,
                     kind: DavUploadKind::Update,
@@ -231,6 +256,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 });
             }
             EventChangeKind::Delete => {
+                s.dav_create_uids.remove(&(account.id, 0, change.event));
                 let href = resource_of(&change.remote).to_string();
                 if href.is_empty() {
                     continue;
@@ -266,10 +292,14 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         match change.kind {
             ContactChangeKind::Create => {
                 let Some(contact) = s.mailbox.contact(change.contact) else { continue };
-                let uuid = new_uid(change.contact, CONTACT_UID_SALT);
+                let uuid = create_uid(&mut s.dav_create_uids, (account.id, 1, change.contact), CONTACT_UID_SALT, rev, now);
                 let href = format!("{}{uuid}.vcf", slash(&collection_href));
                 let raw = mailcraft_vcard::write(&[contact]);
-                sent_ops.push(((account.id, 1, change.contact), DavSent::Contact(Box::new(contact.clone()))));
+                sent_ops.push((
+                    (account.id, 1, change.contact),
+                    DavSent { kind: DavUploadKind::Create, item: DavSentItem::Contact(Box::new(contact.clone())) },
+                ));
+                in_flight_creates.push(((account.id, 1, change.contact), (collection_href.clone(), href.clone())));
                 ops.push(DavUploadOp {
                     id: change.contact,
                     kind: DavUploadKind::Create,
@@ -289,7 +319,10 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = contact.origin.change_key.clone();
                 let raw = mailcraft_vcard::write(&[contact]);
-                sent_ops.push(((account.id, 1, change.contact), DavSent::Contact(Box::new(contact.clone()))));
+                sent_ops.push((
+                    (account.id, 1, change.contact),
+                    DavSent { kind: DavUploadKind::Update, item: DavSentItem::Contact(Box::new(contact.clone())) },
+                ));
                 ops.push(DavUploadOp {
                     id: change.contact,
                     kind: DavUploadKind::Update,
@@ -302,6 +335,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 });
             }
             ContactChangeKind::Delete => {
+                s.dav_create_uids.remove(&(account.id, 1, change.contact));
                 if held_deletions.contains(&change.contact) {
                     continue;
                 }
@@ -369,10 +403,11 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }) else {
                     continue;
                 };
-                let uuid = new_uid(task.id, TASK_UID_SALT);
+                let uuid = create_uid(&mut s.dav_create_uids, (account.id, 2, task.id), TASK_UID_SALT, rev, now);
                 let href = format!("{}{uuid}.ics", slash(&collection_href));
                 let raw = mailcraft_ical::write(&[], &[task.as_ref()], &opts);
-                sent_ops.push(((account.id, 2, task.id), DavSent::Task(task.fields())));
+                sent_ops.push(((account.id, 2, task.id), DavSent { kind: DavUploadKind::Create, item: DavSentItem::Task(task.fields()) }));
+                in_flight_creates.push(((account.id, 2, task.id), (collection_href.clone(), href.clone())));
                 ops.push(DavUploadOp {
                     id: task.id,
                     kind: DavUploadKind::Create,
@@ -391,7 +426,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = task.origin.change_key.clone();
                 let raw = mailcraft_ical::write(&[], &[task.as_ref()], &opts);
-                sent_ops.push(((account.id, 2, task.id), DavSent::Task(task.fields())));
+                sent_ops.push(((account.id, 2, task.id), DavSent { kind: DavUploadKind::Update, item: DavSentItem::Task(task.fields()) }));
                 ops.push(DavUploadOp {
                     id: task.id,
                     kind: DavUploadKind::Update,
@@ -422,6 +457,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
     };
     for (key, snapshot) in sent_ops {
         s.dav_sent.insert(key, snapshot);
+    }
+    for (key, target) in in_flight_creates {
+        s.dav_in_flight_creates.insert(key, target);
     }
     Ok(json!({"upload": upload}))
 }
@@ -456,11 +494,15 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
         if item.gone {
             if let Some(at) = ev_pos {
                 s.dav_sent.remove(&(account, 0, item.id));
+                s.dav_create_uids.remove(&(account, 0, item.id));
+                s.dav_in_flight_creates.remove(&(account, 0, item.id));
                 s.mailbox.event_changes.remove(at);
                 let _ = s.mailbox.remove_event(item.id);
                 gone += 1;
             } else if let Some(at) = ct_pos {
                 s.dav_sent.remove(&(account, 1, item.id));
+                s.dav_create_uids.remove(&(account, 1, item.id));
+                s.dav_in_flight_creates.remove(&(account, 1, item.id));
                 s.mailbox.contact_changes.remove(at);
                 let _ = s.mailbox.remove_contact(item.id);
                 gone += 1;
@@ -469,8 +511,16 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 gone += 1;
             } else if task_hit {
                 s.dav_sent.remove(&(account, 2, item.id));
+                s.dav_create_uids.remove(&(account, 2, item.id));
+                s.dav_in_flight_creates.remove(&(account, 2, item.id));
                 let _ = s.mailbox.remove_task_quietly(item.id);
                 gone += 1;
+            } else {
+                for tag in [0u8, 1, 2] {
+                    s.dav_sent.remove(&(account, tag, item.id));
+                    s.dav_create_uids.remove(&(account, tag, item.id));
+                    s.dav_in_flight_creates.remove(&(account, tag, item.id));
+                }
             }
             continue;
         }
@@ -478,6 +528,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
             let mut conflict_href = String::new();
             if let Some(at) = ev_pos {
                 s.dav_sent.remove(&(account, 0, item.id));
+                s.dav_create_uids.remove(&(account, 0, item.id));
+                s.dav_in_flight_creates.remove(&(account, 0, item.id));
                 let remote = s.mailbox.event_changes[at].remote.clone();
                 s.mailbox.event_changes.remove(at);
                 let href = if let Ok(e) = s.mailbox.event_mut(item.id) {
@@ -492,6 +544,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 }
             } else if let Some(at) = ct_pos {
                 s.dav_sent.remove(&(account, 1, item.id));
+                s.dav_create_uids.remove(&(account, 1, item.id));
+                s.dav_in_flight_creates.remove(&(account, 1, item.id));
                 let remote = s.mailbox.contact_changes[at].remote.clone();
                 s.mailbox.contact_changes.remove(at);
                 let href = if let Ok(c) = s.mailbox.contact_mut(item.id) {
@@ -513,6 +567,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 }
             } else if task_hit && let Ok(t) = s.mailbox.task_mut(item.id) {
                 s.dav_sent.remove(&(account, 2, item.id));
+                s.dav_create_uids.remove(&(account, 2, item.id));
+                s.dav_in_flight_creates.remove(&(account, 2, item.id));
                 t.origin.change_key.clear();
                 t.synced = Some(t.fields());
                 let href = resource_of(&t.origin.id).to_string();
@@ -546,13 +602,35 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
         }
         let final_href = if !item.new_href.is_empty() { item.new_href.as_str() } else { item.href.as_str() };
         if let Some(at) = ev_pos {
+            s.dav_create_uids.remove(&(account, 0, item.id));
+            s.dav_in_flight_creates.remove(&(account, 0, item.id));
             let kind = s.mailbox.event_changes[at].kind;
             let sent = s.dav_sent.remove(&(account, 0, item.id));
             if kind == EventChangeKind::Delete {
-                s.mailbox.event_changes.remove(at);
+                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update) {
+                    if let Some(ch) = s.mailbox.event_changes.get_mut(at) {
+                        if !final_href.is_empty() {
+                            ch.remote = final_href.to_string();
+                        }
+                        if let Some(base) = ch.base.as_mut() {
+                            if !final_href.is_empty() {
+                                base.origin.id = final_href.to_string();
+                            }
+                            base.origin.change_key = item.new_etag.clone();
+                        } else if let Some(DavSent { item: DavSentItem::Event(mut b), .. }) = sent {
+                            if !final_href.is_empty() {
+                                b.origin.id = final_href.to_string();
+                            }
+                            b.origin.change_key = item.new_etag.clone();
+                            ch.base = Some(b);
+                        }
+                    }
+                } else {
+                    s.mailbox.event_changes.remove(at);
+                }
             } else {
                 let unchanged = match (sent.as_ref(), s.mailbox.event(item.id)) {
-                    (Some(DavSent::Event(b)), Some(e)) => **b == *e,
+                    (Some(DavSent { item: DavSentItem::Event(b), .. }), Some(e)) => **b == *e,
                     (None, _) => true,
                     _ => false,
                 };
@@ -571,7 +649,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     if !final_href.is_empty() {
                         ch.remote = final_href.to_string();
                     }
-                    if let Some(DavSent::Event(mut b)) = sent {
+                    if let Some(DavSent { item: DavSentItem::Event(mut b), .. }) = sent {
                         if !final_href.is_empty() {
                             b.origin.id = final_href.to_string();
                         }
@@ -582,13 +660,35 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
             }
             applied += 1;
         } else if let Some(at) = ct_pos {
+            s.dav_create_uids.remove(&(account, 1, item.id));
+            s.dav_in_flight_creates.remove(&(account, 1, item.id));
             let kind = s.mailbox.contact_changes[at].kind;
             let sent = s.dav_sent.remove(&(account, 1, item.id));
             if kind == ContactChangeKind::Delete {
-                s.mailbox.contact_changes.remove(at);
+                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update) {
+                    if let Some(ch) = s.mailbox.contact_changes.get_mut(at) {
+                        if !final_href.is_empty() {
+                            ch.remote = final_href.to_string();
+                        }
+                        if let Some(base) = ch.base.as_mut() {
+                            if !final_href.is_empty() {
+                                base.origin.id = final_href.to_string();
+                            }
+                            base.origin.change_key = item.new_etag.clone();
+                        } else if let Some(DavSent { item: DavSentItem::Contact(mut b), .. }) = sent {
+                            if !final_href.is_empty() {
+                                b.origin.id = final_href.to_string();
+                            }
+                            b.origin.change_key = item.new_etag.clone();
+                            ch.base = Some(b);
+                        }
+                    }
+                } else {
+                    s.mailbox.contact_changes.remove(at);
+                }
             } else {
                 let unchanged = match (sent.as_ref(), s.mailbox.contact(item.id)) {
-                    (Some(DavSent::Contact(b)), Some(c)) => **b == *c,
+                    (Some(DavSent { item: DavSentItem::Contact(b), .. }), Some(c)) => **b == *c,
                     (None, _) => true,
                     _ => false,
                 };
@@ -607,7 +707,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     if !final_href.is_empty() {
                         ch.remote = final_href.to_string();
                     }
-                    if let Some(DavSent::Contact(mut b)) = sent {
+                    if let Some(DavSent { item: DavSentItem::Contact(mut b), .. }) = sent {
                         if !final_href.is_empty() {
                             b.origin.id = final_href.to_string();
                         }
@@ -621,6 +721,8 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
             s.mailbox.task_gone.remove(at);
             applied += 1;
         } else if task_hit {
+            s.dav_create_uids.remove(&(account, 2, item.id));
+            s.dav_in_flight_creates.remove(&(account, 2, item.id));
             let sent = s.dav_sent.remove(&(account, 2, item.id));
             if let Ok(t) = s.mailbox.task_mut(item.id) {
                 if !final_href.is_empty() {
@@ -633,11 +735,62 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 t.origin.change_key = item.new_etag.clone();
                 let synced_fields = match sent {
-                    Some(DavSent::Task(fields)) if fields != t.fields() => fields,
+                    Some(DavSent { item: DavSentItem::Task(fields), .. }) if fields != t.fields() => fields,
                     _ => t.fields(),
                 };
                 t.synced = Some(synced_fields);
             }
+            applied += 1;
+        } else if let Some((_, target_href)) = s.dav_in_flight_creates.remove(&(account, 0, item.id)) {
+            s.dav_create_uids.remove(&(account, 0, item.id));
+            let resolved_href = if !final_href.is_empty() { final_href.to_string() } else { target_href };
+            let base = match s.dav_sent.remove(&(account, 0, item.id)) {
+                Some(DavSent { item: DavSentItem::Event(mut b), .. }) => {
+                    b.origin.id = resolved_href.clone();
+                    b.origin.change_key = item.new_etag.clone();
+                    Some(b)
+                }
+                _ => None,
+            };
+            s.mailbox.event_changes.push(EventChange {
+                account,
+                kind: EventChangeKind::Delete,
+                event: item.id,
+                remote: resolved_href,
+                base,
+                ..Default::default()
+            });
+            applied += 1;
+        } else if let Some((collection_href, target_href)) = s.dav_in_flight_creates.remove(&(account, 1, item.id)) {
+            s.dav_create_uids.remove(&(account, 1, item.id));
+            let resolved_href = if !final_href.is_empty() { final_href.to_string() } else { target_href };
+            let (folder, base) = match s.dav_sent.remove(&(account, 1, item.id)) {
+                Some(DavSent { item: DavSentItem::Contact(mut b), .. }) => {
+                    let folder = b.folder;
+                    b.origin.id = resolved_href.clone();
+                    b.origin.change_key = item.new_etag.clone();
+                    (folder, Some(b))
+                }
+                _ => {
+                    let folder = s.mailbox.contact_folders.iter().find(|f| f.account == account && f.remote == collection_href).map_or(0, |f| f.id);
+                    (folder, None)
+                }
+            };
+            s.mailbox.contact_changes.push(ContactChange {
+                account,
+                kind: ContactChangeKind::Delete,
+                contact: item.id,
+                folder,
+                remote: resolved_href,
+                base,
+                ..Default::default()
+            });
+            applied += 1;
+        } else if let Some((collection_href, target_href)) = s.dav_in_flight_creates.remove(&(account, 2, item.id)) {
+            s.dav_create_uids.remove(&(account, 2, item.id));
+            s.dav_sent.remove(&(account, 2, item.id));
+            let resolved_href = if !final_href.is_empty() { final_href.to_string() } else { target_href };
+            s.mailbox.task_gone.push(TaskGone { account, id: resolved_href, list: collection_href, etag: item.new_etag.clone() });
             applied += 1;
         }
     }
@@ -760,6 +913,8 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_asked.remove(&account);
     s.dav_seen.remove(&account);
     s.dav_sent.retain(|(acc, _, _), _| *acc != account);
+    s.dav_create_uids.retain(|(acc, _, _), _| *acc != account);
+    s.dav_in_flight_creates.retain(|(acc, _, _), _| *acc != account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(file) = s.path.clone() {
         crate::dav_raw::drop_all(&file, account);

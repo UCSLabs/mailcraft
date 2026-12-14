@@ -53,7 +53,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use mailcraft_dav::answer::{Collections, Entry, Multistatus};
-use mailcraft_dav::href::{Origin, TrustedOrigin};
+use mailcraft_dav::href::{HrefError, Origin, TrustedOrigin};
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 use mailcraft_dav::request::{Endpoint, Kind, MAX_MULTIGET, MAX_PAGE, RequestError};
 use mailcraft_dav::status::{self, Verdict};
@@ -364,7 +364,14 @@ pub fn push_with(upload: &DavUpload, passwords: Passwords<'_>, x: &dyn HttpExcha
         let response = match op.kind {
             DavUploadKind::Create => {
                 let name = create_name(op);
-                run.call(site, &op.collection_href, &|ep, col| ep.put_create(kind, col, &name, &op.raw).map(|(_, req)| req))
+                let initial_url = match run.sites.get(site).map(|held| held.anon.put_create(kind, &op.collection_href, &name, &op.raw)) {
+                    Some(Ok((url, _))) => url,
+                    Some(Err(_)) | None => {
+                        out.items.push(DavUploadedItem { id: op.id, href: op.href.clone(), problem: DavProblem::Refused, ..Default::default() });
+                        continue;
+                    }
+                };
+                run.call(site, &initial_url, &|ep, url| ep.put_create_at(kind, &op.collection_href, url, &op.raw))
             }
             DavUploadKind::Update => run.call(site, &op.href, &|ep, url| ep.put_change(kind, &op.collection_href, url, &op.etag, &op.raw)),
             DavUploadKind::Delete => run.call(site, &op.href, &|ep, url| ep.delete(&op.collection_href, url, &op.etag)),
@@ -382,7 +389,11 @@ pub fn push_with(upload: &DavUpload, passwords: Passwords<'_>, x: &dyn HttpExcha
                             if matches!(op.kind, DavUploadKind::Create | DavUploadKind::Update) && item.new_etag.is_empty() {
                                 match run.call(site, &item.new_href, &|ep, url| ep.get(url)) {
                                     Ok((response, _)) if matches!(status::classify(&response, now), Verdict::Done) => {
-                                        item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
+                                        if response.body() == op.raw.as_bytes() {
+                                            item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
+                                        } else {
+                                            item.conflict = true;
+                                        }
                                     }
                                     Ok(_) | Err(Fail::Skip | Fail::TooLarge) => {}
                                     Err(Fail::Stop(problem)) => {
@@ -609,6 +620,9 @@ impl Run<'_> {
             };
             let request = match built {
                 Ok(request) => request,
+                Err(RequestError::Href(HrefError::OffCollection)) if redirects > 0 => {
+                    return Err(Fail::Stop(DavProblem::Redirected));
+                }
                 Err(_) => {
                     // An address off the origin, or one that is none: left alone.
                     self.skip(1);

@@ -154,8 +154,11 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     s.mailbox.account_mut(id)?.dav = Some(server);
     if changed {
         super::dav_sync::forget_account(s, id, &old_collections);
-        if s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href)) {
+        if (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
+            && s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href))
+        {
             s.view.task_list = None;
+            s.view.task_list_account = None;
         }
     }
     s.dirty = true;
@@ -179,10 +182,12 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
         s.dirty = true;
     }
     if (had || is_dav)
+        && (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
         && (s.view.task_account == mailcraft_model::AccountChoice::Account(id)
             || s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href)))
     {
         s.view.task_list = None;
+        s.view.task_list_account = None;
     }
     Ok(json!({"id": id, "off": had || is_dav}))
 }

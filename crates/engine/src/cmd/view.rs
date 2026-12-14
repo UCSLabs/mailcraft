@@ -714,6 +714,7 @@ fn task_account(s: &mut Session, v: &Value) -> CmdResult {
     }
     s.view.task_account = value;
     s.view.task_list = None;
+    s.view.task_list_account = None;
     // The selected task stays selected only where it is listed.
     s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| value.shows(&t.origin)));
     Ok(json!({"value": value.code()}))
@@ -747,10 +748,12 @@ fn task_list(s: &mut Session, v: &Value) -> CmdResult {
             .flatten()
             .ok_or_else(|| bad("no DAV VTODO task list with that href"))?;
         s.view.task_list = Some(href.to_string());
+        s.view.task_list_account = Some(account_id);
         s.view.task_account = AccountChoice::Account(account_id);
         s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| t.origin.account == account_id && t.list == href));
     } else {
         s.view.task_list = None;
+        s.view.task_list_account = None;
     }
     Ok(json!({"value": s.view.task_list}))
 }

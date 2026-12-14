@@ -1853,12 +1853,63 @@ fn push_with_put_without_etag_fetches_etag_via_get() {
 }
 
 #[test]
+fn push_with_put_without_etag_detects_concurrent_edit_via_get() {
+    struct ConcurrentEditPut {
+        inner: StandIn,
+        concurrent_body: String,
+    }
+    impl HttpExchange for ConcurrentEditPut {
+        fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            if req.method().as_str() == "GET" {
+                Ok(HttpResponse::new(200, self.concurrent_body.as_bytes().to_vec()).with_field("etag", "\"other\""))
+            } else {
+                let resp = self.inner.handle(req);
+                if req.method().as_str() == "PUT" && (200..300).contains(&resp.status()) {
+                    Ok(HttpResponse::new(resp.status(), resp.body().to_vec()))
+                } else {
+                    Ok(resp)
+                }
+            }
+        }
+    }
+    let s = server();
+    let work = s.collection_url("work");
+    let proxy = ConcurrentEditPut { inner: s, concurrent_body: event("ev-noetag", "20261202T100000Z") };
+    let held = Held::new(Some(PASSWORD));
+    let upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 1,
+            kind: DavUploadKind::Create,
+            collection_href: work,
+            href: "ev-noetag".into(),
+            raw: event("ev-noetag", "20261201T100000Z"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&upload, &held.lookup(), &proxy, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items.len(), 1);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(res.items[0].conflict, "different body on follow-up GET must mark conflict");
+    assert!(res.items[0].new_etag.is_empty(), "new_etag must stay empty on concurrent edit");
+}
+
+#[test]
 fn push_with_redirect_updates_new_href_and_rejects_off_collection() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     struct RedirectPut {
         location: &'static str,
+        off_collection_puts: AtomicUsize,
     }
     impl HttpExchange for RedirectPut {
         fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            if req.url().contains("/shared/") {
+                self.off_collection_puts.fetch_add(1, Ordering::Relaxed);
+            }
             if req.url().ends_with("/work/ev1.ics") {
                 Ok(HttpResponse::new(307, Vec::new()).with_field("Location", self.location))
             } else {
@@ -1869,8 +1920,8 @@ fn push_with_redirect_updates_new_href_and_rejects_off_collection() {
     let work = format!("{ORIGIN}/dav/cal/owner/work/");
     let held = Held::new(Some(PASSWORD));
 
-    // Redirect within the same collection updates new_href to final_url.
-    let inside = RedirectPut { location: "/dav/cal/owner/work/sub/" };
+    // Redirect within the same collection updates new_href to the exact target without re-appending ev1.ics.
+    let inside = RedirectPut { location: "/dav/cal/owner/work/ev2.ics", off_collection_puts: AtomicUsize::new(0) };
     let upload = DavUpload {
         account: 7,
         email: USER.into(),
@@ -1887,14 +1938,15 @@ fn push_with_redirect_updates_new_href_and_rejects_off_collection() {
     };
     let res = push_with(&upload, &held.lookup(), &inside, NOW, &Limits::default());
     assert_eq!(res.items[0].problem, DavProblem::None);
-    assert_eq!(res.items[0].new_href, format!("{ORIGIN}/dav/cal/owner/work/sub/ev1.ics"));
+    assert_eq!(res.items[0].new_href, format!("{ORIGIN}/dav/cal/owner/work/ev2.ics"));
     assert_eq!(res.items[0].new_etag, "\"r1\"");
 
-    // Redirect outside collection_href is rejected with DavProblem::Redirected.
-    let outside = RedirectPut { location: "/dav/cal/owner/other/" };
+    // Redirect outside collection_href is rejected with DavProblem::Redirected before any PUT is sent.
+    let outside = RedirectPut { location: "/dav/cal/owner/shared/ev2.ics", off_collection_puts: AtomicUsize::new(0) };
     let res_bad = push_with(&upload, &held.lookup(), &outside, NOW, &Limits::default());
-    assert_eq!(res_bad.items[0].problem, DavProblem::Redirected);
-    assert!(res_bad.items[0].new_href.is_empty());
+    assert_eq!(res_bad.problem, DavProblem::Redirected);
+    assert!(res_bad.items.is_empty());
+    assert_eq!(outside.off_collection_puts.load(Ordering::Relaxed), 0);
 }
 
 #[test]

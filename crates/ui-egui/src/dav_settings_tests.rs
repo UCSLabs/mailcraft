@@ -1334,3 +1334,24 @@ fn standalone_save_switches_to_created_account_when_hold_password_fails() {
     let dav_count = a.session.mailbox.accounts.iter().filter(|acc| acc.kind == mailcraft_model::AccountKind::Dav).count();
     assert_eq!(dav_count, 1);
 }
+
+#[test]
+fn renaming_a_standalone_dav_account_alone_advances_rev() {
+    let (mut a, _) = app();
+    let mut d = DavSettings::open_standalone(&a).unwrap();
+    d.account_name = "Nextcloud".into();
+    d.calendars = format!("{CAL}/cal/");
+    d.password = "secret".into();
+    assert!(d.save(&mut a));
+
+    let dav_id = a.session.mailbox.accounts.iter().find(|acc| acc.kind == mailcraft_model::AccountKind::Dav).unwrap().id;
+    let rev_before = a.session.rev();
+    a.session.dirty = false;
+
+    let mut d = DavSettings::open(&a, dav_id).unwrap();
+    d.account_name = "Work Nextcloud".into();
+    assert!(d.save(&mut a));
+    assert_eq!(a.session.mailbox.account(dav_id).unwrap().name, "Work Nextcloud");
+    assert!(a.session.dirty);
+    assert!(a.session.rev() > rev_before, "autosave needs rev to advance on rename alone");
+}

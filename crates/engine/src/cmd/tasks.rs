@@ -189,9 +189,18 @@ fn place_of_new(s: &Session, v: &Value) -> Result<Option<Id>, CmdError> {
     }
     if v.get("list").is_none()
         && let Some(href) = s.view.task_list.as_deref().filter(|l| !l.is_empty())
-        && let Some(account) = dav_account_for_list(s, href)
     {
-        return Ok(Some(account));
+        let chosen = s.view.task_list_account.or_else(|| match s.view.task_account {
+            AccountChoice::Account(id) => Some(id),
+            _ => None,
+        });
+        let account = match chosen {
+            Some(id) => dav_writable_vtodo(s, id, href).then_some(id),
+            None => dav_account_for_list(s, href),
+        };
+        if let Some(account) = account {
+            return Ok(Some(account));
+        }
     }
     match new_task_place(s) {
         Some(account) if account != 0 && !keeps_tasks(&s.mailbox, account) && dav_default_task_list(s, account).is_none() => Ok(Some(0)),
@@ -235,6 +244,7 @@ fn reveal(s: &mut Session, t: &Task) {
     }
     if t.origin.account == 0 || s.view.task_list.as_ref().is_some_and(|href| href != &t.list) {
         s.view.task_list = None;
+        s.view.task_list_account = None;
     }
 }
 
@@ -419,6 +429,7 @@ fn arrange(s: &mut Session, v: &Value) -> CmdResult {
 fn list(s: &mut Session, v: &Value) -> CmdResult {
     if active_task_list(s, shown_account(s)).is_none() {
         s.view.task_list = None;
+        s.view.task_list_account = None;
     }
     let filter = match p::str(v, "filter") {
         Some(f) => crate::session::parse_enum::<TaskFilter>(f).ok_or_else(|| bad("`filter` is active, today, overdue, completed or all"))?,

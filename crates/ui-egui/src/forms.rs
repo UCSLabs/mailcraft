@@ -4038,6 +4038,27 @@ mod task {
         opened: Map<String, Value>,
     }
 
+    /// Editable task destinations: accounts that keep tasks or have a writable VTODO collection,
+    /// followed by this computer (`0`).
+    fn editable_places(s: &Session) -> Vec<(Id, String)> {
+        let mailbox = &s.mailbox;
+        let dav_writes = s.dav_writes_on();
+        tasks_remote::visible_task_accounts(mailbox, s.dav_enabled)
+            .into_iter()
+            .filter(|&id| {
+                tasks_remote::keeps_tasks(mailbox, id)
+                    || (dav_writes
+                        && mailbox
+                            .account(id)
+                            .filter(|a| a.may_have_dav())
+                            .and_then(|a| a.dav.as_ref())
+                            .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && tasks::is_vtodo_col(c))))
+            })
+            .chain([0])
+            .map(|a| (a, crate::widgets::place_name(mailbox, a)))
+            .collect()
+    }
+
     impl TaskForm {
         /// A new task, prefilled from `p` (`title`, `due`, `start`, `notes`, `importance`).
         pub fn new(s: &Session, p: &Value) -> TaskForm {
@@ -4048,6 +4069,12 @@ mod task {
             (f.title, f.due, f.start, f.notes) = (text("title"), text("due"), text("start"), text("notes"));
             f.importance = p.get("importance").and_then(Value::as_str).and_then(Importance::parse).unwrap_or_default();
             f.place = p.get("account").and_then(Value::as_u64).or_else(|| tasks::new_task_place(s));
+            if let Some(place) = f.place
+                && place != 0
+                && !editable_places(s).iter().any(|(id, _)| *id == place)
+            {
+                f.place = Some(0);
+            }
             f.opened_place = f.place;
             f.opened = f.fields();
             f
@@ -4183,26 +4210,19 @@ mod task {
         /// Lay out the form. Returns `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
             self.hold_place(&app.session);
+            let places = editable_places(&app.session);
+            if self.id.is_none()
+                && let Some(p) = self.place
+                && p != 0
+                && !places.iter().any(|(id, _)| *id == p)
+            {
+                self.place = Some(0);
+            }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let today = pass.today;
             let mailbox = &app.session.mailbox;
             let categories = mailbox.categories_of(self.category_account()).to_vec();
             let place = self.place.unwrap_or(0);
-            let dav_writes = app.session.dav_writes_on();
-            let places: Vec<(Id, String)> = tasks_remote::visible_task_accounts(mailbox, app.session.dav_enabled)
-                .into_iter()
-                .filter(|&id| {
-                    tasks_remote::keeps_tasks(mailbox, id)
-                        || (dav_writes
-                            && mailbox
-                                .account(id)
-                                .filter(|a| a.may_have_dav())
-                                .and_then(|a| a.dav.as_ref())
-                                .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && tasks::is_vtodo_col(c))))
-                })
-                .chain([0])
-                .map(|a| (a, crate::widgets::place_name(mailbox, a)))
-                .collect();
             // Nobody has said: it can still be offered to an account.
             let place_name =
                 if self.place.is_some() { crate::widgets::place_name(mailbox, place) } else { tl!("On this computer for now").to_string() };

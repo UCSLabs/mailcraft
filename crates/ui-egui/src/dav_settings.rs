@@ -516,6 +516,7 @@ impl DavSettings {
         {
             a.name = trimmed_name;
             app.session.dirty = true;
+            app.session.mailbox_changed();
         }
         // (A change of the rule drops what was held under the old one now, not at the next tick,
         // which would take the password typed with it for an old one.)
