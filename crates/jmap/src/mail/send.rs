@@ -194,6 +194,8 @@ pub(super) fn identity_of(answer: &Value, email: &str) -> Option<String> {
         if Id::new(id).is_err() {
             continue;
         }
+        // (Trimmed, as the From list has it: `mailbox_address` in `senders_of`.)
+        let address = address.trim();
         if address.eq_ignore_ascii_case(email) {
             return Some(id.to_string());
         }

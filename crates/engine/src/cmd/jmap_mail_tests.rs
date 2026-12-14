@@ -935,4 +935,15 @@ fn the_state_the_identities_were_read_at_is_kept_and_asked_from_next_time() {
     // A list that came without one: the next run reads the whole list again.
     apply_jmap_mail(&mut s, with(None)).unwrap();
     assert_eq!(since(&s, false), None);
+
+    // An edit that keeps the address and the session keeps the state; another address or session
+    // drops it, and the whole list is read again.
+    apply_jmap_mail(&mut s, with(Some("i3"))).unwrap();
+    s.run("account.edit", &json!({"id": account, "name": "Ada"})).unwrap();
+    assert_eq!(since(&s, false).as_deref(), Some("i3"));
+    s.run("account.edit", &json!({"id": account, "jmap": {"session": "https://other.example/.well-known/jmap", "bearer": true}})).unwrap();
+    assert_eq!(since(&s, false), None, "another session");
+    apply_jmap_mail(&mut s, with(Some("i4"))).unwrap();
+    s.run("account.edit", &json!({"id": account, "email": "ada@work.example"})).unwrap();
+    assert_eq!(since(&s, false), None, "another address");
 }

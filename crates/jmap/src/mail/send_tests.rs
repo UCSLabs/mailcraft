@@ -480,6 +480,11 @@ fn the_identity_is_the_accounts_own_or_one_for_its_whole_domain_and_without_one_
     assert_eq!(identity_of(&list, ME), Some("I7".into()));
     assert_eq!(identity_of(&list, "zoe@example.org"), Some("I3".into()));
     assert_eq!(identity_of(&list, "zoe@example.net"), None);
+    // An address with blanks around it is the one the From list offers, trimmed (#2377 review).
+    let padded = json!({"list": [{"id": "I8", "email": " alias@example.org "}, {"id": "I9", "email": " *@example.net "}]});
+    assert_eq!(identity_of(&padded, "alias@example.org"), Some("I8".into()));
+    assert_eq!(identity_of(&padded, "bo@example.net"), Some("I9".into()));
+    assert_eq!(senders_of(&padded).map(|all| all.into_iter().map(|x| x.email).collect::<Vec<_>>()), Some(vec!["alias@example.org".to_string()]));
     let thousands: Vec<Value> = (0..5_000).map(|n| json!({"id": format!("I{n}"), "email": format!("p{n}@example.org")})).collect();
     assert_eq!(identity_of(&json!({"list": thousands}), ME), None);
     for none in [json!(null), json!({}), json!({"list": "I1"}), json!({"list": {"I1": {"id": "I1", "email": ME}}})] {
