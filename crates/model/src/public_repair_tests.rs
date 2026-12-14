@@ -1849,3 +1849,39 @@ fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events(
     assert!(mb.event_checks.is_empty(), "and the confirmation whose only reference is its saved copy goes too");
     assert!(mb.event_changes.iter().any(|c| c.event == kept), "the ordinary calendar's edit stays queued");
 }
+
+/// The same repair where nothing is cached any more: a saved deletion is just what a read-only
+/// mirror holds back, so it stands there without any live event under the number. The cleanup
+/// hangs on the stale number, not on a doomed event (#1365 review).
+#[test]
+fn a_queued_deletion_naming_a_number_only_stale_mirrors_shared_goes_with_no_live_event() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (The mirror's saved deletion, its live event long gone: the saved copy naming the
+    // shared number is the only reference left.)
+    let base = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, id: "old-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "old-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    // (A deletion with no saved copy: names nothing, stays.)
+    mb.event_changes.push(EventChange { account: 7, kind: EventChangeKind::Delete, event: 91, ..Default::default() });
+    mb.repair();
+    let queued: Vec<Id> = mb.event_changes.iter().map(|c| c.event).collect();
+    assert!(!queued.contains(&90), "the saved deletion naming the stale number went though no live event did: {queued:?}");
+    assert!(queued.contains(&91), "the nameless deletion waits on: {queued:?}");
+}
