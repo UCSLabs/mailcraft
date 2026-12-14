@@ -288,6 +288,8 @@ pub mod printing;
 mod printing_tests;
 mod problem_log;
 mod public_folders;
+#[cfg(test)]
+mod public_folders_dialog_tests;
 mod read_delay;
 pub mod reading;
 mod recent_attachments;
@@ -3047,8 +3049,10 @@ impl MailApp {
             // dialog, and the command runs below so that the refusal is said as any command's is.
             // Forward likewise: for an item of a public folder the dialog stays shut (it is only
             // read here), and the command's own refusal is said instead of a silent nothing
-            // (#1270 review).
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting") {
+            // (#1270 review). Public Folders likewise: with no eligible account — or an account
+            // the params name that can't have them — the dialog stays shut, and the command's
+            // account check says why instead of a silent nothing (#1365 review).
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders") {
                 return Ok(json!({"pending": name}));
             }
         }

@@ -1580,3 +1580,144 @@ fn an_orphan_appointment_stays_off_a_mirrors_shared_number() {
     assert_ne!(e.calendar, 40, "the number a mirror stands under is no place for repaired appointments: {:?}", e.calendar);
     assert!(mb.calendar(e.calendar).is_some(), "the orphan lands in a calendar of the mailbox's own");
 }
+
+/// The repair renames a renumbered account's mirror events, but deliberately leaves the
+/// mirror's own queued change at the abandoned number — the comparison that drops changes with
+/// a stale mirror has to follow the rename, or the change outlives the mirror it belonged to
+/// and reaches the send-time rights check with no mirror left to stop it (#1365 review).
+#[test]
+fn a_stale_mirror_s_queued_change_goes_with_it_even_after_the_account_was_renumbered() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The cached appointment names the account, so the repair renames it — while the change
+    // below is left at the abandoned number on purpose.)
+    let event = mb
+        .add_event(Event {
+            calendar: 46,
+            title: "Ascension".into(),
+            origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    // (The saved copy came from a file that never filled in the origin's account — the one
+    // form where only the live appointment can still say the change is the mirror's.)
+    let base = Event { calendar: 46, origin: Origin { id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Update,
+        event,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendar(46).is_none(), "the unpicked mirror goes");
+    assert!(mb.event(event).is_none(), "its cached appointment with it");
+    assert!(
+        mb.event_changes.iter().all(|c| c.event != event),
+        "its queued change goes too, though the repair renamed the appointment's account and left the change at the abandoned number: {:?}",
+        mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
+    );
+}
+
+/// A queued deletion whose saved copy names a calendar number the file lost: the allocator must
+/// not hand that number to a stale mirror it renumbers, or the mirror's purge reads the
+/// deletion as one of its own and drops an appointment the owner deleted — which the server
+/// would then keep (#1365 review).
+#[test]
+fn a_queued_deletion_naming_a_lost_calendar_waits_for_that_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (No pick: the mirror is stale, and its damaged number is what the allocator renews.)
+    mb.calendars.push(Calendar {
+        id: ALSO_OUT_OF_RANGE,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The deletion names 8 — the file's biggest held id is the account's 7 (the mirror's own
+    // damaged number is too big to count), so 8 is exactly what the allocator reaches when it
+    // renews the mirror. The deletion's account is the mirror's own account, so a mirror
+    // renewed to that number would take the deletion for its own.)
+    let base = Event { calendar: 8, origin: Origin { account: 7, id: "e-del".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-del".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendars.iter().all(|c| c.group != PUBLIC_GROUP), "the stale mirror went");
+    assert!(
+        mb.event_changes.iter().any(|c| c.event == 90),
+        "the owner's deletion stays queued: it names a calendar the mirror never was: {:?}",
+        mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
+    );
+}
+
+/// A picked mirror the file saved under 0 — the number of the appointments kept on this
+/// computer — is moved up, and its cached appointments follow it by the account they name;
+/// the mailbox's own appointments under 0 stay the mailbox's. A queued change's saved copy
+/// follows too: left on 0 it finds no calendar at the rights check and slips through
+/// unchecked (#1365 review).
+#[test]
+fn a_picked_mirror_saved_under_zero_takes_its_cached_appointments_with_it() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The mirror's cached copy names the mirror's account; the mailbox's own appointment
+    // names nobody's.)
+    let cached: Id = 90;
+    mb.events.insert(
+        cached,
+        std::sync::Arc::new(Event {
+            id: cached,
+            calendar: 0,
+            title: "Ascension".into(),
+            origin: Origin { account: 7, id: "e-9".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let own: Id = 91;
+    mb.events.insert(own, std::sync::Arc::new(Event { id: own, calendar: 0, title: "Dentist".into(), ..Default::default() }));
+    let base = Event { calendar: 0, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Update,
+        event: cached,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the picked mirror stands");
+    assert_ne!(mirror.id, 0, "the mirror moved off the local appointments' number");
+    assert_eq!(mirror.group, PUBLIC_GROUP, "and stayed the public mirror it is");
+    let e = mb.event(cached).expect("the cached appointment stands");
+    assert_eq!(e.calendar, mirror.id, "and followed the mirror it was cached for");
+    let own = mb.event(own).expect("the mailbox's own appointment stands");
+    assert_ne!(own.calendar, mirror.id, "and the local appointment didn't follow it");
+    let change = mb.event_changes.iter().find(|c| c.event == cached).expect("the queued edit waits on");
+    assert_eq!(change.base.as_ref().expect("the give-up copy").calendar, mirror.id, "and its saved copy names the mirror's new number");
+}

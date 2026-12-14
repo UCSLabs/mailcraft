@@ -320,6 +320,11 @@ pub struct ContactsPage {
     /// evidence of what the book holds, the folder walk's reason for the same page (#1270
     /// review).
     pub total: Option<u32>,
+    /// Every item id the page listed, in the server's order, contact or not — a distribution
+    /// list's id counts too. A run's duplicate check watches these raw ids: a listing that
+    /// repeats a group between two pages shifted the book, even where the contacts alone look
+    /// orderly (#1365 review).
+    pub rows: Vec<String>,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -400,6 +405,9 @@ impl FindContacts {
                     // (The first item's id, or none: a later item's id must never stand in for
                     // an id-less first one — a run checks the overlap against it (#1365 review).)
                     page.first_listed = raw.clone();
+                }
+                if let Some(id) = raw.as_ref() {
+                    page.rows.push(id.clone());
                 }
                 page.last_listed = raw;
                 if item.is(TYPES, "Contact") {

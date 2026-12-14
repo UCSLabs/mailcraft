@@ -1236,6 +1236,45 @@ fn a_view_that_still_lists_a_gone_series_does_not_withdraw_the_deletion() {
     assert!(!out.events[0].complete, "the view still named the id the read couldn't bring: the stretch isn't whole");
 }
 
+/// A by-name lookup answered "no such item", the view still lists the id — and the read behind
+/// that listing couldn't speak about the item: it failed. The disowning has no newer word
+/// behind it and the listing says the server shows the id: the deletion waits for a read that
+/// answers for it, and the cached copy stands. Only a second "no such item" from the view read
+/// re-confirms it (the fixture above) (#1365 review).
+#[test]
+fn a_view_that_lists_a_gone_series_without_reading_it_defers_the_deletion() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let denied_item =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let server = Script::new(&[view(""), whole(&[None]), view(&named("a")), denied_item.to_owned()]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let held = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert!(out.events[0].gone.is_empty(), "the disowning waits: the view listed the id and its read said nothing of it: {:?}", out.events[0].gone);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the held copy stands while the deletion waits");
+    assert!(!out.events[0].complete);
+}
+
 /// A master the by-name probe held came back from the view as a master again: the listing
 /// agrees the series stands and the copy the view brought is the newer version the server has -
 /// it stands in the stepped-aside copy's place, and the day the view read beside it stands with
@@ -2007,10 +2046,11 @@ fn a_master_returning_as_a_newer_master_stands() {
     assert!(download.gone.is_empty());
 }
 
-/// A retry that can't replace the cut read may still have confirmed a held series gone by name:
-/// that answer stands on its own — it is the server saying the series is gone, whatever else the
-/// retry couldn't read. The series leaves the held download and is marked gone; the rest of the
-/// cut read stands until a whole retry speaks (#1270 review).
+/// A retry that can't replace the cut read — one held event it never answered stands in the way
+/// — may still have confirmed another held series gone by name: that answer stands on its own,
+/// it is the server saying the series is gone, whatever else the retry couldn't read. The series
+/// leaves the held download and is marked gone; the unanswerd event and the rest of the cut read
+/// stand until a whole retry speaks (#1270 review, #1365 review).
 #[test]
 fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
     let single = |id: &str| {
@@ -2033,7 +2073,10 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
         ..Default::default()
     };
     let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
-    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
+    // (q is held too and the retry never answers it — present, gone, nothing: the retry can't
+    // stand for the stretch, and the answer about s travels through the rejection path, the one
+    // the round this fixture was written for believed it had reached (#1365 review).)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s"), held("q")], ..Default::default() };
     let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
     // (The run's room holds no free place: the cut read's charges stand in it. What the retry
     // rejects is thrown away with its trial room — so the gone copy's place must come back to
@@ -2052,11 +2095,92 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
     assert_eq!(out.events.len(), 1);
     assert_eq!(
         out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-        ["a"],
-        "the series the server disowned leaves; the rest of the cut read stands"
+        ["a", "q"],
+        "the series the server disowned leaves; what the retry didn't answer and the rest of the cut read stand"
     );
     assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmed gone reaches the download: {:?}", out.events[0].gone);
     assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
+}
+
+/// A rejection travels the by-name confirmations the same way without a held copy: the cut read
+/// may have said nothing about an id and the retry's probe was the first to hear the server
+/// disown it. The engine applies a download's deletions whatever else the read brought, so the
+/// confirmation rides along; only a copy actually leaving refunds its place (#1365 review).
+#[test]
+fn a_rejected_retry_carries_a_confirmation_no_held_copy_names() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (The retry lists z but can't read it: it can't stand for the stretch and is rejected.)
+    let server = Script::new(&[view(""), whole(&[None, None]), view(&named("z")), whole(&[None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned(), "m".to_owned()] }],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    // (The cut read held a, s and q and said nothing of m. The retry disowns s and m by name;
+    // its own view read stops incomplete, so it can't stand for the stretch, and is rejected.)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s"), held("q")], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "q"], "what the retry didn't answer stands");
+    let gone: Vec<&str> = out.events[0].gone.iter().map(String::as_str).collect();
+    assert!(gone.contains(&"s"), "the held series the server disowned leaves: {gone:?}");
+    assert!(gone.contains(&"m"), "the disowning of an id no held copy names travels too: {gone:?}");
+    assert!(!room.spent(), "only the copy actually leaving refunded its place");
+}
+
+/// A retry that fell entirely still stands as the server's word on the ids it disowned by name:
+/// the engine applies a download's deletions whatever else the read brought, so a confirmation
+/// the retry heard travels with the results gathered so far — even one the cut read said nothing
+/// about. Deletions the retry saw nothing about stand (#1365 review).
+#[test]
+fn a_fell_retry_still_carries_the_gone_it_heard() {
+    let denied_view = response(
+        "FindItem",
+        r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+    );
+    let server = Script::new(&[view(""), whole(&[None, None]), denied_view]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned(), "m".to_owned()] }],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    // (The probe disowns s and m by name; the view read then fails the retry outright. m was
+    // never in the cut read — the confirmation is new to the download, and it must ride along.)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], gone: vec!["s".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    let gone: Vec<&str> = out.events[0].gone.iter().map(String::as_str).collect();
+    assert!(gone.contains(&"s"), "the cut read's confirmation stands — the retry confirmed it again: {gone:?}");
+    assert!(gone.contains(&"m"), "a by-name disowning the cut read never heard of travels with the fell retry: {gone:?}");
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "s"], "the fell retry changes no copies");
 }
 
 /// The cut read confirmed a series gone; the retry finds it again — the server answers it, but

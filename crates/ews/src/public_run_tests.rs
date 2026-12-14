@@ -113,6 +113,12 @@ struct PublicServer {
     /// On `pf-mid`: the listing shifts between the two requests and the second page leads with
     /// the expected entry all the same - the repeats only show further down the page.
     reshuffled_mid: bool,
+    /// On `pf-rpt`: the contacts keep a steady seam across the pages while a distribution list
+    /// comes back mid-list - the order moved where only the raw listing can see it (#1365 review).
+    group_mid: bool,
+    /// On the root's pages: the second page names the first one's last folder again further
+    /// down than the seam - a shifted tree whose terminal count still adds up (#1365 review).
+    folder_repeat: bool,
     /// Answer the root listing as a view of nine that ends at once and brings no folder at all.
     empty_promises_more: bool,
     /// Answer the root listing as a view of two that ends at once and brings one calendar.
@@ -168,6 +174,10 @@ struct PublicServer {
     /// Say where public folder requests go: the hierarchy through Autodiscover's settings, each
     /// folder's items through its replica list and a second Autodiscover request.
     routing: bool,
+    /// Answer this many of the settings asks with 429 before the real one: the run waits out the
+    /// Retry-After like any other request's, and falls back unrouted only when the waits run out
+    /// (#1365 review).
+    autodiscover_busy: u32,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox` - each
     /// header kept as an `Option`, so an empty header sent is not mistaken for one left out.
     sent: Mutex<Vec<(String, String, Option<String>, Option<String>)>>,
@@ -222,6 +232,8 @@ impl PublicServer {
             shifted_cap: false,
             shifted_book: false,
             reshuffled_mid: false,
+            group_mid: false,
+            folder_repeat: false,
             empty_promises_more: false,
             full_promises_more: false,
             group_repeat: false,
@@ -235,6 +247,7 @@ impl PublicServer {
             busy_at_cap: false,
             keyless: false,
             routing: false,
+            autodiscover_busy: 0,
             sent: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
         }
@@ -335,6 +348,12 @@ impl HttpExchange for PublicServer {
             field("X-AnchorMailbox"),
             field("X-PublicFolderMailbox"),
         ));
+        if body.contains("GetUserSettingsRequestMessage")
+            && self.autodiscover_busy > 0
+            && self.asked().iter().filter(|b| b.contains("GetUserSettingsRequestMessage")).count() as u32 <= self.autodiscover_busy
+        {
+            return std::future::ready(Ok(HttpResponse::new(429, Vec::new()).with_field("Retry-After", "0")));
+        }
         if self.routing
             && let Some(answer) = routing_answer(&body)
         {
@@ -364,6 +383,16 @@ impl HttpExchange for PublicServer {
                 == 0
         {
             Some(refused("FindFolder", "ErrorServerBusy"))
+        } else if find_folder && self.folder_repeat && body.contains("publicfoldersroot") {
+            // (A view of three that pages two by two: the second page names the first one's last
+            // folder again further down than its seam - the listing shifted between the asks,
+            // while the terminal count still adds up (#1365 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(folders_raw(&format!("{}{}", folder("f-1", "One", "IPF.Appointment", 0), folder("f-2", "Two", "IPF.Appointment", 0)), 3, false))
+            } else {
+                Some(folders_raw(&format!("{}{}", folder("f-2", "Two", "IPF.Appointment", 0), folder("f-3", "Three", "IPF.Appointment", 0)), 3, true))
+            }
         } else if find_folder && self.old_at_cap && body.contains("publicfoldersroot") && self.listed_public() == 200 {
             Some(format!(
                 "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{}\"><s:Body><s:Fault><faultcode>a:ErrorInvalidServerVersion</faultcode><faultstring>No.</faultstring>\
@@ -478,6 +507,44 @@ impl HttpExchange for PublicServer {
             let xml: Vec<String> = names
                 .iter()
                 .map(|k| format!("<t:Contact><t:ItemId Id=\"c-m-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Middle {k}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.group_mid && body.contains("Id=\"pf-rpt\"") {
+            // (Three entries to a page, six named in all: the contacts keep a steady seam across
+            // the pages, but the group the first page ends with comes back mid-list on the last
+            // one — the order moved behind the contacts, which alone stay orderly (#1365
+            // review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-r-a\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-r-b\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:DistributionList><t:ItemId Id=\"g-1\" ChangeKey=\"AQ==\"/></t:DistributionList>",
+                    6,
+                    false,
+                ))
+            } else if off == 2 {
+                Some(items_raw(
+                    "<t:DistributionList><t:ItemId Id=\"g-1\" ChangeKey=\"AQ==\"/></t:DistributionList>\
+                     <t:Contact><t:ItemId Id=\"c-r-c\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-r-d\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    6,
+                    false,
+                ))
+            } else {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-r-d\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:DistributionList><t:ItemId Id=\"g-1\" ChangeKey=\"AQ==\"/></t:DistributionList>\
+                     <t:Contact><t:ItemId Id=\"c-r-e\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    6,
+                    true,
+                ))
+            }
+        } else if body.contains("<m:GetItem") && self.group_mid && body.contains("Id=\"c-r-") {
+            let names: Vec<&str> = ["a", "b", "c", "d", "e"].into_iter().filter(|k| body.contains(&format!("Id=\"c-r-{k}\""))).collect();
+            let xml: Vec<String> = names
+                .iter()
+                .map(|k| format!("<t:Contact><t:ItemId Id=\"c-r-{k}\" ChangeKey=\"AQ==\"/><t:DisplayName>Groupy {k}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.batch_two_pages && body.contains("Id=\"c-b2-") {
@@ -2194,6 +2261,20 @@ fn an_empty_page_that_claims_a_fuller_ended_view_is_not_an_empty_tree() {
     nothing_written(&server);
 }
 
+/// The same folder coming round again within one parent's pages means the listing shifted —
+/// whoever moved up may never have been put in front of the walk, and the terminal page's count
+/// can still add up over the folder that was stepped over. The dedup keeps the listing free of
+/// doubles; the walk says it didn't see the whole tree (#1365 review).
+#[test]
+fn a_folder_named_twice_across_the_pages_says_the_listing_shifted() {
+    let server = PublicServer { folder_repeat: true, ..PublicServer::new() };
+    let result = run(&server, &EwsDirectoryRequest { browse_public: true, ..request() });
+    let listing = result.public_listing.unwrap();
+    assert_eq!(listing.len(), 3, "the distinct folders stay listed: {listing:?}");
+    assert!(result.public_partial, "the repeated id says the listing shifted: {listing:?}");
+    nothing_written(&server);
+}
+
 #[test]
 fn a_picked_public_calendar_has_its_place_among_many_own_ones() {
     let server = PublicServer { full: true, ..PublicServer::new() };
@@ -2537,6 +2618,22 @@ fn a_book_whose_listing_shifted_between_pages_stays_unfinished() {
     // taken for gone (#1270 review).)
     assert_eq!(book.contacts.len(), 10, "{}", book.contacts.len());
     assert!(!book.complete, "a shifted listing doesn't finish the book");
+    nothing_written(&server);
+}
+
+/// The contacts alone say a steady listing: every page leads with the entry before it ended
+/// with, and no contact repeats. A distribution list comes back mid-list nonetheless — the
+/// order moved between the requests and a contact could have moved up with it. The raw entries
+/// carry that word, and the book isn't whole (#1365 review).
+#[test]
+fn a_book_that_repeats_a_group_between_pages_stays_unfinished() {
+    let server = PublicServer { group_mid: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-rpt", "Repeated book", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-rpt")).expect("the book is told");
+    assert_eq!(book.contacts.len(), 5, "{}", book.contacts.len());
+    assert!(!book.complete, "a repeated group says the listing shifted where no contact repeats");
     nothing_written(&server);
 }
 
@@ -3510,4 +3607,53 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
     let result = run(&server, &request);
     assert!(result.public_listing.is_some() && result.events.iter().any(|d| d.calendar == "pf-holidays"));
     assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_none() && mailbox.is_none()));
+}
+
+/// A busy Autodiscover answer says when to come back; a run that follows straight on to the
+/// FindFolder meets the same busy server and ends up asking the tree without the routing fields
+/// it could have had. The settings ask is waited out like any other request's; only when the
+/// waits run out does the run go on unrouted (#1365 review).
+#[test]
+fn a_busy_autodiscover_is_waited_out_before_the_folder_tree_is_asked() {
+    // (Busy twice, then the real answer: three settings asks, and the tree travels routed.)
+    let server = PublicServer { routing: true, autodiscover_busy: 2, ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    run(&server, &request);
+    let sent = server.sent.lock().unwrap().clone();
+    let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
+    assert_eq!(settings, 3, "two busy answers waited out, the third brings the route");
+    let tree: Vec<(Option<String>, Option<String>)> = sent
+        .iter()
+        .filter(|(_, body, ..)| body.contains("<m:FindFolder") && body.contains("publicfoldersroot"))
+        .map(|(_, _, a, m)| (a.clone(), m.clone()))
+        .collect();
+    assert!(!tree.is_empty());
+    assert!(
+        tree.iter().all(|(a, m)| a.as_deref() == Some("tree@example.org") && m.as_deref() == Some("hierarchy@example.org")),
+        "the waited-out route is the one the tree asks with: {tree:?}"
+    );
+    nothing_written(&server);
+}
+
+/// And a server that stays busy doesn't strand the run: after the waits it goes on asking the
+/// tree without the routing fields — the fallback it always had for a server without the
+/// service. The asks stop with the waits; they don't go on to the request cap.
+#[test]
+fn an_autodiscover_that_stays_busy_leads_to_an_unrouted_walk_of_limited_asks() {
+    let server = PublicServer { routing: true, autodiscover_busy: 99, ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    let result = run(&server, &request);
+    assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    let sent = server.sent.lock().unwrap().clone();
+    let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
+    assert_eq!(settings, 4, "the first ask and the waited retries, then the fallback: {settings}");
+    let tree = sent.iter().filter(|(_, body, ..)| body.contains("<m:FindFolder") && body.contains("publicfoldersroot")).count();
+    assert!(tree >= 1);
+    assert!(
+        sent.iter().filter(|(_, body, ..)| body.contains("<m:FindFolder")).all(|(_, _, a, m)| a.is_none() && m.is_none()),
+        "with no route heard, nothing carries routing fields"
+    );
+    nothing_written(&server);
 }

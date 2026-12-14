@@ -18,8 +18,8 @@ use mailcraft_model::sync::EwsDirectoryRequest;
 use crate::error::Error;
 use crate::folder::FolderId;
 use crate::http::{HttpExchange, HttpRequest, Method, Secret};
-use crate::reply::Reply;
-use crate::run::{Asked, Run, Stop};
+use crate::reply::{Reply, retry_after_ms};
+use crate::run::{Asked, BUSY_TRIES, Run, Stop};
 use crate::soap::{Element, MESSAGES, SOAP, TYPES};
 use crate::xml::{self, Node};
 
@@ -136,19 +136,34 @@ fn content_address(body: &[u8]) -> Option<String> {
 
 impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
-    /// server without the service is no failure of the run.
+    /// server without the service is no failure of the run. A busy answer is waited out like any
+    /// other request's: the FindFolder that follows would meet the same server, and a Retry-After
+    /// worth a second is no price for the routing the run then asks with (#1365 review).
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(Asked::Stop(Stop::Cancelled));
-        }
         let Ok(request) = request else { return Ok(None) };
-        match self.exchange.exchange(&request).await {
-            Ok(answer) if answer.status() == 200 && answer.body().len() <= request.max_response_bytes() => Ok(Some(answer.body().to_vec())),
-            _ => {
-                log::info!("ews public folders: Autodiscover didn't answer; asking without routing fields");
-                Ok(None)
+        let mut tries = 0u32;
+        loop {
+            if self.cancel.load(Ordering::Relaxed) {
+                return Err(Asked::Stop(Stop::Cancelled));
             }
+            let answer = match self.exchange.exchange(&request).await {
+                Ok(answer) => answer,
+                Err(_) => break,
+            };
+            if answer.status() == 200 && answer.body().len() <= request.max_response_bytes() {
+                return Ok(Some(answer.body().to_vec()));
+            }
+            if matches!(answer.status(), 429 | 503) && tries < BUSY_TRIES {
+                tries = tries.saturating_add(1);
+                if !(self.wait)(retry_after_ms(answer.retry_after())) {
+                    return Err(Asked::Stop(Stop::Cancelled));
+                }
+                continue;
+            }
+            break;
         }
+        log::info!("ews public folders: Autodiscover didn't answer; asking without routing fields");
+        Ok(None)
     }
 
     /// Where requests about the public folder tree go, when the server says.

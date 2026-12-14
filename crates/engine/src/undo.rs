@@ -539,11 +539,11 @@ impl Said {
             &mut lines,
             &self.waiting,
             "name",
-            lang.t("The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."),
+            lang.t("The public calendar '{name}' came back without its appointments: the calendar list is full. It is read again once a calendar slot is free."),
             lang.tn(
                 n(&self.waiting),
-                "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again.",
-                "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again.",
+                "{n} public calendar came back without its appointments: the calendar list is full. They are read again once a calendar slot is free.",
+                "{n} public calendars came back without their appointments: the calendar list is full. They are read again once a calendar slot is free.",
             ),
         );
         lines

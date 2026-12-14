@@ -113,6 +113,17 @@ fn a_list_can_narrow_to_one_folder_and_refuses_what_is_not_theres() {
 }
 
 #[test]
+fn the_account_a_folder_row_names_is_the_one_the_owner_gave_it() {
+    let (mut s, _, _, ex, _) = session();
+    // An account added without a name is known by its address.
+    let first = row(&mut s, ex).remove(0);
+    assert_eq!(first["accountName"], json!("ben@example.org"));
+    run(&mut s, "account.edit", json!({"id": ex, "name": "Example Server"}));
+    let first = row(&mut s, ex).remove(0);
+    assert_eq!(first["accountName"], json!("Example Server"), "the row names the account the way the folder pane does");
+}
+
+#[test]
 fn the_folder_in_view_still_narrows_the_list_without_a_folder_param() {
     let (mut s, ms, [_, friends, _], _, _) = session();
     run(&mut s, "view.peopleAccount", json!({"value": ms}));

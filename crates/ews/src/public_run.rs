@@ -156,6 +156,11 @@ impl<E: HttpExchange> Run<'_, E> {
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
+            // (Every folder id this parent's pages have listed. The same id coming round again
+            // means the listing shifted between pages — something moved up or down — and the
+            // terminal page's count can still match while folders stay unseen: the listing says
+            // it isn't the whole tree (#1365 review).)
+            let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
@@ -204,6 +209,11 @@ impl<E: HttpExchange> Run<'_, E> {
                         break;
                     }
                     looked_at = looked_at.saturating_add(1);
+                    if !seen.insert(folder.id.as_str().to_owned()) {
+                        // (A folder this parent's pages already listed: the listing shifted and
+                        // whoever moved up may never have been put in front of the walk.)
+                        cut = true;
+                    }
                     let name = path_name(&path, &folder.display_name);
                     if let Some(kind) = kind_of(&folder.class)
                         && !found.iter().any(|have| have.id == folder.id.as_str())
@@ -773,6 +783,11 @@ impl<E: HttpExchange> Run<'_, E> {
         // lookup says whether an id is already held, however far the listing shifted, instead
         // of walking both lists for every entry (#1270 review).)
         let mut at: std::collections::HashMap<String, (bool, usize)> = std::collections::HashMap::new();
+        // (Every raw entry id this listing has shown, contact or not. The contact check below
+        // only sees contacts: a listing that repeats a distribution list shifted under it and
+        // somebody moved up, even where the contacts alone stay in order — the raw ids don't
+        // miss that (#1365 review).)
+        let mut raw_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         for _ in 0..MAX_PAGES {
             if room.spent() && !reconcile {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked
@@ -794,6 +809,12 @@ impl<E: HttpExchange> Run<'_, E> {
             // goes on to carry this page's end for the next seam.)
             let seam = back_to.take();
             back_to = page.last_listed.clone();
+            for (row, id) in page.rows.iter().enumerate() {
+                // (The one repeat that isn't a shift again: the step back re-asks the entry the
+                // page before ended with, whatever it was — contact or group.)
+                let overlap = row == 0 && seam.as_deref() == Some(id.as_str());
+                junk |= !raw_seen.insert(id.clone()) && !overlap;
+            }
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)
             for (row, id) in page.ids.into_iter().enumerate() {

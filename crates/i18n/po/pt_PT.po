@@ -21672,7 +21672,7 @@ msgstr "O fim proposto precisa ser depois do início proposto."
 
 #. what a command says
 #: crates/engine/src/undo.rs
-msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. It is read again once a calendar slot is free."
 msgstr ""
 
 #. interface
@@ -32405,8 +32405,8 @@ msgstr[1] "{n} problemas"
 
 #. what a command says
 #: crates/engine/src/undo.rs
-msgid "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again."
-msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again."
+msgid "{n} public calendar came back without its appointments: the calendar list is full. They are read again once a calendar slot is free."
+msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. They are read again once a calendar slot is free."
 msgstr[0] ""
 msgstr[1] ""
 

@@ -901,6 +901,16 @@ impl<E: HttpExchange> Run<'_, E> {
                     let heard_gone: std::collections::HashSet<&str> = confirmed.iter().map(String::as_str).collect();
                     if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
                         old.gone.retain(|gone| heard_gone.contains(gone.as_str()) || !saw.contains(gone.as_str()));
+                        // (A by-name "no such item" the retry heard is the server's word on that
+                        // id even where the cut read said nothing about it: the engine applies a
+                        // download's deletions whatever else the read brought, so the confirmation
+                        // travels with the results gathered so far, fell the rest or not
+                        // (#1365 review).)
+                        for said in confirmed.iter() {
+                            if !old.gone.iter().any(|kept| kept == said) {
+                                old.gone.push(said.clone());
+                            }
+                        }
                     }
                     if let Asked::Stop(stop) = asked {
                         return Err(Asked::Stop(stop));
@@ -931,12 +941,16 @@ impl<E: HttpExchange> Run<'_, E> {
                         // away with the rejected retry, and the shared room still carries the
                         // cut read's charges (#1270 review).)
                         for said in &download.gone {
+                            // (The confirmation travels with or without a held copy: the cut
+                            // read may have said nothing about the id and the retry's probe was
+                            // the first to hear the server disown it (#1365 review). Only a copy
+                            // actually leaving refunds its place.)
                             if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
                                 old.events.retain(|held| held.id != *said);
                                 room.give_back(std::slice::from_ref(&held));
-                                if !old.gone.iter().any(|kept| kept == said) {
-                                    old.gone.push(said.clone());
-                                }
+                            }
+                            if !old.gone.iter().any(|kept| kept == said) {
+                                old.gone.push(said.clone());
                             }
                         }
                         // (The retry can't speak for the cut read — but it saw the server. An id
@@ -1549,11 +1563,10 @@ impl<E: HttpExchange> Run<'_, E> {
             ..Default::default()
         };
         // (Only those asked about by name: an item that was listed and is gone a moment later is
-        // left for the next read.)
-        // (Only those asked about by name: an item that was listed and is gone a moment later is
         // left for the next read. Series that answered as another kind go too — the kind change
         // is their answer, however the listing brought their id (#1270 review).)
-        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).chain(changed_kind).collect();
+        let named_gone: Vec<String> = gone.into_iter().filter(|id| by_name.contains(id)).collect();
+        download.gone = named_gone.iter().cloned().chain(changed_kind).collect();
         // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
         // here, and its occurrences are events of their own. Left out, a series known here would
         // keep its old rule, and its old days, CodeRabbit on #2471.)
@@ -1675,7 +1688,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
         let held_masters: Vec<String> = read_masters.iter().cloned().collect();
         let mut turned_kind: Vec<String> = Vec::new();
-        let (mut events, all_read, _) =
+        let (mut events, all_read, view_gone) =
             self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered, &mut Vec::new(), &mut Vec::new()).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
@@ -1829,7 +1842,18 @@ impl<E: HttpExchange> Run<'_, E> {
         if !download.gone.is_empty() {
             let held: std::collections::HashSet<&str> =
                 download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
-            download.gone.retain(|id| !held.contains(id.as_str()));
+            // (A by-name "no such item" and the view listing the id a moment later: the read
+            // behind that listing either disowns the id again — the second "no such item" is a
+            // confirmation and the removal stands — or says nothing usable about it: a failed
+            // read, or one the room or a failed request couldn't finish. That silence is no
+            // newer word than the disowning was, while the listing says the server still shows
+            // the id: the removal waits for a read that speaks for it (#1365 review).)
+            let denied: std::collections::HashSet<&str> = view_gone.iter().map(String::as_str).collect();
+            let shown: std::collections::HashSet<&str> = listed.iter().map(String::as_str).collect();
+            let disowned: std::collections::HashSet<&str> = named_gone.iter().map(String::as_str).collect();
+            download.gone.retain(|id| {
+                !held.contains(id.as_str()) && !(disowned.contains(id.as_str()) && shown.contains(id.as_str()) && !denied.contains(id.as_str()))
+            });
         }
         cap_download(&mut download);
         Ok(download)

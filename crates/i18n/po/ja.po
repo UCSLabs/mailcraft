@@ -21639,7 +21639,7 @@ msgstr "提案する終了は、提案する開始より後にしてください
 
 #. what a command says
 #: crates/engine/src/undo.rs
-msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. A later send and receive reads it again."
+msgid "The public calendar '{name}' came back without its appointments: the calendar list is full. It is read again once a calendar slot is free."
 msgstr ""
 
 #. interface
@@ -32221,8 +32221,8 @@ msgstr[0] "問題 {n} 件"
 
 #. what a command says
 #: crates/engine/src/undo.rs
-msgid "{n} public calendar came back without its appointments: the calendar list is full. A later send and receive reads it again."
-msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. A later send and receive reads them again."
+msgid "{n} public calendar came back without its appointments: the calendar list is full. They are read again once a calendar slot is free."
+msgid_plural "{n} public calendars came back without their appointments: the calendar list is full. They are read again once a calendar slot is free."
 msgstr[0] ""
 
 #. interface

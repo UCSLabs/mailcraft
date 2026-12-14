@@ -496,10 +496,13 @@ impl Dialog {
                 offer: None,
             },
             "publicFolders" => {
-                // Under the account named, else the first Exchange server account.
+                // Under the account named, else the first Exchange server account. The strict
+                // read: an account named in a way this can't hold is no account, and the dialog
+                // must not open on another one than the command names — the same account the
+                // engine command would have checked (#1365 review).
                 let can = |a: &&mailcraft_model::Account| mailcraft_engine::cmd::public_folders::eligible(a);
                 let mailbox = &app.session.mailbox;
-                let account = match id("account") {
+                let account = match mailcraft_engine::p::id_strict(params, "account").ok()? {
                     Some(id) => mailbox.account(id).filter(can)?.id,
                     None => mailbox.accounts.iter().find(can)?.id,
                 };
