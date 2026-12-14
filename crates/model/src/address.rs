@@ -3,6 +3,7 @@
 //! E-mail addresses as people type and read them.
 
 use serde::{Deserialize, Serialize};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Whether `email` looks deliverable: `local@domain`, no spaces.
 pub fn is_valid_email(email: &str) -> bool {
@@ -28,8 +29,9 @@ const ADDRESS_READ: usize = 65_536;
 
 /// An address in a name's place (#454): one line, without control characters or the characters
 /// Unicode marks as showing nothing, trimmed, and at most `max` characters, the last of them an
-/// ellipsis when it was longer. Its spaces stay as they are, unlike a name's: inside quotes they
-/// are part of the address (`"a  b"@example.org` is another mailbox than `"a b"@example.org`).
+/// ellipsis when it was longer, cut where a letter ends as a name is (a letter goes with its
+/// accents). Its spaces stay as they are, unlike a name's: inside quotes they are part of the
+/// address (`"a  b"@example.org` is another mailbox than `"a b"@example.org`).
 fn shown_address(email: &str, max: usize) -> String {
     let kept: String = email
         .chars()
@@ -49,7 +51,17 @@ fn shown_address(email: &str, max: usize) -> String {
     if max == 0 {
         return String::new();
     }
-    let mut out: String = kept.chars().take(max.saturating_sub(1)).collect();
+    let room = max.saturating_sub(1);
+    let mut out = String::new();
+    let mut count = 0usize;
+    for letter in kept.graphemes(true) {
+        count = count.saturating_add(letter.chars().count());
+        if count > room {
+            break;
+        }
+        out.push_str(letter);
+    }
+    out.truncate(out.trim_end().len());
     out.push('…');
     out
 }

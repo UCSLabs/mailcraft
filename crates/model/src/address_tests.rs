@@ -45,6 +45,10 @@ fn a_name_shown_is_cleaned_and_one_that_shows_nothing_gives_way_to_the_address()
     assert_eq!(who("", "\u{1f1e9}\u{1f1ea}@example.org").shown_name(254), "\u{1f1e9}\u{1f1ea}@example.org");
     assert_eq!(who("", "billing@pay.example").shown_name(5), "bill…");
     assert_eq!(who("", "billing@pay.example").shown_name(0), "");
+    // It is cut where a letter ends: a letter goes with its accent written after it.
+    assert_eq!(who("", "ce\u{301}line@example.org").shown_name(3), "c…");
+    assert_eq!(who("", "ce\u{301}line@example.org").shown_name(4), "ce\u{301}…");
+    assert_eq!(who("", "e\u{301}@example.org").shown_name(2), "…");
 }
 
 /// A person beside an address, as names are shown (#454): the name one line, without what shows
