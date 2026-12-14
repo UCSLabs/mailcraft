@@ -183,7 +183,7 @@ pub fn ews_directory_request(
         .mailbox
         .calendars
         .iter()
-        .filter(|calendar| calendar.origin.account == account)
+        .filter(|calendar| calendar.origin.account == account && !super::remote::from_dav(&s.mailbox, calendar))
         .map(|calendar| {
             // (A picked public calendar is read for its own, wider stretch — a series only that
             // stretch expects must be asked about against it too, or a deleted one of its far

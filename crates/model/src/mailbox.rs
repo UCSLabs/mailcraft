@@ -165,6 +165,17 @@ pub struct Folder {
     /// once a listing names it.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub unlisted: bool,
+    /// How many complete listings in a row have left it out since this was kept (#2208); 0
+    /// again once a listing names it. A folder marked [`Folder::unlisted`] in a file of before
+    /// has 0, so the first listing after the upgrade counts as its first.
+    #[serde(skip_serializing_if = "is_zero_u8", deserialize_with = "crate::sync::lenient_or_default")]
+    pub unlisted_runs: u8,
+    /// Whether the IMAP server's last listing that named it had it as another user's or a shared
+    /// folder ([`crate::sync::ListedFolder::theirs`], #2208); `None` until a listing has said,
+    /// as in a file from before. Only a folder known to be the account's own is ever settled
+    /// when it goes, or holds the copy of a message of one that went.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub theirs: Option<bool>,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
     /// one beside it, and in a file from before there was an order; such a folder comes after
@@ -363,12 +374,12 @@ pub struct FolderCounts {
     pub unread: u32,
 }
 
-fn is_false(b: &bool) -> bool {
-    !*b
-}
-
 fn is_zero_u8(n: &u8) -> bool {
     *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Folder {
@@ -655,6 +666,11 @@ pub struct Account {
     /// every other account, and in a file from before there were any.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub jmap: Option<JmapServer>,
+    /// For a [`AccountKind::Jmap`] account: its server stores every message encrypted to the owner
+    /// and lists little of one, as it said at the last Send/Receive (#1520). Off until a server says
+    /// so, and in a file from before there was one.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub encrypted_bodies: bool,
     /// For an [`AccountKind::Exchange`] account: where its Exchange Web Services are, the user
     /// name it signs in with and the certificate it trusts ([`EwsServer`]). Plain settings: the
     /// password is never kept here. `None` for every other account, and in a file from before
@@ -679,6 +695,12 @@ pub struct Account {
     /// shared mailbox follows its owner's ([`Mailbox::asks_before_deleting_conversation`]).
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub skip_conversation_question: bool,
+    /// The owner said no to the window's question of keeping this Microsoft account's tasks, rules,
+    /// automatic replies and categories in step with Outlook (#1129): it isn't put again by
+    /// itself, only by File › Info's Ask again; the switch in Account Settings turns it back on.
+    /// Off for a new account and in a file from before there was one: the question is asked.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub skip_sync_question: bool,
     /// The account's colour (#893): a dot beside its name in the folder pane, and a stripe on
     /// its mail where the list holds mail of more than one account, so that whose mail is whose
     /// is seen at a glance. A new account is given one ([`Mailbox::unused_account_color`]);
@@ -4081,6 +4103,10 @@ impl Mailbox {
     /// mail that was here before (or before a list changed) stays where it is.
     pub fn sort_junk(&mut self, id: Id) -> bool {
         let Some(m) = self.message(id) else { return false };
+        // (Nor one whose server stores it encrypted and didn't list who it is from, #1520.)
+        if m.parts_sealed && m.sealed_listing.from == crate::Listed::Nothing {
+            return false;
+        }
         let Some(lists) = self.junk_lists(m.account) else { return false };
         let Some(kind) = self.folder(m.folder).map(|f| f.kind) else { return false };
         let to = match (kind, lists.verdict(&m.from.email)) {
@@ -4523,13 +4549,60 @@ impl Mailbox {
 
     /// Whether what message `id`'s body shows may be worked out for the rules now: the first body
     /// of a period whatever it costs, else one whose most it can cost (its HTML read in every look
-    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk) fits
-    /// in what is left.
+    /// there can be, `mailcraft_html::MAX_MEDIA_ENVS`, plus any bytes to load from disk,
+    /// [`Mailbox::rule_parts`]) fits in what is left.
     pub fn rules_may_read(&self, id: Id) -> bool {
         let (Some(work), Some(m)) = (self.rule_work, self.message(id)) else { return true };
         let html = m.body.html.as_ref().map(|h| h.len() as u64).or_else(|| m.kept.as_deref().and_then(|k| k.html).map(|r| r.len)).unwrap_or(0);
         let most = html.min(mailcraft_html::MAX_INPUT_WITH_PICTURES as u64).saturating_mul(mailcraft_html::MAX_MEDIA_ENVS as u64);
-        work.fresh || most.saturating_add(m.kept_body_bytes().unwrap_or(0)) <= work.left
+        // (The rules are looked at only when their parts may not fit: not when all of it does, nor
+        // when the body alone doesn't.)
+        // lean: a message whose body fits but not its files has its rules looked at on every tick,
+        // uncharged; cap the messages passed over in a tick if many such ever wait at once.
+        let fits = |bytes: u64| most.saturating_add(bytes) <= work.left;
+        let body = m.kept_body_bytes().unwrap_or(0);
+        let header = if m.header_block.is_loaded() { 0 } else { m.header_block.size() };
+        let all = m.attachments.iter().filter(|a| !a.is_loaded()).fold(body.saturating_add(header), |n, a| n.saturating_add(a.size() as u64));
+        work.fresh || fits(all) || (fits(body) && fits(self.rule_parts(m).bytes))
+    }
+
+    /// What the rules that wait for message `m` read of it that isn't in memory: those
+    /// [`Mailbox::run_rules_due`] runs. Of one with none waiting, its body. Any picture its HTML
+    /// may show is among it: at least what [`Mailbox::rule_parts_shown`] says.
+    pub fn rule_parts(&self, m: &Message) -> crate::RuleParts {
+        crate::RuleParts::of(m, &self.rules_to_tell(m), None)
+    }
+
+    /// [`Mailbox::rule_parts`] of `m` with its body in memory: of its pictures, those its HTML asks
+    /// for, as no other changes what a rule reads (any, when it names too many to tell).
+    pub fn rule_parts_shown(&self, m: &Message) -> crate::RuleParts {
+        let shown = crate::shown::shown_ids(m.body.html.as_deref().unwrap_or(""));
+        crate::RuleParts::of(m, &self.rules_to_tell(m), shown.is_whole().then_some(shown))
+    }
+
+    /// The rules that wait for message `m` and may turn on what is kept of it outside memory: not
+    /// one it is out of whatever that says, nor those after one that surely stops them.
+    fn rules_to_tell(&self, m: &Message) -> Vec<&Rule> {
+        let mut out = Vec::new();
+        let Some(waiting) = m.rules_waiting.as_deref().filter(|_| self.rules_reach(m.account)) else { return out };
+        let order: Vec<&Rule> = if waiting.deferred {
+            self.rules_in_order(m.account).into_iter().filter_map(|i| self.rules.get(i)).collect()
+        } else {
+            waiting.rules.iter().filter_map(|w| self.rules.iter().find(|r| r.id == w.rule && r.is_for(m.account))).collect()
+        };
+        for rule in order {
+            // (One its server has is on as the server last had it, as when it runs.)
+            if !rule.server.as_ref().filter(|s| !s.id.is_empty()).map_or(rule.enabled, |s| s.synced_enabled) {
+                continue;
+            }
+            let zone = crate::Matching::default().zone;
+            match rule.settled_in(m, &self.rule_matching(rule, m.account, zone)) {
+                Some(true) if rule.stop => break,
+                Some(_) => {}
+                None => out.push(rule),
+            }
+        }
+        out
     }
 
     /// The messages here whole whose rules wait ([`Message::rules_waiting`]), the oldest first:
@@ -5035,13 +5108,13 @@ impl Mailbox {
     }
 
     pub fn default_calendar(&self) -> Option<Id> {
-        // (A copy of a calendar on the web is read-only: never where an event goes unasked. A
-        // picked public folder's mirror is such a copy too, and worse: closing the pick takes
-        // the calendar and everything standing on it, so an appointment repaired into one is
-        // lost with it (#1365 review). Excluded by what a calendar is, not by its group name
-        // alone: another server may call its own calendar group `Public Folders`, and that
-        // calendar is an ordinary one — while an Exchange mirror, or one whose account is gone,
-        // waits out of the fallback whatever else changed (#1270 review).)
+        // (A copy of a calendar on the web, or one that may only be read: never where an event
+        // goes unasked. A picked public folder's mirror is such a copy too, and worse: closing
+        // the pick takes the calendar and everything standing on it, so an appointment repaired
+        // into one is lost with it (#1365 review). Excluded by what a calendar is, not by its
+        // group name alone: another server may call its own calendar group `Public Folders`, and
+        // that calendar is an ordinary one — while an Exchange mirror, or one whose account is
+        // gone, waits out the fallback whatever else changed (#1270 review).)
         let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
         let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
         let is_mirror = |c: &Calendar| {
@@ -5051,7 +5124,7 @@ impl Mailbox {
         // can't tell apart stands, and appointments repaired onto that id would leave with the
         // pick. So the fallback skips every id a mirror holds, not only the mirror rows.)
         let mirror_ids: HashSet<Id> = self.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
-        self.calendars.iter().find(|c| !c.is_subscribed() && !is_mirror(c) && !mirror_ids.contains(&c.id)).map(|c| c.id)
+        self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit() && !is_mirror(c) && !mirror_ids.contains(&c.id)).map(|c| c.id)
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6321,9 +6394,12 @@ impl Mailbox {
     /// none, #2280 review): the calendars and their events are kept whole as the mailbox's own,
     /// the owner's changes in them included, and nothing of them waits to go to any server.
     pub fn keep_dav_as_own(&mut self, account: Id, collections: &[String]) {
+        let collections: HashSet<&str> = collections.iter().map(String::as_str).collect();
         let kept: HashSet<Id> =
-            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(&c.origin.id)).map(|c| c.id).collect();
-        // Their events' categories were looked up on the account's list; as the mailbox's own they
+            self.calendars.iter().filter(|c| c.origin.account == account && collections.contains(c.origin.id.as_str())).map(|c| c.id).collect();
+        let books: HashSet<Id> =
+            self.contact_folders.iter().filter(|f| f.account == account && collections.contains(f.remote.as_str())).map(|f| f.id).collect();
+        // Their events' (and contacts') categories were looked up on the account's list; as the mailbox's own they
         // use the shared one, so a category only the account's list has comes along with its
         // colour. The shared list wins a name it has, and stays within its cap.
         let wanted: Vec<Category> = {
@@ -6333,6 +6409,7 @@ impl Mailbox {
                 .values()
                 .filter(|e| kept.contains(&e.calendar))
                 .flat_map(|e| e.categories.iter())
+                .chain(self.contacts.values().filter(|c| books.contains(&c.folder)).flat_map(|c| c.categories.iter()))
                 .filter_map(|name| theirs.iter().find(|c| same_category(&c.name, name.trim())))
                 .filter(|c| seen.insert(category_key(&c.name)))
                 .cloned()
@@ -6356,9 +6433,18 @@ impl Mailbox {
             events.insert(e.id);
             Arc::make_mut(e).origin = crate::Origin::default();
         }
-        // (A deletion names the event by its address alone: the event is gone.)
-        let at = |remote: &str| collections.iter().any(|href| !href.is_empty() && remote.starts_with(href.as_str()));
-        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote))));
+        // Its address books' contacts likewise, on this computer.
+        for c in self.contacts.values_mut().filter(|c| books.contains(&c.folder)) {
+            let c = Arc::make_mut(c);
+            (c.folder, c.origin, c.moved_from) = (0, crate::Origin::default(), 0);
+        }
+        self.contact_changes.retain(|c| !books.contains(&c.folder));
+        self.contact_folders.retain(|f| !books.contains(&f.id));
+        // (A deletion names the event by its address alone: the event is gone. With no calendar server
+        // left, nothing the account has waiting is at an address.)
+        let gone = self.account(account).is_none_or(|a| a.dav.is_none());
+        let at = |id: &str| gone && crate::remote::at_address(id);
+        self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote) || at(&c.series))));
     }
 
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and
@@ -6399,6 +6485,15 @@ impl Mailbox {
         }
         if ports {
             fixed.push("a redirect port of a Microsoft or Google sign-in dropped".to_string());
+        }
+        // What a JMAP server says of itself is nothing of another kind's, whose pictures would be asked of a server
+        // it hasn't got (#1524). (Of a kind a newer program knows, nothing is said.)
+        let mut said = false;
+        for a in self.accounts.iter_mut().filter(|a| !matches!(a.kind, AccountKind::Jmap | AccountKind::Unknown)) {
+            said |= std::mem::take(&mut a.encrypted_bodies);
+        }
+        if said {
+            fixed.push("an account that is no JMAP account was marked as one whose server stores mail encrypted".to_string());
         }
         // A mailbox file can say anything of the messages that failed to download (#1581).
         for folder in &mut self.folders {
@@ -7064,7 +7159,14 @@ impl Mailbox {
             // were the account's kind changed after its file was confirmed, #2280. What its server
             // gave is kept as the mailbox's own, below.)
             if a.dav.is_some() && !a.may_have_dav() {
-                let collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+                let mut collections: Vec<String> = a.dav.take().into_iter().flat_map(|d| d.collections).map(|c| c.href).collect();
+                // (And a calendar of its server that the settings don't list: an undo can leave one.)
+                let unlisted =
+                    self.calendars.iter().filter(|c| c.origin.account == a.id && !c.is_subscribed() && crate::remote::at_address(&c.origin.id));
+                collections.extend(unlisted.map(|c| c.origin.id.clone()));
+                // (And its address books likewise; Microsoft's own contacts folders are at no address.)
+                let books = self.contact_folders.iter().filter(|f| f.account == a.id && crate::remote::at_address(&f.remote));
+                collections.extend(books.map(|f| f.remote.clone()));
                 dropped.push((a.id, collections));
                 fixed.push("calendar and contacts servers of an account that can't have any dropped".into());
             }
