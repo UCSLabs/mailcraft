@@ -6702,8 +6702,9 @@ impl Mailbox {
                 *bad_of.entry(c.id).or_default() += 1;
             }
         }
-        // (A number only stale public calendars shared: their events go with them here, as no
-        // later pass could tell whose they were and they would end up in the default calendar.)
+        // (A number only stale public calendars shared: their own accounts' events go with them
+        // here, as no later pass could place them; an event naming another account is left for
+        // that account to speak for (#1365 review).)
         let mut only_stale: HashMap<Id, bool> = HashMap::new();
         // (The picks as the clamp below keeps them, under the number that stands after the
         // remapping below: of accounts sharing a number the first keeps it, so its picks are
@@ -6750,7 +6751,20 @@ impl Mailbox {
             *only_stale.entry(c.id).or_insert(true) &= stale;
         }
         let stale: HashSet<Id> = only_stale.iter().filter(|(_, all)| **all).map(|(id, _)| *id).collect();
-        let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();
+        // (The stale mirrors by account and number together: an event or a saved copy naming the
+        // number under another account is no stale mirror's — that account's own row may simply
+        // be missing here, and its data waits for its account to speak. One naming no account
+        // has no account left to wait for: every row under the number is a mirror this repair
+        // removes, so it goes with them (#1365 review).)
+        let stale_mirrors: HashSet<(Id, Id)> = self.calendars.iter().filter(|c| stale.contains(&c.id)).map(|c| (c.origin.account, c.id)).collect();
+        let doomed: Vec<Id> = self
+            .events
+            .iter()
+            .filter(|(_, e)| {
+                only_stale.get(&e.calendar) == Some(&true) && (e.origin.account == 0 || stale_mirrors.contains(&(e.origin.account, e.calendar)))
+            })
+            .map(|(id, _)| *id)
+            .collect();
         if !stale.is_empty() {
             for id in &doomed {
                 let _ = self.remove_event(*id);
@@ -6765,13 +6779,16 @@ impl Mailbox {
             // is one the repair removes. The account rides with the number: a saved copy
             // naming another account's calendar under the same number is no stale mirror's
             // write — that account's own row is simply missing here, and its deletion waits
-            // for its account to speak (#1365 review).)
+            // for its account to speak. A saved copy naming no account at all is the queue
+            // record's own: the owner a damaged file lost comes back from the record it rides
+            // on, so a mirror's own answer is purged while a foreign one stands (#1365 review).)
             let gone_set: HashSet<Id> = doomed.iter().copied().collect();
-            let stale_mirrors: HashSet<(Id, Id)> =
-                self.calendars.iter().filter(|c| stale.contains(&c.id)).map(|c| (c.origin.account, c.id)).collect();
-            let names_mirror = |b: &crate::calendar::Event| stale_mirrors.contains(&(b.origin.account, b.calendar));
-            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(names_mirror) || gone_set.contains(&c.event)));
-            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(names_mirror));
+            let names_mirror = |acc: Id, b: &crate::calendar::Event| {
+                let owner = if b.origin.account == 0 { acc } else { b.origin.account };
+                stale_mirrors.contains(&(owner, b.calendar))
+            };
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || gone_set.contains(&c.event)));
+            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
         // computer: its cached events share that number with the mailbox's own and no calendar

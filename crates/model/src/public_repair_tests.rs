@@ -1931,3 +1931,109 @@ fn a_queued_write_of_another_account_naming_the_stale_number_waits_on() {
     assert!(!queued.contains(&90), "the stale mirror's own deletion went: {queued:?}");
     assert!(queued.contains(&92), "another account's deletion naming the same number waits on: {queued:?}");
 }
+
+/// The stale mirrors belong to account 7; account 9 keeps a live appointment under the same
+/// number though its own calendar row is missing here. The account rides with the number: the
+/// repair drops the mirrors' own cache and leaves the other account's appointment — with its
+/// queued edit — for that account to speak for; before the account check they were doomed
+/// together with it (#1365 review).
+#[test]
+fn an_appointment_of_another_account_under_the_stale_number_survives_the_purge() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (Account 7's own cache under the mirrors' number: goes with them.)
+    mb.events.insert(
+        71,
+        std::sync::Arc::new(Event {
+            id: 71,
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 7, id: "p-1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    // (An Exchange account with no calendar row here, its edited appointment saved under the
+    // same number, and its edit waiting in the queue.)
+    mb.accounts.push(Account { id: 9, email: "bo@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.events.insert(
+        91,
+        std::sync::Arc::new(Event {
+            id: 91,
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 9, id: "b-1".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    let base = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 9, id: "b-1".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 9,
+        kind: EventChangeKind::Update,
+        event: 91,
+        remote: "b-1".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(!mb.events.contains_key(&71), "the stale mirror's own cache went with it");
+    assert!(mb.events.contains_key(&91), "another account's appointment under the same number stands");
+    assert!(
+        mb.event_changes.iter().any(|c| c.event == 91),
+        "and its queued edit waits on: {:?}",
+        mb.event_changes.iter().map(|c| c.event).collect::<Vec<_>>()
+    );
+}
+
+/// Two stale mirrors of account 7 share the invalid number; a saved answer's base lost its
+/// owner — account 0 — while the queue record itself is account 7's. The repair brings that
+/// owner back from the record it rides on and purges the answer; a record naming account 9
+/// under the same number stands — left queued it would answer a read-only mirror with nothing
+/// left to hold the rights check (#1365 review).
+#[test]
+fn a_saved_answer_naming_no_account_follows_its_queue_record_out_of_a_stale_mirror() {
+    use crate::remote::{EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    mb.accounts.push(Account { id: 9, email: "bo@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Account 7's answer with an owner-less base: the mirror's own, and it goes.)
+    let mine = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { id: "s".into(), ..Default::default() }, ..Default::default() };
+    mb.event_checks.push(EventCheck {
+        account: 7,
+        kind: EventChangeKind::Respond,
+        event: 70,
+        remote: "s".into(),
+        base: Some(Box::new(mine)),
+        ..Default::default()
+    });
+    // (A record of account 9 naming the same number under its own account: it stands.)
+    let foreign = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 9, id: "b-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_checks.push(EventCheck {
+        account: 9,
+        kind: EventChangeKind::Respond,
+        event: 92,
+        remote: "b-9".into(),
+        base: Some(Box::new(foreign)),
+        ..Default::default()
+    });
+    mb.repair();
+    let kept: Vec<Id> = mb.event_checks.iter().map(|c| c.event).collect();
+    assert!(!kept.contains(&70), "the mirror's own answer went with the record's account: {kept:?}");
+    assert!(kept.contains(&92), "a foreign account's answer under the same number stands: {kept:?}");
+}
