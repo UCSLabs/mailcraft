@@ -79,6 +79,11 @@ pub fn signable(message: &Message) -> Vec<u8> {
     mime::signable(&from_model(message))
 }
 
+/// The kind of Digital signature carried by the original MIME body.
+pub fn signed_kind(message: &Message) -> Option<mime::SignedKind> {
+    mime::signed_kind(&from_model(message))
+}
+
 /// Whether `message` was to be Digitally signed at Send ([`Message::sign_with`]) and what it would
 /// be written as isn't a signed message of that key's form: no signed body kept, one that isn't
 /// `multipart/signed` with a signature, or one signed in the other form (S/MIME for an OpenPGP
@@ -97,7 +102,7 @@ pub fn signature_missing(message: &Message) -> bool {
         SignatureFormat::Smime => mime::SignedKind::SmimeDetached,
         SignatureFormat::OpenPgp => mime::SignedKind::PgpDetached,
     };
-    mime::signed_kind(&from_model(message)) != Some(wanted)
+    signed_kind(message) != Some(wanted)
 }
 
 /// Write messages as an mbox file ([`mailcraft_mime::write_mbox`]).
@@ -144,6 +149,7 @@ fn unmarked(m: mime::Message) -> Message {
         read_header_cut,
         headers_cut,
         fresh_stamps,
+        results_end_dropped,
         original,
     } = m;
     // What is read by name stays on the message; every other line goes to its block, in place.
@@ -164,7 +170,7 @@ fn unmarked(m: mime::Message) -> Message {
         hidden_text,
         attachments: attachments
             .into_iter()
-            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, kept: None })
+            .map(|a| Attachment { name: a.name, mime: a.mime, content_id: a.content_id, inline: a.inline, data: a.data, ..Default::default() })
             .collect(),
         read,
         flag: match flag {
@@ -189,6 +195,8 @@ fn unmarked(m: mime::Message) -> Message {
         headers_cut,
         fresh_stamps,
         hops_kept: true,
+        // (Not when a field read into the message ended a run of them: where it ended is lost.)
+        results_ends_kept: !results_end_dropped,
         original: original.map(|data| Original { data, kept: None }),
         ..Message::default()
     }
@@ -298,6 +306,7 @@ pub fn from_model(m: &Message) -> mime::Message {
         read_header_cut: m.read_header_cut,
         headers_cut: m.headers_cut,
         fresh_stamps: m.fresh_stamps,
+        results_end_dropped: !m.results_ends_kept,
         original: m.original.as_ref().filter(|o| !o.data.is_empty()).map(|o| o.data.clone()),
     }
 }

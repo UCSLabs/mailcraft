@@ -35,6 +35,26 @@ fn quoted(html: &str) -> (String, Vec<(String, Picture)>) {
 }
 
 #[test]
+fn signature_descriptions_survive_cleaning_without_changing_quoted_mail() {
+    let html = format!("<img src=\"{}\" alt=\"Studio &amp; partners\"><div hidden><img src=\"{}\" alt=\"Hidden description\"></div>", png(), png());
+    let mut carried = 0;
+    let clean = signature_html(
+        &html,
+        Some(&mut |_, _| {
+            carried += 1;
+            Some("logo@signature.example".to_string())
+        }),
+    );
+    assert_eq!(carried, 1);
+    assert_eq!(clean, "<img src=\"cid:logo@signature.example\" alt=\"Studio &amp; partners\">");
+    assert_eq!(signature_html(&clean, None), clean);
+    assert_eq!(signature_html(&format!("<html><head><title>Ignored</title></head><body>{clean}</body></html>"), None), clean);
+    assert_eq!(crate::to_text(&clean).trim(), "[Studio & partners]");
+    assert!(!quotable(&clean).contains("Studio"));
+    assert!(!quoted(&html).0.contains("Studio"));
+}
+
+#[test]
 fn a_picture_written_into_the_message_is_carried_as_a_part_of_its_own() {
     let (out, handed) = quoted(&format!("<p>Before</p><img src=\"{}\" alt=\"Chart\" width=\"40\"><p>After</p>", png()));
     assert_eq!(out, "<p>Before</p><img src=\"cid:p1@mailcraft.invalid\" width=\"40\"><p>After</p>");
@@ -161,5 +181,27 @@ proptest::proptest! {
         let (out, handed) = quoted(&html);
         proptest::prop_assert!(!out.to_ascii_lowercase().contains("src=\"data:"));
         proptest::prop_assert!(handed.len() <= MAX_DATA_PICTURES);
+    }
+}
+
+#[test]
+fn an_svg_drawing_is_shown_in_the_reading_pane_but_never_handed_over() {
+    // #565: the reading pane draws a drawing written into the message, but a reply hands over
+    // only the four kinds of pixels, whichever way the drawing is written.
+    let drawing = b"<?xml version='1.0'?><svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8'/></svg>";
+    let escaped: String = drawing.iter().map(|b| format!("%{b:02X}")).collect();
+    for svg in [
+        format!("data:image/svg+xml;base64,{}", b64(drawing)),
+        format!("data:image/svg+xml;charset=utf-8;base64,{}", b64(drawing)),
+        format!("data:image/svg+xml,{escaped}"),
+        "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>".to_string(),
+    ] {
+        let (out, handed) = quoted(&format!("<p>Before</p><img src=\"{svg}\" alt=\"Chart\"><p>After</p>"));
+        assert_eq!(out, "<p>Before</p><p>After</p>", "{svg}");
+        assert!(handed.is_empty(), "{svg}");
+        // Next to a PNG, only the PNG goes.
+        let (out, handed) = quoted(&format!("<img src=\"{svg}\"><img src=\"{}\">", png()));
+        assert_eq!(out, "<img src=\"cid:p1@mailcraft.invalid\">", "{svg}");
+        assert_eq!((handed.len(), handed[0].0.as_str()), (1, "image/png"), "{svg}");
     }
 }

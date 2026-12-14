@@ -126,7 +126,9 @@ pub(crate) fn open_smtp_configured<'a>(
 ) -> Result<Smtp<Stream<'a>>, NetError> {
     let server = account.outgoing.as_ref().ok_or_else(|| NetError::Config(said!("the account has no outgoing server")))?;
     crate::sync::token_may_go_to(account, server, "smtp.gmail.com")?;
-    let user = account.login();
+    // An account that signs in on the provider's page shows the token under the account's name;
+    // any other may give the outgoing server a name of its own (#1089).
+    let user = if account.oauth.is_some() { account.login() } else { account.outgoing_login() };
     if account.oauth.is_some() {
         if user.is_empty() {
             return Err(NetError::Config(said!("the account has no user name or e-mail address to sign in with")));
@@ -144,7 +146,7 @@ pub(crate) fn open_smtp_configured<'a>(
     // literal, so the greeting itself names nothing of the owner's in the clear; RFC 3207 has the
     // client greet again after STARTTLS.
     let name = client_name(account);
-    let mut offered = smtp.hello(if server.security == Security::Tls { name.as_str() } else { CLIENT_LITERAL })?;
+    let mut offered = greet(&mut smtp, if server.security == Security::Tls { name.as_str() } else { CLIENT_LITERAL })?;
     if server.security == Security::StartTls {
         // Never carry on in the clear when encryption was asked for.
         if !offered.starttls {
@@ -152,18 +154,43 @@ pub(crate) fn open_smtp_configured<'a>(
         }
         let plain = smtp.starttls()?;
         smtp = Smtp::resume(transport::upgrade(plain, &host)?);
-        offered = smtp.hello(&name)?;
+        offered = greet(&mut smtp, &name)?;
     }
-    if require_password && (!offered.auth_plain && !offered.auth_login || secret.is_empty() || user.is_empty()) {
-        return Err(NetError::Config(said!("GNOME requires SMTP authentication, but this server does not offer a supported sign-in.")));
+    if require_password {
+        if secret.is_empty() || user.is_empty() {
+            return Err(NetError::Config(said!("Type the outgoing server's password")));
+        }
+        if !offered.auth_plain && !offered.auth_login {
+            return Err(NetError::Config(said!(
+                "This account signs in to its outgoing server, but the server offers no sign-in MailCraft supports."
+            )));
+        }
     }
-    if account.oauth.is_some() {
+    if let Some(oauth) = account.oauth.as_ref().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom) {
+        // An own identity provider's token, the way the server and the settings say.
+        match crate::sync::token_mechanism(oauth.mechanism, offered.auth_oauthbearer, offered.auth_xoauth2)? {
+            mailcraft_model::SaslChoice::XOAuth2 => smtp.auth_xoauth2(user, secret)?,
+            _ => smtp.auth_oauthbearer(user, server.host.trim(), server.port, secret)?,
+        }
+    } else if account.oauth.is_some() {
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
         smtp.auth_xoauth2(user, secret)?;
     } else if !account.outgoing_without_sign_in && !user.is_empty() && !secret.is_empty() && (offered.auth_plain || offered.auth_login) {
         smtp.auth(user, secret)?;
     }
     Ok(smtp)
+}
+
+/// Greet the server as `name`. A server that refuses a name for the account's own domain
+/// ("550 Bad HELO - Host impersonating domain name", #2632) is greeted with [`CLIENT_LITERAL`]
+/// instead, which names nothing; the refusal it gave first is what the owner sees if that fails too.
+/// Only a refusal for good (5xx): after a "later" (4xx) the mail waits, since a server that takes
+/// the literal may throw away what comes after it (#1885).
+fn greet<S: std::io::Read + std::io::Write>(smtp: &mut Smtp<S>, name: &str) -> Result<mailcraft_proto::smtp::Extensions, ProtoError> {
+    match smtp.hello(name) {
+        Err(first @ ProtoError::Rejected(_)) if name != CLIENT_LITERAL && smtp.refused_for_good() => smtp.hello(CLIENT_LITERAL).map_err(|_| first),
+        other => other,
+    }
 }
 
 /// What the client calls itself in EHLO once the connection is encrypted: the domain of the
@@ -173,7 +200,8 @@ pub(crate) fn open_smtp_configured<'a>(
 /// learns it from the sign-in or `MAIL FROM` as well, but not from a relay account sending from
 /// an address on another domain, so it goes only inside TLS, to the server the owner chose. An
 /// address whose domain isn't a plain host name of two labels or more (`localhost`, a number,
-/// non-ASCII, too long) gives [`CLIENT_LITERAL`] instead.
+/// non-ASCII, too long) gives [`CLIENT_LITERAL`] instead, and so does a server that refuses the
+/// domain as a name for this client ([`greet`]).
 pub(crate) fn client_name(account: &Account) -> String {
     let domain = account.email.trim().rsplit_once('@').map_or("", |(_, domain)| domain);
     // One final dot is the root (`example.org.`); more than one is no host name.
@@ -287,7 +315,8 @@ pub(crate) fn deliver_all(
 
 /// Send one message through the account's outgoing server.
 ///
-/// `secret` is the account's password, or the access token of an account that signs in with
+/// `secret` is the account's password (the outgoing server's own when it has one,
+/// [`Account::outgoing_own_sign_in`], #1089), or the access token of an account that signs in with
 /// OAuth ([`Account::oauth`]).
 pub fn send(account: &Account, secret: &str, message: &Message) -> Result<(), NetError> {
     // A message that can't be sent is found out before any connection is made.

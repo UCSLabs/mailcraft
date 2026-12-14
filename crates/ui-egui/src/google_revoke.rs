@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Removing a Google account revokes its refresh token at Google (#2196, RFC 7009).
+//! Removing a Google account revokes its refresh token at Google (#2196, RFC 7009), and the
+//! access token it holds in memory too (#2633): each is sent on its own, so one that fails
+//! doesn't keep the other from going.
 //!
 //! Invariants:
 //! 1. The tokens are taken (memory, a sign-in under way, the background read's cache, then the
@@ -44,17 +46,19 @@ impl MailApp {
         })
     }
 
-    /// The Google refresh tokens `a` holds in memory: its tokens, an answer a sign-in under way
+    /// The Google refresh and access tokens `a` holds in memory: its tokens, an answer a sign-in under way
     /// has already given, and what the background read brought from the credential store (not
     /// for a mailbox whose servers are unconfirmed). Taken before the window forgets them. A
     /// sign-in under way that hasn't answered yet is listened to still, and what it brings is
     /// revoked as it comes ([`Self::poll_revoking`]).
-    pub(crate) fn google_grants_held(&mut self, a: &Account) -> Vec<String> {
+    ///
+    /// And whether what was taken is access tokens alone, with no refresh token: Google answers
+    /// one that ran out as gone, whatever became of its grant, so that answer proves nothing.
+    pub(crate) fn google_grants_held(&mut self, a: &Account) -> (Vec<String>, bool) {
         if !self.google_revocable(a) {
-            return Vec::new();
+            return (Vec::new(), false);
         }
-        let mut grants: Vec<String> = Vec::new();
-        grants.extend(self.tokens.get(&a.id).map(|t| t.refresh.clone()));
+        let mut taken: Vec<Tokens> = self.tokens.get(&a.id).cloned().into_iter().collect();
         if let Some(pending) = self.signing_in.as_mut().filter(|p| p.account == a.id) {
             // (The window's receiver is swapped for a dead one: the sign-in is called off right
             // after, and what it still sends is read here, never adopted.)
@@ -62,11 +66,13 @@ impl MailApp {
             let rx = std::mem::replace(&mut pending.rx, dead);
             self.revoking_sign_ins.push(CalledOff { rx, account: a.clone() });
         }
-        grants.extend(self.answered_sign_ins());
-        if !self.unconfirmed {
-            grants.extend(self.secret_cache.get(&Self::secret_key("refresh", a)).cloned());
+        taken.extend(self.answered_sign_ins());
+        if !self.unconfirmed
+            && let Some(refresh) = self.secret_cache.get(&Self::secret_key("refresh", a))
+        {
+            taken.push(Tokens { refresh: refresh.clone(), ..Tokens::default() });
         }
-        grants
+        (taken.iter().flat_map(both).collect(), access_alone(&taken))
     }
 
     /// The Google refresh token `a`'s entry in the credential store holds, when the background
@@ -116,11 +122,11 @@ impl MailApp {
                 && b.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Google && o.client_id.is_empty())
         };
         if !self.session.mailbox.accounts.iter().any(unknown) && self.google_revocable(&signer) {
-            self.revoke_google_grants(vec![tokens.refresh.clone()], false);
+            self.revoke_google_grants(both(tokens).to_vec(), false);
         }
     }
 
-    /// Hand each grant to the host to revoke, once each. Without a host that can, or when a
+    /// Hand each token to the host to revoke, once each (an empty one is no token). Without a host that can, or when a
     /// remembered sign-in was not sent (`unattributed`), the owner is told the sign-in may still
     /// be there at Google.
     pub(crate) fn revoke_google_grants(&mut self, mut grants: Vec<String>, unattributed: bool) {
@@ -142,16 +148,16 @@ impl MailApp {
         }
     }
 
-    /// The refresh tokens the called-off sign-ins of removed accounts have brought so far, of
+    /// The refresh and access tokens the called-off sign-ins of removed accounts have brought so far, of
     /// grants no account in the mailbox signs in with now: neither one added since for the same
     /// Google user, nor one whose user was chosen on Google's page instead (the page lets the
     /// owner pick another); one that has ended, or has given its answer, is let go.
-    fn answered_sign_ins(&mut self) -> Vec<String> {
+    fn answered_sign_ins(&mut self) -> Vec<Tokens> {
         let mut brought = Vec::new();
         let mut waiting = Vec::new();
         for called_off in std::mem::take(&mut self.revoking_sign_ins) {
             match called_off.rx.try_recv() {
-                Ok(Ok(tokens)) if self.google_revocable(&signer(&called_off.account, &tokens.email)) => brought.push(tokens.refresh),
+                Ok(Ok(tokens)) if self.google_revocable(&signer(&called_off.account, &tokens.email)) => brought.push(tokens),
                 Ok(_) | Err(TryRecvError::Disconnected) => {}
                 Err(TryRecvError::Empty) => waiting.push(called_off),
             }
@@ -165,7 +171,8 @@ impl MailApp {
     pub fn poll_revoking(&mut self) {
         let late = self.answered_sign_ins();
         if !late.is_empty() {
-            self.revoke_google_grants(late, false);
+            let alone = access_alone(&late);
+            self.revoke_google_grants(late.iter().flat_map(both).collect(), alone);
         }
         let mut failed = false;
         self.revoking.retain(|rx| match rx.try_recv() {
@@ -196,6 +203,18 @@ impl MailApp {
             self.set_dialog(Some(crate::dialogs::Dialog::Refused { text: google_not_revoked_text() }));
         }
     }
+}
+
+/// The tokens of a sign-in to revoke: the refresh token and the access token (Google takes either,
+/// and one already over answers that it is gone, which is what was wanted).
+fn both(tokens: &Tokens) -> [String; 2] {
+    [tokens.refresh.clone(), tokens.access.clone()]
+}
+
+/// Whether `taken` holds an access token and no refresh token (see
+/// [`MailApp::google_grants_held`]).
+fn access_alone(taken: &[Tokens]) -> bool {
+    taken.iter().any(|t| !t.access.is_empty()) && taken.iter().all(|t| t.refresh.is_empty())
 }
 
 /// Who a called-off sign-in of `removed` signed in as: the address Google named (none for a

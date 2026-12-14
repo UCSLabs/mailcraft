@@ -312,6 +312,39 @@ fn stop_calls_off_every_run_under_way() {
     assert!(a.ews_extra.iter().all(|run| run.is_cancelled()), "and so are the ones beside it");
 }
 
+/// A run that only goes up reads no folder: a folder of its account that comes on screen while it
+/// goes waits for it (and for whatever else is at work), and is read after (#2367 review).
+#[test]
+fn a_folder_on_screen_waits_for_a_run_that_only_goes_up_and_is_read_after() {
+    use crate::ews_folder_look::SETTLE_MS;
+    let (mut a, jobs, pipes) = app();
+    a.session.prefs.sync_minutes = 5;
+    a.session.driver.set_auto_sync(true);
+    let reading = account(&mut a, "ada@example.org", "M1");
+    let other = account(&mut a, "bo@example.org", "M2");
+    assert_eq!(a.execute("ui.sync", json!({"account": reading, "password": "invented-password"})).unwrap()["started"], true);
+    delete_one(&mut a, other);
+    a.auto_sync();
+    assert!(a.ews_extra.iter().any(|run| run.account == other && run.push_only), "a run of its own goes up");
+    // The other account's Inbox comes on screen and stays there.
+    let inbox = a.session.mailbox.folder_of_kind(other, FolderKind::Inbox).unwrap();
+    a.session.view.folder = inbox;
+    let t0 = 1_000_000.0;
+    assert_eq!(a.folder_look_tick_at(t0), None);
+    assert_eq!(a.folder_look_tick_at(t0 + SETTLE_MS + 10.0), None, "it waits");
+    // The push ends, then the read of the first account: the folder is read now.
+    pipes.lock().unwrap()[&other].send(EwsMailResult { partial: false, ..piece(other, "bo@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(a.ews_extra.is_empty());
+    assert_eq!(a.folder_look_tick_at(t0 + 5_000.0), None, "the first account's read is under way");
+    pipes.lock().unwrap()[&reading].send(EwsMailResult { partial: false, ..piece(reading, "ada@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(!a.syncing());
+    let before = jobs.lock().unwrap().len();
+    assert_eq!(a.folder_look_tick_at(t0 + 6_000.0), Some(other), "read by itself after them");
+    assert_eq!(jobs.lock().unwrap().len(), before + 1);
+}
+
 /// A run beside the first reads its account's calendar and may send a change to it: no read of
 /// that calendar alone starts beside it, one in flight is called off when it starts, and the
 /// days it read count as read (#2418).

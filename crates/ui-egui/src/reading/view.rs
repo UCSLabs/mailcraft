@@ -231,6 +231,9 @@ struct Key {
     /// The message fonts egui had ([`crate::fonts::generation`]): a font the message asked for
     /// came, or turned out not to be had.
     fonts: u64,
+    /// How many SVG drawings had been read when it was made: they are read on a thread of
+    /// their own, and a drawing that is not read has no size to lay out.
+    drawings: u64,
 }
 
 struct Entry {
@@ -473,7 +476,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     // The width the body is laid out at, to the pixel, tests the message's `@media`: it is the
     // room this `ui` has (the body's margins are already outside it), in the steps above.
     let env = Env::for_pane(width, t.dark);
-    let can_download = super::remote::available(app);
+    let can_download = super::remote::available(app, message);
     let Some(made) = store.entry(message, place, images::frame(&ctx), can_download, env).map(|entry| entry.fit(message, can_download, env)) else {
         return;
     };
@@ -522,10 +525,11 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
             crate::fonts::tick(&ctx);
             crate::fonts::generation(&ctx)
         },
+        drawings: pictures.reads(),
     };
     if entry.key == Some(key) {
         entry.next = None;
-    } else if entry.laid.done && entry.key.is_some_and(|old| Key { remote: key.remote, fonts: key.fonts, ..old } == key) {
+    } else if entry.laid.done && entry.key.is_some_and(|old| Key { remote: key.remote, fonts: key.fonts, drawings: key.drawings, ..old } == key) {
         // Only the pictures or the message's fonts changed: what is shown stays until the new
         // layout is whole.
         if entry.next.as_ref().is_none_or(|(next, _)| *next != key) {
@@ -725,7 +729,9 @@ pub fn paint(
     let mut picture_hit = None;
     let marks = selected.map(|_| select::Marks::new(ui, t));
     let painter = ui.painter().clone();
-    let pointer = response.hover_pos();
+    // Where a click on the body was, if one ended in this frame (a slow one is a drag to egui).
+    let click = crate::clicks::came_up(&ctx).filter(|_| response.clicked() || response.drag_stopped_by(egui::PointerButton::Primary));
+    let pointer = click.or(response.hover_pos());
     let mut hover = None;
     let mut on_picture = false;
     let mut pictures = None;
@@ -849,9 +855,15 @@ pub fn paint(
             ctx.set_cursor_icon(egui::CursorIcon::Text);
         }
     }
+    // One click follows a link. A drag that began on it selected instead; so do the second and
+    // third click of a row, and a click with Shift moves the end of what is selected.
+    let followed = link.clone().filter(|_| click.is_some() && !ui.input(|i| i.modifiers.shift));
     // The menu: Copy and Select All, and for the link it was asked for on, its address.
     let mut asked = None;
     if let Some(state) = state {
+        if followed.is_some() {
+            state.unselect(ui.input(|i| i.pointer.primary_down()));
+        }
         if response.secondary_clicked() {
             state.set_menu_link(link.clone());
             state.set_menu_picture(picture_hit);
@@ -885,12 +897,7 @@ pub fn paint(
             }
         });
     }
-    // One click follows a link. A drag that began on it selected instead; so do the second and
-    // third click of a row, and a click with Shift moves the end of what is selected.
-    let followed = response.clicked() && !response.double_clicked() && !response.triple_clicked() && !ui.input(|i| i.modifiers.shift);
-    if let Some(url) = link
-        && followed
-    {
+    if let Some(url) = followed {
         ctx.open_url(egui::OpenUrl::new_tab(url.to_string()));
     }
     (area.min, asked)
