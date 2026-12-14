@@ -2007,6 +2007,13 @@ fn a_day_of_a_series_that_turned_single_waits_for_the_next_read() {
     let download = &out.events[0];
     // The single copy stands; the day of the unsettled series waits for the next read.
     assert_eq!(download.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-1"]);
+    let kept = &download.events[0];
+    assert!(
+        matches!(kept.kind, mailcraft_model::remote::RemoteEventKind::Single),
+        "the copy under the series id is the single, not a stale master: {:?}",
+        kept.kind
+    );
+    assert_eq!(kept.change_key, "k-2", "and it carries the single's version");
     assert!(!download.complete, "the flip is not settled yet");
 }
 

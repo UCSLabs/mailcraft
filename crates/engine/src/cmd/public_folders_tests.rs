@@ -2869,3 +2869,28 @@ fn closing_a_mirror_shares_its_number_with_an_own_calendar() {
     assert!(s.mailbox.calendars.iter().any(|c| c.id == shared && c.name == "Work"), "the own calendar sharing the number stands");
     assert!(s.mailbox.event(kept).is_some(), "and its appointment with it");
 }
+
+/// An open the command would itself refuse is no target for an agent's question: the owner is
+/// not asked to confirm showing a folder that is shown already, or one over the account's cap
+/// (#1365 review).
+#[test]
+fn an_open_the_command_would_refuse_asks_no_question() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    let target = |s: &Session, id: &str| crate::cmd::public_folders::target(s, "publicFolders.open", &json!({"account": account, "id": id}));
+    assert!(target(&s, "pf-holidays").is_some(), "an openable folder of the listing is a target");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    assert!(target(&s, "pf-holidays").is_none(), "a folder shown already asks no question");
+    assert!(target(&s, "pf-phones").is_some(), "a folder not yet shown still asks");
+    {
+        let a = s.mailbox.account_mut(account).unwrap();
+        a.opened_public.clear();
+        a.opened_public.extend((0..mailcraft_model::MAX_PUBLIC_FOLDERS).map(|n| PublicFolder {
+            id: format!("pf-full-{n}"),
+            name: format!("Full {n}"),
+            kind: PublicFolderKind::Contacts,
+        }));
+    }
+    assert!(target(&s, "pf-phones").is_none(), "at the cap of shown folders no open is a target");
+}

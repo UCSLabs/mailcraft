@@ -252,6 +252,13 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
             .find_map(|a| under.is_none_or(|u| a.id == u).then(|| a.opened_public.iter().find(|o| o.id == id)).flatten().map(|o| (a.id, o.clone())))
     } else {
         let account = account_of(s, v).ok()?;
+        // (An open that the command itself would refuse is no target: the owner is not asked to
+        // confirm showing a folder that is shown already, or one over the account's cap
+        // (#1365 review).)
+        let owner = s.mailbox.account(account)?;
+        if owner.opened_public.iter().any(|o| o.id == id) || owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
+            return None;
+        }
         let folder = s.public_folders.get(&account)?.folders.as_ref()?.iter().find(|f| f.id == id).cloned()?;
         Some((account, folder))
     }
