@@ -1006,6 +1006,17 @@ fn a_readable_quote_after_a_stray_cell_keeps_its_text_and_depth() {
 }
 
 #[test]
+fn readable_preformatted_text_after_a_stray_cell_keeps_its_style() {
+    let html = "<td>First</td><blockquote style='font-size:1px'><pre style='font-size:16px'>One<i>Two</i>Three\n  Four</pre></blockquote> tail";
+    let blocks = parse(html);
+    assert_eq!(blocks.iter().map(Block::text).collect::<Vec<_>>(), ["First", "OneTwoThree\n  Four", "tail"]);
+    assert_eq!(blocks.iter().map(|block| block.quote).collect::<Vec<_>>(), [0, 1, 0]);
+    assert_eq!(blocks[1].kind, BlockKind::Preformatted);
+    assert_eq!(blocks[2].kind, BlockKind::Paragraph);
+    assert!(blocks[1].spans.iter().any(|span| span.text == "Two" && span.italic && span.size == Some(16)));
+}
+
+#[test]
 fn an_inline_box_after_a_stray_cell_does_not_indent_following_text() {
     let html = "<td>A</td><div style='padding-right:8px'><span style='display:inline-block;background:#ff0000'>B</span></div>tail";
     let blocks = parse(html);

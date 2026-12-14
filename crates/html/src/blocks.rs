@@ -2084,8 +2084,8 @@ impl Builder {
         }
         if let Some(index) = target {
             // Keep the inline and unboxed block elements that enclose the content after the
-            // table. Their quote and inset apply only once the table has been emitted.
-            let (mut quote, mut inset) = (0usize, [0u16; 2]);
+            // table. Their quote, preformatted mode and inset apply once the table has been emitted.
+            let (mut quote, mut pre, mut inset) = (0usize, 0usize, [0u16; 2]);
             for node in self.nodes.iter().skip(index + 1) {
                 match &node.kind {
                     Kind::Block(block) => {
@@ -2094,13 +2094,16 @@ impl Builder {
                         inset[1] += u16::from(block.inset[1]);
                     }
                     Kind::Quote { .. } => quote += 1,
+                    Kind::Pre => pre += 1,
                     _ => {}
                 }
             }
             self.quote = self.quote.saturating_sub(quote);
+            self.pre = self.pre.saturating_sub(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
-            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. }));
+            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. } | Kind::Pre));
             self.quote = self.quote.saturating_add(quote);
+            self.pre = self.pre.saturating_add(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
         }
     }
