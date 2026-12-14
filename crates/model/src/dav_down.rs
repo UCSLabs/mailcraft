@@ -26,6 +26,12 @@ pub const MAX_READ: usize = 2 * MAX_RAW;
 pub const MAX_ACCOUNT_RAW: u64 = 64 * 1024 * 1024;
 /// Most changes one collection's answer carries.
 pub const MAX_CHANGES: usize = 5_000;
+/// What one run brings at most, of all the account's calendars together: events changed or gone,
+/// and bytes of them. The window takes a run in by itself, and holds still while it does: these
+/// keep that under about half a second. The rest comes in the runs that follow.
+pub const MAX_RUN_CHANGES: usize = 2_000;
+pub const MAX_RUN_RAW: usize = 8 * 1024 * 1024;
+const _: () = assert!(MAX_RUN_CHANGES <= MAX_CHANGES);
 /// Longest address kept: what an item's `Origin::id` can hold.
 pub const MAX_HREF: usize = crate::remote::MAX_KEY;
 /// Most known resources a request names (a collection read without a token).
@@ -73,8 +79,11 @@ pub struct DavAsk {
     pub username: String,
     /// The SHA-256 fingerprint of the one certificate the owner chose to trust, or empty.
     pub trusted: String,
-    /// The calendar homes of the settings.
+    /// The homes of the settings to ask: the calendar ones, or with `contacts` the contacts ones.
     pub homes: Vec<String>,
+    /// The homes hold address books (CardDAV), not calendars.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
     /// List the homes' collections before reading them (first run, or when it is time to look for
     /// calendars that came or went).
     pub list_homes: bool,
@@ -101,7 +110,7 @@ impl std::fmt::Debug for DavAsk {
     }
 }
 
-/// A calendar the server lists.
+/// A calendar (or an address book, [`DavDownload::contacts`]) the server lists.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct DavCalendar {
@@ -112,7 +121,8 @@ pub struct DavCalendar {
     /// The owner may not change what is in it (`current-user-privilege-set`); a server that says
     /// nothing is taken as read-only.
     pub read_only: bool,
-    /// What it holds (`VEVENT`), when it said.
+    /// What it holds (`VEVENT`), when it said; of an address book, the vCard versions it takes
+    /// (`3.0`, `4.0`).
     pub components: Vec<String>,
 }
 
@@ -203,7 +213,8 @@ pub enum DavProblem {
     Busy,
     /// It sent the run to another server, or too many times round.
     Redirected,
-    /// What it said isn't a calendar server's answer.
+    /// What it said isn't a calendar server's answer, or no calendar is at the account's addresses
+    /// and none is kept here from them: an address is likely wrong.
     NotCalendarServer,
     /// It refused (403 and the like).
     Refused,
@@ -227,6 +238,9 @@ pub struct DavDownload {
     pub server: String,
     /// As the request said ([`DavAsk::generation`]).
     pub generation: u64,
+    /// As the request said ([`DavAsk::contacts`]): address books and vCards, not calendars.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contacts: bool,
     /// The homes' collections, when they were listed.
     pub listing: Option<DavListing>,
     pub collections: Vec<DavRead>,
@@ -235,6 +249,9 @@ pub struct DavDownload {
     pub wait: u64,
     /// The origins that took the credential: it is known good there, for this session.
     pub signed_in: Vec<String>,
+    /// The origins that were sent the credential and refused it. One that wasn't reached, or that
+    /// the job never came to, is in neither list: nothing is known of its password.
+    pub refused: Vec<String>,
     /// Addresses of the server's that were left unread: off its origin, or not inside the
     /// collection they were named under.
     pub skipped: u32,

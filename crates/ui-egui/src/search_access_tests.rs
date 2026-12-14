@@ -231,6 +231,35 @@ fn changed_scope_discards_old_search_and_allows_new_click() {
 }
 
 #[test]
+fn changing_the_address_during_renewal_allows_a_new_server_search() {
+    let (mut app, account, _, renewals, searches) = search_window();
+    app.run("view.search", json!({"query":"budget","scope":"mailbox"})).unwrap();
+    app.run("ui.moreResultsOnServer", json!({})).unwrap();
+    assert_eq!(app.server_link(), Link::Searching);
+    let old_ticket = app.session.server_search.ticket;
+
+    app.execute("account.edit", json!({"id":account,"email":"changed@example.org"})).unwrap();
+    renew(&renewals, "first-refresh", "first@example.org", "old-access", "old-refresh");
+    app.drive_server_search();
+    assert!(searches.lock().unwrap().is_empty());
+    assert!(!app.session.server_search.waiting());
+    assert_ne!(app.session.server_search.ticket, old_ticket);
+
+    app.seed_graph_token(
+        account,
+        Tokens { access: "new-access".into(), email: "changed@example.org".into(), expires_at: mailcraft_time::now() + 3600, ..Default::default() },
+    );
+    assert_eq!(app.server_link(), Link::Ask);
+    app.run("ui.moreResultsOnServer", json!({})).unwrap();
+    let (job, tx) = searches.lock().unwrap().pop().unwrap();
+    assert_eq!(job.request.email, "changed@example.org");
+    assert_eq!(job.access, "new-access");
+    tx.send(GraphSearchResult { account, email: job.request.email, ticket: job.request.ticket, ..Default::default() }).unwrap();
+    app.drive_server_search();
+    assert_eq!(app.server_link(), Link::End);
+}
+
+#[test]
 fn click_renews_and_searches_and_reports_authorization_refusal() {
     let (mut app, a, _, jobs, searches) = search_window();
     app.run("view.search", json!({"query":"budget","scope":"mailbox"})).unwrap();
@@ -266,6 +295,7 @@ fn a_blocked_first_account_does_not_hold_an_eligible_waiter() {
         sync: false,
         browser: false,
         opening: app.session.openings(),
+        client: String::new(),
         rx,
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     });
@@ -306,4 +336,15 @@ fn inbox_check_keeps_precedence_and_manual_sync_names_the_renewal() {
     renew(&jobs, "first-refresh", "first@example.org", "first-access", "rotated-first");
     app.drive_server_search();
     assert_eq!(one.try_recv().unwrap().unwrap(), "first-access");
+}
+
+/// A shared mailbox can't renew a sign-in of its own (its token comes with its owner's Graph
+/// runs): without one it is not connected, which is no fault of the owner's sign-in (#2432).
+#[test]
+fn a_shared_mailbox_without_a_token_is_not_connected() {
+    let (mut app, a, _, jobs) = app();
+    let shared = app.execute("account.addSharedMailbox", json!({"account": a, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+    let why = request(&mut app, shared).try_recv().unwrap().unwrap_err();
+    assert_eq!(why, "Not connected");
+    assert!(jobs.lock().unwrap().is_empty());
 }

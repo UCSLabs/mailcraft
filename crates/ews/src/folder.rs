@@ -255,17 +255,12 @@ pub(crate) fn mailbox(address: &str) -> Element {
     Element::new("t:Mailbox").child(Element::new("t:EmailAddress").text(address.trim()))
 }
 
-/// The rights `EffectiveRights` says.
+/// The rights `EffectiveRights` says: unsaid, the owner's own; said, no right to change it unless
+/// one is given (#2416).
 fn rights(folder: &Node) -> Rights {
     let Some(rights) = folder.child_in(TYPES, "EffectiveRights") else { return Rights::Edit };
     let yes = |name: &str| rights.child_in(TYPES, name).is_some_and(|n| n.text.trim().eq_ignore_ascii_case("true"));
-    if yes("Modify") || yes("CreateContents") || yes("Delete") {
-        Rights::Edit
-    } else if yes("Read") {
-        Rights::Read
-    } else {
-        Rights::Edit
-    }
+    if yes("Modify") || yes("CreateContents") || yes("Delete") { Rights::Edit } else { Rights::Read }
 }
 
 /// The folder in a response message's `Folders`: the first child, whatever kind of folder it is

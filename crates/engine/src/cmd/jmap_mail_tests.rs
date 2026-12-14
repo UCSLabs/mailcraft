@@ -56,7 +56,7 @@ pub(super) fn email(id: &str, subject: &str, received: i64) -> GraphMessage {
 /// An email as a window brings one that is here: its marks alone.
 pub(super) fn marks(id: &str, read: bool, flagged: bool) -> GraphMessage {
     let flag = if flagged { FlagStatus::Flagged } else { FlagStatus::None };
-    GraphMessage { server: ServerMessage { id: id.into(), read, flag, ..Default::default() }, ..Default::default() }
+    GraphMessage { server: ServerMessage { id: id.into(), read: Some(read), flag, ..Default::default() }, ..Default::default() }
 }
 
 pub(super) fn window(folder: &str, messages: Vec<GraphMessage>, afresh: bool) -> MessagePage {
@@ -140,6 +140,10 @@ fn an_account_doesnt_turn_into_a_jmap_account_or_out_of_one() {
     let imap = s.run("account.add", &json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     assert!(s.run("account.edit", &json!({"id": imap, "kind": "jmap", "jmap": {"session": SESSION}})).is_err());
     assert_eq!(s.mailbox.account(imap).map(|a| (a.kind, a.jmap.is_none())), Some((AccountKind::Imap, true)));
+    // What only a JMAP server says of itself, a mailbox file said of this one (#1524): gone with the next change.
+    s.mailbox.account_mut(imap).unwrap().encrypted_bodies = true;
+    s.run("account.edit", &json!({"id": imap, "name": "Bo"})).unwrap();
+    assert!(!s.mailbox.account(imap).unwrap().encrypted_bodies);
     // Its server is a setting like any: the address, and whether the secret is a bearer token.
     s.run("account.edit", &json!({"id": account, "jmap": {"bearer": false}})).unwrap();
     assert_eq!(s.mailbox.account(account).unwrap().jmap, Some(JmapServer { session: SESSION.into(), bearer: false }));
@@ -233,7 +237,7 @@ fn a_light_run_reads_the_inbox_and_the_folder_on_screen_and_says_what_is_here() 
 fn a_window_brings_new_mail_unfetched_with_its_marks_and_what_was_changed_here_stays() {
     let (mut s, account) = session();
     let mut one = email("E1", "One", 1_000);
-    (one.server.read, one.server.answered) = (true, true);
+    (one.server.read, one.server.answered) = (Some(true), true);
     let mut two = email("E2", "Two", 2_000);
     (two.server.flag, two.server.forwarded) = (FlagStatus::Flagged, true);
     run(&mut s, account, vec![window("M1", vec![one, two], true)], true);

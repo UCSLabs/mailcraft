@@ -56,6 +56,8 @@ struct Host {
     pace: i64,
     /// The changes the stand-in makes right before each stream is opened, a stream at a time.
     changes: RefCell<VecDeque<Vec<&'static [&'static str]>>>,
+    /// The status each opening is answered with instead of a stream, an opening at a time.
+    refusals: RefCell<VecDeque<Option<u16>>>,
     timing: Timing,
 }
 
@@ -78,6 +80,7 @@ impl Host {
             then: Then::Ends,
             pace: 0,
             changes: RefCell::default(),
+            refusals: RefCell::default(),
             timing: Timing::default(),
         }
     }
@@ -156,6 +159,9 @@ impl PushHost for Host {
         self.open_withins.borrow_mut().push(within);
         if let Some(changes) = self.changes.borrow_mut().pop_front() {
             self.server.with(|d| changes.iter().for_each(|types| d.announce(ACCOUNT, types)));
+        }
+        if let Some(Some(status)) = self.refusals.borrow_mut().pop_front() {
+            self.server.with(|d| d.refuse_next_stream.push_back((status, None)));
         }
         self.opened.borrow_mut().push(request.clone());
         if self.stop_after.is_some_and(|most| self.opened.borrow().len() >= most) {
@@ -610,6 +616,25 @@ fn a_busy_server_is_waited_out_as_it_asks() {
     let notes = host.watch();
     assert_eq!(host.paused.borrow().first(), Some(&120));
     assert_eq!(arrived(&notes), 1, "the catch-up of the one stream that opened");
+}
+
+#[test]
+fn an_odd_answer_after_a_stream_has_opened_is_passing_but_before_one_has_it_is_no_push() {
+    // #2426: once a stream has opened, a 404 (a proxy while the server restarts) doesn't turn push off.
+    let server = StandIn::new();
+    let mut host = Host::new(&server);
+    host.refusals = RefCell::new(VecDeque::from([None, Some(404)]));
+    host.stop_after = Some(3);
+    let notes = host.watch();
+    assert_eq!(notes.last(), Some(&IdleNote::Ended(IdleEnd::Stopped)), "{notes:?}");
+    assert_eq!(host.opened.borrow().len(), 3);
+    assert_eq!(*host.paused.borrow(), [5, 10], "the wait doubles as after any failed opening");
+    // The first opening answered so: the server has no push here.
+    let server = StandIn::new();
+    let host = Host::new(&server);
+    host.refusals.borrow_mut().push_back(Some(404));
+    assert_eq!(host.watch(), [IdleNote::Ended(IdleEnd::NoIdle)]);
+    assert_eq!(host.opened.borrow().len(), 1);
 }
 
 #[test]

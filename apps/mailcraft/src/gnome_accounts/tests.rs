@@ -166,9 +166,14 @@ fn linked_fixture(provider: &str, oauth: bool) -> zbus::fdo::ManagedObjects {
 
 #[test]
 fn linked_configuration_requires_secure_password_based_mail() {
-    for (provider, oauth, supported) in
-        [("google", true, false), ("windows_live", true, false), ("ms_graph", true, false), ("unknown", true, false), ("imap_smtp", false, true)]
-    {
+    for (provider, oauth, supported) in [
+        ("google", true, false),
+        ("windows_live", true, false),
+        ("ms_graph", true, false),
+        ("unknown", true, false),
+        ("exchange", false, false),
+        ("imap_smtp", false, true),
+    ] {
         let accounts = parse(linked_fixture(provider, oauth)).unwrap();
         assert_eq!(accounts[0].linked.is_some(), supported, "{provider}");
     }

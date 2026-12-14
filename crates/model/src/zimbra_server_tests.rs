@@ -102,3 +102,18 @@ fn nothing_of_the_server_shows_in_debug_output() {
         assert!(!shown.contains(secret), "{shown}");
     }
 }
+
+/// What is kept for a server is named alike for every address that names it (#2427).
+#[test]
+fn every_address_of_one_server_has_one_key() {
+    let server = ZimbraServer { url: "https://mail.example.org/".into(), ..Default::default() };
+    for same in ["HTTPS://Mail.Example.org:443", "https://mail.example.org", " https://MAIL.example.org/ "] {
+        let other = ZimbraServer { url: same.into(), ..Default::default() };
+        assert!(server.same_server(same));
+        assert_eq!(other.server_key(), server.server_key(), "{same}");
+    }
+    for other in ["https://mail.example.org:8443", "http://mail.example.org", "https://mail.example.org/Zimbra"] {
+        let other = ZimbraServer { url: other.into(), ..Default::default() };
+        assert_ne!(other.server_key(), server.server_key(), "{}", other.url);
+    }
+}

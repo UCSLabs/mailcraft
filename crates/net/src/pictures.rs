@@ -142,6 +142,13 @@ pub fn fetch_cancellable(url: &str, cancel: &Cancel) -> Result<Vec<u8>, PictureE
     fetch_with_cancel(url, &Reach::web(), &Limits::default(), cancel)
 }
 
+/// [`fetch_cancellable`] for a picture a person chose to take (one pasted from the clipboard):
+/// only `https://`, the address given and every one a redirect leads to, so that what is asked
+/// for is never sent unencrypted. [`PictureError::Address`] for an `http://` one, unsent.
+pub fn fetch_secure_cancellable(url: &str, cancel: &Cancel) -> Result<Vec<u8>, PictureError> {
+    fetch_with_cancel(url, &Reach::web(), &Limits { https_only: true, ..Limits::default() }, cancel)
+}
+
 /// A signal to stop a download: cheap to clone, every clone is the same signal, and once given
 /// it stays given.
 #[derive(Clone, Debug, Default)]
@@ -175,12 +182,21 @@ pub(crate) struct Limits {
     pub(crate) head_start: Duration,
     /// How long a server that says "not now" is left alone, when it doesn't say.
     pub(crate) retry_wait: Duration,
+    /// Only `https://` addresses, the first and every one a redirect leads to: a picture a person
+    /// chose to take ([`fetch_secure_cancellable`]), whose address must not travel unencrypted.
+    pub(crate) https_only: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_bytes: MAX_BYTES, patience: PATIENCE, connect: CONNECT, head_start: HEAD_START, retry_wait: RETRY_WAIT }
+        Limits { max_bytes: MAX_BYTES, patience: PATIENCE, connect: CONNECT, head_start: HEAD_START, retry_wait: RETRY_WAIT, https_only: false }
     }
+}
+
+/// Whether `at` may be asked for under `limits`: any address a picture is taken from, or only a
+/// secure one ([`Limits::https_only`]).
+pub(crate) fn scheme_allowed(limits: &Limits, at: &Url) -> Result<(), PictureError> {
+    if limits.https_only && !at.secure { Err(PictureError::Address) } else { Ok(()) }
 }
 
 /// A way of connecting that stands in for the system's, for the tests.
@@ -924,6 +940,7 @@ fn fetch_with_cancel(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Can
 fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) -> Result<Vec<u8>, PictureError> {
     let deadline = Instant::now() + limits.patience;
     let mut at = address(url)?;
+    scheme_allowed(limits, &at)?;
     let mut left = limits.max_bytes;
     let (mut redirects, mut asked_again) = (0, false);
     // The address itself, then as many redirects as are followed, and one asking again: every
@@ -945,6 +962,8 @@ fn fetch_loop(url: &str, reach: &Reach<'_>, limits: &Limits, cancel: &Cancel) ->
                 redirects += 1;
                 let location = answer.said.location.ok_or(PictureError::Status(answer.status))?;
                 at = follow(&at, &location)?;
+                // (Before anything is asked of it: a downgrade to `http://` is refused unsent.)
+                scheme_allowed(limits, &at)?;
                 left = left.saturating_sub(answer.body.len());
             }
             // "Not now": once more, after as long as it says or a moment, if there is the time.
@@ -1006,6 +1025,10 @@ mod unsubscribe_tests;
 #[cfg(test)]
 #[path = "cancel_tests.rs"]
 mod cancel_tests;
+
+#[cfg(test)]
+#[path = "secure_tests.rs"]
+mod secure_tests;
 
 #[cfg(test)]
 mod tests {

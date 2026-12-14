@@ -256,6 +256,21 @@ fn one_from_field(bytes: &[u8]) -> String {
     fields.pop().unwrap_or_default()
 }
 
+/// The sender a Digital signature inside the Encrypted message `outer` is for, `entity` being
+/// what it opened to: the one mailbox `outer`'s From field names, as for a signature outside an
+/// encryption (the owner reads that sender), when `entity` names no sender (as it usually
+/// doesn't) or the same one. `None`, nobody alone, when either names several or `entity` another
+/// (#2420).
+pub(crate) fn sender_inside(outer: &[u8], entity: &[u8]) -> Option<String> {
+    use mailcraft_mime::Sender;
+    let Sender::One(sender) = mailcraft_mime::sender(outer) else { return None };
+    match mailcraft_mime::sender(entity) {
+        Sender::Missing => Some(sender),
+        Sender::One(inner) if inner.trim().eq_ignore_ascii_case(sender.trim()) => Some(sender),
+        Sender::One(_) | Sender::Unclear => None,
+    }
+}
+
 /// A key's fingerprint as it is kept and shown: upper-case hexadecimal in groups of four.
 pub(crate) fn pgp_fingerprint(fp: &pgp::Fingerprint) -> String {
     fp.grouped()
@@ -353,8 +368,11 @@ pub(crate) fn kept_pgp_key(key: &pgp::PublicKey, seen: i64) -> Option<PublicKey>
 
 /// Two copies of one OpenPGP key to keep, as one: every User ID, subkey and self-signature of both
 /// ([`pgp::KeyRing::insert`]). When that is too large to keep, the later copy with the
-/// revocations of the earlier one; then the revoked copy, if only one is; else the later copy
-/// (#2222: a revocation is never lost to the size).
+/// revocations of the earlier one; then the earlier copy with the later one's. When neither
+/// fits, one copy as it is: the one whose key is revoked, if only one is; else the earlier one
+/// when it carries a revocation (of a subkey or a User ID) the later one lacks; else the later
+/// one (#2222, #2420: a revocation one copy carries is lost to the size only when both carry
+/// one the other lacks).
 fn merged_kept(a: &PublicKey, b: &PublicKey) -> PublicKey {
     merged_within(a, b, MAX_KEY_BYTES)
 }
@@ -374,18 +392,28 @@ pub(crate) fn merged_within(a: &PublicKey, b: &PublicKey, limit: usize) -> Publi
     if let Some(kept) = fits(&ring) {
         return kept;
     }
-    let mut ring = pgp::KeyRing::new();
-    for key in parse(b) {
-        ring.insert(key);
+    // One copy with the revocations of the other, and whether the other carried any it lacked.
+    let with_revocations_of = |kept: &PublicKey, other: &PublicKey| {
+        let mut ring = pgp::KeyRing::new();
+        for key in parse(kept) {
+            ring.insert(key);
+        }
+        let mut added = false;
+        for key in parse(other) {
+            added |= ring.insert_revocations(&key);
+        }
+        (fits(&ring), added)
+    };
+    let (kept, a_adds) = with_revocations_of(b, a);
+    if let Some(kept) = kept {
+        return kept;
     }
-    for key in parse(a) {
-        ring.insert_revocations(&key);
-    }
-    if let Some(kept) = fits(&ring) {
+    if let (Some(kept), _) = with_revocations_of(a, b) {
         return kept;
     }
     let revoked = |k: &PublicKey| parse(k).iter().any(pgp::PublicKey::revoked);
-    if revoked(a) && !revoked(b) { PublicKey { seen, ..a.clone() } } else { b.clone() }
+    let keep_a = if revoked(a) != revoked(b) { revoked(a) } else { a_adds };
+    if keep_a { PublicKey { seen, ..a.clone() } } else { b.clone() }
 }
 
 /// Whether what is here of `m` (its parts, without the bytes it came as) carries an S/MIME
@@ -599,12 +627,25 @@ impl Session {
     pub(crate) fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8]) -> Found {
         match mailcraft_mime::signed_parts(bytes) {
             Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts),
-            parts => self.check_openpgp(m, bytes, parts.as_ref(), None),
+            parts => self.check_openpgp(m, bytes, &one_from_field(bytes), parts.as_ref(), None),
+        }
+    }
+
+    /// The Digital signature of `entity`, what the Encrypted message `m` opened to, for the
+    /// sender `from` ([`sender_inside`]; empty when there is no one sender): never the From
+    /// fields of the entity itself (#2420).
+    pub(crate) fn check_signed_inside(&mut self, m: &Message, entity: &[u8], from: &str) -> Found {
+        match mailcraft_mime::signed_parts(entity) {
+            Some(mut parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => {
+                parts.one_from = !from.is_empty();
+                self.check_smime(m, parts)
+            }
+            parts => self.check_openpgp(m, entity, from, parts.as_ref(), None),
         }
     }
 
     /// The OpenPGP Digital signature of `m`, whose bytes are `bytes` (PGP/MIME when `parts` says
-    /// so, else perhaps inline).
+    /// so, else perhaps inline), for the sender the From field `from` names (empty: nobody alone).
     ///
     /// `inside` is the data an Encrypted message opened to, the signature packets that came
     /// inside the encryption over it, and whether they are all of the message: those are checked, with the keys `bytes` brings.
@@ -612,11 +653,11 @@ impl Session {
         &mut self,
         m: &Message,
         bytes: &[u8],
+        from: &str,
         parts: Option<&mailcraft_mime::SignedParts>,
         inside: Option<(&[u8], &[u8], bool)>,
     ) -> Found {
         let address = m.from.email.trim().to_lowercase();
-        let from = one_from_field(bytes);
         let mut ring = pgp::KeyRing::new();
         for k in self.mailbox.public_keys.of(&address).iter().filter(|k| k.format == SignatureFormat::OpenPgp) {
             for key in pgp::PublicKey::parse(&k.data).unwrap_or_default() {
@@ -645,14 +686,15 @@ impl Session {
                     || gnupg.contains(&(fp.to_hex(), at.to_string()))
             };
             match inside {
-                Some((data, signatures, whole)) => Some(pgp::verify_inside(signatures, data, &from, &ring, now, whole, verified)),
-                None => pgp::verify(bytes, &from, &ring, now, verified),
+                Some((data, signatures, whole)) => Some(pgp::verify_inside(signatures, data, from, &ring, now, whole, verified)),
+                None => pgp::verify(bytes, from, &ring, now, verified),
             }
         };
         // The keys were found, and what is kept is kept, by the From address the message was read
-        // with; the check went by the one From field of its bytes. When the two aren't one
-        // address, the signature is nobody's word for the sender shown.
-        let checked = checked.map(|c| if pgp::from_address(&from) == address { c } else { address_differs(c) });
+        // with; the check went by `from` (the one From field of its bytes, or of the Encrypted
+        // message it was opened from, #2420). When the two aren't one address, the signature is
+        // nobody's word for the sender shown.
+        let checked = checked.map(|c| if pgp::from_address(from) == address { c } else { address_differs(c) });
         // A signed part beside others (a mailing list's wrapper) is a signature of what the owner
         // reads only when the reading pane shows it: not a signed text part beside HTML the pane
         // shows instead (GHSA-xh67-66vf-wmp6).

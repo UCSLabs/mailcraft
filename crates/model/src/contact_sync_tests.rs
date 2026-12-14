@@ -513,6 +513,11 @@ fn an_account_that_keeps_contacts_another_way_is_never_marked() {
     let marked = local_only(&mb, &many(exchange_folder));
     assert_eq!(marked.emails, [3, 4]);
     assert_eq!(marked.websites, [1]);
+    // An Exchange archive keeps no contacts of its own (#2418): nothing syncs it, nothing is marked.
+    let archive =
+        mb.add_account(Account { email: "arc@example.org".into(), kind: AccountKind::Exchange, archive_of: Some(exchange), ..Default::default() });
+    let archive_folder = mb.ensure_main_contact_folder(archive).unwrap();
+    assert!(local_only(&mb, &many(archive_folder)).is_empty());
 }
 
 /// The places an Exchange server has (#962): each number whose label names a key of its own

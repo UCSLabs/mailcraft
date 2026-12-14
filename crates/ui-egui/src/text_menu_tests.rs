@@ -499,7 +499,7 @@ fn a_password_field_offers_paste_alone() {
     a.session.driver.set_auto_sync(false);
     let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
     let account = r.unwrap()["id"].as_u64().unwrap();
-    a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false });
+    a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
     let mut h = window(a);
     settle(&mut h, 2);
     frame(&mut h, vec![Event::Text("typed first".into())]);
@@ -1640,7 +1640,7 @@ fn pasted(into: Into, board: &Board, menu: bool) -> (String, Option<Selection>, 
             let account = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"]
                 .as_u64()
                 .unwrap();
-            a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false });
+            a.dialog = Some(Dialog::Password { account, password: String::new(), shown: false, outgoing: false });
             let mut h = window(a);
             settle(&mut h, 2);
             if menu {
@@ -1762,7 +1762,10 @@ fn a_dialog_leaves_the_keyboard_to_its_fields_menu() {
             "Go to Date" => (Dialog::GoToDate { text: String::new(), error: String::new() }, Role::TextInput),
             _ => {
                 let r = a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}}));
-                (Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new(), shown: false }, Role::PasswordInput)
+                (
+                    Dialog::Password { account: r.unwrap()["id"].as_u64().unwrap(), password: String::new(), shown: false, outgoing: false },
+                    Role::PasswordInput,
+                )
             }
         };
         a.dialog = Some(dialog);

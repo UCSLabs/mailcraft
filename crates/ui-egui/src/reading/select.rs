@@ -641,6 +641,18 @@ impl PlaceState {
         self.dragging == Some(Zone::Body)
     }
 
+    /// A link was followed: the click on it selects nothing, however long it took. With the
+    /// button `held` again by the end of that frame, what the new press took is kept.
+    pub(super) fn unselect(&mut self, held: bool) {
+        if !held {
+            (self.pressed, self.dragging) = (None, None);
+        }
+        let taken = self.extending || self.dragging.is_some() || self.pressed.is_some_and(|(_, took)| took.unit != Unit::Char);
+        if !(held && taken) {
+            self.selection = None;
+        }
+    }
+
     pub(super) fn menu_link(&self) -> Option<Arc<str>> {
         self.menu_link.clone()
     }
@@ -654,7 +666,8 @@ impl PlaceState {
     }
 
     pub(super) fn set_menu_picture(&mut self, picture: Option<&super::layout::PictureItem>) {
-        self.menu_picture = picture.map(|picture| Pick::new(self.message, picture));
+        // (A drawing is shown, but is not one of the kinds Save Picture As writes: no entry for it, #565.)
+        self.menu_picture = picture.filter(|picture| !mailcraft_html::looks_like_svg(&picture.data)).map(|picture| Pick::new(self.message, picture));
     }
 
     /// The picture at `seg` is what is selected in the body (a right click on a picture that is
@@ -871,7 +884,9 @@ impl Gesture {
         let mut gesture = Gesture { pressed: None, dragged: None, clicked: false, held, menu: None, shift };
         for response in responses {
             // A press let go of in the same frame (a tap on a touchpad) is a press all the same.
-            if down && (response.is_pointer_button_down_on() || response.clicked()) {
+            // egui does not say so of one that follows the end of a drag in the same frame.
+            let again = held && response.drag_stopped_by(PointerButton::Primary) && response.contains_pointer();
+            if down && (response.is_pointer_button_down_on() || response.clicked() || again) {
                 gesture.pressed = origin.or(response.interact_pointer_pos()).or(now).map(|pos| (pos, unit));
             }
             if response.dragged_by(PointerButton::Primary) {
@@ -915,10 +930,15 @@ impl Pick {
     /// The parameters of `mail.savePicture`: a picture's address when the stored message holds
     /// that part, else the bytes the window showed. A part of an encrypted message the window
     /// opened is never in the stored message (no command reads what a message opened to, #30),
-    /// whether or not the opened view is still kept when Save is chosen.
-    fn params(&self, session: &mailcraft_engine::Session) -> Value {
-        let stored =
-            |src: &str| session.mailbox.message(self.message).is_some_and(|m| mailcraft_model::shown::part_for(&m.attachments, src).is_some());
+    /// whether or not the opened view is still kept when Save is chosen; and a part of the stored
+    /// one with the same address lies outside what was encrypted, not the picture shown (#2423).
+    pub(super) fn params(&self, session: &mailcraft_engine::Session) -> Value {
+        let stored = |src: &str| {
+            session
+                .mailbox
+                .message(self.message)
+                .is_some_and(|m| !session.stored_encrypted(m) && mailcraft_model::shown::part_for(&m.attachments, src).is_some())
+        };
         match &self.cid {
             Some(src) if stored(src) => json!({"id": self.message, "src": &**src}),
             _ => json!({"data": mailcraft_engine::cmd::base64_encode(&self.data)}),

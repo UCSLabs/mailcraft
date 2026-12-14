@@ -210,8 +210,10 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let mut request = jmap_mail_request(s, account, p::bool(v, "light").unwrap_or(false))?;
     // A run begins: what one that never came to its end read is no part of it, and neither is
     // what such a run was refused (it would be said at this run's end as if it were its own).
+    // Only this account's lines: an Exchange push beside this run keeps its own.
     s.jmap_read.remove(&account);
-    s.graph_said.clear();
+    s.jmap_said.remove(&account);
+    s.jmap_noted.remove(&account);
     request.background = p::bool(v, "background").unwrap_or(false);
     serde_json::to_value(request).map_err(|e| fail(e.to_string()))
 }
@@ -314,6 +316,13 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let account = result.account;
     let name = receiving(&s.mailbox, account, &result.email, &result.session)?;
     let result = jmap_down::bounded(result);
+    // What its server says it stores (#1520), before any of its mail is taken in.
+    if let Some(encrypted) = result.encrypted_bodies
+        && let Some(a) = s.mailbox.account_mut(account).ok().filter(|a| a.encrypted_bodies != encrypted)
+    {
+        a.encrypted_bodies = encrypted;
+        s.mailbox_changed();
+    }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
     // What became of the changes: the marks before the moves, since a move may give a message a
@@ -339,10 +348,12 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     }
     let mut refused = told.lines();
     // What was sent: gone from the Outbox, or held there with what happened.
+    // A delivery-receipt notice is said with the refusals and is not one of them: the send went.
+    let mut notices = Vec::new();
     let mut sent = 0;
     for done in &result.sent {
         let sent_at = s.now();
-        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, Some(sent_at)) {
+        if super::graph_send::send_done_at(&mut s.mailbox, account, done, s.interface_language, &mut refused, &mut notices, Some(sent_at)) {
             sent += usize::from(matches!(done.outcome, SendOutcome::Sent));
             taken.updated += 1;
             s.graph_index = Default::default();
@@ -386,7 +397,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     contacts_changed |= dropped;
     refused.extend(kept);
     // The calendars (#1072): the list first, then each calendar's events, read only.
-    take_calendars(s, account, &result, &mut refused);
+    take_calendars(s, account, &result, &mut refused, &mut notices);
     let mut index = std::mem::take(&mut s.graph_index);
     for page in &result.pages {
         // A mailbox that turns up twice in a run is read in part: neither of its windows is taken
@@ -421,7 +432,17 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let lang = s.interface_language;
     let mut errors = result.errors.clone();
     errors.extend(refused.iter().cloned());
-    s.graph_said.extend(refused);
+    errors.extend(notices.iter().cloned());
+    // With this account, not on the list an Exchange or Graph run drains when it finishes.
+    {
+        let lines = s.jmap_said.entry(account).or_default();
+        lines.extend(refused);
+        lines.extend(notices.iter().cloned());
+    }
+    {
+        let noted = s.jmap_noted.entry(account).or_default();
+        *noted = noted.saturating_add(notices.len());
+    }
     if result.auth_refused {
         errors.insert(0, mailcraft_i18n::fmt(lang.t("The server turned down the sign-in for {name}: sign in again"), &[("name", &name)]));
     }
@@ -449,7 +470,9 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
     let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     // What the server refused in the run, said in the status at its end, once and ahead of
     // anything else. (Each line was in the `errors` of the piece that brought it.)
-    let refused = if result.partial { Vec::new() } else { std::mem::take(&mut s.graph_said) };
+    let noted = if result.partial { 0 } else { s.jmap_noted.remove(&account).unwrap_or(0) };
+    let run_lines = if result.partial { Vec::new() } else { s.jmap_said.remove(&account).unwrap_or_default() };
+    let refusals = run_lines.len().saturating_sub(noted);
     if result.partial {
         // Under way: how far it has got.
         if let Some(progress) = &result.progress {
@@ -457,7 +480,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         }
     } else {
         let said = match errors.first() {
-            _ if !refused.is_empty() => refused.join(" "),
+            _ if !run_lines.is_empty() => run_lines.join(" "),
             Some(first) => first.clone(),
             None if result.stopped => lang.t("Stopped; carries on from here next time").to_string(),
             None => lang.t("Up to date").to_string(),
@@ -472,7 +495,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
         "updated": taken.updated,
         "removed": taken.removed,
         "errors": errors,
-        "refused": refused.len(),
+        "refused": refusals,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,
         "stopped": result.stopped,
@@ -488,20 +511,36 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
 /// Take in the calendars a JMAP run read (#1072): the list (`sync.applyCalendars`), then the events of
 /// each calendar it holds (`sync.applyEvents`). The events of a calendar the list didn't make are not
 /// taken in: the events alone would make a calendar that could be written to. Both say themselves when
-/// they changed the mailbox.
-fn take_calendars(s: &mut Session, account: Id, result: &JmapMailResult, refused: &mut Vec<String>) {
-    if let Some(list) = &result.calendar_list
-        && let Err(e) = super::remote::apply_calendars(s, list)
-    {
-        refused.push(e.to_string());
+/// they changed the mailbox. What the owner is to hear (a waiting change given up, #1090) goes to
+/// `notices`, once: a change is given up by the first read that finds it unfit, and no other says it.
+fn take_calendars(s: &mut Session, account: Id, result: &JmapMailResult, refused: &mut Vec<String>, notices: &mut Vec<String>) {
+    let mut tell = |lines: Vec<String>| {
+        for line in lines.into_iter().filter(|line| !line.is_empty()) {
+            if !notices.contains(&line) {
+                notices.push(line);
+            }
+        }
+    };
+    if let Some(list) = &result.calendar_list {
+        match super::remote::apply_calendars(s, list) {
+            Ok(applied) => tell(
+                applied
+                    .pointer("/dropped/messages")
+                    .and_then(Value::as_array)
+                    .map(|lines| lines.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default(),
+            ),
+            Err(e) => refused.push(e.to_string()),
+        }
     }
     for download in result.calendar_events.iter().take(mailcraft_model::remote::MAX_REMOTE_CALENDARS) {
         let remote = download.calendar.trim();
         if !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == remote) {
             continue;
         }
-        if let Err(e) = super::remote::take_in_events(s, download) {
-            refused.push(e.to_string());
+        match super::remote::take_in_events(s, download) {
+            Ok(merged) => tell(merged.messages),
+            Err(e) => refused.push(e.to_string()),
         }
     }
     // A meeting answered here before the server showed it was put on this computer: now that the
@@ -537,6 +576,10 @@ pub fn apply_jmap_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult 
 #[cfg(test)]
 #[path = "jmap_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "jmap_encrypted_tests.rs"]
+mod encrypted_tests;
 
 #[cfg(test)]
 #[path = "jmap_up_tests.rs"]

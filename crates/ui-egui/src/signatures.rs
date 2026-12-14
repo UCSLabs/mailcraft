@@ -378,7 +378,7 @@ fn html_source(app: &mut MailApp, ui: &mut Ui, t: &Tokens, mut source: String) {
     }
     ui.label(
         egui::RichText::new(tl!(
-            "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+            "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
         ))
         .font(regular(11.5))
         .color(t.text_dim),
@@ -404,12 +404,7 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         // field, not a way out of the menu, as on the ribbon (#1493, #1464).
         let colour = ui.button(tl!("Colour"));
         egui::Popup::menu(&colour).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| crate::ribbon::color_menu(ui, app));
-        for (label, on, command) in [("B", look.bold, "format.bold"), ("I", look.italic, "format.italic"), ("U", look.underline, "format.underline")]
-        {
-            if ui.add(egui::Button::selectable(on, egui::RichText::new(label).strong())).on_hover_text(tl!(command_label(command))).clicked() {
-                let _ = app.run(command, json!({}));
-            }
-        }
+        ui.menu_button(tl!("Highlight"), |ui| crate::ribbon::highlight_menu(ui, app));
         if ui.add(egui::Button::selectable(look.link, tl!("Link"))).clicked() {
             let _ = app.run("compose.link", json!({}));
         }
@@ -448,6 +443,7 @@ fn rich(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    basic_text(app, ui, &look);
     egui::Frame::NONE.fill(t.surface).stroke(egui::Stroke::new(1.0, t.border)).inner_margin(10.0).show(ui, |ui| {
         ui.set_min_height(150.0);
         editor::show_doc(app, ui, Which::Signature, 130.0, false);
@@ -566,8 +562,17 @@ fn details_form(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     ui.data_mut(|d| d.insert_temp(key, form));
 }
 
-/// A sample reply in which the signature is shown as recipients see it, and its plain-text form
-/// (S15). It follows the window's light or dark.
+/// An HTML signature as it is sent, with embedded pictures in its own inline parts.
+pub(crate) fn html_message(html: &str) -> mailcraft_model::Message {
+    html_message_with_parts(html, &[])
+}
+
+pub(crate) fn html_message_with_parts(html: &str, parts: &[mailcraft_model::Attachment]) -> mailcraft_model::Message {
+    let (html, mut attachments) = mailcraft_engine::mime::rich::html_signature_parts(html, &|n| format!("sig-{n}.html@preview.invalid"));
+    attachments.extend_from_slice(parts);
+    mailcraft_model::Message { body: mailcraft_model::Body { text: String::new(), html: Some(html) }, attachments, ..Default::default() }
+}
+
 /// A message that is only `html`, with `pictures` as its own pictures, each at the `cid:` that
 /// `cid` names: what the reading pane draws for a signature that is not in a message yet.
 pub(crate) fn message_of(
@@ -590,6 +595,8 @@ pub(crate) fn message_of(
     }
 }
 
+/// A sample reply in which the signature is shown as recipients see it, and its plain-text form.
+/// It follows the window's light or dark.
 fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     let Some(e) = app.session.signature_edit.as_ref() else { return };
     let mut sig = e.signature.clone();
@@ -624,9 +631,14 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         None => {
             let cid = |p: &mailcraft_model::signature::Picture| format!("sig-{}@preview.invalid", p.id);
             // An HTML signature as it is sent: cleaned.
-            let signature = sig.html().map_or_else(|| mailcraft_engine::mime::rich::signature_html(&sig, &cid), mailcraft_engine::html::quotable);
-            let html = format!("<p>{}</p>\r\n{signature}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
-            let m = std::sync::Arc::new(message_of(html, sig.pictures(), cid));
+            let mut message = match sig.html() {
+                Some(html) => html_message(html),
+                None => message_of(mailcraft_engine::mime::rich::signature_html(&sig, &cid), sig.pictures(), cid),
+            };
+            if let Some(html) = &mut message.body.html {
+                *html = format!("<p>{}</p>\r\n{html}", tl!("Thanks, Thursday at ten works for me. I'll bring the drawings."));
+            }
+            let m = std::sync::Arc::new(message);
             ctx.data_mut(|d| d.insert_temp(key, (hash, m.clone())));
             m
         }
@@ -646,12 +658,26 @@ fn preview(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
 }
 
-fn command_label(command: &str) -> &'static str {
-    match command {
-        "format.bold" => "Bold",
-        "format.italic" => "Italic",
-        _ => "Underline",
-    }
+/// The buttons of the Message tab's Basic Text group, as the ribbon draws them, each showing what
+/// the open signature's selection is; its menus are the first row's Font, Size, Colour and Highlight. A click
+/// runs the command on the signature and leaves the keyboard in it.
+fn basic_text(app: &mut MailApp, ui: &mut Ui, look: &crate::ribbon::Look) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        for item in crate::ribbon::basic_text(look) {
+            let Some((command, params)) = &item.command else { continue };
+            let on = app.enabled(command);
+            let resp = crate::widgets::small_frame(ui, item.icon, None, on, item.checked, false);
+            // Named for a screen reader as the ribbon's own buttons are.
+            let name = item.name();
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, &name));
+            app.hit.add("signatureBar", crate::ribbon::hit_id(item.key), resp.rect);
+            let resp = crate::widgets::command_tooltip(app, resp, &item.tip_text(), item.key, command);
+            if resp.clicked() && on {
+                let _ = app.run(command, params.clone());
+            }
+        }
+    });
 }
 
 /// The picture that is the selection, alone: its width and description, and taking it out.

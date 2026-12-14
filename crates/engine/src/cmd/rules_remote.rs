@@ -39,7 +39,7 @@ use std::collections::{HashMap, HashSet};
 use mailcraft_model::remote_rules::{
     MAX_RULE_OPS, MAX_SERVER_RULES, RemoteRule, RuleOp, RuleOpKind, RuleOutcome, RuleResult, RulesDownload, RulesUpload, RulesUploaded,
 };
-use mailcraft_model::{Action, Condition, Id, Keep, MAX_RULE_GONE, MAX_RULES, Mailbox, Rule, RuleGone, RulePart, ServerRule, same_word};
+use mailcraft_model::{Action, Condition, Id, Keep, MAX_RULE_GONE, MAX_RULES, Mailbox, Rule, RuleGone, RulePart, ServerRule, same_conditions};
 use serde_json::{Value, json};
 
 use super::remote::{Merged, owner};
@@ -85,19 +85,28 @@ fn server_folder(mailbox: &Mailbox, account: Id, folder: Id) -> Option<String> {
     f.server.as_ref().map(|s| s.id.clone()).filter(|id| !id.is_empty())
 }
 
-/// The rule as it is sent to the server to be made there.
-fn remote_of(mailbox: &Mailbox, account: Id, rule: &Rule, sequence: i32) -> RemoteRule {
+/// The rule as it is sent to the server to be made there, and whether its actions are whole: a
+/// folder it moves or copies mail to that the server can't be told of is left out (#2430).
+fn remote_of(mailbox: &Mailbox, account: Id, rule: &Rule, sequence: i32) -> (RemoteRule, bool) {
     let mut move_to = String::new();
     let mut copy_to = String::new();
     let mut actions = Vec::new();
+    let mut whole = true;
     for action in &rule.actions {
-        match action {
-            Action::MoveTo(folder) => move_to = server_folder(mailbox, account, *folder).unwrap_or_default(),
-            Action::CopyTo(folder) => copy_to = server_folder(mailbox, account, *folder).unwrap_or_default(),
-            other => actions.push(other.clone()),
+        let (to, folder) = match action {
+            Action::MoveTo(folder) => (&mut move_to, folder),
+            Action::CopyTo(folder) => (&mut copy_to, folder),
+            other => {
+                actions.push(other.clone());
+                continue;
+            }
+        };
+        match server_folder(mailbox, account, *folder) {
+            Some(id) => *to = id,
+            None => whole = false,
         }
     }
-    RemoteRule {
+    let remote = RemoteRule {
         id: String::new(),
         name: rule.name.clone(),
         sequence,
@@ -109,7 +118,8 @@ fn remote_of(mailbox: &Mailbox, account: Id, rule: &Rule, sequence: i32) -> Remo
         copy_to,
         stop: rule.stop,
         ..Default::default()
-    }
+    };
+    (remote, whole)
 }
 
 fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
@@ -126,8 +136,13 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
         // The parts changed here, and only they (one with parts not known here is never rewritten,
         // only switched and moved): what was changed elsewhere and not read yet stays as it is
         // there.
-        let parts = rule.changed_parts();
-        let body = (!parts.is_empty()).then(|| remote_of(mailbox, account, rule, server.sequence));
+        let mut parts = rule.changed_parts();
+        let (remote, whole) = remote_of(mailbox, account, rule, server.sequence);
+        // Actions without a move or copy the server has would take it off there: they wait.
+        if !whole {
+            parts.retain(|p| *p != RulePart::Actions);
+        }
+        let body = (!parts.is_empty()).then_some(remote);
         let enabled = (rule.enabled != server.synced_enabled).then_some(rule.enabled);
         let sequence = (server.sequence != server.synced_sequence).then_some(server.sequence);
         // (A change that says nothing would be refused at every look, for ever.)
@@ -140,7 +155,11 @@ fn upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<RuleOp>, CmdError> {
     let last = mine().filter_map(|r| r.server.as_ref()).filter(|s| !s.id.is_empty()).map(|s| s.sequence.max(s.synced_sequence)).max().unwrap_or(0);
     let mut next = last.saturating_add(1);
     for rule in mine().filter(|r| r.waiting() && !r.unanswered && server_cannot(mailbox, r, account).is_none()) {
-        ops.push(RuleOp { kind: RuleOpKind::Create, rule: rule.id, body: Some(remote_of(mailbox, account, rule, next)), ..Default::default() });
+        let (remote, whole) = remote_of(mailbox, account, rule, next);
+        if !whole {
+            continue;
+        }
+        ops.push(RuleOp { kind: RuleOpKind::Create, rule: rule.id, body: Some(remote), ..Default::default() });
         next = next.saturating_add(1);
     }
     ops.truncate(MAX_RULE_OPS);
@@ -226,32 +245,6 @@ fn local_of(mailbox: &Mailbox, account: Id, remote: &RemoteRule) -> (Vec<Action>
     (actions, unknown)
 }
 
-/// Whether `here` and `there` hold the same parts, in any order (a server gives them in its
-/// own), by `same`.
-fn same_parts<T>(here: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
-    let mut left: Vec<&T> = there.iter().collect();
-    here.len() == there.len()
-        && here.iter().all(|a| match left.iter().position(|b| same(a, b)) {
-            Some(i) => {
-                left.swap_remove(i);
-                true
-            }
-            None => false,
-        })
-}
-
-/// The words of two conditions are the same but for their letters' case (the server keeps the
-/// text of a condition in capitals), as a rule matches them ([`same_word`]): an address by the A
-/// to Z letters' case alone, so a server's change of another letter in it is a change.
-fn same_words(here: &[Condition], there: &[Condition]) -> bool {
-    let alike = |a: &Condition, b: &Condition| match (a.words(), b.words()) {
-        (Some(x), Some(y)) => std::mem::discriminant(a) == std::mem::discriminant(b) && same_parts(x, y, |v, w| same_word(a.word_kind(), v, w)),
-        (None, None) => a == b,
-        _ => false,
-    };
-    same_parts(here, there, alike)
-}
-
 /// What is said of a rule changed elsewhere, with a part MailCraft doesn't know, while it was
 /// changed here.
 fn changed_elsewhere(name: &str) -> String {
@@ -270,8 +263,8 @@ fn alike(here: &Rule, remote: &RemoteRule, actions: &[Action], unknown: &[String
     unknown.is_empty()
         && !remote.read_only
         && here.name.eq_ignore_ascii_case(&remote.name)
-        && same_words(&here.conditions, &remote.conditions)
-        && same_words(&here.exceptions, &remote.exceptions)
+        && same_conditions(&here.conditions, &remote.conditions)
+        && same_conditions(&here.exceptions, &remote.exceptions)
         && same_actions(&here.actions, actions)
         && here.stop == remote.stop
 }
@@ -349,10 +342,10 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             if !changed_name {
                 rule.name.clone_from(&remote.name);
             }
-            if !(kept && !same_words(&rule.conditions, &had.synced_conditions)) && !same_words(&rule.conditions, &remote.conditions) {
+            if !(kept && !same_conditions(&rule.conditions, &had.synced_conditions)) && !same_conditions(&rule.conditions, &remote.conditions) {
                 rule.conditions = remote.conditions.clone();
             }
-            if !(kept && !same_words(&rule.exceptions, &had.synced_exceptions)) && !same_words(&rule.exceptions, &remote.exceptions) {
+            if !(kept && !same_conditions(&rule.exceptions, &had.synced_exceptions)) && !same_conditions(&rule.exceptions, &remote.exceptions) {
                 rule.exceptions = remote.exceptions.clone();
             }
             if !(kept && !same_actions(&rule.actions, &had.synced_actions)) && !same_actions(&rule.actions, &actions) {
@@ -364,10 +357,10 @@ pub fn merge_rules(mailbox: &mut Mailbox, download: &RulesDownload) -> Result<Me
             // What the server has is what it said; but where the owner's spelling or order is the
             // same as that, it is the baseline too, so that a download changes nothing here.
             if let Some(server) = rule.server.as_mut() {
-                if same_words(&rule.conditions, &remote.conditions) {
+                if same_conditions(&rule.conditions, &remote.conditions) {
                     server.synced_conditions = rule.conditions.clone();
                 }
-                if same_words(&rule.exceptions, &remote.exceptions) {
+                if same_conditions(&rule.exceptions, &remote.exceptions) {
                     server.synced_exceptions = rule.exceptions.clone();
                 }
                 if same_actions(&rule.actions, &actions) {
@@ -505,7 +498,7 @@ impl Sent {
         if self.went(RulePart::Name) {
             server.synced_name.clone_from(&self.name);
         }
-        let spelt = |now: &[Condition], went: &[Condition]| if same_words(now, went) { now.to_vec() } else { went.to_vec() };
+        let spelt = |now: &[Condition], went: &[Condition]| if same_conditions(now, went) { now.to_vec() } else { went.to_vec() };
         if self.went(RulePart::Conditions) {
             server.synced_conditions = spelt(&rule.conditions, &self.conditions);
         }
@@ -629,10 +622,10 @@ pub fn apply_rule_outcomes(mailbox: &mut Mailbox, uploaded: &RulesUploaded) -> R
                         if went.went(RulePart::Name) && rule.name == went.name {
                             rule.name.clone_from(&server.synced_name);
                         }
-                        if went.went(RulePart::Conditions) && same_words(&rule.conditions, &went.conditions) {
+                        if went.went(RulePart::Conditions) && same_conditions(&rule.conditions, &went.conditions) {
                             rule.conditions.clone_from(&server.synced_conditions);
                         }
-                        if went.went(RulePart::Exceptions) && same_words(&rule.exceptions, &went.exceptions) {
+                        if went.went(RulePart::Exceptions) && same_conditions(&rule.exceptions, &went.exceptions) {
                             rule.exceptions.clone_from(&server.synced_exceptions);
                         }
                         if went.went(RulePart::Actions) {
