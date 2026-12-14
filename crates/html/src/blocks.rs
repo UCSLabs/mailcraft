@@ -2087,15 +2087,19 @@ impl Builder {
             // table. Their quote and inset apply only once the table has been emitted.
             let (mut quote, mut inset) = (0usize, [0u16; 2]);
             for node in self.nodes.iter().skip(index + 1) {
-                if let Kind::Block(block) = &node.kind {
-                    quote += usize::from(block.quote);
-                    inset[0] += u16::from(block.inset[0]);
-                    inset[1] += u16::from(block.inset[1]);
+                match &node.kind {
+                    Kind::Block(block) => {
+                        quote += usize::from(block.quote);
+                        inset[0] += u16::from(block.inset[0]);
+                        inset[1] += u16::from(block.inset[1]);
+                    }
+                    Kind::Quote { .. } => quote += 1,
+                    _ => {}
                 }
             }
             self.quote = self.quote.saturating_sub(quote);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
-            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_)));
+            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. }));
             self.quote = self.quote.saturating_add(quote);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
         }
@@ -3062,6 +3066,8 @@ impl Builder {
         // (Not in the middle of a sentence: there it is a run of text with a highlight, as before.)
         let parent = if has_box_look(&css) && !hidden { self.can_box(tag, &css) } else { None };
         if let Some(parent) = parent {
+            // End a stray table before the frame saves and resets the surrounding inset.
+            self.settle();
             // (White space in front of it is not a line of its own.)
             self.spans.clear();
             self.forget_looks();

@@ -997,6 +997,25 @@ fn a_readable_block_after_a_stray_cell_keeps_its_text_visible() {
 }
 
 #[test]
+fn a_readable_quote_after_a_stray_cell_keeps_its_text_and_depth() {
+    let html = "<td>First</td><div style='font-size:1px'><blockquote style='font-size:16px'>One<i>Two</i>Three</blockquote></div> tail";
+    let blocks = parse(html);
+    assert_eq!(blocks.iter().map(Block::text).collect::<Vec<_>>(), ["First", "OneTwoThree", "tail"]);
+    assert_eq!(blocks.iter().map(|block| block.quote).collect::<Vec<_>>(), [0, 1, 0]);
+    assert!(blocks[1].spans.iter().any(|span| span.text == "Two" && span.italic && span.size == Some(16)));
+}
+
+#[test]
+fn an_inline_box_after_a_stray_cell_does_not_indent_following_text() {
+    let html = "<td>A</td><div style='padding-right:8px'><span style='display:inline-block;background:#ff0000'>B</span></div>tail";
+    let blocks = parse(html);
+    let after = blocks.last().expect("text after the padded block");
+    assert_eq!(after.text(), "tail");
+    assert_eq!(after.inset, [0, 0]);
+    assert!(matches!(blocks[1].kind, BlockKind::Table(_)));
+}
+
+#[test]
 fn an_empty_block_between_stray_cells_keeps_them_in_one_row() {
     let row = ["layout[(p|A)(p|B)]"];
     assert_eq!(dump("<td>A</td><div></div><td>B</td>"), row);
