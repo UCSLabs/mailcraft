@@ -782,4 +782,13 @@ fn an_account_is_named_as_names_are_shown_in_the_folder_pane() {
     let a = app.session.mailbox.account(id).unwrap().clone();
     assert_eq!(heading_name(&app, &a), a.email.trim());
     assert_eq!((account_label(&a).as_str(), account_title(&a).as_str()), (a.email.trim(), a.email.trim()));
+    // A name as long as Account Settings keeps is all there, and a folder search finds the
+    // account's folders by its last word.
+    app.session.mailbox.accounts[0].name = format!("{} ProjectZephyr", "A".repeat(199));
+    let a = app.session.mailbox.account(id).unwrap().clone();
+    assert!(account_label(&a).ends_with(" ProjectZephyr"), "{}", account_label(&a));
+    let (rows, _) = crate::ribbon::folder_rows(&app, crate::ribbon::FolderScope::EveryAccount);
+    let wanted = mailcraft_model::words::fold("ProjectZephyr");
+    let words = mailcraft_model::words::words("ProjectZephyr");
+    assert!(rows.iter().any(|row| row.matches(&wanted, &words)));
 }

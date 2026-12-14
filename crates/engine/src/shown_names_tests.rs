@@ -89,6 +89,15 @@ fn a_rule_a_contact_and_a_to_do_made_from_a_message_name_the_sender_as_names_are
     s.run("tasks.fromMessage", &json!({"id": id})).unwrap();
     let notes: Vec<&str> = s.mailbox.tasks.values().map(|t| t.notes.as_str()).filter(|n| n.contains("dana") || n.contains("Dana")).collect();
     assert!(notes.iter().any(|n| n.starts_with("From Dana Levi: ")), "{notes:?}");
+
+    // An address in the name's place is kept whole, however long.
+    let address = format!("{}@{}.{}.{}.example", "l".repeat(64), "d".repeat(63), "e".repeat(63), "f".repeat(20));
+    let mut m = s.mailbox.message(id).unwrap().clone();
+    m.id = 0;
+    m.from = who("\u{200b}", &address);
+    let long = s.mailbox.add_message(m).unwrap();
+    s.run("tasks.fromMessage", &json!({"id": long})).unwrap();
+    assert!(s.mailbox.tasks.values().any(|t| t.notes.starts_with(&format!("From {address}: "))));
 }
 
 #[test]

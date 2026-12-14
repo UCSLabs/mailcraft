@@ -29,6 +29,18 @@ fn a_name_that_shows_nothing_gives_way_to_the_address() {
     assert!(harness.query_by_label("<dana@example.org>").is_some());
 }
 
+/// An address that stands in for the name is all there, however long, so that it is copied
+/// whole: the label cuts it to its width, not the text.
+#[test]
+fn a_long_address_in_the_names_place_is_all_there() {
+    let address = format!("{}@{}.{}.{}.example", "l".repeat(64), "d".repeat(63), "e".repeat(63), "f".repeat(20));
+    assert!(address.chars().count() > 200 && mailcraft_model::Address::new("", &address).is_valid());
+    let (app, ids) = app_with(vec![from(0, "\u{200b}", &address)]);
+    let mut harness = window(app, (1280.0, 800.0));
+    select(&mut harness, ids[0]);
+    assert!(harness.query_by_label(&address).is_some());
+}
+
 #[test]
 fn the_recipients_are_shown_as_names_are_shown() {
     let who = |name: &str, email: &str| Address { name: name.into(), email: email.into() };

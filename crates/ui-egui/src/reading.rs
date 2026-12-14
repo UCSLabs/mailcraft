@@ -628,7 +628,9 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                     // when the name shows nothing.
                     let named = crate::forms::kit::shown(&m.from.name, SHOWN_NAME);
                     let has_address = !named.is_empty();
-                    let shown_name = if has_address { named } else { m.from.shown_name(SHOWN_NAME) };
+                    // (The address whole, as long as an address can be: it is copied as it is
+                    // shown, and the label cuts it to its width.)
+                    let shown_name = if has_address { named } else { m.from.shown_name(mailcraft_model::MAX_ADDRESS) };
                     let looks_like_address = mailcraft_model::confusables::as_seen(&m.from.name, 1_000).contains('@');
                     let name = egui::RichText::new(shown_name.clone()).font(semibold(13.0)).color(if looks_like_address { t.orange } else { t.text });
                     let address_text = format!("<{}>", m.from.email);

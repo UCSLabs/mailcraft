@@ -1449,8 +1449,10 @@ pub(crate) fn account_label(a: &Account) -> String {
     a.shown_name(ACCOUNT_NAME)
 }
 
-/// Most characters of an account's name the window shows.
-const ACCOUNT_NAME: usize = 200;
+/// Most characters of an account's name the window shows: all that Account Settings keeps
+/// (`account.edit` takes 254), since a folder search reads the same name (the window cuts a long
+/// one to its width).
+const ACCOUNT_NAME: usize = 254;
 
 /// An account's name where it is shown by itself (a window's title, the problems of a run):
 /// [`account_label`], its name as names are shown or its address (#454), and an online
