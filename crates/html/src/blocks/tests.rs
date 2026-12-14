@@ -674,6 +674,28 @@ fn tracking_pixels_and_hidden_pictures_are_dropped() {
 }
 
 #[test]
+fn a_zero_max_width_alone_keeps_a_table_cells_confirmation_link() {
+    let button = "<a href='https://example.test/confirm' style='display:inline-block;padding:8px 12px;background:#1863dc'>Confirm email</a>";
+    for cell in ["td", "th"] {
+        let html = |attributes: &str| {
+            format!(
+                "<p>Verify your address.</p><table role='presentation' style='width:100%'><tr><{cell}{attributes}>{button}</{cell}></tr></table><p>End.</p>"
+            )
+        };
+        let control = html("");
+        let expected = parse(&control);
+        for limited in
+            [html(" style='max-width:0'"), format!("<style>.cell{{max-width:0!important}}</style>{}", html(" class='cell' style='max-width:160px'"))]
+        {
+            let (visible, hidden) = crate::text_and_hidden(&limited);
+            assert!(visible.contains("Confirm email"), "{limited}");
+            assert!(!hidden.contains("Confirm email"), "{limited}");
+            assert_eq!(parse(&limited), expected, "the cell and link match the control: {limited}");
+        }
+    }
+}
+
+#[test]
 fn hidden_content_is_not_shown() {
     for hidden in [
         r#"<div style="display:none">SECRET</div>"#,
@@ -684,6 +706,7 @@ fn hidden_content_is_not_shown() {
         r#"<font style="font-size:0">SECRET</font>"#,
         r#"<p style="visibility:hidden">SECRET</p>"#,
         r#"<div style="max-height:0px;overflow:hidden">SECRET</div>"#,
+        r#"<div style="max-width:0">SECRET</div>"#,
         r#"<div style="height:0;overflow:hidden">SECRET</div>"#,
         r#"<div style="mso-hide:all;display:none">SECRET</div>"#,
         r#"<div style="font-size:0;line-height:0">SECRET<b>SECRET</b><p>SECRET</p></div>"#,
@@ -691,6 +714,11 @@ fn hidden_content_is_not_shown() {
         r#"<table style="display:none"><tr><td>SECRET</td></tr></table>"#,
         r#"<table><tr style="display:none"><td>SECRET</td></tr></table>"#,
         r#"<table><tr><td style="display:none">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;display:none">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;visibility:hidden">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0;overflow-x:hidden">SECRET</td></tr></table>"#,
+        r#"<table><tr><td style="max-width:0" hidden>SECRET</td></tr></table>"#,
+        r#"<table><tr hidden><td style="max-width:0">SECRET</td></tr></table>"#,
         r#"<ul style="display:none"><li>SECRET</li></ul>"#,
         r#"<h1 style="display:none">SECRET</h1>"#,
         r#"<blockquote style="display:none">SECRET</blockquote>"#,

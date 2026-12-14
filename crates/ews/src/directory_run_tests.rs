@@ -850,6 +850,39 @@ fn a_contact_that_does_not_fit_spends_the_room_whole() {
     assert!(!ContactsRoom { contacts: 10, bytes: kept_bytes(&small), ..ContactsRoom::new(0) }.spent());
 }
 
+/// What a handed-back contact leaves shows in `spare`: a retry round that brought no contact of
+/// its own sees the room grow and keeps going, so a waiting book whose contact now fits gets
+/// its turn in the next round instead of standing behind a room the loop took for gone
+/// (#1270 review).
+#[test]
+fn a_handed_back_contact_grows_the_rooms_spare() {
+    let small = RemoteContact::default();
+    let big = RemoteContact { notes: "n".repeat(1000), ..Default::default() };
+    let mut room = ContactsRoom { contacts: 0, bytes: kept_bytes(&small) - 1, ..ContactsRoom::new(0) };
+    assert!(room.spent(), "the round starts with a spent room");
+    let before = room.spare();
+    room.free(&big);
+    let after = room.spare();
+    assert!(after > before, "the handed-back bytes stand spare: {before:?} -> {after:?}");
+    assert!(!room.spent(), "and a contact fits the room again");
+}
+
+/// A replacement that only hands bytes back is progress for the retry rounds too: the slot
+/// count stands still and `spare` grows anyway — a loop that only watched the count would stop
+/// while a smaller copy was freeing room for a waiting book (#1270 review).
+#[test]
+fn a_smaller_replacement_grows_the_spare_without_a_slot() {
+    let contact = |notes: usize| RemoteContact { id: "c-1".into(), change_key: "k2".into(), notes: "n".repeat(notes), ..Default::default() };
+    let mut kept = vec![contact(1_000)];
+    let old: std::collections::HashMap<String, usize> = kept.iter().map(|c| (c.id.clone(), kept_bytes(c))).collect();
+    let mut room = ContactsRoom { contacts: 0, bytes: 5, ..ContactsRoom::new(0) };
+    let before = room.spare();
+    room.adopt(&mut kept, &old, vec![contact(10)], true);
+    let after = room.spare();
+    assert_eq!(after.0, before.0, "no contact slot comes back from a replacement");
+    assert!(after.1 > before.1, "the bytes the smaller copy gives back stand spare: {before:?} -> {after:?}");
+}
+
 /// A calendar's download cut to what a download is taken with is not whole: what was cut is
 /// never taken for deleted (CodeRabbit on #2411).
 #[test]
@@ -1026,12 +1059,13 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
-    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    assert!(
-        took(&ids, items, &mut out, &mut gone, &mut flipped, &mut saw, &mut Vec::new(), &mut room, &[], &[], &|e| e.start < 2_000 && e.end >= 500)
-    );
+    let (mut out, mut gone, mut changed, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut changed, &mut Vec::new(), &mut saw, &mut Vec::new(), &mut room, &[], &[], &|e| e.start
+        < 2_000
+        && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
-    assert!(gone.is_empty() && flipped.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
+    assert!(changed.is_empty(), "and nobody's a kind change");
     assert_eq!(saw, ["old", "now"], "an id the server answered is a sighting whether or not the read keeps it");
 }
 
@@ -1047,34 +1081,68 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let ids = ["s-1".to_owned()];
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut flipped, &mut saw, &mut Vec::new(), &mut room, &known, &known, &|e| e.kind
+    let (mut out, mut gone, mut changed, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut changed, &mut Vec::new(), &mut saw, &mut Vec::new(), &mut room, &known, &known, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
-    assert_eq!(flipped, ["s-1"], "the whole read has the item and it isn't a series any more");
+    assert_eq!(changed, ["s-1"], "the whole read has the item and it isn't a series any more");
     assert!(gone.is_empty(), "an item the read has is not a 'no such item'");
     assert_eq!(saw, ["s-1"], "a flipped id was answered all the same: the server has it");
-    // (An id the listing brought counts too, not only the ones asked about by name.)
+}
+
+/// A picked public calendar is scanned by id first: the id of a known series stands in that
+/// listing even after the server turned the series into an out-of-window single, and the read
+/// then didn't ask by name. The kind change must still be reported: the merge can't see it, and
+/// the cached recurrence would stand forever (#1270 review).
+#[test]
+fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too() {
     let single = RemoteEvent { id: "s-2".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom::new();
+    let ids = ["s-2".to_owned()];
+    let expected = ["s-2".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut flipped, mut saw) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
+    // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
+    // change rides the full expected set.)
     assert!(took(
-        &["s-2".to_owned()],
+        &ids,
         items,
         &mut out,
         &mut gone,
-        &mut flipped,
-        &mut saw,
+        &mut changed,
+        &mut Vec::new(),
+        &mut Vec::new(),
         &mut Vec::new(),
         &mut room,
         &[],
-        &["s-2".to_owned()],
+        &expected,
         &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500)
     ));
-    assert!(out.is_empty() && gone.is_empty());
-    assert_eq!(flipped, ["s-2"], "a listed expected series that turned single is reported the same way");
-    assert_eq!(saw, ["s-2"]);
+    assert!(out.is_empty());
+    assert_eq!(changed, ["s-2"], "the kind change is reported though the listing named the id");
+    assert!(gone.is_empty(), "and a plain gone would still not be this id's answer");
+}
+
+/// An id the listing named that the server doesn't have any more: `expected` covers it, `by_name`
+/// doesn't — the narrower rule stands on `by_name` alone, and a listed id that came back gone
+/// means the listing shifted under the read: the read isn't whole (#1270 review).
+#[test]
+fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
+    let mut room = EventsRoom::new();
+    let ids = ["s-3".to_owned()];
+    let expected = ["s-3".to_owned()];
+    let items = vec![directory::Got::Gone];
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(
+        !took(&ids, items, &mut out, &mut gone, &mut changed, &mut Vec::new(), &mut Vec::new(), &mut Vec::new(), &mut room, &[], &expected, &|e| e
+            .start
+            < 2_000
+            && e.end >= 500),
+        "an expected id that isn't `by_name` doesn't answer with a gone of its own"
+    );
+    assert_eq!(gone, ["s-3"], "it is still told as gone — for the caller that reads a whole answer");
 }
 
 /// The own books are done when no contact's bytes fit before the public books' share either.
@@ -1185,6 +1253,16 @@ fn find_ok(items: &str, last: bool) -> String {
         "FindItem",
         &format!(
             r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        ),
+    )
+}
+
+/// As [`find_ok`], with the server's count of the whole listing alongside.
+fn find_ok_total(items: &str, last: bool, total: u32) -> String {
+    crate::standin::response(
+        "FindItem",
+        &format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}" TotalItemsInView="{total}"><t:Items>{items}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
         ),
     )
 }
@@ -1331,8 +1409,17 @@ fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
         out.events.iter().find(|d| d.calendar == calendar).map(|d| d.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()).unwrap_or_default()
     };
     assert_eq!(held("AAMkFirstDiaryAAA="), ["o-1"], "the first calendar's day is in the download");
-    assert_eq!(held("AAMkSecondDiaryAAA="), ["o-2"], "the second calendar's day is in the download");
-    assert_eq!(room.events, 0, "the last complete read spent the last event slot");
+    // (The whole claim is about the last read: its download has to stand here, complete, with
+    // its appointment in it — a reader that charged the room and then dropped the download
+    // would leave the list just as whole and this test just as green (#1270 review).)
+    let second = out.events.iter().find(|d| d.calendar == "AAMkSecondDiaryAAA=").expect("the last calendar keeps its download");
+    assert!(second.complete, "the last read came whole");
+    assert!(
+        second.events.iter().any(|e| e.id == "o-2"),
+        "and holds the appointment it read: {:?}",
+        second.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>()
+    );
+    assert_eq!(room.events, 0, "and the room stands spent right here: the test read up to the boundary it describes");
 }
 
 /// What a read asked for and then lost — the series came down, the view refused — comes back to
@@ -1631,6 +1718,9 @@ enum Book {
     /// The first page holds a single entry and isn't the last: it steps whole, and the page
     /// after it starts after that entry with nothing to check it against.
     OneEntry,
+    /// The pages line up, but the last one counts the listing fuller than the walk reached:
+    /// entries it never put in front of the walk may still stand in the book.
+    LyingTotal,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1677,6 +1767,13 @@ impl crate::http::HttpExchange for PagedContacts {
             (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
             // (c-2 is gone from the server's list: whoever took its place is never seen.)
             (_, Book::OneEntry) => page(&["c-3", "c-4"], true),
+            // (The pages hold still, but the terminal one counts five entries where the walk
+            // ended with four: an entry no page brought may still stand in the book.)
+            (_, Book::LyingTotal) => find_ok_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                5,
+            ),
         };
         Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
     }
@@ -1799,6 +1896,29 @@ fn a_page_of_one_entry_leaves_the_next_boundary_unverified() {
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-3", "c-4"], "the walk moves on rather than standing still");
     assert!(!whole, "the page after a one-entry page can't be checked against anything: {ids:?}");
+}
+
+/// A terminal page whose count promises entries past where the walk ended: an entry the server
+/// counted but never put in front of the walk may still stand in the book unseen, so the listing
+/// may not say what became of what it did bring (#1270 review).
+#[test]
+fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let lying = PagedContacts { book: Book::LyingTotal };
+    let mut run = directory_run(&client, &lying);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
 }
 
 /// Answer every `GetItem` with `c-r-1` as the server now has it: a body far beyond the small

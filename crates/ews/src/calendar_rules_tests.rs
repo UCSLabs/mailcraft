@@ -1200,12 +1200,12 @@ fn a_retry_that_bring_nothing_but_a_confirmed_deletion_replaces_the_cut_read() {
     assert!(!out.events[0].complete, "the cut listing keeps the read from saying the stretch whole");
 }
 
-/// A by-name lookup that answered "no such item" is overtaken by the view that lists the very
-/// id: the later observation stands, the deletion waits, and the failed GetItem keeps the cut
-/// read in place - the merge must not delete the cached series on the strength of the first
-/// answer (#1365 review).
+/// A by-name lookup that answered "no such item" stands as that id's answer even where the
+/// view still names the id: the whole read is the later word on the item, and a listing that
+/// shifted says the read isn't whole without withdrawing the deletion it confirmed (#1270
+/// review; supersedes the #1365 rule that let such a deletion wait).
 #[test]
-fn a_view_that_still_lists_a_lost_series_keeps_the_cut_read() {
+fn a_view_that_still_lists_a_gone_series_does_not_withdraw_the_deletion() {
     let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
     let server = Script::new(&[view(""), whole(&[None]), view(&named("a")), whole(&[None])]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
@@ -1231,17 +1231,17 @@ fn a_view_that_still_lists_a_lost_series_keeps_the_cut_read() {
     }];
     let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
     assert_eq!(out.events.len(), 1);
-    assert_eq!(out.events[0].gone, Vec::<String>::new(), "the view listed the id the lookup lost: the deletion is overtaken");
-    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the cut read stands for the series");
-    assert!(!out.events[0].complete);
+    assert_eq!(out.events[0].gone, ["a"], "the whole read twice disowned the id: the deletion travels whatever the view listed");
+    assert!(out.events[0].events.is_empty(), "the retry speaks for the stretch: {:?}", out.events[0].events);
+    assert!(!out.events[0].complete, "the view still named the id the read couldn't bring: the stretch isn't whole");
 }
 
-/// A master the by-name probe held came back from the view as a master again: it flipped kind
-/// between the reads and the download drops both copies. The occurrence that read linked to it
-/// waits with it - kept alone, the engine could store the day for a series whose shape isn't
-/// known yet (#1365 review).
+/// A master the by-name probe held came back from the view as a master again: the listing
+/// agrees the series stands and the copy the view brought is the newer version the server has -
+/// it stands in the stepped-aside copy's place, and the day the view read beside it stands with
+/// it (#1270 review).
 #[test]
-fn an_occurrence_of_a_flipped_master_waits_with_it() {
+fn an_occurrence_stands_with_the_master_the_view_brought_back() {
     let master_at = |key: &str| {
         format!(
             r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="{key}"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
@@ -1274,12 +1274,16 @@ fn an_occurrence_of_a_flipped_master_waits_with_it() {
     }];
     let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
     let read = out.events.iter().find(|d| d.calendar.is_empty()).expect("the calendar is told");
-    assert!(
-        read.events.is_empty(),
-        "neither copy of the flipped master nor its day stands: {:?}",
-        read.events.iter().map(|e| &e.id).collect::<Vec<_>>()
+    assert_eq!(
+        read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["o-1", "s-1"],
+        "the day stands with the newer master the view brought back"
     );
-    assert!(!read.complete, "the flip waits for the next listing to settle it");
+    assert!(
+        read.complete,
+        "the listing, the series read and the view agree on the series: {:?}",
+        read.events.iter().map(|e| (&e.id, e.change_key.as_str())).collect::<Vec<_>>()
+    );
 }
 
 /// The first read confirmed a series gone; the retry couldn't determine that item's status.
@@ -1967,12 +1971,11 @@ fn a_day_of_a_series_that_turned_single_waits_for_the_next_read() {
     assert!(!download.complete, "the flip is not settled yet");
 }
 
-/// A master the read already held comes back from the view as a master again: it flipped
-/// kind between the two reads, so neither copy is known to be current. The held copy is
-/// not restored as though nothing had changed, and the read stays incomplete (#1365
-/// review).
+/// A master the read already held comes back from the view as a master again: the listing
+/// agrees the series stands and the copy read now is the newer version the server has — it
+/// stands in the stepped-aside copy's place, and the read is settled on it (#1270 review).
 #[test]
-fn a_master_returning_after_a_kind_flip_leaves_the_held_copy_out() {
+fn a_master_returning_as_a_newer_master_stands() {
     let rule = r#"<t:Recurrence><t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:WeeklyRecurrence><t:NoEndRecurrence><t:StartDate>2026-10-05</t:StartDate></t:NoEndRecurrence></t:Recurrence>"#;
     let listed_master = r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="sk-1"/><t:Start>2026-10-05T09:00:00Z</t:Start><t:End>2026-10-05T09:30:00Z</t:End><t:UID>uid-1</t:UID><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
     let master = |key: &str| {
@@ -1996,10 +1999,118 @@ fn a_master_returning_after_a_kind_flip_leaves_the_held_copy_out() {
     }];
     let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
     let download = &out.events[0];
-    // Neither the stale held master nor the fresh one stands: the next listing settles it.
-    assert!(download.events.is_empty(), "{:?}", download.events);
-    assert!(!download.complete, "the flip is not settled yet");
+    // (The view's copy is the newer version of the series: it stands in the stepped copy's
+    // place and the read settles on it - the listing agreed the series stands.)
+    assert_eq!(download.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-1"], "{:?}", download.events);
+    assert_eq!(download.events[0].change_key, "k-3", "the newer version stands, not the stepped copy");
+    assert!(download.complete, "the listing, the series read and the view agree on the series");
     assert!(download.gone.is_empty());
+}
+
+/// A retry that can't replace the cut read may still have confirmed a held series gone by name:
+/// that answer stands on its own — it is the server saying the series is gone, whatever else the
+/// retry couldn't read. The series leaves the held download and is marked gone; the rest of the
+/// cut read stands until a whole retry speaks (#1270 review).
+#[test]
+fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // The listing doesn't bring the series s: asked by name, the server says it is gone. The
+    // view read stops incomplete — z was listed and couldn't be read — so the retry can't
+    // replace; s's answer is not held back with the rest.
+    let server = Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("a"), named("z"))), whole(&[Some(single("a")), None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (The run's room holds no free place: the cut read's charges stand in it. What the retry
+    // rejects is thrown away with its trial room — so the gone copy's place must come back to
+    // this room itself, or its slot would go to waste (#1270 review).)
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    assert!(room.spent(), "the shared room carries the cut read's charges");
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the series the server disowned leaves; the rest of the cut read stands"
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmed gone reaches the download: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
+}
+
+/// The cut read confirmed a series gone; the retry finds it again — the server answers it, but
+/// the copy doesn't fit the room left. The retry replaces the cut read, yet its answer beats the
+/// older removal: the removal may not ride along into the accepted download, and the series
+/// waits for a later read instead of being deleted from the cache (#2753).
+#[test]
+fn a_retry_that_found_a_removed_series_but_couldnt_pay_for_it_beats_the_removal() {
+    let master = |id: &str, extra: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject>{extra}<t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let big = "z".repeat(10_000);
+    // (The listing brings a and b; s, held for gone, is asked by name. All three answer, but s
+    // is too large for the room left: it is read, and not kept.)
+    let server = Script::new(&[
+        view(&format!("{}{}", master("a", ""), master("b", ""))),
+        whole(&[Some(master("a", "")), Some(master("b", "")), Some(master("s", &format!(r#"<t:Body BodyType="Text">{big}</t:Body>"#)))]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let had = mailcraft_model::remote::EventsDownload {
+        events: vec![mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() }],
+        gone: vec!["s".to_owned()],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (Room for the small copies and no more: s's answer can be read but not paid for.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(2, 4096);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "b"], "the retry stands in the cut read's place");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the retry saw the series on the server: the older removal does not ride along: {:?}",
+        out.events[0].gone
+    );
+    assert!(!out.events[0].complete, "the series the room couldn't pay for leaves the read not whole");
 }
 
 /// A server that names no versions: an event read to know what it is is read again for the

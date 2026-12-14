@@ -43,7 +43,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             .params(r#"{"start": "YYYY-MM-DDTHH:MM", "end": same, "response"?: "tentative" (default) | "decline", "send": true (required: this writes to the meeting's organizer, and does nothing else that an answer doesn't), "comment"?: string, "id"?: number | "message"?: number (the invitation in the mail), "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — answers somebody else's meeting and proposes another time to its organizer, when the organizer takes proposals; the answer says {"id", "response", "sent": true, "proposed": {"start", "end"}}"#)
             .selection(super::needs_event),
         CommandSpec::new("calendar.forward", "Forward", "Appointment › Actions", forward)
-            .params(r#"{"to": "a@x; b@y" | ["a@x", …] (100 at most), "send": true (required: this writes to those people), "comment"?: string, "id"?: number, "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — sends a meeting or an appointment on to more people: one that an account's server keeps is forwarded by that server; one kept on this computer goes as mail from the Outbox, with the item as an iCalendar file. The answer says {"id", "to": number, "onServer": bool}"#)
+            .params(r#"{"to": "a@x; b@y" | ["a@x", …] (100 at most), "send": true (required: this writes to those people), "comment"?: string, "id"?: number, "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD"} — sends a meeting or an appointment on to more people: one that a Microsoft 365 or Exchange server keeps is forwarded by that server; one kept on this computer, on a JMAP account's server or on a calendar server, goes as mail from the Outbox, with the item as an iCalendar file. The answer says {"id", "to": number, "onServer": bool}"#)
             .selection(super::needs_event),
         CommandSpec::new("calendar.proposals", "View All Proposals", "Meeting › Respond", proposals)
             .pure()
@@ -309,6 +309,11 @@ fn recipients(v: &Value) -> Result<Vec<Address>, CmdError> {
 fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
+    // (A public folder's calendar is only read: no people make this possible, so it is said
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).)
+    if super::kept_by(s, &event).is_some() && crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+    }
     let to = recipients(v)?;
     if p::bool(v, "send") != Some(true) {
         let who = if to.len() == 1 { "1 person".to_string() } else { format!("{} people", to.len()) };
@@ -321,7 +326,9 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
     {
         return Err(failed!("the series doesn't happen on {date}", date = day.iso()));
     }
-    if let Some(who) = kept_by(s, &event) {
+    // (A JMAP account's server, #1072, and a calendar server, #209, forward nothing themselves: a
+    // meeting they have goes as mail too.)
+    if let Some(who) = kept_by(s, &event).filter(|_| remote::acts_itself(&s.mailbox, &event)) {
         if event.origin.id.is_empty() {
             return Err(failed!("This item hasn't reached the server of {who} yet. Forward it once it is there (in a moment).", who));
         }
@@ -329,16 +336,12 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
             Part::One(day) => Some(day),
             Part::Series => None,
         };
-        // (A public folder's calendar is only read: the forward would wait and never be sent.)
-        if crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
-            return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
-        }
         remote::note_forward(s, &event, day, to.clone(), &note)?;
         return Ok(json!({"id": id, "to": to.len(), "onServer": true}));
     }
-    // Kept on this computer: it goes as mail, with the item as an iCalendar file.
+    // Kept on this computer, or only read here: it goes as mail, with the item as an iCalendar file.
     let occurrence = match one {
-        Part::One(day) => remote::occurrence_of(&event, day),
+        Part::One(day) => remote::occurrence_in(&event, day, &remote::offset_of(s)),
         Part::Series => event.clone(),
     };
     let message = super::invitation::forward_message(s, &Event { id: event.id, ..occurrence }, &to, &note)?;

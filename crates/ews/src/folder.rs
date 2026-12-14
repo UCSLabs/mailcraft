@@ -324,6 +324,10 @@ pub struct FoldersPage {
     /// How many folders the server put in the page, read or not: what the next page starts
     /// after, and more than `folders` when one couldn't be read.
     pub listed: usize,
+    /// `TotalItemsInView` as the server said it: how many folders the whole view holds. A page
+    /// that names a view fuller than what it reached and claims to end it without bringing the
+    /// rest is not a trustworthy empty listing (#1270 review).
+    pub total: Option<u32>,
 }
 
 impl std::fmt::Debug for FoldersPage {
@@ -400,6 +404,7 @@ impl FindFolder {
                 }
             }
         }
+        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
         // (An `xs:boolean`: "0" says there is more, as "false" does.)
         page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
             let last = last.trim();

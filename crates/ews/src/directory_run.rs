@@ -155,6 +155,12 @@ impl ContactsRoom {
         whole && fitted
     }
 
+    /// What the room still holds: an increase of this over a round is room a replacement or a
+    /// confirmed deletion handed back — progress even when no contact came in (#1270 review).
+    pub(crate) fn spare(&self) -> (usize, usize) {
+        (self.contacts, self.bytes)
+    }
+
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
     pub(crate) fn spent(&self) -> bool {
@@ -917,6 +923,22 @@ impl<E: HttpExchange> Run<'_, E> {
                     let fresh: std::collections::HashSet<&str> = download.events.iter().map(|made| made.id.as_str()).collect();
                     let accounted = |held: &str| fresh.contains(held) || download.gone.iter().any(|gone| gone == held);
                     if !(download.complete || old.events.iter().all(|held| accounted(held.id.as_str()))) {
+                        // (The retry's list may not stand for the stretch, but a series its
+                        // by-name probe confirmed gone stands on its own: that is the server
+                        // saying the series is gone, whatever else the retry couldn't read
+                        // (#1270 review). The leaving copy's place comes back to the run's
+                        // room itself — the trial room's refund of the held events is thrown
+                        // away with the rejected retry, and the shared room still carries the
+                        // cut read's charges (#1270 review).)
+                        for said in &download.gone {
+                            if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
+                                old.events.retain(|held| held.id != *said);
+                                room.give_back(std::slice::from_ref(&held));
+                                if !old.gone.iter().any(|kept| kept == said) {
+                                    old.gone.push(said.clone());
+                                }
+                            }
+                        }
                         // (The retry can't speak for the cut read — but it saw the server. An id
                         // it saw without confirming gone again is no longer a deletion the cut
                         // read may authorize: the engine applies a download's deletions whatever
@@ -933,7 +955,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     // even when the retry couldn't bring the item itself: the server showed it
                     // in a listing or a view, so the earlier "gone" is no longer the newest
                     // word, and deleting the cached copy on its strength would empty a calendar
-                    // from an incomplete answer (#1365 review).)
+                    // from an incomplete answer (#1365 review). An item the retry read but
+                    // couldn't pay a place for is such an answer too: the server has the
+                    // series and a later read brings the copy, while carrying the older removal
+                    // over would delete it in the meantime (#2753).)
                     let sighted: std::collections::HashSet<&str> = download.sighted.iter().map(String::as_str).collect();
                     for gone in &old.gone {
                         if !fresh.contains(gone.as_str()) && !download.gone.contains(gone) && !sighted.contains(gone.as_str()) {
@@ -1070,6 +1095,10 @@ impl<E: HttpExchange> Run<'_, E> {
             // (By what the server listed, read or not: a contact that can't be read is neither
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
+                // (A terminal page whose reported total promises entries past where the walk
+                // ended has entries no page brought: as in the public reader's rule, a listing
+                // missing entries may not say what became of what stands in it (#1270 review).)
+                capped |= page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX)));
                 listed = page.last && !capped;
                 break;
             }
@@ -1489,7 +1518,9 @@ impl<E: HttpExchange> Run<'_, E> {
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         // (`sightings` and `confirmed` fill as each batch answers: what the read saw stands even
         // when a later request fails.)
-        let (read, all_read, gone, flipped) = self.read_whole(&series_ids, room, by_name, known, &wanted, sightings, confirmed).await?;
+        let mut changed_kind = Vec::new();
+        let (read, all_read, gone) =
+            self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new(), sightings, confirmed).await?;
         // (An id the whole read got an answer for is a sighting of the strongest kind: the
         // server has it now, in whatever shape, kept or not (#1365 review).)
         for id in sightings.iter() {
@@ -1519,7 +1550,10 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         // (Only those asked about by name: an item that was listed and is gone a moment later is
         // left for the next read.)
-        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).collect();
+        // (Only those asked about by name: an item that was listed and is gone a moment later is
+        // left for the next read. Series that answered as another kind go too — the kind change
+        // is their answer, however the listing brought their id (#1270 review).)
+        download.gone = gone.into_iter().filter(|id| by_name.contains(id)).chain(changed_kind).collect();
         // (Every series, one whose rule can't be kept here too: the merge drops the rule it had
         // here, and its occurrences are events of their own. Left out, a series known here would
         // keep its old rule, and its old days, CodeRabbit on #2471.)
@@ -1537,6 +1571,9 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut seen = std::collections::HashSet::new();
         let mut listed: Vec<String> = Vec::new();
         let mut reused: Vec<RemoteEvent> = if spent { std::mem::take(&mut read_already) } else { Vec::new() };
+        // (The reused copies by id: a repeat naming the same version scans the whole list on
+        // every overlapping page otherwise (#1270 review).)
+        let mut reused_at: std::collections::HashMap<String, usize> = reused.iter().enumerate().map(|(at, event)| (event.id.clone(), at)).collect();
         'pages: for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
             let find = directory::FindItems::new(folder.id.as_str(), 0, directory::MAX_PAGE).view(start, end);
@@ -1561,10 +1598,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // item is read again; one still on the unread list is read fresh anyway (#1365
                 // review).)
                 if !seen.insert(item.id.clone()) {
-                    let stale =
-                        reused.iter().position(|event| event.id == item.id && (item.change_key.is_empty() || event.change_key != item.change_key));
+                    let stale = reused_at
+                        .get(&item.id)
+                        .copied()
+                        .filter(|&at| item.change_key.is_empty() || reused.get(at).is_some_and(|held| held.change_key != item.change_key));
                     if let Some(at) = stale {
                         let held = reused.swap_remove(at);
+                        if let Some(moved) = reused.get(at) {
+                            reused_at.insert(moved.id.clone(), at);
+                        }
+                        reused_at.remove(&held.id);
                         room.give_back(std::slice::from_ref(&held));
                         if !listed.contains(&item.id) {
                             listed.push(item.id.clone());
@@ -1593,30 +1636,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // was a moment ago, so it is read again.)
                 match read_already.iter().position(|event| event.id == item.id && !item.change_key.is_empty() && event.change_key == item.change_key)
                 {
-                    Some(at) => reused.push(read_already.swap_remove(at)),
+                    Some(at) => {
+                        let taken = read_already.swap_remove(at);
+                        reused_at.insert(taken.id.clone(), reused.len());
+                        reused.push(taken);
+                    }
                     None => listed.push(item.id),
                 }
             }
         }
         download.complete &= windows.is_empty();
-        // (A confirmed kind change — the whole read has the item and it isn't a series any more,
-        // though a listing still named it — joins the deletions: the read that has the item is
-        // the later word on what it is (#1365 review). Like the by-name deletions, a view that
-        // names the id afterwards vetoes it below: two readings of one read that conflict wait
-        // for the next read to settle them.)
-        for id in flipped {
-            if !download.gone.contains(&id) {
-                download.gone.push(id);
-            }
-        }
-        // (A by-name lookup that answered "no such item" is overtaken by a view that lists the id
-        // anyway: the two readings conflict and the later one stands - the deletion waits for a
-        // read that keeps the id out of both its listing and its view. Left in, the merge would
-        // delete the cached series on the strength of the earlier answer while a failed GetItem
-        // of the very same read says the server still has it (#1365 review).)
-        if !download.gone.is_empty() {
-            download.gone.retain(|id| !seen.contains(id.as_str()));
-        }
         // (A copy read to know what it is that isn't taken over, because the stretch doesn't list
         // it or it is read again, gives its room back first: nothing counts twice, and nothing
         // that isn't kept takes the place of what is.)
@@ -1635,10 +1664,25 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         download.events = rest;
         // (No sightings to record here: every listed id was sighted as the view walked past it.)
-        let (mut events, all_read, _, _) = self.read_whole(&listed, room, &[], &[], &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
+        let mut answered: Vec<String> = Vec::new();
+        // (The masters this read holds are expected here: one that answers as another kind is a
+        // kind change the way the series read records one — the server has said the series is no
+        // more, and the obsolete master may not stand again below while the download says it is
+        // whole. A single the view merely listed is no master's answer and goes unrecorded. The
+        // window test again, not a plain "keep everything": the view named the id at its own
+        // moment, but an answer standing outside the stretch — a series that moved back out
+        // between the listing and this read — says nothing that should clear a removal, and
+        // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
+        let held_masters: Vec<String> = read_masters.iter().cloned().collect();
+        let mut turned_kind: Vec<String> = Vec::new();
+        let (mut events, all_read, _) =
+            self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered, &mut Vec::new(), &mut Vec::new()).await?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
+        // (The id's own answer, as the series read's kind changes are: the tail below keeps it
+        // only where no copy or answer of this read stands for it.)
+        download.gone.extend(turned_kind.iter().cloned());
         // (Charged by the room is every event of this list: the items read now, and the reused
         // ones, which kept their charge — the give back above let go of the copies not taken
         // over, and a reused event was taken out of that set before it.)
@@ -1676,9 +1720,22 @@ impl<E: HttpExchange> Run<'_, E> {
         // for the retry, the signal that this run is through with its room stays.)
         let mut kept: Vec<RemoteEvent> = Vec::new();
         let mut dropped: Vec<RemoteEvent> = Vec::new();
+        // (Masters this read held whose view copy came back while the read was already through
+        // with the room: dropped without being current, so their days wait below (#1365 review).)
         let mut flipped: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (Ids whose stepped-aside master this read brought back from the view as a master:
+        // the newer version of the series the server has now, standing in the old copy's
+        // place (#1270 review).)
+        let mut replaced: std::collections::HashSet<String> = std::collections::HashSet::new();
         for (at, event) in events.into_iter().enumerate() {
             if at < cut && event.kind != RemoteEventKind::SeriesMaster {
+                kept.push(event);
+            } else if at < cut && read_masters.contains(&event.id) {
+                // (The view's fetch of a master this read holds, still a master: the listing
+                // agreed the series stands and this is its newer version — dropping it would
+                // hand the merge the old rule the server just replaced. It stands in the
+                // stepped copy's place; that copy does not come back.)
+                replaced.insert(event.id.clone());
                 kept.push(event);
             } else {
                 if event.kind == RemoteEventKind::SeriesMaster {
@@ -1714,7 +1771,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // the place - the master stepped aside for it and does not come back - and the read
         // says it isn't whole until a listing settles which it is; the next read brings the
         // settled version (#1365 review).)
-        let turned: std::collections::HashSet<String> = kept.iter().map(|event| event.id.clone()).filter(|id| read_masters.contains(id)).collect();
+        let turned: std::collections::HashSet<String> = kept
+            .iter()
+            .filter(|event| event.kind != RemoteEventKind::SeriesMaster)
+            .map(|event| event.id.clone())
+            .filter(|id| read_masters.contains(id))
+            .collect();
         if !turned.is_empty() {
             download.complete = false;
         }
@@ -1737,8 +1799,13 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (A master whose copy didn't come stands again where the room still pays for it;
         // where the read's other copies took the room it stepped aside for, it waits for the
-        // next read and the download says it isn't whole (#1365 review).)
-        for master in stepped.into_iter().filter(|master| !turned.contains(&master.id) && !flipped.contains(&master.id)) {
+        // next read and the download says it isn't whole (#1365 review). One whose own answer
+        // said it is no longer a series stays down for good, one whose held copy the view
+        // answered as a kind that doesn't settle waits with it, and one the view brought back
+        // as a newer master stands at that newer version (#1270 review).)
+        for master in stepped.into_iter().filter(|master| {
+            !turned.contains(&master.id) && !flipped.contains(&master.id) && !turned_kind.contains(&master.id) && !replaced.contains(&master.id)
+        }) {
             if room.restore(&master) {
                 download.events.push(master);
             } else {
@@ -1752,35 +1819,50 @@ impl<E: HttpExchange> Run<'_, E> {
         // Only those, so a hostile listing bounds nothing of the download's size (#1365
         // review).)
         download.sighted = sighted.into_iter().collect();
+        // (A kind change told from the listing's read is the id's answer only while the stretch
+        // didn't bring it: a single that moved into the stretch between the two reads stands
+        // here as this download's own newer copy, and the earlier removal must not take that
+        // copy back — the merge would apply it and delete it again. The view's answer counts
+        // even where the room couldn't pay for the copy: the server has the appointment and a
+        // later read brings it, while the removal would delete it meanwhile. One that stayed
+        // outside keeps its removal (#1270 review).)
+        if !download.gone.is_empty() {
+            let held: std::collections::HashSet<&str> =
+                download.events.iter().map(|event| event.id.as_str()).chain(answered.iter().map(|id| id.as_str())).collect();
+            download.gone.retain(|id| !held.contains(id.as_str()));
+        }
         cap_download(&mut download);
         Ok(download)
     }
 
     /// The items `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
-    /// [`MAX_GET_BATCHES`] requests; whether every one was; those the server says it has no
-    /// such item for; the expected series that came back as something else (a series that
-    /// turned into a single outside the stretch — a kind change the merge cannot see). What the
-    /// answer shows the server has is recorded in `saw`, and what it denies in `confirmed`, as
-    /// each batch returns — kept or not, and kept by the caller even when a later request of
-    /// this read fails (#1365 review). An item
-    /// the server answers with an error for, or a request it refuses, leaves those items out
-    /// and the read not whole: never the end of the read (only what ends the run does). Each
-    /// item kept spends `room`; once it is spent the rest is not read, and the read is not
-    /// whole. `known` is what was asked about by name; `expected` is every id whose being a
-    /// series this read is checking, whether it came from a listing or from the name.
+    /// [`MAX_GET_BATCHES`] requests; whether every one was; and those the server says it has no
+    /// such item for. An item the server answers with an error for, or a request it refuses,
+    /// leaves those items out and the read not whole: never the end of the read (only what ends
+    /// the run does). Each item kept spends `room`; once it is spent the rest is not read, and
+    /// the read is not whole.
+    /// `by_name` are the ids asked about although the listing didn't bring them, `expected`
+    /// every series id the engine holds for this read: an answer naming an expected id as
+    /// another kind goes into `changed_kind` — the listing may well have named it (#1270 review).
+    /// `answered` collects the ids of every wanted item the server returned, before the room
+    /// decides whether the copy fits: an answer is the server saying it has the appointment,
+    /// whoever gets to keep a copy of it. `saw` collects every item the server returned at all,
+    /// and `confirmed` every by-name denial, as each batch returns — kept or not, and kept by
+    /// the caller even when a later request of this read fails (#1365 review).
     async fn read_whole(
         &mut self,
         ids: &[String],
         room: &mut EventsRoom,
-        known: &[String],
+        by_name: &[String],
         expected: &[String],
+        changed_kind: &mut Vec<String>,
         wanted: &dyn Fn(&RemoteEvent) -> bool,
+        answered: &mut Vec<String>,
         saw: &mut Vec<String>,
         confirmed: &mut Vec<String>,
-    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>, Vec<String>), Asked> {
+    ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
-        let mut flipped = Vec::new();
         let mut whole = true;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
@@ -1794,7 +1876,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, &mut flipped, saw, confirmed, room, known, expected, wanted),
+                Ok(items) => {
+                    whole &= took(get.ids(), items, &mut out, &mut gone, changed_kind, answered, saw, confirmed, room, by_name, expected, wanted)
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.
@@ -1818,7 +1902,20 @@ impl<E: HttpExchange> Run<'_, E> {
                         match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::Got::Failed));
-                                whole &= took(one.ids(), items, &mut out, &mut gone, &mut flipped, saw, confirmed, room, known, expected, wanted);
+                                whole &= took(
+                                    one.ids(),
+                                    items,
+                                    &mut out,
+                                    &mut gone,
+                                    changed_kind,
+                                    answered,
+                                    saw,
+                                    confirmed,
+                                    room,
+                                    by_name,
+                                    expected,
+                                    wanted,
+                                );
                             }
                             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                             Err(_) => whole = false,
@@ -1836,7 +1933,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, gone, flipped))
+        Ok((out, whole, gone))
     }
 
     /// Carry out `op`: what became of it, and what stopped the run, if something did.
@@ -2074,7 +2171,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _, _) = self.read_whole(&ids, &mut room, &[], &[], &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
+        let (items, read_whole, _) =
+            self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut Vec::new(), &mut Vec::new(), &mut Vec::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -2169,17 +2267,22 @@ fn took(
     items: Vec<directory::Got>,
     out: &mut Vec<RemoteEvent>,
     gone: &mut Vec<String>,
-    flipped: &mut Vec<String>,
+    changed_kind: &mut Vec<String>,
+    answered: &mut Vec<String>,
     saw: &mut Vec<String>,
     confirmed: &mut Vec<String>,
     room: &mut EventsRoom,
-    known: &[String],
+    by_name: &[String],
     expected: &[String],
     wanted: &dyn Fn(&RemoteEvent) -> bool,
 ) -> bool {
     let mut whole = true;
-    let mut answers = ids.iter().zip(items);
-    while let Some((id, item)) = answers.next() {
+    // (Once the room refused one copy, this batch is through for copying: what comes after it
+    // is still read for what it says — an item the server no longer has, one the caller clears
+    // its own removal with, or one the server has all the same, sighted here — but no further
+    // copy is taken (#1270 review).)
+    let mut refused = false;
+    for (id, item) in ids.iter().zip(items) {
         match item {
             directory::Got::Item(event) => {
                 // (The server has the item, in whatever shape and whether or not this read's
@@ -2196,20 +2299,24 @@ fn took(
                     // series that has since turned single, and the whole read is the later word
                     // on it (#1365 review).)
                     if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
-                        flipped.push(id.clone());
+                        changed_kind.push(id.clone());
                     }
+                    continue;
+                }
+                // (The server has this appointment, whether or not this run still has room for
+                // the copy: a caller that asked because it holds the id clears its own removal
+                // from this answer even where the copy doesn't fit (#1270 review).)
+                answered.push(id.clone());
+                if refused {
                     continue;
                 }
                 if !room.spend(&event) {
                     // (The run has read enough: this and the rest are not kept. What the answer
-                    // still names beyond this point the server has all the same: every item of
-                    // the batch is sighted, no place taken for any of them (#1365 review).)
-                    for (later, later_item) in answers {
-                        if matches!(later_item, directory::Got::Item(_)) {
-                            saw.push(later.clone());
-                        }
-                    }
-                    return false;
+                    // still names beyond this point the server has all the same: each later item
+                    // is sighted as it comes, no place taken for any of them (#1365 review).)
+                    whole = false;
+                    refused = true;
+                    continue;
                 }
                 out.push(*event);
             }
@@ -2218,15 +2325,15 @@ fn took(
                 // isn't whole. One asked about by name — a series the engine still holds — is
                 // accounted for by the `gone` entry itself: saying it goes is a whole answer
                 // (#1270 review).)
-                let by_name = known.iter().any(|k| k == id);
-                if !by_name {
+                let named = by_name.iter().any(|k| k == id);
+                if !named {
                     whole = false;
                 }
                 // (Recorded as the read's, and with the sightings: a request that fails after
                 // this answer must not discard the confirmation it already got. Only one asked
                 // about by name confirms: a probe-listed miss is a listing that shifted, which
                 // the whole answer keeps out of `gone` too (#1365 review).)
-                if by_name {
+                if named {
                     confirmed.push(id.clone());
                 }
                 gone.push(id.clone());

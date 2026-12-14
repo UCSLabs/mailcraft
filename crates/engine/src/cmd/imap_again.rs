@@ -197,11 +197,13 @@ pub(crate) fn refused(m: &mut Message, too_large: bool, now: Timestamp) {
 const LONGEST_WAIT: Timestamp = 4 * 60 * 60;
 
 /// Take in what a folder's delta says of messages downloaded again. `by_uid` finds a message of
-/// the folder by its UID.
-pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) {
+/// the folder by its UID. Answers the messages taken in again whole.
+pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid: impl Fn(u32) -> Option<Id>) -> Vec<Id> {
+    let mut took = Vec::new();
     for read in std::mem::take(&mut delta.refetched) {
         if let Some(id) = by_uid(read.uid) {
             take_again(mb, id, read);
+            took.push(id);
         }
     }
     let too_large = std::mem::take(&mut delta.refetch_too_large);
@@ -222,4 +224,5 @@ pub fn take_in(mb: &mut Mailbox, delta: &mut FolderDelta, now: Timestamp, by_uid
             (m.refetch, m.refetched) = (false, true);
         }
     }
+    took
 }

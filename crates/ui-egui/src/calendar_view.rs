@@ -2604,7 +2604,8 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         calendars.filter(fits).map(|c| (c.id, calendar_label(&app.session, c))).collect()
     };
     let importance = item.ev.importance;
-    let proposable = !own && item.ev.origin.guest && item.ev.response_options.allow_proposals;
+    let takes = item.ev.response_options.allow_proposals && !mailcraft_engine::cmd::calendar::only_read(&app.session, item.ev.calendar);
+    let proposable = !own && item.ev.origin.guest && takes;
     // The link to join an online meeting by, when its server gave one that is one.
     let join = item.ev.join_link().and_then(mailcraft_model::OnlineMeeting::clean_link);
     let online = item.ev.online.as_ref().map(|online| online.provider.label());
@@ -2659,9 +2660,24 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
                 ui.close();
             }
         }
-        mi(ui, app, "Forward…", "calendar.forward", json!({"id": id}));
-        if repeats {
-            mi(ui, app, "Forward This Occurrence…", "calendar.forward", json!({"id": id, "scope": "occurrence", "occurrence": day}));
+        // (The copy of a public folder is only read here: forwarding would ask its server to
+        // write into a calendar the owner may not write in. The menu says so before any dialog
+        // opens; the engine still guards the command itself (#1270 review).)
+        let public_copy = mailcraft_engine::cmd::public_folders::is_mirror(&app.session.mailbox, item.ev.calendar);
+        {
+            let mut forward = |ui: &mut egui::Ui, label: &'static str, params: Value| {
+                let btn = egui::Button::new(label).shortcut_text(crate::widgets::shortcut_text(app, "calendar.forward")).min_size(vec2(190.0, 0.0));
+                let tip = tl!("A public folder's calendar is read here, and can't be forwarded.");
+                let resp = ui.add_enabled(!public_copy, btn).on_disabled_hover_text(tip);
+                if resp.clicked() {
+                    let _ = app.run("calendar.forward", params);
+                    ui.close();
+                }
+            };
+            forward(ui, tl!("Forward…"), json!({"id": id}));
+            if repeats {
+                forward(ui, tl!("Forward This Occurrence…"), json!({"id": id, "scope": "occurrence", "occurrence": day}));
+            }
         }
         // A set of more than one is deleted as the set; one event is deleted as it always was.
         // (The occurrence scope keeps the question about who is told from turning into one about

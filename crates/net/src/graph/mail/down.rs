@@ -689,6 +689,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         thread: mailcraft_model::sync::thread_id(text(value, "conversationId")),
         thread_asked: false,
         thread_tries: 0,
+        refused_move: None,
     };
     Some(Entry::Message(Box::new(GraphMessage {
         server,
@@ -706,6 +707,7 @@ fn entry_of(value: &Value, folder: &str) -> Option<Entry> {
         delivery_receipt: value.get("isDeliveryReceiptRequested").and_then(Value::as_bool),
         cut,
         categories_cut,
+        sealed_listing: Default::default(),
     })))
 }
 
