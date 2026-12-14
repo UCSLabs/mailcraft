@@ -2101,7 +2101,19 @@ impl Builder {
             self.quote = self.quote.saturating_sub(quote);
             self.pre = self.pre.saturating_sub(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_sub(inset[side]));
-            self.close_at_retaining(index, |kind| matches!(kind, Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. } | Kind::Pre));
+            self.close_at_retaining(index, |kind| {
+                matches!(
+                    kind,
+                    Kind::Format
+                        | Kind::Inline
+                        | Kind::Block(_)
+                        | Kind::Quote { .. }
+                        | Kind::Pre
+                        | Kind::Heading(_)
+                        | Kind::List { .. }
+                        | Kind::Item(_)
+                )
+            });
             self.quote = self.quote.saturating_add(quote);
             self.pre = self.pre.saturating_add(pre);
             self.inset = std::array::from_fn(|side| self.inset[side].saturating_add(inset[side]));
