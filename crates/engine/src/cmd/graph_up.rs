@@ -58,7 +58,9 @@ pub fn message_changes(s: &Session, account: Id, limit: usize) -> (Vec<MessageCh
         let filed_by_server = m.sent_here
             && Some(m.folder) == sent_items
             && mb.folder_by_server(account, &server.folder).and_then(|f| mb.folder(f)).is_some_and(|f| f.kind == FolderKind::Drafts);
-        if let Some((to, to_folder)) = destination(mb, account, m.folder).filter(|(to, _)| *to != server.folder && !filed_by_server) {
+        // A move refused that couldn't be put back isn't asked again while it lies there (#1928).
+        let refused = server.refused_move == Some(m.folder);
+        if let Some((to, to_folder)) = destination(mb, account, m.folder).filter(|(to, _)| *to != server.folder && !filed_by_server && !refused) {
             note(&|| Some(MessageChange::Move { message: m.id, id: server.id.clone(), to: to.clone(), to_folder }));
         }
     }
@@ -136,7 +138,7 @@ fn same_categories(a: &[String], b: &[String]) -> bool {
 pub(super) fn has_unsent(mb: &Mailbox, account: Id, m: &Message) -> bool {
     let Some(server) = m.server.as_ref().filter(|server| !server.id.is_empty()) else { return false };
     update_of(m, server, Timestamp::default(), Timestamp::default()).is_some()
-        || destination(mb, account, m.folder).is_some_and(|(to, _)| to != server.folder)
+        || (server.refused_move != Some(m.folder) && destination(mb, account, m.folder).is_some_and(|(to, _)| to != server.folder))
 }
 
 fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timestamp) -> Option<MessageChange> {
@@ -370,6 +372,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             match &done.outcome {
                 MessageOutcome::Done { folder, id: now, .. } => {
                     server.folder = if folder.is_empty() { to.clone() } else { folder.clone() };
+                    server.refused_move = None;
                     // An Exchange server gives a moved message an id of its own in its new folder
                     // (a Microsoft account's ids stay: it says none).
                     if !now.is_empty() {
@@ -391,10 +394,20 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 MessageOutcome::Refused { .. } => {
                     let was = server.folder.clone();
                     let subject = m.subject.clone();
-                    if let Some(back) = mb.folder_by_server(account, &was)
-                        && let Ok(m) = mb.message_mut(*message)
-                    {
-                        m.folder = back;
+                    // Back where the server has it. With nowhere here to go back to (a folder of
+                    // the online archive's, one not listed yet), it stays where it was put, and the
+                    // move isn't asked again while it lies there: said once, not at every run (#1928).
+                    let refused_in = to_folder.or_else(|| mb.folder_by_server(account, to));
+                    let back = mb.folder_by_server(account, &was);
+                    if let Ok(m) = mb.message_mut(*message) {
+                        match back {
+                            Some(back) => m.folder = back,
+                            None => {
+                                if let Some(server) = m.server.as_mut() {
+                                    server.refused_move = refused_in;
+                                }
+                            }
+                        }
                     }
                     if let Some(why) = why {
                         refusals.note(Kind::Move, why, &subject, to_name);
@@ -424,7 +437,8 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                                 importance: m.importance,
                                 ..Default::default()
                             });
-                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, ..base });
+                            // (A refusal was the source's move's, not the copy's: #1928 review.)
+                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, ..base });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
                         _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),

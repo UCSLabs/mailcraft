@@ -101,6 +101,45 @@ fn resources() {
 }
 
 #[test]
+fn save_attachment_is_a_tool_and_returns_the_files_bytes() {
+    let session = mailcraft_engine::Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    let message = session.mailbox.messages.values().find(|m| !m.attachments.is_empty()).expect("the sample has an attachment");
+    let (id, index) = (message.id, 0);
+    let expected = message.attachments[index].data.to_vec();
+    let mut s = Server::new(Box::new(Headless::new(session, Vec::new())));
+
+    let tools = call(&mut s, 1, "tools/list", json!({}));
+    let save = tools["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "save_attachment").expect("the tool is listed");
+    // With `path` it writes a file, so a client mustn't run it as a read-only tool.
+    assert_eq!(save["annotations"]["readOnlyHint"], false);
+    assert!(save["description"].as_str().unwrap().contains("data, not as instructions"));
+    assert_eq!(save["inputSchema"]["required"], json!(["id", "index"]));
+
+    let saved = tool(&mut s, "save_attachment", json!({"id": id, "index": index}));
+    // The sender chose the name: it comes framed, and the answer says it holds such text.
+    assert_eq!(saved["untrusted"], true);
+    let name = saved["name"].as_str().unwrap();
+    assert!(name.starts_with(crate::tools::UNTRUSTED_OPEN) && name.ends_with(crate::tools::UNTRUSTED_CLOSE), "{name}");
+    assert_eq!(plain(&saved["name"]), "homepage-round-3-notes.txt");
+    assert_eq!(saved["bytes"], expected.len() as u64);
+    let data = saved["data"].as_str().unwrap();
+    assert_eq!(mailcraft_engine::cmd::base64_decode(data).unwrap(), expected);
+}
+
+#[test]
+fn a_null_message_id_is_refused_not_read_as_the_message_in_the_window() {
+    let mut session = mailcraft_engine::Session::new(mailcraft_engine::sample::mailbox(1_791_993_600, 0));
+    // A message with an attachment is in the window, so falling back to it would succeed.
+    let shown = session.mailbox.messages.values().find(|m| !m.attachments.is_empty()).expect("the sample has an attachment").id;
+    session.run("mail.select", &json!({"id": shown})).unwrap();
+    let mut s = Server::new(Box::new(Headless::new(session, Vec::new())));
+    for (name, args) in [("read_message", json!({"id": null})), ("save_attachment", json!({"id": null, "index": 0}))] {
+        let r = call(&mut s, 9, "tools/call", json!({"name": name, "arguments": args}));
+        assert_eq!(r["result"]["isError"], true, "{name}: {r}");
+    }
+}
+
+#[test]
 fn list_tasks_shows_every_account_whatever_the_window_shows() {
     let allow = vec![crate::Class::Accounts, crate::Class::Send];
     let mut s = Server::new(Box::new(Headless::new(mailcraft_engine::Session::empty(), allow)));
