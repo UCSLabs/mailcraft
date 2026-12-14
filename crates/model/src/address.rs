@@ -22,6 +22,38 @@ pub struct Address {
     pub email: String,
 }
 
+/// How many characters of an address [`shown_address`] reads, as a name's cleaning reads no more
+/// ([`mailcraft_names::shown`]): a message may hold an address of any length.
+const ADDRESS_READ: usize = 65_536;
+
+/// An address in a name's place (#454): one line, without control characters or the characters
+/// Unicode marks as showing nothing, trimmed, and at most `max` characters, the last of them an
+/// ellipsis when it was longer. Its spaces stay as they are, unlike a name's: inside quotes they
+/// are part of the address (`"a  b"@example.org` is another mailbox than `"a b"@example.org`).
+fn shown_address(email: &str, max: usize) -> String {
+    let kept: String = email
+        .chars()
+        .take(ADDRESS_READ)
+        .map(|c| if c.is_whitespace() { ' ' } else { c })
+        .filter(|&c| !c.is_control() && !mailcraft_names::is_format(c) && !mailcraft_names::is_ignorable(c))
+        .collect();
+    let kept = kept.trim();
+    // An address of nothing that shows, as a name's cleaning judges it (a braille blank, variation
+    // selectors alone), is none.
+    if mailcraft_names::incoming(kept, ADDRESS_READ).is_none() {
+        return String::new();
+    }
+    if kept.chars().nth(max).is_none() {
+        return kept.to_string();
+    }
+    if max == 0 {
+        return String::new();
+    }
+    let mut out: String = kept.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
 impl Address {
     pub fn new(name: impl Into<String>, email: impl Into<String>) -> Address {
         Address { name: name.into().trim().to_string(), email: email.into().trim().to_string() }
@@ -88,14 +120,12 @@ impl Address {
     }
 
     /// [`Address::display`] as a name is shown (#454): the name cleaned and cut to at most `max`
-    /// characters ([`mailcraft_names::shown`]), or the address, so cleaned, when the name shows
-    /// nothing. Empty when neither shows anything.
+    /// characters ([`mailcraft_names::shown`]), or, when the name shows nothing, the address
+    /// without what shows nothing but with its spaces as they are ([`shown_address`]). Empty when
+    /// neither shows anything.
     pub fn shown_name(&self, max: usize) -> String {
-        [self.name.as_str(), self.email.as_str()]
-            .into_iter()
-            .map(|text| mailcraft_names::shown(text, max))
-            .find(|text| !text.is_empty())
-            .unwrap_or_default()
+        let name = mailcraft_names::shown(&self.name, max);
+        if name.is_empty() { shown_address(&self.email, max) } else { name }
     }
 
     /// `Name <a@b>` (the name quoted when it needs it), or just the address.

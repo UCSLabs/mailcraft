@@ -34,6 +34,17 @@ fn a_name_shown_is_cleaned_and_one_that_shows_nothing_gives_way_to_the_address()
     assert_eq!(who("\u{200b}\u{202e}\u{3164} ", "billing@pay.example").shown_name(200), "billing@pay.example");
     assert_eq!(who("", "billing@pay.example").shown_name(200), "billing@pay.example");
     assert_eq!(who("\u{200b}", "\u{202e}").shown_name(200), "");
+    // The address keeps its spaces, which inside quotes are part of it; what shows nothing goes,
+    // and a line break or a tab is a space.
+    assert_eq!(who("", "\"a  b\"@example.org").shown_name(254), "\"a  b\"@example.org");
+    assert_eq!(who("\u{200b}", " \"a\u{202e}\t b\"@exa\u{200b}mple.org\n").shown_name(254), "\"a  b\"@example.org");
+    assert_eq!(who("", "\u{200b} \u{3164}\n").shown_name(200), "");
+    assert_eq!(who("", "\u{2800}\u{fe0f} \u{fe0f}").shown_name(200), "");
+    // An address whose first letter is written with an accent after it is all there.
+    assert_eq!(who("", "e\u{301}lise@example.org").shown_name(254), "e\u{301}lise@example.org");
+    assert_eq!(who("", "\u{1f1e9}\u{1f1ea}@example.org").shown_name(254), "\u{1f1e9}\u{1f1ea}@example.org");
+    assert_eq!(who("", "billing@pay.example").shown_name(5), "bill…");
+    assert_eq!(who("", "billing@pay.example").shown_name(0), "");
 }
 
 /// A person beside an address, as names are shown (#454): the name one line, without what shows

@@ -98,6 +98,14 @@ fn a_rule_a_contact_and_a_to_do_made_from_a_message_name_the_sender_as_names_are
     let long = s.mailbox.add_message(m).unwrap();
     s.run("tasks.fromMessage", &json!({"id": long})).unwrap();
     assert!(s.mailbox.tasks.values().any(|t| t.notes.starts_with(&format!("From {address}: "))));
+
+    // And with its spaces as they are: inside quotes they are part of it.
+    let mut m = s.mailbox.message(id).unwrap().clone();
+    m.id = 0;
+    m.from = who("", "\"a  b\"@example.org");
+    let spaced = s.mailbox.add_message(m).unwrap();
+    s.run("tasks.fromMessage", &json!({"id": spaced})).unwrap();
+    assert!(s.mailbox.tasks.values().any(|t| t.notes.starts_with("From \"a  b\"@example.org: ")));
 }
 
 #[test]
