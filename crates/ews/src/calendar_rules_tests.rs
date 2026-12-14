@@ -21,11 +21,25 @@ pub(super) struct Script {
     asked: Mutex<Vec<String>>,
     /// Whether each request may be sent again after a lost connection.
     repeatable: Mutex<Vec<bool>>,
+    /// From this many requests left to be scripted on, answer busy instead (#1365 review).
+    busy_from: Mutex<usize>,
 }
 
 impl Script {
     pub(super) fn new(answers: &[String]) -> Self {
-        Self { answers: Mutex::new(answers.iter().cloned().collect()), asked: Mutex::new(Vec::new()), repeatable: Mutex::new(Vec::new()) }
+        Self {
+            answers: Mutex::new(answers.iter().cloned().collect()),
+            asked: Mutex::new(Vec::new()),
+            repeatable: Mutex::new(Vec::new()),
+            busy_from: Mutex::new(usize::MAX),
+        }
+    }
+
+    /// Answer every request after the first `n` scripted ones with a busy one-second
+    /// Retry-After, as a server working its queue down does.
+    pub(super) fn busy_from(self, n: usize) -> Self {
+        *self.busy_from.lock().unwrap() = n;
+        self
     }
 
     pub(super) fn asked(&self) -> Vec<String> {
@@ -37,6 +51,14 @@ impl crate::http::HttpExchange for Script {
     fn exchange(&self, request: &crate::http::HttpRequest) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
         self.asked.lock().unwrap().push(String::from_utf8_lossy(request.body()).into_owned());
         self.repeatable.lock().unwrap().push(request.is_repeatable());
+        let mut left = self.busy_from.lock().unwrap();
+        if *left != usize::MAX {
+            if *left == 0 {
+                return ready(Ok(crate::http::HttpResponse::new(429, Vec::new()).with_field("Retry-After", "1")));
+            }
+            *left = left.saturating_sub(1);
+        }
+        drop(left);
         let body = self.answers.lock().unwrap().pop_front().unwrap_or_else(|| response("Nothing", ""));
         ready(Ok(crate::http::HttpResponse::new(200, body.into_bytes())))
     }
@@ -2273,7 +2295,144 @@ fn a_fell_retry_still_carries_the_gone_it_heard() {
     let gone: Vec<&str> = out.events[0].gone.iter().map(String::as_str).collect();
     assert!(gone.contains(&"s"), "the cut read's confirmation stands — the retry confirmed it again: {gone:?}");
     assert!(gone.contains(&"m"), "a by-name disowning the cut read never heard of travels with the fell retry: {gone:?}");
-    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a", "s"], "the fell retry changes no copies");
+    // (The held copy of a confirmed id goes with the confirmation: the merge rebuilds a shape
+    // from the retained body and ignores the deletion for it, so leaving it would keep the
+    // cached series alive through the very download that says it's gone (#1365 review).)
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the copy of the confirmed id leaves, the other stands"
+    );
+}
+
+/// The first download held a recurring master and one of its days; the fell retry's probe
+/// confirmed the master gone by name. The master leaves the retained download with the day that
+/// refers to it — the merge would rebuild its shape from the copy and ignore the deletion — and
+/// only the bodies that actually leave hand their places back to the run's room; the failed
+/// trial's charges stay uncommitted (#1365 review).
+#[test]
+fn a_fell_retry_takes_the_confirmed_master_and_its_days_out_of_the_retained_download() {
+    let denied_view = response(
+        "FindItem",
+        r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+    );
+    let server = Script::new(&[view(""), whole(&[None]), denied_view]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let master = mailcraft_model::remote::RemoteEvent {
+        id: "s".to_owned(),
+        uid: "uid-s".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::SeriesMaster,
+        ..Default::default()
+    };
+    let day = mailcraft_model::remote::RemoteEvent {
+        id: "s-1".to_owned(),
+        uid: "uid-s".to_owned(),
+        series: "s".to_owned(),
+        kind: mailcraft_model::remote::RemoteEventKind::Occurrence,
+        ..Default::default()
+    };
+    let other = mailcraft_model::remote::RemoteEvent { id: "a".to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![master, day, other], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (A room with nothing left: only the bodies actually leaving can hand a place back.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the confirmed master and its day leave the retained download; the unrelated copy stands"
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmation travels: {:?}", out.events[0].gone);
+    assert!(!room.spent(), "the leaving bodies handed their places back to the run's room");
+}
+
+/// A fell retry with no first-pass download: the view's page ran out of read slots before its
+/// last row, and the row behind the stop named the very id the probe had just confirmed gone.
+/// The page keeps being walked against the ids this read came to settle — the later sighting
+/// contradicts the confirmation, and no deletion goes out with the busy stop; no item body is
+/// queued from the stop on (#1365 review).
+#[test]
+fn a_busy_stop_after_the_view_ran_out_of_slots_sends_no_deletion_the_page_contradicted() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (One row more than the queue may take before the gone id: the slot check stops the walk
+    // there, so only a walk that keeps checking the page ever reaches "a".)
+    let mut listed_items = String::new();
+    for i in 0..=mailcraft_model::remote::MAX_EVENTS {
+        listed_items.push_str(&named(&format!("x-{i}")));
+    }
+    listed_items.push_str(&named("a"));
+    let server = Script::new(&[view(""), whole(&[None]), view(&listed_items)]).busy_from(3);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(1 << 14, 1 << 24);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let read = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(read, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Busy(_))))), "the busy answer past the retries stops the run");
+    assert!(
+        out.events.iter().all(|made| !made.gone.iter().any(|said| said == "a")),
+        "the page sighted the id itself: no deletion goes out: {:?}",
+        out.events.iter().map(|made| &made.gone).collect::<Vec<_>>()
+    );
+}
+
+/// The probe listed the cached series as a single and its by-name read then answered "no such
+/// item". The probe's own listing is no newer word on the id — it came before the read that
+/// settled it — so an empty view leaves the confirmation standing. Only a view sighting vetoes
+/// it, and only until a view read confirms the id gone again (#1365 review).
+#[test]
+fn the_probes_own_listing_does_not_veto_the_confirmation_it_settled() {
+    let single = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let server = Script::new(&[view(single), whole(&[None]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let known = ["s".to_owned()];
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &[],
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut crate::directory_run::EventsRoom::new(),
+    )) else {
+        panic!("not read")
+    };
+    assert_eq!(read.gone, ["s"], "the listing came before the by-name \"no such item\": the confirmation stands");
+    assert!(read.sighted.iter().any(|said| said == "s"), "the listing stands as a sighting for the carries that settle elsewhere");
 }
 
 /// The cut read confirmed a series gone; the retry finds it again — the server answers it, but

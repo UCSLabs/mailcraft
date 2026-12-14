@@ -1784,3 +1784,68 @@ fn a_queued_write_of_a_stale_mirror_under_zero_goes_before_it_is_renumbered() {
     assert!(mb.event_changes.is_empty(), "its queued deletion went with it rather than wait under a number no calendar has");
     assert!(mb.event(own).is_some(), "and the mailbox's own appointment under 0 stands");
 }
+
+/// Two stale mirrors shared one damaged calendar number: this pass empties their cached events
+/// and remaps neither mirror to the other's name. A queued write whose saved copy names that
+/// number would then wait under a number no calendar holds — the send-time rights check finds
+/// nothing there and lets it through to the server — so it goes with the events, checks
+/// included. An ordinary calendar's edit of the same account waits as it stood (#1365 review).
+#[test]
+fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events() {
+    use crate::remote::{EventChange, EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (No pick on the account: both mirrors are stale, and both stand under the damaged
+    // number — no later pass can tell whose a copy under it was.)
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: ALSO_OUT_OF_RANGE, title: "Holiday".into(), ..Default::default() }));
+    let base = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    // (A deletion confirmation with no event left: its saved copy is the only reference.)
+    let checked = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, id: "e-11".into(), ..Default::default() }, ..Default::default() };
+    mb.event_checks.push(EventCheck {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 91,
+        remote: "e-11".into(),
+        base: Some(Box::new(checked)),
+        ..Default::default()
+    });
+    // (An ordinary calendar's edit of the same account: nobody's mirror, it waits as it stood.)
+    mb.calendars.push(Calendar { id: 47, name: "Calendar".into(), ..Default::default() });
+    let kept =
+        mb.add_event(Event { calendar: 47, origin: Origin { account: 7, id: "e-3".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let kept_base = Event { calendar: 47, origin: Origin { account: 7, id: "e-3".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Update,
+        event: kept,
+        remote: "e-3".into(),
+        base: Some(Box::new(kept_base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.events.values().all(|e| e.calendar != ALSO_OUT_OF_RANGE), "the cached events under the shared damaged number went");
+    assert!(
+        mb.event_changes.iter().all(|c| c.event != 90),
+        "the queued write naming the shared number goes with them: {:?}",
+        mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
+    );
+    assert!(mb.event_checks.is_empty(), "and the confirmation whose only reference is its saved copy goes too");
+    assert!(mb.event_changes.iter().any(|c| c.event == kept), "the ordinary calendar's edit stays queued");
+}

@@ -2711,6 +2711,135 @@ fn an_ordinary_descriptor_of_a_cached_mirror_s_id_evicts_the_mirror() {
     );
 }
 
+/// A saved deletion the read-only mirror held back: when an ordinary descriptor evicts the
+/// mirror, the deletion whose saved copy names it goes too where no surviving row shares its
+/// number — with no calendar left for the rights check to resolve, a whole directory upload
+/// could send it. A deletion naming an ordinary calendar, or nothing, waits on (#1365 review).
+#[test]
+fn evicting_a_mirror_drops_the_deletions_whose_saved_copies_name_it() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mirror = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team / Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        visible: true,
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let work = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: work,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The mirror's saved deletion: no live event, its saved copy names the mirror.)
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "old-9".into(),
+        base: Some(Box::new(Event { calendar: mirror, origin: Origin { account, id: "old-9".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    // (An ordinary calendar's deletion: its saved copy names no mirror, it waits.)
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "w-2".into(),
+        base: Some(Box::new(Event { calendar: work, origin: Origin { account, id: "w-2".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    // (A deletion with no saved copy: names nothing, stays.)
+    s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Delete, event: 91, ..Default::default() });
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "pf-holidays".into(), name: "Holidays (shared)".into(), ..Default::default() },
+                // (Listed too: the sweep of calendars the server left out, and the tidying that
+                // follows it, are no part of this — only the eviction's own filter is.)
+                RemoteCalendar { id: "work".into(), name: "Work".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let queued: Vec<u64> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
+    assert!(!queued.contains(&90), "the deletion whose saved copy named the evicted mirror went with it: {queued:?}");
+    assert!(queued.contains(&92) && queued.contains(&91), "the ordinary and the nameless deletions wait on: {queued:?}");
+}
+
+/// Closing the pick forgets the mirror with its cache: the queued deletions whose saved copies
+/// name it go with it — the send-time rights check finds no calendar there any more, and a
+/// whole upload would send them — while a deletion naming an ordinary calendar, or nothing,
+/// stays (#1365 review).
+#[test]
+fn closing_a_pick_drops_the_deletions_whose_saved_copies_name_the_mirror() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mirror = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team / Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        visible: true,
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let work = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: work,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: Origin { account, id: "work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "old-9".into(),
+        base: Some(Box::new(Event { calendar: mirror, origin: Origin { account, id: "old-9".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "w-2".into(),
+        base: Some(Box::new(Event { calendar: work, origin: Origin { account, id: "w-2".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Delete, event: 91, ..Default::default() });
+    super::forget(&mut s.mailbox, account, "pf-holidays").unwrap();
+    assert!(s.mailbox.calendar(mirror).is_none(), "the mirror went");
+    let queued: Vec<u64> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
+    assert!(!queued.contains(&90), "the deletion whose saved copy named the forgotten mirror went with it: {queued:?}");
+    assert!(queued.contains(&92) && queued.contains(&91), "the ordinary and the nameless deletions wait on: {queued:?}");
+}
+
 /// A complete list of the account's own calendars says nothing about the public folders: it may
 /// not remove a mirror — least of all one an Undo restored while the run was on its way, whose
 /// request was made before the pick existed. Mirrors leave by closing the pick (#1365 review).

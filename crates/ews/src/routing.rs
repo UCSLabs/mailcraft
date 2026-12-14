@@ -144,7 +144,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// other request's: the FindFolder that follows would meet the same server, and a Retry-After
     /// worth a second is no price for the routing the run then asks with. The waits of all the
     /// run's route discovery share [`ROUTE_RETRY_BUDGET_MS`]; a wait that would pass it isn't
-    /// taken and the run falls back right there (#1365 review).
+    /// taken, and no request follows on that server's heels either: the run stops busy
+    /// (#1365 review).
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
         let Ok(request) = request else { return Ok(None) };
         let mut tries = 0u32;
@@ -163,10 +164,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (Every busy answer is waited out before the run asks again or falls back —
                 // the last one of the retries included, so no request follows on the server's
                 // heels. The waits of all route discovery share one budget: a wait that would
-                // pass it is passed over, and the run falls back right there (#1365 review).)
+                // pass it isn't taken, and the run stops busy rather than send the fallback
+                // request into the backoff the server just asked for (#1365 review).)
                 let ms = retry_after_ms(answer.retry_after());
                 if self.route_retry_spent.saturating_add(ms) > ROUTE_RETRY_BUDGET_MS {
-                    break;
+                    return Err(Asked::Stop(Stop::Busy(ms.div_ceil(1000).max(1))));
                 }
                 if !(self.wait)(ms) {
                     return Err(Asked::Stop(Stop::Cancelled));

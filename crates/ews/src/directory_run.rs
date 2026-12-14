@@ -913,6 +913,34 @@ impl<E: HttpExchange> Run<'_, E> {
                                     old.gone.push(said.clone());
                                 }
                             }
+                            // (The confirmation speaks about the copy the cut read kept too: a
+                            // master still in the retained download rebuilds its shape in the
+                            // merge, and the deletion is ignored for that shape — the cached
+                            // series would stand though the retry confirmed it gone. The master
+                            // goes, and with it the days that refer to it; only the bodies that
+                            // actually leave the retained download give their place back, and
+                            // the failed trial's charges stay uncommitted (#1365 review).)
+                            let masters: Vec<String> = old
+                                .events
+                                .iter()
+                                .filter(|held| {
+                                    heard_gone.contains(held.id.as_str()) && held.kind == RemoteEventKind::SeriesMaster && !held.uid.is_empty()
+                                })
+                                .map(|held| held.uid.clone())
+                                .collect();
+                            let mut leaving: Vec<RemoteEvent> = Vec::new();
+                            old.events.retain(|held| {
+                                let goes = heard_gone.contains(held.id.as_str())
+                                    || (matches!(held.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception)
+                                        && (heard_gone.contains(held.series.as_str()) || masters.contains(&held.uid)));
+                                if goes {
+                                    leaving.push(held.clone());
+                                }
+                                !goes
+                            });
+                            if !leaving.is_empty() {
+                                room.give_back(&leaving);
+                            }
                         }
                         // (The confirmation stands on its own without a first-pass download too:
                         // the pass that ran out of its share may have queued this calendar before
@@ -1611,6 +1639,15 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The reused copies by id: a repeat naming the same version scans the whole list on
         // every overlapping page otherwise (#1270 review).)
         let mut reused_at: std::collections::HashMap<String, usize> = reused.iter().enumerate().map(|(at, event)| (event.id.clone(), at)).collect();
+        // (The candidate ids the view itself named, kept apart from the probe's sightings: the
+        // probe's listing came before the by-name reads that settle those ids, so only a
+        // sighting from here on can say an earlier confirmation isn't the newest word
+        // (#1365 review).)
+        let mut view_sighted: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (The room ran out mid-page: the rows still in hand are walked against the ids this
+        // read came to settle — a confirmation the page contradicts further down is no
+        // deletion to send — but no more item bodies are queued (#1365 review).)
+        let mut no_room = false;
         'pages: for _ in 0..MAX_PAGES {
             let Some((start, end)) = windows.pop() else { break };
             let find = directory::FindItems::new(folder.id.as_str(), 0, directory::MAX_PAGE).view(start, end);
@@ -1629,6 +1666,19 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             for item in page.items {
+                // (The page keeps being walked after the room gave out, for the ids this read
+                // came to settle only: their sighting and the standing of a confirmation are
+                // what the server says here, and nothing more is queued (#1365 review).)
+                if no_room {
+                    if candidates.contains(item.id.as_str()) {
+                        view_sighted.insert(item.id.clone());
+                        if sighted.len() < candidates.len() && sighted.insert(item.id.clone()) {
+                            sightings.push(item.id.clone());
+                        }
+                    }
+                    confirmed.retain(|gone| *gone != item.id);
+                    continue;
+                }
                 // (A window later in the walk that names an item already walked: only a matching,
                 // nonempty version says the copy read a moment ago still stands. A newer key or a
                 // missing one says it may be stale — the reused copy gives its room back and the
@@ -1653,9 +1703,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     continue;
                 }
                 // (A view that names an id this read is here to settle is a sighting too, of
-                // whatever it shows it as (#1365 review).)
-                if sighted.len() < candidates.len() && candidates.contains(item.id.as_str()) && sighted.insert(item.id.clone()) {
-                    sightings.push(item.id.clone());
+                // whatever it shows it as — and a view sighting on its own, whether or not the
+                // probe's listing saw the id before the by-name reads (#1365 review).)
+                if candidates.contains(item.id.as_str()) {
+                    view_sighted.insert(item.id.clone());
+                    if sighted.len() < candidates.len() && sighted.insert(item.id.clone()) {
+                        sightings.push(item.id.clone());
+                    }
                 }
                 // (A view naming the id comes after any by-name "no such item" of the same
                 // read - the two readings conflict and the later stands, as it does on the
@@ -1665,9 +1719,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 // it twice (#1365 review).)
                 confirmed.retain(|gone| *gone != item.id);
                 if listed.len().saturating_add(reused.len()) >= left {
-                    // (No more is taken: the rest of the stretch isn't read, and isn't whole.)
+                    // (No more is taken: the rest of the stretch isn't read, and isn't whole.
+                    // The rows this page already returned are still walked — an id this read
+                    // came to settle that the page names further down is contradicted by that
+                    // sighting and must not go out as a deletion — but no item body is queued
+                    // from here on (#1365 review).)
                     download.complete = false;
-                    break 'pages;
+                    no_room = true;
+                    continue;
                 }
                 // (Only by a version: without one, there is no telling that it is still as it
                 // was a moment ago, so it is read again.)
@@ -1680,6 +1739,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                     None => listed.push(item.id),
                 }
+            }
+            if no_room {
+                break 'pages;
             }
         }
         download.complete &= windows.is_empty();
@@ -1871,13 +1933,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // confirmation and the removal stands — or says nothing usable about it: a failed
             // read, or one the room or a failed request couldn't finish. That silence is no
             // newer word than the disowning was, while the listing says the server still shows
-            // the id: the removal waits for a read that speaks for it. The sightings count here
-            // too, not only the ids that reached the read queue: the view may name an id and
-            // stop before taking it — the item limit or the room gave no slot — and the server
-            // showed the id just the same (#1365 review).)
+            // the id: the removal waits for a read that speaks for it. Only the view's own
+            // sightings count here, and not only the ids that reached the read queue: the view
+            // may name an id and stop before taking it — the item limit or the room gave no
+            // slot — and the server showed the id just the same. The probe's listing doesn't:
+            // it came before the by-name reads that answered "no such item", so it can't be
+            // the newer word on them (#1365 review).)
             let denied: std::collections::HashSet<&str> = view_gone.iter().map(String::as_str).collect();
-            let shown: std::collections::HashSet<&str> =
-                listed.iter().map(String::as_str).chain(download.sighted.iter().map(String::as_str)).collect();
+            let shown: std::collections::HashSet<&str> = listed.iter().map(String::as_str).chain(view_sighted.iter().map(String::as_str)).collect();
             let disowned: std::collections::HashSet<&str> = named_gone.iter().map(String::as_str).collect();
             download.gone.retain(|id| {
                 !held.contains(id.as_str()) && !(disowned.contains(id.as_str()) && shown.contains(id.as_str()) && !denied.contains(id.as_str()))

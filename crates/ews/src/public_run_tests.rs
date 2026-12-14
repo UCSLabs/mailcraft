@@ -2314,7 +2314,26 @@ fn a_book_whose_pages_overflow_the_raw_id_memory_stands_incomplete() {
     let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-raw")).expect("the overflowing book is told");
     assert!(!book.complete, "a listing past the raw-id budget is no evidence of what the book holds");
     assert!(book.contacts.is_empty(), "the book lists only groups: nothing to bring down");
+    // (Twenty thousand rows a page: the eighth page crosses the 150 000-id budget, so the walk
+    // stops there and never asks for a ninth — without the budget it would page on to the
+    // page cap and only then look incomplete (#1365 review).)
+    let pages = server.sent.lock().unwrap().iter().filter(|(_, body, ..)| body.contains("<m:FindItem") && body.contains("Id=\"pf-raw\"")).count();
+    assert_eq!(pages, 8, "the budget, not the page cap, stopped the walk");
     nothing_written(&server);
+}
+
+#[test]
+fn the_raw_id_set_never_grows_past_its_budget() {
+    // (The walk checks the budget before every new id, not only after a whole page: a page
+    // can carry more rows than the set still has room for (#1365 review).)
+    let mut seen = std::collections::HashSet::new();
+    for n in 0..crate::public_run::MAX_RAW_IDS {
+        assert_eq!(crate::public_run::remember_raw(&mut seen, &format!("x-{n}")), Some(true));
+    }
+    assert_eq!(seen.len(), crate::public_run::MAX_RAW_IDS, "the full set stands at its budget");
+    assert_eq!(crate::public_run::remember_raw(&mut seen, "x-0"), Some(false), "a repeat is a shift, not an overflow");
+    assert_eq!(crate::public_run::remember_raw(&mut seen, "one-too-many"), None, "a new id past the budget stops the walk");
+    assert_eq!(seen.len(), crate::public_run::MAX_RAW_IDS, "the refusal added nothing: the set never grows past its budget");
 }
 
 #[test]
@@ -3706,36 +3725,48 @@ fn an_autodiscover_that_stays_busy_leads_to_an_unrouted_walk_of_limited_asks() {
 }
 
 /// Routing is optional, so its waits share one budget across the run's lookups. A wait that
-/// would pass it isn't taken: the run falls back where it stands instead of asking again, so a
-/// server that keeps pushing the time back never holds the whole run (#1365 review).
+/// would pass it isn't taken, and no request follows on that server's heels either: the run
+/// stops busy, so a server that keeps pushing the time back never holds the whole run and never
+/// meets a fresh fallback request inside the backoff it just asked for (#1365 review).
 #[test]
 fn a_wait_that_would_pass_the_route_budget_ends_the_asking_there() {
     // (Fifty seconds an answer: the first wait fits the sixty-second budget, the second would
-    // pass it — so two asks, one wait, and the unrouted fallback.)
+    // pass it — so two asks, one wait, and the run stops busy.)
     let server = PublicServer { routing: true, autodiscover_busy: 99, autodiscover_retry_after: "50", ..PublicServer::new() };
     let mut request = request();
     request.browse_public = true;
     let (result, waits) = run_counting_waits(&server, &request);
-    assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    assert!(result.public_listing.is_none(), "the walk stops with the ask whose wait passed the budget");
+    assert_eq!(result.busy_for, Some(50), "the backoff the server asked for is kept");
     assert_eq!(waits, vec![50_000], "only the wait that fits the shared budget is taken");
     let sent = server.sent.lock().unwrap().clone();
     let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
     assert_eq!(settings, 2, "the ask whose wait passed the budget is the last one: {settings}");
+    assert!(
+        !sent.iter().any(|(_, body, ..)| body.contains("publicfoldersroot")),
+        "the tree the run was about to browse is not browsed into the backoff"
+    );
     nothing_written(&server);
 }
 
-/// A Retry-After that alone is more than the whole budget asks nothing of the run: it falls back
-/// to the unrouted walk without waiting a moment.
+/// A Retry-After that alone is more than the whole budget asks nothing of the run: no wait is
+/// taken and the run stops busy at once — the fallback walk would send a fresh request into the
+/// very backoff the server asked for.
 #[test]
-fn a_wait_bigger_than_the_whole_route_budget_is_passed_over() {
+fn a_wait_bigger_than_the_whole_route_budget_stops_the_run_busy() {
     let server = PublicServer { routing: true, autodiscover_busy: 99, autodiscover_retry_after: "120", ..PublicServer::new() };
     let mut request = request();
     request.browse_public = true;
     let (result, waits) = run_counting_waits(&server, &request);
-    assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    assert!(result.public_listing.is_none(), "the walk stops with the first busy answer");
+    assert_eq!(result.busy_for, Some(120), "the backoff the server asked for is kept");
     assert!(waits.is_empty(), "a wait over the whole budget isn't taken at all: {waits:?}");
     let sent = server.sent.lock().unwrap().clone();
     let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
-    assert_eq!(settings, 1, "the first busy answer sends the run to the fallback: {settings}");
+    assert_eq!(settings, 1, "the first busy answer ends the asking: {settings}");
+    assert!(
+        !sent.iter().any(|(_, body, ..)| body.contains("publicfoldersroot")),
+        "the tree the run was about to browse is not browsed into the backoff"
+    );
     nothing_written(&server);
 }

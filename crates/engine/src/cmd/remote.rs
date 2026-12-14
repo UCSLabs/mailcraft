@@ -3647,6 +3647,19 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     super::contacts_remote::merge_contacts(mailbox, download)
 }
 
+/// Whether a queued event change still stands once an account's mirrors of a public folder go
+/// with their cached events: the waiting changes go with their events, deletions excepted — as
+/// the plain forgetting does, a deletion being of an event that went before, and a change
+/// naming an appointment of a surviving row can't be told from its own. A deletion whose saved
+/// copy names a doomed mirror goes too where no surviving row shares the number: the rights
+/// check can't resolve the calendar that held it back, and a whole directory upload could send
+/// it (#1365 review).
+pub(crate) fn mirror_change_stays(change: &EventChange, account: Id, mirrors: &[Id], surviving: &HashSet<Id>, gone: &HashSet<Id>) -> bool {
+    let names_mirror =
+        change.base.as_deref().is_some_and(|b| b.origin.account == account && mirrors.contains(&b.calendar) && !surviving.contains(&b.calendar));
+    !names_mirror && (change.kind == EventChangeKind::Delete || !gone.contains(&change.event))
+}
+
 /// The local zone's offset at an instant, as the session's clock has it.
 pub(crate) fn offset_of(s: &Session) -> impl Fn(Timestamp) -> i32 + use<> {
     // The zone the calendar is shown in, which is the one the mailbox's times are by.
@@ -4010,7 +4023,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 }
                 mailbox.calendars.retain(|c| !is_mirror(c));
                 let gone_events: HashSet<Id> = doomed.iter().copied().collect();
-                mailbox.event_changes.retain(|change| change.kind == EventChangeKind::Delete || !gone_events.contains(&change.event));
+                mailbox.event_changes.retain(|change| mirror_change_stays(change, account, &mirrors, &surviving, &gone_events));
             }
             if let Ok(owner) = mailbox.account_mut(account) {
                 owner.opened_public.retain(|pick| !(pick.kind == mailcraft_model::PublicFolderKind::Calendar && pick.id == remote.id));

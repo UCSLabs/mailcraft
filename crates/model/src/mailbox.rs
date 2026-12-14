@@ -6750,8 +6750,21 @@ impl Mailbox {
             *only_stale.entry(c.id).or_insert(true) &= stale;
         }
         let doomed: Vec<Id> = self.events.iter().filter(|(_, e)| only_stale.get(&e.calendar) == Some(&true)).map(|(id, _)| *id).collect();
-        for id in doomed {
-            let _ = self.remove_event(id);
+        if !doomed.is_empty() {
+            for id in &doomed {
+                let _ = self.remove_event(*id);
+            }
+            // (A queued write of one of these mirrors names its calendar by the number this
+            // repair renumbers: the base it carries then names a number that stands for
+            // nobody, the rights check finds no calendar there and lets the write through to
+            // the server. It goes with the events. A calendar that stands — ordinary or still
+            // picked — keeps its queued writes: only_stale says this number only when every
+            // calendar under it is one the repair removes (#1365 review).)
+            let stale: HashSet<Id> = only_stale.iter().filter(|(_, all)| **all).map(|(id, _)| *id).collect();
+            let gone_set: HashSet<Id> = doomed.iter().copied().collect();
+            let names_mirror = |b: &crate::calendar::Event| stale.contains(&b.calendar);
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(names_mirror) || gone_set.contains(&c.event)));
+            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(names_mirror));
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
         // computer: its cached events share that number with the mailbox's own and no calendar

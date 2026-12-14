@@ -53,7 +53,22 @@ const MAX_PAGES: usize = 200;
 /// The most raw entry ids one book's walk remembers. A page can list more rows than was asked
 /// for, and every id is kept for the shift check: past this budget the listing isn't vouched
 /// for — the book isn't whole and none of its entries is taken for gone (#1365 review).
-const MAX_RAW_IDS: usize = 150_000;
+pub(crate) const MAX_RAW_IDS: usize = 150_000;
+
+/// Remember `id` for the raw shift check: `Some(false)` when the set held it already (the
+/// listing moved), `Some(true)` when it was new, `None` when it is new and the set has no
+/// budget left — the set never grows past [`MAX_RAW_IDS`] and the walk must stop then
+/// (#1365 review).
+pub(crate) fn remember_raw(raw_seen: &mut std::collections::HashSet<String>, id: &str) -> Option<bool> {
+    if raw_seen.contains(id) {
+        return Some(false);
+    }
+    if raw_seen.len() >= MAX_RAW_IDS {
+        return None;
+    }
+    raw_seen.insert(id.to_string());
+    Some(true)
+}
 /// How many times the leftover-room rounds are run over the books the room cut short. A round
 /// that brings nothing new stops them; this only bounds the asking when a server keeps changing
 /// what it lists.
@@ -792,7 +807,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // somebody moved up, even where the contacts alone stay in order — the raw ids don't
         // miss that (#1365 review).)
         let mut raw_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for _ in 0..MAX_PAGES {
+        'pages: for _ in 0..MAX_PAGES {
             if room.spent() && !reconcile {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked
                 // for. A reconciliation walk goes on: the listing itself costs no room, and it is
@@ -817,15 +832,18 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The one repeat that isn't a shift again: the step back re-asks the entry the
                 // page before ended with, whatever it was — contact or group.)
                 let overlap = row == 0 && seam.as_deref() == Some(id.as_str());
-                junk |= !raw_seen.insert(id.clone()) && !overlap;
-            }
-            if raw_seen.len() > MAX_RAW_IDS {
-                // (Past what one walk may remember: the shift check can't go on, and a listing
-                // it can't vouch for is no evidence of what the book holds. The walk stops
-                // here; the book stands incomplete (#1365 review).)
-                junk = true;
-                stopped_early = true;
-                break;
+                match remember_raw(&mut raw_seen, id) {
+                    // (Past what one walk may remember: the shift check can't go on, and a
+                    // listing it can't vouch for is no evidence of what the book holds. The
+                    // walk stops here, mid-page; the book stands incomplete (#1365 review).)
+                    None => {
+                        junk = true;
+                        stopped_early = true;
+                        break 'pages;
+                    }
+                    Some(false) if !overlap => junk = true,
+                    Some(_) => {}
+                }
             }
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)

@@ -218,9 +218,11 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         mb.calendars.retain(|c| !is_mirror(c));
         // (The waiting changes go with their events, deletions excepted — as the plain forgetting
         // does: a deletion is of an event that went before, and a change naming an appointment of
-        // the surviving row can't be told from its own and stays.)
+        // the surviving row can't be told from its own and stays. A deletion whose saved copy
+        // names one of these mirrors goes with them where the number is unshared — with no
+        // calendar left to hold it back, a whole upload could send it (#1365 review).)
         let gone: std::collections::HashSet<Id> = doomed.iter().copied().collect();
-        mb.event_changes.retain(|change| change.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&change.event));
+        mb.event_changes.retain(|change| super::remote::mirror_change_stays(change, account, &mirrors, &surviving, &gone));
         events = doomed.len();
     }
     // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
