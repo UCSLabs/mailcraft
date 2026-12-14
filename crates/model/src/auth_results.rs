@@ -50,11 +50,14 @@ pub const MAX_AUTH_AS: usize = 16;
 pub fn forget_stamps(m: &mut Message) {
     m.remove_header(AUTH_AS);
     m.remove_header(RESULTS);
-    m.remove_header("ARC-Authentication-Results");
+    m.remove_header(ARC_RESULTS);
 }
 
 /// The header a receiving server writes its verdict in (RFC 8601).
 const RESULTS: &str = "Authentication-Results";
+/// The header a server that seals ARC (RFC 8617) writes its verdict in too, and where some
+/// providers write it alone ([`provider::arc_authserv_ids`]).
+const ARC_RESULTS: &str = "ARC-Authentication-Results";
 /// The authserv-id Exchange Online writes its own `Authentication-Results` with.
 const EXCHANGE_ONLINE_ID: &str = "mx.microsoft.com";
 /// The names, under this, of the hosts at which Exchange Online takes mail in from the internet.
@@ -198,8 +201,9 @@ fn from_own_domain(account: &Account, value: &str) -> bool {
     rest.split('.').count() >= 2 && !provider::is_public_suffix(rest) && (id == rest || id.strip_suffix(rest).is_some_and(|head| head.ends_with('.')))
 }
 
-/// Whether the topmost `Authentication-Results` header of `m` lies above the hop at which the
-/// receiving server took `m` in: the topmost `Received` that is not a hop to the mailbox store
+/// Whether the topmost `results` header of `m` (`Authentication-Results`, or a provider's
+/// `ARC-Authentication-Results`, [`arc_results`]) lies above the hop at which the receiving
+/// server took `m` in: the topmost `Received` that is not a hop to the mailbox store
 /// ([`is_delivery_hop`]), with one there below it. Every `Received` is written on top of the ones
 /// before it (RFC 5322, 3.6.7), so nothing a sender wrote lies above that hop. A server that
 /// writes its verdict below it is not believed: its verdict can't be told from a sender's. This
@@ -214,13 +218,13 @@ fn from_own_domain(account: &Account, value: &str) -> bool {
 /// version did not split ([`Message::hops_kept`]) is never believed: a version before may have
 /// put the server's own hop in the block and left a sender's on the message (one too long for
 /// its block, for one), and which it did can't be told.
-fn above_intake(m: &Message) -> bool {
+fn above_intake(m: &Message, results: &str) -> bool {
     if !m.hops_kept {
         return false;
     }
     let (mut seen, mut stores) = (false, 0usize);
     for (name, value) in m.headers.iter().take(MAX_HEADERS_READ) {
-        if name.eq_ignore_ascii_case(RESULTS) {
+        if name.eq_ignore_ascii_case(results) {
             seen = true;
         } else if name.eq_ignore_ascii_case("Received") {
             if is_exchange_online_edge(value) {
@@ -430,10 +434,38 @@ fn own_results<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool)
     if on_exchange_online(account) {
         return exchange_online_results(m, for_failure);
     }
+    let arc_ids = incoming_host(account).map(|host| provider::arc_authserv_ids(&host)).unwrap_or_default();
+    if !arc_ids.is_empty() {
+        return arc_results(m, arc_ids, for_failure);
+    }
     let results: Vec<&str> = m.header_values(RESULTS).collect();
     let top = results.first()?;
-    let own = from_stamping_provider(account, top) || (from_own_domain(account, top) && (for_failure || above_intake(m)));
+    let own = from_stamping_provider(account, top) || (from_own_domain(account, top) && (for_failure || above_intake(m, RESULTS)));
     own.then_some(results)
+}
+
+/// The verdict of a provider that writes it only in `ARC-Authentication-Results`
+/// ([`provider::arc_authserv_ids`], `ids`), as an `Authentication-Results` value: the topmost
+/// such header's, without its instance tag ([`arc_payload`]), when it carries one of `ids` and,
+/// for a verdict that vouches (`for_failure` false), lies above the hop at which the server took
+/// `m` in ([`above_intake`]). A sender can write one with the provider's id too, but only below
+/// that hop; a failure is read without it, as in [`own_results`]. No `Authentication-Results` is
+/// read for such a provider: it writes none, so one on its mail is a sender's.
+fn arc_results<'a>(m: &'a Message, ids: &[&str], for_failure: bool) -> Option<Vec<&'a str>> {
+    let payload = arc_payload(m.header_values(ARC_RESULTS).next()?)?;
+    let id = authserv_id(payload)?;
+    (ids.contains(&id.as_str()) && (for_failure || above_intake(m, ARC_RESULTS))).then(|| vec![payload])
+}
+
+/// What follows the instance tag of an `ARC-Authentication-Results` value (`i=2; mx.example.org;
+/// dmarc=pass …`, RFC 8617, 4.1.1): the `Authentication-Results` payload. `None` when the value
+/// starts with anything but `i=` and a number.
+fn arc_payload(value: &str) -> Option<&str> {
+    let (tag, payload) = value.split_once(';')?;
+    let (key, instance) = tag.trim().split_once('=')?;
+    let instance = instance.trim();
+    (key.trim().eq_ignore_ascii_case("i") && !instance.is_empty() && instance.len() <= 2 && instance.chars().all(|c| c.is_ascii_digit()))
+        .then_some(payload)
 }
 
 /// The clauses of every `Authentication-Results` header of `m` the server wrote ([`own_block`]).
@@ -541,9 +573,16 @@ pub(crate) fn verdicts_its_id_names(id: &str, value: &str) -> bool {
 }
 
 /// The value of the property `key` (`header.from`, `smtp.mailfrom`) in a clause's words, with any
-/// quotes taken off.
+/// quotes taken off ([`bare`]).
 fn property<'a>(words: &'a [String], key: &str) -> Option<&'a str> {
-    words.iter().skip(1).find_map(|word| word.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v.trim_matches('"')))
+    words.iter().skip(1).find_map(|word| word.split_once('=').filter(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| bare(v)))
+}
+
+/// A property's value without its quotes or the angle brackets around an address, as Zoho Mail
+/// writes `header.from` (`<news@shop.example>`): its domain reads as a bare one does.
+fn bare(value: &str) -> &str {
+    let value = value.trim_matches('"');
+    value.strip_prefix('<').and_then(|inner| inner.strip_suffix('>')).unwrap_or(value)
 }
 
 /// The method and result a clause starts with (`dmarc`, `pass`), in lower case.
@@ -598,7 +637,7 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
             };
             words.iter().skip(1).any(|word| {
                 word.split_once('=').is_some_and(|(key, name)| {
-                    key.eq_ignore_ascii_case(property) && domain(name.trim_matches('"')).is_some_and(|judged| judged_for(&judged, &sender_domain))
+                    key.eq_ignore_ascii_case(property) && domain(bare(name)).is_some_and(|judged| judged_for(&judged, &sender_domain))
                 })
             })
         })
