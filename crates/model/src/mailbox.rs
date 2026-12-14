@@ -6762,9 +6762,14 @@ impl Mailbox {
             // saved deletion is exactly what a read-only mirror holds back and what is here
             // without one. A calendar that stands — ordinary or still picked — keeps its
             // queued writes: only_stale says this number only when every calendar under it
-            // is one the repair removes (#1365 review).)
+            // is one the repair removes. The account rides with the number: a saved copy
+            // naming another account's calendar under the same number is no stale mirror's
+            // write — that account's own row is simply missing here, and its deletion waits
+            // for its account to speak (#1365 review).)
             let gone_set: HashSet<Id> = doomed.iter().copied().collect();
-            let names_mirror = |b: &crate::calendar::Event| stale.contains(&b.calendar);
+            let stale_mirrors: HashSet<(Id, Id)> =
+                self.calendars.iter().filter(|c| stale.contains(&c.id)).map(|c| (c.origin.account, c.id)).collect();
+            let names_mirror = |b: &crate::calendar::Event| stale_mirrors.contains(&(b.origin.account, b.calendar));
             self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(names_mirror) || gone_set.contains(&c.event)));
             self.event_checks.retain(|c| !c.base.as_deref().is_some_and(names_mirror));
         }

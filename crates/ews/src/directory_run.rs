@@ -1593,8 +1593,15 @@ impl<E: HttpExchange> Run<'_, E> {
         // not — and the final filter reads them from here: an earlier "no such item" for the
         // same id in one read may not outvote the answer that says the server has it.)
         let mut answered_by_name: Vec<String> = Vec::new();
-        let (read, all_read, gone) =
-            self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut answered_by_name, sightings, confirmed).await?;
+        let probe = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut answered_by_name, sightings, confirmed).await;
+        // (A live answer retires the "no such item" the same read heard for that id, kept or
+        // not — and this reconciliation cannot wait for the final filter: the retry's failure
+        // path reads `confirmed` on its own, and an id this read answered alive may not go out
+        // as deleted from there (#1365 review).)
+        if !answered_by_name.is_empty() {
+            confirmed.retain(|said| !answered_by_name.iter().any(|live| live == said));
+        }
+        let (read, all_read, gone) = probe?;
         // (An id the whole read got an answer for is a sighting of the strongest kind: the
         // server has it now, in whatever shape, kept or not (#1365 review).)
         for id in sightings.iter() {

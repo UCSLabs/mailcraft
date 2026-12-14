@@ -1885,3 +1885,49 @@ fn a_queued_deletion_naming_a_number_only_stale_mirrors_shared_goes_with_no_live
     assert!(!queued.contains(&90), "the saved deletion naming the stale number went though no live event did: {queued:?}");
     assert!(queued.contains(&91), "the nameless deletion waits on: {queued:?}");
 }
+
+/// The stale mirrors belong to one account; a second account's saved deletion names the same
+/// number, and that account has no calendar row here at all. The number rides with its account:
+/// the repair drops the mirrors' own queue records and leaves the other account's deletion to
+/// wait for its account to speak (#1365 review).
+#[test]
+fn a_queued_write_of_another_account_naming_the_stale_number_waits_on() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for (name, remote) in [("Public Holidays", "pf-holidays"), ("Team days", "pf-team")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: name.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (Account 7's own saved deletion, naming its own stale mirror: goes.)
+    let mine = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 7, id: "old-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "old-9".into(),
+        base: Some(Box::new(mine)),
+        ..Default::default()
+    });
+    // (A second Exchange account with no calendar row anywhere: its saved deletion names the
+    // number for its own account, and its account holds none of the stale mirrors.)
+    mb.accounts.push(Account { id: 9, email: "bo@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let foreign = Event { calendar: ALSO_OUT_OF_RANGE, origin: Origin { account: 9, id: "b-1".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 9,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "b-1".into(),
+        base: Some(Box::new(foreign)),
+        ..Default::default()
+    });
+    mb.repair();
+    let queued: Vec<Id> = mb.event_changes.iter().map(|c| c.event).collect();
+    assert!(!queued.contains(&90), "the stale mirror's own deletion went: {queued:?}");
+    assert!(queued.contains(&92), "another account's deletion naming the same number waits on: {queued:?}");
+}
