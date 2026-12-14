@@ -862,8 +862,9 @@ fn undoing_the_open_forgets_what_a_run_brought_of_the_folder() {
 #[test]
 fn a_public_group_events_download_makes_its_calendar_read_only() {
     let (mut s, account) = session();
-    // (A download that names the public group makes its calendar on the way: the default rights
-    // would let local edits queue against a folder that never takes them (#1270 review).)
+    // (A download that names the public group only merges for a folder the owner has shown: a
+    // closed folder's answer — an in-flight read that arrives after the close — must not
+    // re-create the mirror the owner just dismissed (#1365 review).)
     let download = mailcraft_model::remote::EventsDownload {
         account,
         email: "ada@example.org".into(),
@@ -875,6 +876,15 @@ fn a_public_group_events_download_makes_its_calendar_read_only() {
         events: Vec::new(),
         ..Default::default()
     };
+    assert!(crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).is_err(), "no pick, no merge");
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-new"), "and no calendar for a folder the owner doesn't show");
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-new".into(),
+        name: "Public Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    // (Shown, it comes on the way — read-only: the default rights would let local edits queue
+    // against a folder that never takes them (#1270 review).)
     crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
     let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-new").unwrap();
     assert_eq!(calendar.rights, mailcraft_model::Rights::Read);
@@ -2255,4 +2265,261 @@ fn a_pick_left_out_of_the_full_table_names_its_waiting_calendar() {
     assert!(out.calendars.iter().all(|c| c.origin.id != "pf-q"), "the mirror waits for a later read");
     assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the cap stands");
     assert_eq!(waiting, ["pf-q"], "the waiting pick is named, not silently empty-handed");
+}
+/// The same look-alike on an account that signs in through Graph: a group of that name is a
+/// group like any other there, and its id colliding with one of the account's own calendars is
+/// nobody's mirror claim. The download is merged, not refused whole (#1365 review).
+#[test]
+fn a_group_named_like_the_public_folders_on_a_microsoft_account_merges_normally() {
+    let mut s = Session::empty();
+    let added = s.run("account.add", &json!({"email": "ben@example.org", "kind": "microsoft"})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id,
+        name: "Look-alike".into(),
+        group: "My Calendars".into(),
+        visible: true,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ben@example.org".into(),
+        calendar: "pf-holidays".into(),
+        group: "Public Folders".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-1".into(), title: "Team offsite".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    let event = s.mailbox.events.values().find(|e| e.origin.account == account && e.origin.id == "ev-1").expect("the group's appointment came in");
+    assert_eq!(event.calendar, id, "it merged into the calendar the server's id names");
+    let own = s.mailbox.calendar(id).expect("the account's own calendar stands");
+    assert_eq!(own.rights, Rights::Edit, "and stays editable: the label makes a mirror only on an account that can have one");
+}
+
+/// A picked folder the server now lists as an ordinary calendar: the mirror row must not be
+/// rewritten in place — its cached appointments outside the read window would sit on a row that
+/// no longer reads as a mirror and no longer leaves when the pick closes. The mirror goes, its
+/// cache with it, the pick with that, and the ordinary calendar is made fresh (#1365 review).
+#[test]
+fn an_ordinary_descriptor_of_a_cached_mirror_s_id_evicts_the_mirror() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mirror = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team / Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        visible: true,
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached = s
+        .mailbox
+        .add_event(Event { calendar: mirror, origin: Origin { account, id: "old-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "pf-holidays".into(), name: "Holidays (shared)".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(true), "{answer}");
+    let fresh =
+        s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").expect("the ordinary calendar stands");
+    assert_ne!(fresh.id, mirror, "the mirror row didn't become the ordinary one: {fresh:?}");
+    assert_ne!(fresh.group, mailcraft_model::PUBLIC_GROUP, "the server says it's an ordinary calendar");
+    assert_ne!(fresh.rights, Rights::Read, "and not a read-only mirror");
+    assert!(s.mailbox.event(cached).is_none(), "the mirror's cached appointment left with the mirror");
+    assert!(
+        s.mailbox.account(account).unwrap().opened_public.iter().all(|o| o.id != "pf-holidays"),
+        "the pick of a folder the server calls ordinary is dead"
+    );
+}
+
+/// A complete list of the account's own calendars says nothing about the public folders: it may
+/// not remove a mirror — least of all one an Undo restored while the run was on its way, whose
+/// request was made before the pick existed. Mirrors leave by closing the pick (#1365 review).
+#[test]
+fn an_ordinary_list_never_removes_a_picked_mirror() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mirror = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(Calendar {
+        id: mirror,
+        name: "Team / Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        visible: true,
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached = s
+        .mailbox
+        .add_event(Event { calendar: mirror, origin: Origin { account, id: "old-1".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(answer["complete"], json!(true), "{answer}");
+    assert!(s.mailbox.calendar(mirror).is_some(), "the mirror stands through an own-inventory list");
+    assert!(s.mailbox.event(cached).is_some(), "and its cached appointments with it");
+}
+
+/// A closed pick stays closed: a host payload naming the public folders that reaches the events
+/// merge after the owner closed the folder must not raise its calendar and events from the dead.
+/// The merge answers this on its own where the directory apply asks it of its picks (#1270
+/// review).
+#[test]
+fn a_public_events_download_of_a_closed_folder_is_refused() {
+    let (mut s, account) = session();
+    // (No pick, no row: the owner closed the folder — or never opened it.)
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-closed".into(),
+        group: "Public Folders".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        events: vec![RemoteEvent { id: "ev-9".into(), title: "Late".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..Default::default()
+    };
+    assert!(crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).is_err());
+    assert!(s.mailbox.events.is_empty(), "nothing of a closed folder comes back");
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-closed"), "and no calendar for it");
+    // A folder the owner has picked merges — the first read of a chosen folder arrives this way.
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let open = EventsDownload {
+        calendar: "pf-holidays".into(),
+        events: vec![RemoteEvent { id: "ev-9".into(), title: "Summer break".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+        ..download
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &open, &|_| 0).unwrap();
+    let mirror = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the chosen folder's calendar is made");
+    assert_eq!(mirror.group, mailcraft_model::PUBLIC_GROUP);
+    assert_eq!(mirror.rights, Rights::Read, "and read-only from its first moment");
+}
+
+/// A public descriptor that comes beside a main calendar keeps the read-only promise whatever
+/// rights the list carries with it: the no-main filter's Read check is not the only path a
+/// public descriptor takes, and an Edit stored here would let local changes queue against a
+/// folder that never takes them (#1270 review).
+#[test]
+fn a_public_descriptor_beside_a_main_calendar_is_still_read_only() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let answer = crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Edit,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let public = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the public calendar stands");
+    assert_eq!(public.rights, Rights::Read, "the list's Edit doesn't stick: {answer}");
+    // And it holds on a later list too: the row is kept read-only, not the label's Edit.
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Edit,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let public = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the public calendar stands");
+    assert_eq!(public.rights, Rights::Read, "a second Edit-carrying list doesn't lift it either");
+}
+
+/// Closing a public folder whose mirror shares its local number with an own calendar — the pair
+/// a damaged file can leave and the repair can't split — forgets the mirror row only: the own
+/// calendar stands with its appointments (#1365 review).
+#[test]
+fn closing_a_mirror_shares_its_number_with_an_own_calendar() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let shared: u64 = 500;
+    s.mailbox.calendars.push(Calendar {
+        id: shared,
+        name: "Team / Holidays".into(),
+        group: "Public Folders".into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: shared,
+        name: "Work".into(),
+        origin: Origin { account, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let kept = s.mailbox.add_event(mailcraft_model::Event { calendar: shared, title: "Stand-up".into(), ..Default::default() }).unwrap();
+    let closed = s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    assert_eq!(closed["events"], json!(0), "nothing of the own calendar leaves with the mirror");
+    assert!(s.mailbox.calendars.iter().all(|c| !(c.group == "Public Folders" && c.origin.id == "pf-holidays")), "the mirror row is forgotten");
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == shared && c.name == "Work"), "the own calendar sharing the number stands");
+    assert!(s.mailbox.event(kept).is_some(), "and its appointment with it");
 }

@@ -190,14 +190,29 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
     // (Only calendars the server listed under the public group: an own calendar whose id happens
-    // to match a public folder id of an earlier listing is not public data (#1270 review).)
-    let here: Vec<Id> = mb
-        .calendars
-        .iter()
-        .filter(|c: &&Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP)
-        .map(|c| c.id)
-        .collect();
-    let events = super::remote::forget_calendars(mb, &here);
+    // to match a public folder id of an earlier listing is not public data (#1270 review). Rows
+    // go by that identity, never by the local id alone: the repair can leave a mirror and an own
+    // calendar sharing one local id, and forgetting the pick by id would empty the own calendar
+    // with its appointments too. Events naming the shared number leave only where no surviving
+    // row claims it (#1365 review).)
+    let is_mirror = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+    let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
+    let mut events = 0usize;
+    if !mirrors.is_empty() {
+        let surviving: std::collections::HashSet<Id> = mb.calendars.iter().filter(|c| !is_mirror(c)).map(|c| c.id).collect();
+        let doomed: Vec<Id> =
+            mb.events.values().filter(|e| mirrors.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+        for event in &doomed {
+            let _ = mb.remove_event(*event);
+        }
+        mb.calendars.retain(|c| !is_mirror(c));
+        // (The waiting changes go with their events, deletions excepted — as the plain forgetting
+        // does: a deletion is of an event that went before, and a change naming an appointment of
+        // the surviving row can't be told from its own and stays.)
+        let gone: std::collections::HashSet<Id> = doomed.iter().copied().collect();
+        mb.event_changes.retain(|change| change.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&change.event));
+        events = doomed.len();
+    }
     // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
     let books: std::collections::HashSet<Id> = mb
         .contact_folders
