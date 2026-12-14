@@ -73,7 +73,7 @@ fn mail_from_a_server_that_leaves_the_ids_out_of_its_changes_comes_down_whole() 
     assert_eq!(kickoff.to.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), ["ada@example.org"]);
     assert_eq!(kickoff.cc.iter().map(|a| a.email.as_str()).collect::<Vec<_>>(), ["kit@example.org"]);
     assert_eq!(kickoff.server.categories, ["Blue"]);
-    assert!(messages[1].server.read && kickoff.received != 0);
+    assert!(messages[1].server.read == Some(true) && kickoff.received != 0);
     let state = standin.state();
     // Once stepped down, every listing asks for the ids alone, and GetItem for the rest.
     let syncs: Vec<_> = state.requests.iter().filter(|r| r.operation == "SyncFolderItems").collect();
@@ -119,7 +119,7 @@ fn a_page_whose_messages_getitem_refuses_is_held_back() {
     assert!(again.whole, "{:?}", again.errors);
     let messages: Vec<_> = again.pages.iter().flat_map(|p| &p.messages).collect();
     assert_eq!(messages.len(), 1);
-    assert!(messages[0].server.read && messages[0].subject == "Kickoff");
+    assert!(messages[0].server.read == Some(true) && messages[0].subject == "Kickoff");
 }
 
 /// A folder the ids alone don't make readable either (here, items whose ids are too long to

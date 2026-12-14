@@ -92,15 +92,32 @@ impl MailApp {
             .filter(|a| a.kind != mailcraft_model::AccountKind::Jmap)
             .filter(|a| a.goa.is_none())
             .flat_map(|a| {
-                ["password", "refresh"].map(|kind| Ask {
-                    key: Self::secret_key(kind, a),
-                    // (An Exchange server account is newer than the old names: nothing moves to it;
-                    // nor to either of two accounts with one address: the old name doesn't say
-                    // whose it was, AU3-03.)
-                    old: (migrate && !self.address_shared(&a.email)).then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a)).flatten(),
+                // The outgoing server's own password is read only where the account has one
+                // (#1089): an account without it never asks the store for a name it can't have.
+                let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
+                kinds.iter().map(|kind| {
+                    let kind = *kind;
+                    Ask {
+                        key: Self::secret_key(kind, a),
+                        // (An Exchange server account is newer than the old names: nothing moves to it;
+                        // nor to either of two accounts with one address: the old name doesn't say
+                        // whose it was, AU3-03.)
+                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                            .flatten(),
+                    }
                 })
             })
             .collect();
+        // The client secret of an account that signs in with an own identity provider and has one.
+        let clients = self
+            .session
+            .mailbox
+            .accounts
+            .iter()
+            .filter(|a| a.goa.is_none())
+            .filter(|a| a.oauth.as_ref().is_some_and(|o| o.has_secret && o.provider == mailcraft_model::OAuthProvider::Custom));
+        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: None }));
         // What an earlier version filed under a JMAP account's names (a password moved there from
         // its old name, before the filter above) is removed unread, so that none of it stays.
         let forget: Vec<String> = self
@@ -109,7 +126,7 @@ impl MailApp {
             .accounts
             .iter()
             .filter(|a| a.kind == mailcraft_model::AccountKind::Jmap)
-            .flat_map(|a| ["password", "refresh"].map(|kind| Self::secret_key(kind, a)))
+            .flat_map(|a| ["password", "refresh", "smtp"].map(|kind| Self::secret_key(kind, a)))
             .collect();
         // The addresses of the calendars subscribed to, which may hold a secret (#209): kept like a password.
         let subscribed = self
@@ -209,9 +226,14 @@ impl MailApp {
         if a.kind == mailcraft_model::AccountKind::Jmap || a.goa.is_some() {
             return false;
         }
-        if a.oauth.is_some() {
+        if let Some(oauth) = &a.oauth {
             let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).is_some_and(|t| !t.refresh.is_empty());
-            !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
+            // An own provider's client secret is asked for too: a refresh token alone can't be used.
+            let client_missing = oauth.provider == mailcraft_model::OAuthProvider::Custom
+                && oauth.has_secret
+                && !self.client_secrets.contains_key(&account)
+                && !self.secret_cache.contains_key(&Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a));
+            client_missing || !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
         } else {
             !self.passwords.contains_key(&account) && !self.secret_cache.contains_key(&Self::secret_key("password", a))
         }

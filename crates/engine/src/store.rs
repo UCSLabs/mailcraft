@@ -1390,6 +1390,24 @@ pub fn protect(path: &Path, hash: &Digest) {
     lock(&shared(path).ahead).insert(*hash, next_seq());
 }
 
+/// [`protect`], for every content `m` keeps on disk (named on it, not in memory): a message no
+/// saved file names yet, which may be replaced or changed before the save that names it.
+pub fn protect_kept(path: &Path, m: &Message) {
+    if !names_kept(m) {
+        return;
+    }
+    let mut refs: Vec<ContentRef> = Vec::new();
+    if let Some(k) = m.kept.as_deref() {
+        refs.extend(k.text.iter().chain(&k.html).chain(&k.hidden).copied());
+    }
+    refs.extend(m.attachments.iter().filter_map(|a| a.kept));
+    refs.extend(m.original.as_ref().and_then(|o| o.kept));
+    refs.extend(m.header_block.kept);
+    for r in &refs {
+        protect_ref(path, r);
+    }
+}
+
 /// [`protect`], for the content a message names by its [`ContentRef`].
 pub fn protect_ref(path: &Path, r: &ContentRef) {
     protect(path, &Digest(r.sha256));
@@ -3014,6 +3032,13 @@ impl ContentSource for Content {
         let dir = blob_dir(&resolve(mailbox));
         get(&dir, &r, &Folders::new()).map(Arc::new).ok_or_else(|| format!("the file that keeps it is missing from {} or damaged", dir.display()))
     }
+
+    fn gone(&self, mailbox: &Path, r: &ContentRef) -> bool {
+        let r = Ref::from_model(r);
+        let dir = blob_dir(&resolve(mailbox));
+        // (Never what a pack holds: the pack may be put away, or written anew by another program.)
+        pack::find(&dir, &r.hash).is_none() && absent_in(&dir, &r, &Folders::new())
+    }
 }
 
 /// Bring every kept part of every message of `mailbox` into memory from the content folder
@@ -3061,6 +3086,7 @@ pub fn load_all(path: &Path, mailbox: &mut Mailbox) -> Result<usize, String> {
                 n += 1;
             }
             a.kept = None;
+            a.kept_meeting = None;
         }
         // An original that can't be read leaves the copy without one (#30): the message is whole
         // without it, and is written from its parts.
@@ -3156,6 +3182,7 @@ pub fn evictable(path: &Path, id: Id, m: &Message) -> Option<Message> {
         let key = Arc::as_ptr(&a.data) as usize;
         let known = st.hashes.get(&key).filter(|(of, _)| std::ptr::eq(of.as_ptr(), Arc::as_ptr(&a.data))).map(|(_, hash)| *hash);
         if known.unwrap_or_else(|| Digest::of(&a.data)) == p.r.hash {
+            note_kept_meeting(a);
             a.data = Arc::default();
             a.kept = Some(p.r.to_model());
             any = true;
@@ -3413,6 +3440,7 @@ fn prepare(
     let nothing: Arc<Vec<u8>> = Arc::default();
     for (a, part) in lean.attachments.iter_mut().zip(&parts.attachments) {
         if part.is_some() {
+            note_kept_meeting(a);
             a.data = nothing.clone();
         }
     }
@@ -3428,6 +3456,13 @@ fn prepare(
     let refs = if parts.is_empty() { Vec::new() } else { parts.json().into_bytes() };
     let fp = index::put_fp((Coll::Message, id), &json, &refs).map_err(io_error)?;
     Ok(Prepared { of: Arc::downgrade(m), fp, parts, json, refs })
+}
+
+/// Remember what the message list's marks need to know before putting the bytes on disk.
+pub(crate) fn note_kept_meeting(a: &mut mailcraft_model::Attachment) {
+    if !a.data.is_empty() {
+        a.kept_meeting = crate::columns::meeting_mail(a);
+    }
 }
 
 /// A mailbox file never names content that isn't beside it: a part whose bytes aren't in memory

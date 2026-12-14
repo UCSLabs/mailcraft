@@ -3695,6 +3695,11 @@ pub(crate) fn css_of(tag: &Tag<'_>) -> Css {
         None => tag.attr("style").map(|s| Css::parse(&s)).unwrap_or_default(),
         Some(applied) => sheet::css_with(applied, tag.attr("style").as_deref()),
     };
+    // Native table cells can grow to fit their content even with a zero maximum width.
+    if css.zero_max_width_only && matches!(tag.name.as_str(), "td" | "th") {
+        css.hidden = false;
+        css.max_width = None;
+    }
     // (`dir` is a style a browser gives the element, which the message's own beats.)
     css.direction = css.direction.or_else(|| tag.attr("dir").as_deref().and_then(Dir::attr));
     css

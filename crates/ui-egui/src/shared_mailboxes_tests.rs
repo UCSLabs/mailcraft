@@ -598,6 +598,7 @@ fn add_shared_mailbox_waits_for_a_sign_in_being_renewed() {
         sync: false,
         browser: false,
         opening: app.session.openings(),
+        client: String::new(),
         rx,
         cancel: cancel.clone(),
     });

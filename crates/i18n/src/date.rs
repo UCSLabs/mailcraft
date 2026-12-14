@@ -17,23 +17,11 @@ use crate::{Catalogue, Lang, fmt};
 
 /// The months, January first.
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-/// The months on their own, without a day (`October 2026`, a calendar's title): languages that
-/// name a month differently in a date (Russian `11 октября`, Polish `11 października`) say it
-/// here as it stands alone. A language without these entries keeps [`MONTHS`].
-const MONTHS_ALONE: [(&str, &str); 12] = [
-    ("month, standing alone", "January"),
-    ("month, standing alone", "February"),
-    ("month, standing alone", "March"),
-    ("month, standing alone", "April"),
-    ("month, standing alone", "May"),
-    ("month, standing alone", "June"),
-    ("month, standing alone", "July"),
-    ("month, standing alone", "August"),
-    ("month, standing alone", "September"),
-    ("month, standing alone", "October"),
-    ("month, standing alone", "November"),
-    ("month, standing alone", "December"),
-];
+/// The same names where a month stands alone (`October 2026`): a language whose names change with
+/// their place in a date (Russian says `11 октября` and `Октябрь 2026`) gives them in this context
+/// (`msgctxt "month alone"`); the others need none.
+const MONTHS_ALONE: [&str; 12] =
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /// The months, short (`Oct 3`).
 const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /// The days of the week, Monday first.
@@ -136,13 +124,17 @@ impl Lang {
                 };
                 Conventions { twelve_hour, week_start, pad_numeric: true, day_first: true }
             }
-            Lang::French | Lang::German | Lang::Spanish | Lang::Italian | Lang::Dutch | Lang::Romanian | Lang::Georgian | Lang::Turkish => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::French
+            | Lang::German
+            | Lang::Spanish
+            | Lang::Italian
+            | Lang::Dutch
+            | Lang::Romanian
+            | Lang::Russian
+            | Lang::Georgian
+            | Lang::Turkish => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             Lang::Hebrew => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
-            Lang::Polish | Lang::Slovenian | Lang::Czech | Lang::Russian => {
-                Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true }
-            }
+            Lang::Polish | Lang::Slovenian | Lang::Czech => Conventions { twelve_hour: false, week_start: 0, pad_numeric: true, day_first: true },
             // Brazil: day/month/year, 24-hour clock, weeks from Sunday (CLDR pt-BR).
             Lang::PortugueseBrazil => Conventions { twelve_hour: false, week_start: 6, pad_numeric: true, day_first: true },
             // Portugal: day/month/year, 24-hour clock, weeks from Monday (CLDR pt-PT).
@@ -172,12 +164,9 @@ pub trait Words {
     fn t<'a>(&'a self, s: &'a str) -> &'a str;
     /// The form of `one` / `other` a count of `n` takes, placeholders unfilled.
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str;
-    /// `s` in `context`, when the catalogue has that entry: nothing otherwise (English included),
-    /// for the caller to fall back to [`Words::t`].
-    fn tc<'a>(&'a self, _context: &str, _s: &'a str) -> Option<&'a str> {
-        None
-    }
     fn conventions(&self) -> Conventions;
+    /// `s` (English) in `context`, when the catalogue has an entry there.
+    fn in_context<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str>;
 }
 
 impl Words for Lang {
@@ -187,14 +176,14 @@ impl Words for Lang {
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str {
         Lang::tn(*self, n, one, other)
     }
-    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
-        match self {
-            Lang::English | Lang::Pseudo => None,
-            lang => crate::catalogue(*lang).and_then(|c| c.get(&crate::po::key(Some(context), s))),
-        }
-    }
     fn conventions(&self) -> Conventions {
         Lang::conventions(*self)
+    }
+    fn in_context<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        match self {
+            Lang::English | Lang::Pseudo => None,
+            lang => super::catalogue(*lang).and_then(|c| c.get(&crate::po::key(Some(context), s))),
+        }
     }
 }
 
@@ -232,11 +221,11 @@ impl Words for Dated {
     fn tn<'a>(&'a self, n: u64, one: &'a str, other: &'a str) -> &'a str {
         self.lang.tn(n, one, other)
     }
-    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
-        Words::tc(&self.lang, context, s)
-    }
     fn conventions(&self) -> Conventions {
         self.conventions
+    }
+    fn in_context<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        self.lang.in_context(context, s)
     }
 }
 
@@ -249,11 +238,11 @@ impl Words for (&Catalogue, Conventions) {
         let english = if n == 1 { one } else { other };
         self.0.get_plural(one, n).unwrap_or(english)
     }
-    fn tc<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
-        self.0.get(&crate::po::key(Some(context), s))
-    }
     fn conventions(&self) -> Conventions {
         self.1
+    }
+    fn in_context<'a>(&'a self, context: &str, s: &'a str) -> Option<&'a str> {
+        self.0.get(&crate::po::key(Some(context), s))
     }
 }
 
@@ -273,11 +262,11 @@ pub fn month_name<W: Words + ?Sized>(w: &W, month: u8) -> &str {
     name(w, &MONTHS, usize::from(month).wrapping_sub(1))
 }
 
-/// The name of `month` (1–12) on its own, without a day (`October 2026`); empty for any other
-/// number.
+/// The name of `month` where it stands alone, with a year (`October`); [`month_name`] where the
+/// language has no other.
 pub fn month_alone<W: Words + ?Sized>(w: &W, month: u8) -> &str {
     match MONTHS_ALONE.get(usize::from(month).wrapping_sub(1)) {
-        Some((context, name)) => w.tc(context, name).unwrap_or_else(|| w.t(name)),
+        Some(n) => w.in_context("month alone", n).unwrap_or_else(|| w.t(n)),
         None => "",
     }
 }
@@ -309,7 +298,7 @@ pub fn on_nth<W: Words + ?Sized>(w: &W, n: i8, weekday: u8) -> String {
 /// `M`: a weekday (0 Monday … 6 Sunday) as a narrow column heads it; empty for any other number.
 pub fn weekday_narrow<W: Words + ?Sized>(w: &W, weekday: u8) -> String {
     match WEEKDAYS_NARROW.get(usize::from(weekday)) {
-        Some((context, short)) => match w.tc(context, short) {
+        Some((context, short)) => match w.in_context(context, short) {
             Some(narrow) => narrow.to_string(),
             None => w.t(short).chars().take(1).collect(),
         },
@@ -534,6 +523,24 @@ mod tests {
         assert_eq!(month_name(&fr, 5), "May");
     }
 
+    /// A language that names a month differently alone and in a date (Russian: `11 октября`,
+    /// `Октябрь 2026`) says so with the `month alone` context; the others need no entry.
+    #[test]
+    fn a_month_standing_alone_has_its_own_name_where_the_catalogue_gives_one() {
+        let c = Catalogue::parse(concat!(
+            "msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=(n > 1);\\n\"\n\n",
+            "msgid \"October\"\nmsgstr \"octobre\"\n\n",
+            "msgctxt \"month alone\"\nmsgid \"October\"\nmsgstr \"Octobre\"\n\n",
+            "msgid \"{month} {year}\"\nmsgstr \"{month} {year}\"\n",
+        ));
+        let w = (&c, Lang::French.conventions());
+        assert_eq!((month_name(&w, 10), month_alone(&w, 10), month_year(&w, 2026, 10)), ("octobre", "Octobre", "Octobre 2026".to_string()));
+        // No entry in the context: the month's name as a date has it; English: its own.
+        assert_eq!(month_alone(&w, 5), "May");
+        assert_eq!((month_alone(&Lang::English, 10), month_alone(&Lang::English, 13)), ("October", ""));
+        assert_eq!(month_year(&Lang::German, 2026, 10), "Oktober 2026");
+    }
+
     #[test]
     fn each_language_has_its_own_clock_and_week() {
         assert_eq!(Lang::English.conventions(), Conventions { twelve_hour: true, week_start: 6, pad_numeric: false, day_first: false });
@@ -600,6 +607,7 @@ mod tests {
         assert_eq!(said(Lang::Dutch), ("zondag 11 oktober 2026".into(), "03-10-2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Romanian), ("duminică, 11 octombrie 2026".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Hungarian), ("2026. október 11., vasárnap".into(), "2025. 10. 03.".into(), "21:05".into()));
+        assert_eq!(month_year(&Lang::German, 2026, 10), "Oktober 2026");
         assert_eq!(said(Lang::Georgian), ("კვირა, 11 ოქტომბერი, 2026".into(), "03.10.2025".into(), "21:05".into()));
         assert_eq!(said(Lang::Japanese), ("2026年10月11日 (日曜日)".into(), "2025/10/03".into(), "21:05".into()));
         assert_eq!(said(Lang::Turkish), ("11 Ekim 2026 Pazar".into(), "03.10.2025".into(), "21:05".into()));

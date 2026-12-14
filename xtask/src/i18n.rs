@@ -936,6 +936,13 @@ fn dates(toks: &[Tok], file: &str, texts: &mut Texts) {
     }
     let weekdays = consts.iter().find(|(name, _)| *name == Some(&Tok::Ident("WEEKDAYS".into()))).map(|(_, v)| strings(v)).unwrap_or_default();
     for (name, value) in consts {
+        // The month names where a month stands alone: a context of their own (`date.rs`).
+        if name == Some(&Tok::Ident("MONTHS_ALONE".into())) {
+            for m in strings(value) {
+                add_in(texts, Some("month alone"), &m, None, file, "date and time");
+            }
+            continue;
+        }
         // The ordinals of `on the second Tuesday`: each with each weekday is a text of its own.
         if name == Some(&Tok::Ident("ON_NTH".into())) {
             for ordinal in strings(value) {
@@ -949,7 +956,7 @@ fn dates(toks: &[Tok], file: &str, texts: &mut Texts) {
             [Tok::Punct('('), Tok::Str(one), Tok::Punct(','), Tok::Str(many), Tok::Punct(')')] => {
                 add(texts, one, Some(many), file, "date and time");
             }
-            // A list of words in a context: `[("month, standing alone", "January"), …]`.
+            // A list of words in a context: `[("weekday, one or two letters", "Mon"), …]`.
             [Tok::Punct('['), Tok::Punct('('), ..] => {
                 for w in value.windows(5) {
                     if let [Tok::Punct('('), Tok::Str(context), Tok::Punct(','), Tok::Str(s), Tok::Punct(')')] = w {
@@ -1163,9 +1170,10 @@ mod tests {
             fn needs_message(s: &Session) -> Option<&'static str> { if x { None } else { Some("select a message") } }
             fn all() { vec![CommandSpec::new("mail.reply", "Reply", "Home › Respond", reply).when(|s| Some("nothing to undo"))] }
             const MONTHS: [&str; 2] = ["January", "May"];
+            const MONTHS_ALONE: [&str; 2] = ["January", "May"];
             const MEDIUM: &str = "{month} {day}, {year}";
             const DAYS: (&str, &str) = ("{n} day", "{n} days");
-            const ALONE: [(&str, &str); 2] = [("month, standing alone", "January"), ("month, standing alone", "May")];
+            const NARROW: [(&str, &str); 1] = [("weekday, one or two letters", "Mon")];
             const WEEKDAYS: [&str; 1] = ["Monday"];
             const ON_NTH: [&str; 2] = ["first", "last"];
         "#;
@@ -1184,12 +1192,13 @@ mod tests {
                 "Monday",
                 "Reply",
                 "Respond",
-                "month, standing alone\u{4}January",
-                "month, standing alone\u{4}May",
+                "month alone\u{4}January",
+                "month alone\u{4}May",
                 "nothing to undo",
                 "on the first Monday",
                 "on the last Monday",
                 "select a message",
+                "weekday, one or two letters\u{4}Mon",
                 "{month} {day}, {year}",
                 "{n} day"
             ]

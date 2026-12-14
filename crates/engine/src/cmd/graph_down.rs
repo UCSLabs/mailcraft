@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
-use mailcraft_model::{AccountKind, Body, FlagStatus, FolderKind, Id, Mailbox, Message, OfflineWindow};
+use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
 
 /// Where each message a server knows is, by its server id: kept between pages, as finding one
 /// otherwise means a walk through every message of the mailbox.
@@ -239,8 +239,8 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             && let Some(s) = m.server.as_mut().filter(|s| s.folder == page.folder)
         {
             let was = s.read;
-            s.read = there.read;
-            if m.read == was && m.read != there.read {
+            s.read = Some(there.read);
+            if m.read == was.unwrap_or(false) && m.read != there.read {
                 m.read = there.read;
                 down.changed += 1;
             }
@@ -278,6 +278,19 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     down.changed += 1;
                 }
             }
+            // Set aside with a folder the server no longer lists, and moved here before that
+            // folder went: the same message, with its id here and what was fetched of it.
+            None if let Some(mut kept) = mb.take_gone_with_folder(account, &there.server.id) => {
+                let id = kept.id;
+                // (Its folder here went; it lies in this one before anything else is looked at.)
+                let m = std::sync::Arc::make_mut(&mut kept);
+                m.folder = folder;
+                m.rules_waiting = None;
+                mb.messages.insert(id, kept);
+                index.note(mb, account, &there.server.id, id);
+                update(mb, account, id, folder, &page.folder, there, answers);
+                down.changed += 1;
+            }
             None if moving_out.contains(&there.server.id) => {
                 // Moved on there by another program while being moved out: it is in this folder now.
                 if let Some(m) = self::moving_out(mb, account, &there.server.id)
@@ -293,6 +306,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
             None => {
                 let mut message = new_message(folder, &page.folder, there);
                 message.server_attachments = message.server_attachments.filter(|_| answers);
+                message.parts_sealed = mb.account(account).is_some_and(|a| a.encrypted_bodies);
                 // New to this mailbox and in Sent Items, it was sent: Exchange files the copy of a
                 // message sent as MIME (`sendMail`, how a message never saved as a draft goes;
                 // #611) under an id this mailbox has never seen, with `isDraft` still true, and it
@@ -455,7 +469,7 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         date: there.sent,
         received: there.received,
         body: Body { text: there.preview.clone(), html: None },
-        read: server.read,
+        read: server.read.unwrap_or(false),
         answered: server.answered,
         forwarded: server.forwarded,
         flag: server.flag,
@@ -471,6 +485,7 @@ pub(crate) fn new_message(folder: Id, server_folder: &str, there: &GraphMessage)
         server_attachments: there.has_attachments,
         headers_cut: there.cut,
         categories_cut: there.categories_cut,
+        sealed_listing: there.sealed_listing,
         ..Default::default()
     }
 }
@@ -526,8 +541,10 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     let flag_bit_alone = mb.account(account).is_some_and(|a| a.kind == AccountKind::Jmap);
     let Ok(m) = mb.message_mut(id) else { return false };
     let now = &there.server;
-    if m.read == last.read {
-        m.read = now.read;
+    if m.read == last.read.unwrap_or(false)
+        && let Some(now_read) = now.read
+    {
+        m.read = now_read;
     }
     // The marks a JMAP server keeps as keywords, as the read state (a Graph server says neither:
     // they stay false on both sides, and what is set here stays).
@@ -625,6 +642,15 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
         // and no word on what it is now: no rule goes by it meanwhile, [`Message::stale`], #566.)
         (m.subject, m.to, m.cc, m.unfetched) = (there.subject.clone(), there.to.clone(), there.cc.clone(), true);
         m.headers_cut = there.cut;
+        // (And who it is from with what was listed of that, of a server that stores messages encrypted, or
+        // neither: who is here may be from the header of the version before, #1520.)
+        let from = m.sealed_listing.from;
+        m.sealed_listing = there.sealed_listing;
+        if there.sealed_listing.from == Listed::Nothing {
+            m.sealed_listing.from = from;
+        } else {
+            m.from = there.from.clone();
+        }
         m.stale = true;
         m.attachments_on_server = there.has_attachments.unwrap_or(m.attachments_on_server);
         if let Some(sd) = m.server_draft.as_mut() {
@@ -640,7 +666,8 @@ fn update(mb: &mut Mailbox, account: Id, id: Id, folder: Id, server_folder: &str
     // is the last one known (#795).
     let (thread, thread_asked, thread_tries) =
         if now.thread.is_empty() { (last.thread.clone(), last.thread_asked, last.thread_tries) } else { (now.thread.clone(), false, 0) };
-    m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, ..now.clone() });
+    let read = now.read.or(last.read);
+    m.server = Some(ServerMessage { folder: server_folder.to_string(), gone: false, size, thread, thread_asked, thread_tries, read, ..now.clone() });
     *m != before
 }
 
@@ -816,6 +843,27 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     if !mb.message(here).is_some_and(|m| still_to_fetch(mb, m) || wants_from_source(m)) {
         return None;
     }
+    // Whole, not only the bytes it came as: a draft as the server has it now, what a change made
+    // here is worked out from.
+    if take_mime(mb, here, account, mime, true)?
+        && let Ok(m) = mb.message_mut(here)
+        && m.draft
+    {
+        let state = mailcraft_model::sync::DraftState::of(m);
+        let sd = m.server_draft.get_or_insert_with(Default::default);
+        if !sd.pending {
+            sd.synced = Some(state);
+        }
+    }
+    Some(here)
+}
+
+/// Message `here`, fetched whole as `mime` from the server of `account`: its text, attachments
+/// and headers from it, with what the mailbox keeps of it (where it is, its marks, its server
+/// state) as it was. An IMAP account's too (#653, [`super::imap_fetch`]). With `alone`, one that
+/// asked for the bytes it came as alone (#30, Check again or a move) takes only those. Whether it
+/// was taken whole; `None` when there is no such message.
+pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], alone: bool) -> Option<bool> {
     // (Its pictures are marked below, once it is known whether it is a draft.)
     let mut read = crate::mime::parse_fetched_unmarked(mime);
     // What came brought no original (#30): the server's copy isn't protected either.
@@ -832,12 +880,18 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     // Its header as it came, only for the mail of an account a rule looks for words in its header
     // for (#566).
     let keeps_header = mb.message(here).is_some_and(|m| mb.keeps_header_as_it_came(m.account));
+    // What a server that stores messages encrypted lists of one is what it was told of it; the header of
+    // the encrypted bytes may say less ("..." for the subject), so what was listed stays (#1520).
+    let advertised = mb.account(account).is_some_and(|a| a.encrypted_bodies);
     let m = mb.message_mut(here).ok()?;
+    // Sealed is an encrypted message that came of such a server, or was sealed before it was moved to
+    // another account or its server stopped saying so: a plain one says itself what it has.
+    let sealed = (advertised || m.parts_sealed) && crate::decrypt::kind_of(mime).is_some();
     // Check again asked for the bytes it came as alone (#30), or a move asked the copy it came
     // from for them: nothing else of it changes. Unless the server has had another version of it
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
-    if std::mem::take(&mut m.original_wanted) {
+    if alone && std::mem::take(&mut m.original_wanted) {
         m.original_asked |= !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
@@ -848,7 +902,7 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
                 m.original = read.original;
             }
             (m.unfetched, m.attachments_on_server) = (false, false);
-            return Some(here);
+            return Some(false);
         }
     }
     // What a listing left out of its recipients and subject comes with it whole, but for one of
@@ -856,6 +910,29 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     let listed =
         (read.to.is_empty() && !m.to.is_empty()) || (read.cc.is_empty() && !m.cc.is_empty()) || (read.subject.is_empty() && !m.subject.is_empty());
     let listing_cut = m.headers_cut && listed;
+    if advertised || sealed {
+        if !m.message_id.is_empty() {
+            read.message_id.clone_from(&m.message_id);
+        }
+        let listed = &mut m.sealed_listing;
+        // (A sender listed by name alone is listed: the header's address may be somebody else's.)
+        if !gives_way(&mut listed.from, sealed, m.from.email.is_empty() && m.from.name.is_empty(), false) {
+            read.from = m.from.clone();
+        }
+        if !gives_way(&mut listed.to, sealed, m.to.is_empty(), completes(&m.to, &read.to)) {
+            read.to.clone_from(&m.to);
+        }
+        if !gives_way(&mut listed.cc, sealed, m.cc.is_empty(), completes(&m.cc, &read.cc)) {
+            read.cc.clone_from(&m.cc);
+        }
+        if !gives_way(&mut listed.subject, sealed, m.subject.is_empty(), read.subject.starts_with(&m.subject)) {
+            read.subject.clone_from(&m.subject);
+        }
+        if m.date != 0 {
+            read.date = m.date;
+        }
+    }
+    m.parts_sealed = sealed;
     m.message_id = read.message_id;
     m.in_reply_to = read.in_reply_to;
     m.references = read.references;
@@ -890,7 +967,8 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
         m.original = read.original;
     }
     m.parts_removed = false;
-    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept) = (read.headers, read.header_block, read.fresh_stamps, read.hops_kept);
+    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept) =
+        (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept);
     (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)
@@ -912,15 +990,29 @@ pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, i
     }
     // The pictures its body draws are the body's, but in a draft, which goes up as it is.
     crate::mime::mark_drawn(m);
-    // A draft as the server has it now: what a change made here is worked out from.
-    if m.draft {
-        let state = mailcraft_model::sync::DraftState::of(m);
-        let sd = m.server_draft.get_or_insert_with(Default::default);
-        if !sd.pending {
-            sd.synced = Some(state);
+    Some(true)
+}
+
+/// Whether what is here of a field of a message (`none`: nothing is) gives way to what the header says
+/// that came with it, for a server that stores messages encrypted and `listed` this much of the field
+/// (#1520). Never what it listed whole, nobody and no words included. Of a `sealed` message the header may
+/// say less or something else, so it only fills in for nothing, or goes on where a listing was cut short
+/// (`completes`); of a plain one it is its own. What is here is then the header's: nothing listed, so that
+/// no rule goes by what the header added.
+fn gives_way(listed: &mut Listed, sealed: bool, none: bool, completes: bool) -> bool {
+    match *listed {
+        Listed::Whole => false,
+        was if none || !sealed || (completes && was == Listed::Part) => {
+            *listed = Listed::Nothing;
+            true
         }
+        Listed::Part | Listed::Nothing => false,
     }
-    Some(here)
+}
+
+/// Whether the people of a header, `came`, are those of a listing, `had`, and more.
+fn completes(had: &[Address], came: &[Address]) -> bool {
+    came.len() > had.len() && had.iter().zip(came).all(|(had, came)| had.same_mailbox(came))
 }
 
 /// Whether a message about to be no longer fetched wears the paperclip meanwhile: what it sorts

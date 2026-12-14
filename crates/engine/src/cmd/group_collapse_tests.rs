@@ -779,6 +779,7 @@ fn no_command_acts_on_a_collapsed_groups_row() {
         "mail.forward",
         "mail.get",
         "mail.viewSource",
+        "mail.details",
         "mail.findRelated",
         "mail.findFromSender",
         "mail.saveAllAttachments",

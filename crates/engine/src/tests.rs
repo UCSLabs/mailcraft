@@ -1004,6 +1004,36 @@ fn accounts_that_sign_in_on_the_providers_page() {
 }
 
 #[test]
+fn an_imap_accounts_sent_append_preference_is_kept() {
+    let mut s = session();
+    let id = run(
+        &mut s,
+        "account.add",
+        json!({
+            "email": "avery@mail.example",
+            "incoming": {"host": "imap.mail.example"},
+            "outgoing": {"host": "smtp.mail.example"}
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    let original = s.mailbox.account(id).unwrap();
+    assert!(!original.skip_sent_append);
+    assert!(serde_json::to_value(original).unwrap().get("skipSentAppend").is_none());
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": true}));
+    assert!(s.run("account.edit", &json!({"id": id, "skipSentAppend": "false"})).is_err());
+    let listed = run(&mut s, "account.list", json!({}));
+    let row = listed["accounts"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap();
+    assert_eq!(row["skipSentAppend"], true);
+    let saved = serde_json::to_value(&s.mailbox).unwrap();
+    s.mailbox = serde_json::from_value(saved).unwrap();
+    assert!(cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+
+    run(&mut s, "account.edit", json!({"id": id, "skipSentAppend": false}));
+    assert!(!cmd::account::sync_request(&s, id).unwrap().account.skip_sent_append);
+}
+
+#[test]
 fn a_sync_result_lands_in_the_right_folders() {
     use mailcraft_model::sync::{FolderDelta, RemoteFlags, SyncResult};
     use mailcraft_model::{Address, Message};
@@ -3222,7 +3252,9 @@ mod two_way {
             (Some("6 new messages, 1 sent"), Some(6), Some(1))
         );
         assert!(s.sync_status.starts_with("6 new messages, 1 sent — "), "{}", s.sync_status);
-        assert_eq!(totals, SyncTotals { new: 6, sent: 1, matched: 1, finished: true, ..Default::default() });
+        // (Neither reading said it got to its end.)
+        let unfinished = ["Sent".to_string(), "INBOX".to_string()].into();
+        assert_eq!(totals, SyncTotals { new: 6, sent: 1, matched: 1, finished: true, unfinished, ..Default::default() });
         assert_eq!(totals.summary(), "6 new messages, 1 sent");
 
         // A piece that comes a second time brings nothing a second time, and takes nothing back.
@@ -3702,6 +3734,7 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         parent: parent.into(),
         name: name.into(),
         holds_only: false,
+        theirs: false,
     };
     let tree = vec![
         // Children before their parents, as a server may list them.

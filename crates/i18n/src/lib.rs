@@ -85,6 +85,7 @@ pub enum Lang {
     Polish,
     Slovenian,
     Czech,
+    Russian,
     ChineseSimplified,
     Georgian,
     Japanese,
@@ -94,7 +95,6 @@ pub enum Lang {
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
     Turkish,
-    Russian,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -114,6 +114,7 @@ impl Lang {
         Lang::Polish,
         Lang::Slovenian,
         Lang::Czech,
+        Lang::Russian,
         Lang::ChineseSimplified,
         Lang::Georgian,
         Lang::Japanese,
@@ -121,7 +122,6 @@ impl Lang {
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
         Lang::Turkish,
-        Lang::Russian,
         Lang::Pseudo,
     ];
 
@@ -144,6 +144,7 @@ impl Lang {
             Lang::Polish => "pl",
             Lang::Slovenian => "sl",
             Lang::Czech => "cs",
+            Lang::Russian => "ru",
             Lang::ChineseSimplified => "zh_CN",
             Lang::Georgian => "ka",
             Lang::Japanese => "ja",
@@ -151,7 +152,6 @@ impl Lang {
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Turkish => "tr",
-            Lang::Russian => "ru",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -193,6 +193,7 @@ impl Lang {
             "pl" => Some(Lang::Polish),
             "sl" => Some(Lang::Slovenian),
             "cs" => Some(Lang::Czech),
+            "ru" => Some(Lang::Russian),
             "ka" => Some(Lang::Georgian),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
@@ -204,7 +205,6 @@ impl Lang {
                 Lang::PortugueseBrazil
             }),
             "tr" => Some(Lang::Turkish),
-            "ru" => Some(Lang::Russian),
             _ => None,
         }
     }
@@ -223,6 +223,7 @@ impl Lang {
             Lang::Polish => "Polski",
             Lang::Slovenian => "Slovenščina",
             Lang::Czech => "Čeština",
+            Lang::Russian => "Русский",
             Lang::ChineseSimplified => "简体中文",
             Lang::Georgian => "ქართული",
             Lang::Japanese => "日本語",
@@ -230,7 +231,6 @@ impl Lang {
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Turkish => "Türkçe",
-            Lang::Russian => "Русский",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -249,6 +249,7 @@ impl Lang {
                 | Lang::Polish
                 | Lang::Slovenian
                 | Lang::Czech
+                | Lang::Russian
                 | Lang::ChineseSimplified
                 | Lang::Georgian
                 | Lang::Japanese
@@ -256,7 +257,6 @@ impl Lang {
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
                 | Lang::Turkish
-                | Lang::Russian
         )
     }
 
@@ -534,11 +534,20 @@ mod tests {
     /// "Archive" the command, and a text said with a folder's name names the folder.
     #[test]
     fn a_context_tells_the_folder_from_the_command() {
-        let said: Vec<(&str, &str)> =
-            [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch].iter().map(|l| (l.t("Archive"), l.folder("Archive"))).collect();
+        let said: Vec<(&str, &str)> = [Lang::French, Lang::German, Lang::Spanish, Lang::Italian, Lang::Dutch, Lang::Russian]
+            .iter()
+            .map(|l| (l.t("Archive"), l.folder("Archive")))
+            .collect();
         assert_eq!(
             said,
-            [("Archiver", "Archives"), ("Archivieren", "Archiv"), ("Archivar", "Archivo"), ("Archivia", "Archivio"), ("Archiveren", "Archief")]
+            [
+                ("Archiver", "Archives"),
+                ("Archivieren", "Archiv"),
+                ("Archivar", "Archivo"),
+                ("Archivia", "Archivio"),
+                ("Archiveren", "Archief"),
+                ("Архивировать", "Архив")
+            ]
         );
         assert_eq!((Lang::English.folder("Archive"), Lang::Pseudo.tc("folder", "Archive")), ("Archive", "Árchívé"));
         // A context the catalogue doesn't have is English, never the word of another meaning.
@@ -565,6 +574,7 @@ mod tests {
             "Polski (wersja zapoznawcza)",
             "Slovenščina (predogled)",
             "Čeština (náhled)",
+            "Русский (предварительная версия)",
         ];
         if !cfg!(target_arch = "wasm32") {
             expected.push("简体中文（预览）");
@@ -577,7 +587,6 @@ mod tests {
         expected.push("Português do Brasil (pré-visualização)");
         expected.push("Português europeu (pré-visualização)");
         expected.push("Türkçe (önizleme)");
-        expected.push("Русский (предварительная версия)");
         assert_eq!(names, expected);
         assert_eq!(Lang::from_pref("auto", Some("de_AT.UTF-8")), Lang::German);
         assert_eq!(Lang::from_pref("auto", Some("es-MX")), Lang::Spanish);
