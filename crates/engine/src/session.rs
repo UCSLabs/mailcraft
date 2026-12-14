@@ -804,6 +804,9 @@ pub struct Compose {
     /// A local signature file could not be read; the normal signature was used instead.
     #[serde(skip)]
     pub signature_file_warning: String,
+    /// The body was reconstructed from a message, which can contain an unmarked signature or quote.
+    #[serde(skip)]
+    pub(crate) body_from_saved_message: bool,
     pub mode: ComposeMode,
     /// The message replied to or forwarded.
     pub source: Option<Id>,
@@ -2232,6 +2235,17 @@ impl Session {
     /// is not, and neither is text written below it. A new message is checked in full.
     pub fn edit_reach(&self) -> usize {
         crate::cmd::format::spelling_stop(self)
+    }
+
+    /// Draft text for local grammar checking, bounded before any signature or
+    /// quoted original. Returns no text if the quote's boundary is unknown.
+    pub fn grammar_text(&self, max_bytes: usize) -> Option<String> {
+        crate::cmd::format::grammar_text(self, max_bytes)
+    }
+
+    /// Whether the current compose body has reliable boundaries for grammar checking.
+    pub fn can_check_grammar(&self) -> bool {
+        crate::cmd::format::grammar_body(self).is_some()
     }
 
     /// The text being edited and whether it is plain: a signature open in the options, else the

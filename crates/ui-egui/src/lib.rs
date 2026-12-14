@@ -181,6 +181,7 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+pub mod grammar;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -443,6 +444,8 @@ pub use unconfirmed::ConfirmedMailbox;
 pub struct Services {
     /// Local system dictionaries for the message composer, when the host provides them.
     pub spelling: Option<spelling::Host>,
+    /// Local grammar and style service for the compose body.
+    pub grammar: Option<grammar::Check>,
     /// The Windows host reads the local Recent Items folder on a worker, only when asked by the owner.
     pub recent_attachments: Option<recent_attachments::Loader>,
 
@@ -1181,6 +1184,9 @@ pub struct UiState {
     /// Check spelling while a message is written. On unless the owner turns it off.
     #[serde(deserialize_with = "spelling::read_on")]
     pub check_spelling_as_you_type: bool,
+    /// Local LanguageTool checks, enabled in Options.
+    #[serde(deserialize_with = "grammar::read_off")]
+    pub check_grammar_as_you_type: bool,
     /// Default spelling language: empty is Automatic. A tag the host no longer offers is ignored.
     /// Off is a choice for one message, not a saved default.
     #[serde(deserialize_with = "spelling::read_language")]
@@ -1351,6 +1357,7 @@ impl Default for UiState {
             start_view: start_view::StartView::default(),
             light_messages: false,
             check_spelling_as_you_type: true,
+            check_grammar_as_you_type: false,
             spelling_language: String::new(),
             custom_dictionary: Vec::new(),
             spelling_ignore_uppercase: true,
@@ -1477,6 +1484,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Spelling Options",
         "File › Options",
         r#"{"asYouType"?: bool, "language"?: string ("" = Automatic, else a tag the host offers; "off" is not a saved choice), "ignoreUppercase"?: bool, "ignoreNumbers"?: bool} — with no params, answers {"asYouType", "language", "ignoreUppercase", "ignoreNumbers", "customWords": number}"#,
+    ),
+    (
+        "ui.grammar",
+        "Grammar Options",
+        "File › Options",
+        r#"{"enabled"?: bool} — enable or disable local LanguageTool checks; with no params, read the current setting."#,
     ),
     (
         "ui.dictionary.add",
@@ -3545,6 +3558,7 @@ impl MailApp {
             return Some(r);
         }
         Some(match id {
+            "ui.grammar" => grammar::option(self, p),
             "ui.removeAllData" => self.remove_all_data(),
             "ui.openDataFolder" => self.open_data_folder(),
             "ui.replaceStoredMailbox" => opening::replace_stored(self, p),

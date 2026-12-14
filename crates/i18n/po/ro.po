@@ -3896,6 +3896,12 @@ msgstr "Verificare versiuni noi"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Verifică gramatica și stilul cu LanguageTool local"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "Verifică ortografia în timpul tastării"
 
@@ -8111,6 +8117,24 @@ msgstr "Calendarele și contactele Google nu pot fi citite astfel. Tastați adre
 msgid "Grab bag"
 msgstr "Diverse"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "Opțiuni de gramatică"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "Verificarea gramaticală a eșuat. Verifică serverul local LanguageTool la adresa 127.0.0.1:8081."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "Verificarea gramaticală este întreruptă deoarece mesajul poate conține un citat în corpul textului sau o semnătură salvată."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10150,6 +10174,12 @@ msgstr "Lista {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "Se încarcă…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "Verificarea gramaticală locală nu este disponibilă pe această platformă."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16055,6 +16085,12 @@ msgid "Remove original"
 msgstr "Elimină originalul"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "Elimină textul"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16376,6 +16412,12 @@ msgstr "Cerere în Mesaje de trimis."
 #, fuzzy
 msgid "Required"
 msgstr "Obligatoriu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "Necesită ca LanguageTool să ruleze pe acest calculator la adresa 127.0.0.1:8081."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

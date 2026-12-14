@@ -1471,6 +1471,7 @@ fn reopened(s: &Session, m: &Message) -> Compose {
     );
     Compose {
         account: m.account,
+        body_from_saved_message: true,
         // From the sender address it was from, while the account still has it (#797).
         from: s.mailbox.account(m.account).and_then(|a| a.sender_address(&m.from.email)).map(|x| x.email.clone()).unwrap_or_default(),
         to: format_list(&m.to),

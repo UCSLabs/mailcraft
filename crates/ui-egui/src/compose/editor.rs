@@ -966,6 +966,7 @@ pub(super) fn sized_from(r: Rect, i: usize, width: f32, align: Align) -> Rect {
 #[derive(Clone, Default)]
 struct State {
     spelling_menu: Option<spelling::Suggestions>,
+    grammar_menu: Option<crate::grammar::Mark>,
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
@@ -1269,6 +1270,12 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if editable {
         let secondary = resp.secondary_clicked();
         if secondary {
+            st.grammar_menu = if which == Which::Message {
+                let at = ui.input(|input| input.pointer.interact_pos()).and_then(|point| layout.char_under(point - origin));
+                crate::grammar::tick(app, &ctx, id).into_iter().find(|mark| at.is_some_and(|at| mark.issue.chars.contains(&at)))
+            } else {
+                None
+            };
             st.spelling_menu = (|| {
                 let locale = spelling_locale.as_deref()?;
                 let pointer = ui.input(|input| input.pointer.interact_pos())?;
@@ -1298,10 +1305,21 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         // Both take pictures: a signature, and a message's text since #547.
         let takes = crate::text_menu::Takes::Pictures;
         let mut chosen = None;
+        let mut grammar_choice = None;
         let (selected, plain) = now(app, which).map_or((false, false), |(sel, plain)| (!sel.is_empty(), plain));
         crate::text_menu::body(&resp, selected, takes, plain, |ui| {
-            st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen))
+            let grammar_focused = st.grammar_menu.as_ref().is_some_and(|mark| mark.menu(ui, &mut grammar_choice));
+            let spelling_focused = st.spelling_menu.as_ref().is_some_and(|suggestions| suggestions.show(ui, &mut chosen));
+            grammar_focused || spelling_focused
         });
+        if let Some(text) = grammar_choice
+            && let Some(mark) = st.grammar_menu.take()
+            && crate::grammar::tick(app, &ctx, id).contains(&mark)
+        {
+            mark.apply(app, text);
+            resp.request_focus();
+            resync(&mut layout, app);
+        }
         if let Some(choice) = chosen
             && let Some(suggestions) = st.spelling_menu.take()
         {
@@ -1479,6 +1497,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         let review_locale = if ime_composition { None } else { spelling_locale.as_deref() };
         spelling::advance_review(app, &ctx, review_locale);
     }
+    let grammar_marks = if editable && which == Which::Message && !ime_composition { crate::grammar::tick(app, &ctx, id) } else { Vec::new() };
     let typing = focused && spelling_time < st.spelling_typed_until;
     if typing {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(st.spelling_typed_until - spelling_time));
@@ -1506,6 +1525,15 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         painter.galley(at, p.galley.clone(), t.text);
         if app.ui.show_formatting_marks {
             paint_marks(painter, p, at, t.blue);
+        }
+        for mark in &grammar_marks {
+            let span = &mark.issue.chars;
+            let start = span.start.max(p.start);
+            let end = span.end.min(p.end());
+            if start < end {
+                let ink = if mark.issue.style { t.orange } else { t.blue };
+                paint_spelling(painter, p, at, start - p.start..end - p.start, ink, &mut (0, 0));
+            }
         }
         // As-you-type off: no squiggles and no background checks. Find next and the menu check on demand.
         if as_you_type && let Some(locale) = spelling_locale.as_deref() {

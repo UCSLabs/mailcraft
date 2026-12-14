@@ -148,6 +148,42 @@ pub(crate) fn spelling_stop(s: &Session) -> usize {
     }
 }
 
+/// The body only when grammar checking can tell which text belongs to the signature or quote.
+pub(crate) fn grammar_body(s: &Session) -> Option<&RichText> {
+    if s.signature_edit.is_some() {
+        return None;
+    }
+    let compose = s.compose.as_ref()?;
+    // Saved mail can have unmarked signatures. Inline originals also lack a reliable
+    // boundary: the spelling delimiter heuristic can find a nested quote first.
+    if compose.mode == ComposeMode::Draft
+        || compose.body_from_saved_message
+        || compose.quote_away.quote.is_some()
+        || (spelling_cuts_at_plain_quote(s) && !compose.as_attachment)
+    {
+        return None;
+    }
+    Some(compose.body.text())
+}
+
+/// A bounded prefix of the draft, distinct from signatures and quoted originals.
+pub(crate) fn grammar_text(s: &Session, max_bytes: usize) -> Option<String> {
+    let body = grammar_body(s)?;
+    let mut text = String::new();
+    for (index, paragraph) in body.paragraphs().iter().take_while(|paragraph| !paragraph.signature).enumerate() {
+        let separator = (index > 0).then_some('\n').into_iter();
+        let chars = paragraph.runs.iter().flat_map(|run| run.text.chars());
+        for ch in separator.chain(chars) {
+            let ch = if ch == mailcraft_model::rich::LINE_BREAK { '\n' } else { ch };
+            if text.len().saturating_add(ch.len_utf8()) > max_bytes {
+                return Some(text);
+            }
+            text.push(ch);
+        }
+    }
+    Some(text)
+}
+
 /// A reply or forward MailCraft wrote, so the plain-text opening line in the body is its quoted
 /// original. A new message is not one. An HTML original is not in the body.
 fn spelling_cuts_at_plain_quote(s: &Session) -> bool {

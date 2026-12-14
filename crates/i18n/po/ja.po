@@ -3887,6 +3887,12 @@ msgstr "新しいバージョンの確認"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "ローカルの LanguageTool で文法と文体をチェック"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "入力時にスペル チェックを行う"
 
@@ -8076,6 +8082,24 @@ msgstr "Google の予定表と連絡先はこの方法では読み取れませ�
 msgid "Grab bag"
 msgstr "その他"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "文法チェックの設定"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "文法チェックに失敗しました。127.0.0.1:8081 のローカル LanguageTool サーバーを確認してください。"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "本文中の引用や保存済みの署名が含まれている可能性があるため、文法チェックは一時停止しています。"
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10111,6 +10135,12 @@ msgstr "リスト {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "読み込み中…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "このプラットフォームではローカルの文法チェックを利用できません。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16006,6 +16036,12 @@ msgid "Remove original"
 msgstr "元のメッセージを削除"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "テキストを削除"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16328,6 +16364,12 @@ msgstr "要求は送信トレイにあります。"
 #, fuzzy
 msgid "Required"
 msgstr "必須"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "このコンピューターの 127.0.0.1:8081 で LanguageTool が動作している必要があります。"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

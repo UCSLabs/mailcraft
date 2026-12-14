@@ -3889,6 +3889,12 @@ msgstr "Új verziók ellenőrzése"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Nyelvtan és stílus ellenőrzése helyi LanguageTool használatával"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "Helyesírás ellenőrzése gépelés közben"
 
@@ -8076,6 +8082,24 @@ msgstr "A Google naptárai és névjegyei így nem olvashatók. Írja be egy má
 msgid "Grab bag"
 msgstr "Fogd a táskát!"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "Nyelvtani beállítások"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "A nyelvtani ellenőrzés sikertelen. Ellenőrizze a helyi LanguageTool-kiszolgálót a 127.0.0.1:8081 címen."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "A nyelvtani ellenőrzés szünetel, mert az üzenet szövegközi idézetet vagy mentett aláírást tartalmazhat."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10113,6 +10137,12 @@ msgstr "{n}. lista"
 #, fuzzy
 msgid "Loading…"
 msgstr "Betöltés…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "A helyi nyelvtani ellenőrzés ezen a platformon nem érhető el."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16005,6 +16035,12 @@ msgid "Remove original"
 msgstr "Eredeti eltávolítása"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "Szöveg eltávolítása"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16324,6 +16360,12 @@ msgstr "Kérés a Postázandó üzenetek mappában."
 #, fuzzy
 msgid "Required"
 msgstr "Szükséges"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "A LanguageToolnak ezen a számítógépen, a 127.0.0.1:8081 címen kell futnia."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

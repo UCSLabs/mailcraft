@@ -3556,6 +3556,12 @@ msgstr "Rechercher de nouvelles versions"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Vérifier la grammaire et le style avec LanguageTool en local"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "Vérifier l'orthographe pendant la saisie"
 
@@ -7659,6 +7665,24 @@ msgstr "Les calendriers et contacts de Google ne peuvent pas être lus de cette 
 msgid "Grab bag"
 msgstr "Pêle-mêle"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "Options de grammaire"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "La vérification grammaticale a échoué. Vérifiez le serveur LanguageTool local à l’adresse 127.0.0.1:8081."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "La vérification grammaticale est en pause, car le message peut contenir une citation dans le corps du texte ou une signature enregistrée."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -9668,6 +9692,12 @@ msgstr "Liste {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "Chargement…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "La vérification grammaticale locale est indisponible sur cette plateforme."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -15489,6 +15519,12 @@ msgid "Remove original"
 msgstr "Supprimer l'original"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "Supprimer le texte"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -15801,6 +15837,12 @@ msgstr "Demande dans votre Boîte d'envoi."
 #, fuzzy
 msgid "Required"
 msgstr "Obligatoire"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "Nécessite LanguageTool sur cet ordinateur à l’adresse 127.0.0.1:8081."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

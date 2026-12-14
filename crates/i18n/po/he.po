@@ -3892,6 +3892,12 @@ msgstr "בדיקת גרסאות חדשות"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "בדיקת דקדוק וסגנון באמצעות LanguageTool מקומי"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "בדיקת איות תוך כדי הקלדה"
 
@@ -8095,6 +8101,24 @@ msgstr "אי אפשר לקרוא כך לוחות שנה ואנשי קשר של G
 msgid "Grab bag"
 msgstr "שונות"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "אפשרויות דקדוק"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "בדיקת הדקדוק נכשלה. יש לבדוק את שרת LanguageTool המקומי בכתובת 127.0.0.1:8081."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "בדיקת הדקדוק מושהית כי ההודעה עשויה להכיל ציטוט בגוף ההודעה או חתימה שמורה."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10132,6 +10156,12 @@ msgstr "רשימה {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "טעינה…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "בדיקת דקדוק מקומית אינה זמינה בפלטפורמה זו."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16032,6 +16062,12 @@ msgid "Remove original"
 msgstr "הסר מקור"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "הסרת טקסט"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16354,6 +16390,12 @@ msgstr "הבקשה בתיבת הדואר היוצא."
 #, fuzzy
 msgid "Required"
 msgstr "נדרשים"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "נדרש LanguageTool במחשב זה בכתובת 127.0.0.1:8081."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

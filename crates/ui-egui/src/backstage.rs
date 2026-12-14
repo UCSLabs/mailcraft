@@ -936,6 +936,15 @@ fn spelling_options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     if switch.changed() {
         let _ = app.run("ui.spelling", json!({"asYouType": as_you_type}));
     }
+    if app.services.grammar.is_some() {
+        let mut active = app.ui.check_grammar_as_you_type;
+        let switch = ui.checkbox(&mut active, tl!("Check grammar and style with local LanguageTool"));
+        app.hit.add("optionGrammarAsYouType", 0, switch.rect);
+        switch.on_hover_text(tl!("Requires LanguageTool on this computer at 127.0.0.1:8081."));
+        if active != app.ui.check_grammar_as_you_type {
+            let _ = app.run("ui.grammar", json!({"enabled": active}));
+        }
+    }
     let saved = app.ui.spelling_language.clone();
     let offered = languages.iter().any(|tag| tag == &saved);
     row(ui, tl!("Default spelling language"), |ui| {

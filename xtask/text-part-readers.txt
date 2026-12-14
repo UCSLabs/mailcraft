@@ -128,6 +128,7 @@ crates/net/src/graph/standin/todo.rs 1  # a stand-in server's own bodies (a test
 crates/net/src/graph/tasks.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/http.rs 5  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/https.rs 4  # an HTTP request's or reply's bytes, not a message's
+crates/net/src/languagetool.rs 1  # a local LanguageTool HTTP response
 crates/net/src/oauth.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/google.rs 2  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/net/src/oauth/custom.rs 2  # an identity provider's reply (JSON), not a message's
@@ -139,6 +140,7 @@ crates/net/src/subscription.rs 2  # an HTTP reply's bytes (picture, update, sign
 crates/net/src/update.rs 1  # an HTTP reply's bytes (picture, update, sign-in, report), not a message's
 crates/ui-egui/src/advanced_search.rs 1  # the Advanced Find form's body field (the words asked for)
 crates/ui-egui/src/alerts.rs 1  # a desktop alert's body text
+crates/ui-egui/src/grammar.rs 1  # the current draft editor's undo counts, used to discard stale checks
 crates/net/src/dav.rs 1  # an HTTP request's or reply's bytes, not a message's
 crates/net/src/graph/contacts.rs 4  # a Graph request's or reply's body (JSON), not a message's
 crates/ui-egui/src/spelling_dialog.rs 1  # the owner's own draft being checked for spelling (not a received message)

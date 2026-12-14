@@ -349,6 +349,9 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
     // forward in HTML, as the reading pane shows it.
     egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("compose_body").show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 16 }).show(ui, |ui| {
+            if let Some(notice) = crate::grammar::notice(app, ui.ctx(), editor::id(app)) {
+                ui.label(egui::RichText::new(notice).small().color(t.text_dim));
+            }
             let below = c.quote || editor::unedited_html_signature(app).is_some();
             // Room to write above what comes under the text; but a signature laid out in the text
             // already ends it, and the original follows it as it goes out: room there would be

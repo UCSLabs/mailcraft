@@ -3884,6 +3884,12 @@ msgstr "检查新版本"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "使用本地 LanguageTool 检查语法和文风"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "键入时检查拼写"
 
@@ -8072,6 +8078,24 @@ msgstr "无法以这种方式读取 Google 日历和联系人。请输入另一�
 msgid "Grab bag"
 msgstr "名称云"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "语法选项"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "语法检查失败。请检查 127.0.0.1:8081 上的本地 LanguageTool 服务器。"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "此邮件可能包含正文中的引文或已保存的签名，语法检查已暂停。"
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10107,6 +10131,12 @@ msgstr "列表 {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "正在加载…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "此平台不支持本地语法检查。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -15998,6 +16028,12 @@ msgid "Remove original"
 msgstr "移除原邮件"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "删除文本"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16319,6 +16355,12 @@ msgstr "请求已放入发件箱。"
 #, fuzzy
 msgid "Required"
 msgstr "必填"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "要求 LanguageTool 在此计算机的 127.0.0.1:8081 上运行。"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

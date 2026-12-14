@@ -3892,6 +3892,12 @@ msgstr "ახალი ვერსიების შემოწმება"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "გრამატიკისა და სტილის შემოწმება ადგილობრივი LanguageTool-ით"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "აკრეფისას მართლწერის შემოწმება"
 
@@ -8095,6 +8101,24 @@ msgstr "Google-ის კალენდრებისა და კონტ�
 msgid "Grab bag"
 msgstr "შერეული"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "გრამატიკის პარამეტრები"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "გრამატიკის შემოწმება ვერ მოხერხდა. შეამოწმეთ ადგილობრივი LanguageTool-ის სერვერი მისამართზე 127.0.0.1:8081."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "გრამატიკის შემოწმება შეჩერებულია, რადგან წერილი შეიძლება შეიცავდეს ტექსტში ჩასმულ ციტატას ან შენახულ ხელმოწერას."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10132,6 +10156,12 @@ msgstr "სია {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "ჩატვირთვა…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "გრამატიკის ადგილობრივი შემოწმება ამ პლატფორმაზე მიუწვდომელია."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16032,6 +16062,12 @@ msgid "Remove original"
 msgstr "ორიგინალის წაშლა"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "ტექსტის წაშლა"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16353,6 +16389,12 @@ msgstr "მოთხოვნა „გასაგზავნებშია�
 #, fuzzy
 msgid "Required"
 msgstr "სავალდებულო"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "საჭიროა ამ კომპიუტერზე 127.0.0.1:8081 მისამართზე გაშვებული LanguageTool."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

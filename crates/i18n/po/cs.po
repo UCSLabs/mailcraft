@@ -3896,6 +3896,12 @@ msgstr "Kontrolovat nové verze"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Check grammar and style with local LanguageTool"
+msgstr "Kontrolovat gramatiku a styl pomocí místního LanguageToolu"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Check spelling as you type"
 msgstr "Kontrolovat pravopis při psaní"
 
@@ -8113,6 +8119,24 @@ msgstr "Kalendáře a kontakty Googlu takto číst nelze. Zadejte adresy jiného
 msgid "Grab bag"
 msgstr "Všehochuť"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Grammar Options"
+msgstr "Možnosti kontroly gramatiky"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr "Kontrola gramatiky selhala. Zkontrolujte místní LanguageTool na adrese 127.0.0.1:8081."
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr "Kontrola gramatiky je pozastavena, protože zpráva může obsahovat vloženou citaci nebo uložený podpis."
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 #, fuzzy
@@ -10152,6 +10176,12 @@ msgstr "Seznam {n}"
 #, fuzzy
 msgid "Loading…"
 msgstr "Načítám…"
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Local grammar checking is unavailable on this platform."
+msgstr "Místní kontrola gramatiky není na této platformě dostupná."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
@@ -16057,6 +16087,12 @@ msgid "Remove original"
 msgstr "Odebrat originál"
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+#, fuzzy
+msgid "Remove text"
+msgstr "Odstranit text"
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "Remove the delay"
@@ -16378,6 +16414,12 @@ msgstr "Žádost je ve složce Pošta k odeslání."
 #, fuzzy
 msgid "Required"
 msgstr "Povinné"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
+msgstr "Vyžaduje LanguageTool spuštěný na tomto počítači na adrese 127.0.0.1:8081."
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/compose.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs

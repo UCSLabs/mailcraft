@@ -90,6 +90,7 @@ mod encrypting_tests;
 mod gpg_agent;
 #[cfg(test)]
 mod gpg_agent_tests;
+mod grammar;
 #[cfg(test)]
 mod graph_folders_flow;
 #[cfg(test)]
@@ -1313,6 +1314,7 @@ fn services(
         gnome_accounts: Some(Box::new(move || background(&goa_ctx, "gnome account discovery", gnome_accounts::discover))),
         file_dialog: Some(file_dialog),
         spelling: Some(spelling::host()),
+        grammar: grammar::host(tasks_ctx.clone()),
         #[cfg(windows)]
         recent_attachments: Some(Box::new(|ctx| background(ctx, "recent attachments", recent_attachments::list))),
         // Mail arrives in pieces as the run goes (what was sent, then folder by folder), through a

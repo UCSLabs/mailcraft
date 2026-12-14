@@ -3232,6 +3232,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Check grammar and style with local LanguageTool"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Check spelling as you type"
 msgstr ""
 
@@ -6717,6 +6722,21 @@ msgstr ""
 msgid "Grab bag"
 msgstr ""
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Grammar Options"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+msgid "Grammar check failed. Check the local LanguageTool server at 127.0.0.1:8081."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+msgid "Grammar checking is paused because this message may contain an inline quote or saved signature."
+msgstr ""
+
 #. interface, name
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/theme/accent.rs
 msgid "Graphite"
@@ -8402,6 +8422,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 msgid "Loading…"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/grammar.rs
+msgid "Local grammar checking is unavailable on this platform."
 msgstr ""
 
 #. interface
@@ -13291,6 +13316,11 @@ msgid "Remove original"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/grammar.rs
+msgid "Remove text"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "Remove the delay"
 msgstr ""
@@ -13554,6 +13584,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/scheduling.rs
 msgid "Required"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Requires LanguageTool on this computer at 127.0.0.1:8081."
 msgstr ""
 
 #. command label, interface, ribbon
