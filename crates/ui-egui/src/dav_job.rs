@@ -154,6 +154,10 @@ pub(crate) struct DavSync {
     pub(crate) full_said: HashMap<Id, u64>,
     /// The contacts' turn (`dav_contacts_job.rs`).
     pub(crate) contacts: crate::dav_contacts_job::ContactsTurn,
+    /// Exact contact origins currently refused for each account.
+    refused_contact_origins: HashMap<Id, Vec<String>>,
+    /// Whether the download job in flight had at least one `contact_home` omitted by refusal filtering.
+    sent_omitted_contact_homes: bool,
     /// The reads of the store for the passwords the jobs need (`dav_secret_read.rs`).
     pub(crate) secrets: crate::dav_secret_read::DavSecretRead,
 }
@@ -351,7 +355,21 @@ impl MailApp {
             }
             let contacts_refused = self.dav_contacts_still_refused(id, now);
             let has_calendar = self.session.mailbox.account(id).and_then(|a| a.dav.as_ref()).is_some_and(|d| !d.calendar_homes.is_empty());
-            if refused || (contacts_refused && !has_calendar) || self.dav_waits(id, false, now) || (between && !self.dav.arriving(id, false)) {
+            let has_eligible_contact_home = if contacts_refused {
+                let refused_origins = self.dav_refused_contact_origins(id);
+                self.session
+                    .mailbox
+                    .account(id)
+                    .and_then(|a| a.dav.as_ref())
+                    .is_some_and(|d| d.contact_homes.iter().any(|h| mailcraft_model::origin_of(h).is_some_and(|o| !refused_origins.contains(&o))))
+            } else {
+                true
+            };
+            if refused
+                || (contacts_refused && !has_calendar && !has_eligible_contact_home)
+                || self.dav_waits(id, false, now)
+                || (between && !self.dav.arriving(id, false))
+            {
                 skip.push(id);
             }
         }
@@ -377,17 +395,20 @@ impl MailApp {
         let Some(mut ask) = self.next_dav_ask(skip, now, between) else { return false };
         let account = ask.account;
         let mut sent = self.dav_passwords_of(account);
+        let mut omitted_contact_homes = false;
         if self.dav_contacts_still_refused(account, now) {
-            if ask.contacts {
-                return false;
-            }
-            ask.contact_homes.clear();
-            ask.collections.retain(|c| !c.contacts);
-            for origin in self.dav_refused_contact_origins(account) {
-                sent.remove(&origin);
-            }
-            if ask.homes.is_empty() && ask.collections.is_empty() {
-                return false;
+            let refused_origins = self.dav_refused_contact_origins(account);
+            if !refused_origins.is_empty() {
+                let before_homes = ask.contact_homes.len();
+                ask.contact_homes.retain(|h| !mailcraft_model::origin_of(h).is_some_and(|o| refused_origins.contains(&o)));
+                omitted_contact_homes = ask.contact_homes.len() < before_homes;
+                ask.collections.retain(|c| !c.contacts || !mailcraft_model::origin_of(&c.href).is_some_and(|o| refused_origins.contains(&o)));
+                for origin in &refused_origins {
+                    sent.remove(origin);
+                }
+                if ask.homes.is_empty() && ask.contact_homes.is_empty() && ask.collections.is_empty() {
+                    return false;
+                }
             }
         }
         let passwords: HashMap<String, String> = sent.iter().map(|(o, (p, _))| (o.clone(), p.clone())).collect();
@@ -396,6 +417,7 @@ impl MailApp {
         self.dav.sent_under = ask.server.clone();
         self.dav.sent_generation = ask.generation;
         self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+        self.dav.sent_omitted_contact_homes = omitted_contact_homes;
         let receive = start(DavJob { ask, passwords });
         self.dav.job = Some((account, receive));
         true
@@ -417,13 +439,31 @@ impl MailApp {
             let mut sent = self.dav_passwords_of(account);
             if self.dav_contacts_still_refused(account, now) {
                 let refused_origins = self.dav_refused_contact_origins(account);
-                upload.ops.retain(|op| {
-                    !op.contacts
-                        && !mailcraft_model::origin_of(&op.collection_href).is_some_and(|o| refused_origins.contains(&o))
-                        && !mailcraft_model::origin_of(&op.href).is_some_and(|o| refused_origins.contains(&o))
-                });
-                for origin in &refused_origins {
-                    sent.remove(origin);
+                if !refused_origins.is_empty() {
+                    let mut kept = Vec::with_capacity(upload.ops.len());
+                    for op in upload.ops {
+                        let drop_op = mailcraft_model::origin_of(&op.collection_href).is_some_and(|o| refused_origins.contains(&o))
+                            || mailcraft_model::origin_of(&op.href).is_some_and(|o| refused_origins.contains(&o));
+                        if drop_op {
+                            let tag = if op.contacts {
+                                1
+                            } else if op.is_task {
+                                2
+                            } else {
+                                0
+                            };
+                            let key = (account, tag, op.id);
+                            self.session.dav_sent.remove(&key);
+                            self.session.dav_create_uids.remove(&key);
+                            self.session.dav_in_flight_creates.remove(&key);
+                        } else {
+                            kept.push(op);
+                        }
+                    }
+                    upload.ops = kept;
+                    for origin in &refused_origins {
+                        sent.remove(origin);
+                    }
                 }
             }
             if upload.ops.is_empty() {
@@ -477,11 +517,18 @@ impl MailApp {
         let still = self.dav_still_refused(account, self.dav.contacts.refused.get(&account).copied(), now);
         if !still {
             self.dav.contacts.refused.remove(&account);
+            self.dav.refused_contact_origins.remove(&account);
         }
         still
     }
 
     fn dav_refused_contact_origins(&self, account: Id) -> Vec<String> {
+        if !self.dav.contacts.refused.contains_key(&account) {
+            return Vec::new();
+        }
+        if let Some(origins) = self.dav.refused_contact_origins.get(&account) {
+            return origins.clone();
+        }
         let Some(d) = self.session.mailbox.account(account).and_then(|a| a.dav.as_ref()) else {
             return Vec::new();
         };
@@ -508,13 +555,14 @@ impl MailApp {
     }
 
     fn take_in_dav(&mut self, done: DavDone) {
-        let download = done.download;
+        let mut download = done.download;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
         let contacts = download.contacts;
         let refusing = download.refused.clone();
         let brought = download.collections.iter().any(|c| !c.changes.is_empty());
         let sent = std::mem::take(&mut self.dav.sent);
         let sent_under = std::mem::take(&mut self.dav.sent_under);
+        let omitted_contact_homes = std::mem::take(&mut self.dav.sent_omitted_contact_homes);
         // A job asked under settings that have changed since (another user name, server or
         // certificate) says nothing of the account as it is now: none of it is taken in, no
         // password it carried is held, and no trouble is counted. So for one asked before the
@@ -528,6 +576,12 @@ impl MailApp {
                 self.session.dav_contacts.ask_again(account);
             }
             return;
+        }
+        if omitted_contact_homes && let Some(listing) = download.listing.as_mut() {
+            listing.contact_homes_listed = false;
+            if !listing.addressbooks.is_empty() {
+                listing.complete = false;
+            }
         }
         let applied = match self.session.run("sync.applyDav", &json!({"result": download})) {
             Ok(applied) => {
@@ -552,7 +606,7 @@ impl MailApp {
         for line in applied.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
             self.status(line.to_string());
         }
-        self.settle_dav_outcome(account, generation, contacts, brought, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+        self.settle_dav_outcome_inner(account, generation, contacts, brought, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under, true);
     }
 
     fn take_in_dav_push(&mut self, done: DavPushDone) {
@@ -585,12 +639,30 @@ impl MailApp {
             }
         }
         if sent_own == own_now {
-            self.settle_dav_outcome(account, generation, false, false, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under);
+            self.settle_dav_outcome_inner(account, generation, false, false, problem, wait_ms, &signed_in, &refusing, &sent, &sent_under, false);
         }
     }
 
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn settle_dav_outcome(
+        &mut self,
+        account: Id,
+        generation: u64,
+        contacts: bool,
+        brought: bool,
+        problem: DavProblem,
+        wait_ms: f64,
+        signed_in: &[String],
+        refusing: &[String],
+        sent: &HashMap<String, (String, bool)>,
+        sent_under: &str,
+    ) {
+        self.settle_dav_outcome_inner(account, generation, contacts, brought, problem, wait_ms, signed_in, refusing, sent, sent_under, true);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn settle_dav_outcome_inner(
         &mut self,
         account: Id,
         generation: u64,
@@ -602,6 +674,7 @@ impl MailApp {
         refusing: &[String],
         sent: &HashMap<String, (String, bool)>,
         sent_under: &str,
+        is_download: bool,
     ) {
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
@@ -676,7 +749,35 @@ impl MailApp {
                     .unwrap_or((false, false))
             };
             if card_refused {
+                let keep_prev = self.dav_still_refused(account, self.dav.contacts.refused.get(&account).copied(), now);
                 self.dav.contacts.refused.insert(account, (mark, now));
+                if !keep_prev {
+                    self.dav.refused_contact_origins.remove(&account);
+                }
+                let card_origins: Vec<String> = self
+                    .session
+                    .mailbox
+                    .account(account)
+                    .and_then(|a| a.dav.as_ref())
+                    .map(|d| {
+                        let mut out = Vec::new();
+                        for h in &d.contact_homes {
+                            if let Some(o) = mailcraft_model::origin_of(h)
+                                && (refusing.is_empty() || refusing.contains(&o))
+                                && !out.contains(&o)
+                            {
+                                out.push(o);
+                            }
+                        }
+                        out
+                    })
+                    .unwrap_or_default();
+                let entry = self.dav.refused_contact_origins.entry(account).or_default();
+                for o in card_origins {
+                    if !entry.contains(&o) {
+                        entry.push(o);
+                    }
+                }
             }
             if cal_refused {
                 self.dav.refused.insert(account, (mark, now));
@@ -691,24 +792,26 @@ impl MailApp {
             }
         }
         // What is left comes soon (but for trouble, which holds up the other of the two as well
-        // where they share a server).
-        let runs = self.dav.more.remove(&(account, contacts)).unwrap_or(0).saturating_add(1);
-        if problem == DavProblem::Limits && brought {
-            self.dav.more.insert((account, contacts), runs);
-        } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
-            && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, refusing) } else { !self.dav_contacts_apart(account) }
-        {
-            self.dav.more.remove(&(account, !contacts));
-        }
-        let mailbox = &self.session.mailbox;
-        self.dav.more.retain(|(id, contacts), _| {
-            mailbox
-                .account(*id)
-                .is_some_and(|a| if *contacts { a.contacts_in_dav() } else { a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()) })
-        });
-        if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
-            self.dav.turn = self.dav.next;
-            self.dav.next = self.dav.turn.min(now + SOON);
+        // where they share a server). Only downloads update `more`.
+        if is_download {
+            let runs = self.dav.more.remove(&(account, contacts)).unwrap_or(0).saturating_add(1);
+            if problem == DavProblem::Limits && brought {
+                self.dav.more.insert((account, contacts), runs);
+            } else if !matches!(problem, DavProblem::None | DavProblem::Limits | DavProblem::Full | DavProblem::ServerErrors)
+                && if problem == DavProblem::WrongPassword { self.dav_shares_refusal(account, refusing) } else { !self.dav_contacts_apart(account) }
+            {
+                self.dav.more.remove(&(account, !contacts));
+            }
+            let mailbox = &self.session.mailbox;
+            self.dav.more.retain(|(id, contacts), _| {
+                mailbox
+                    .account(*id)
+                    .is_some_and(|a| if *contacts { a.contacts_in_dav() } else { a.dav.as_ref().is_some_and(|d| !d.calendar_homes.is_empty()) })
+            });
+            if self.dav.more.values().any(|runs| *runs <= MOST_SOON) {
+                self.dav.turn = self.dav.next;
+                self.dav.next = self.dav.turn.min(now + SOON);
+            }
         }
         if contacts {
             self.note_dav_contacts(account, problem, wait_ms, now);

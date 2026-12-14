@@ -1235,3 +1235,275 @@ fn contacts_refused_blocks_carddav_push_and_unified_pull_while_calendar_stays_el
     assert!(resumed.upload.ops.iter().any(|op| op.contacts));
     assert!(resumed.passwords.contains_key(card_origin));
 }
+
+#[test]
+fn filtered_push_releases_in_flight_state_for_dropped_contact_ops() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    let cal_origin = "https://cal.example.org";
+    let card_origin = "https://card.example.org";
+    let cal_href = format!("{cal_origin}/cal/ada/work/");
+    let card_href = format!("{card_origin}/card/ada/book/");
+    {
+        let dav = a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        dav.calendar_homes = vec![format!("{cal_origin}/cal/ada/")];
+        dav.contact_homes = vec![format!("{card_origin}/card/ada/")];
+        dav.collections = vec![
+            DavCollectionState { href: cal_href.clone(), contacts: false, read_only: false, ..Default::default() },
+            DavCollectionState { href: card_href.clone(), contacts: true, read_only: false, ..Default::default() },
+        ];
+    }
+    a.session.mailbox.calendars.retain(|c| c.id != cal_id);
+    a.session.mailbox.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: Origin { account: id, id: cal_href, ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    let folder_id = 902;
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: folder_id,
+        account: id,
+        name: "Contacts".into(),
+        remote: card_href,
+        writable: true,
+        ..Default::default()
+    });
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+    a.execute("people.new", json!({"name": "Carol", "emails": ["carol@example.org"], "folder": folder_id})).unwrap();
+
+    let identity = a.dav_identity(id);
+    let sent = a.dav_passwords_of(id);
+    a.settle_dav_outcome(id, 0, false, false, DavProblem::WrongPassword, 0.0, &[], &[card_origin.to_string()], &sent, &identity);
+
+    let push_jobs: Arc<Mutex<Vec<DavPushJob>>> = Arc::default();
+    let push_jobs_c = push_jobs.clone();
+    let (push_tx, push_rx) = std::sync::mpsc::channel();
+    let push_rx = Mutex::new(Some(push_rx));
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        push_jobs_c.lock().unwrap().push(job);
+        push_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav_tick();
+    let push_job = push_jobs.lock().unwrap().pop().expect("healthy calendar push started");
+    assert_eq!(push_job.upload.ops.len(), 1);
+    assert!(!push_job.upload.ops[0].contacts);
+
+    // Filtered contact op must not leave in-flight state in the engine; sent calendar op stays tracked.
+    assert!(a.session.dav_sent.keys().all(|(acc, tag, _)| *acc != id || *tag == 0));
+    assert!(a.session.dav_create_uids.keys().all(|(acc, tag, _)| *acc != id || *tag == 0));
+    assert!(a.session.dav_in_flight_creates.keys().all(|(acc, tag, _)| *acc != id || *tag == 0));
+    assert!(a.session.dav_sent.contains_key(&(id, 0, push_job.upload.ops[0].id)));
+    assert!(a.session.dav_create_uids.contains_key(&(id, 0, push_job.upload.ops[0].id)));
+    assert!(a.session.dav_in_flight_creates.contains_key(&(id, 0, push_job.upload.ops[0].id)));
+
+    let items = push_job
+        .upload
+        .ops
+        .iter()
+        .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+        .collect();
+    push_tx
+        .send(DavPushDone {
+            uploaded: DavUploaded {
+                account: id,
+                email: push_job.upload.email,
+                server: push_job.upload.server,
+                generation: push_job.upload.generation,
+                signed_in: vec![cal_origin.into()],
+                items,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+
+    // When only the refused contact op remains, push is withheld and leaves no in-flight state.
+    a.dav.next = 0.0;
+    a.dav.push_last = false;
+    a.dav_tick();
+    assert!(a.session.dav_sent.is_empty());
+    assert!(a.session.dav_create_uids.is_empty());
+    assert!(a.session.dav_in_flight_creates.is_empty());
+}
+
+#[test]
+fn successful_push_preserves_download_more_state() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    let identity = a.dav_identity(id);
+    let sent = a.dav_passwords_of(id);
+    a.settle_dav_outcome(id, 0, false, true, DavProblem::Limits, 0.0, &[HOME.into()], &[], &sent, &identity);
+    assert!(a.dav.arriving(id, false), "download Limits+brought sets more");
+
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+    let push_jobs: Arc<Mutex<Vec<DavPushJob>>> = Arc::default();
+    let push_jobs_c = push_jobs.clone();
+    let (push_tx, push_rx) = std::sync::mpsc::channel();
+    let push_rx = Mutex::new(Some(push_rx));
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        push_jobs_c.lock().unwrap().push(job);
+        push_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav.next = 0.0;
+    a.dav.push_last = false;
+    a.dav_tick();
+    let push_job = push_jobs.lock().unwrap().pop().expect("push started");
+    let items = push_job
+        .upload
+        .ops
+        .iter()
+        .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+        .collect();
+    push_tx
+        .send(DavPushDone {
+            uploaded: DavUploaded {
+                account: id,
+                email: push_job.upload.email,
+                server: push_job.upload.server,
+                generation: push_job.upload.generation,
+                signed_in: vec![HOME.into()],
+                items,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+
+    assert!(a.dav.arriving(id, false), "successful upload must not clear download continuation state");
+}
+
+#[test]
+fn refused_contact_origin_filters_only_refused_origin_and_protects_omitted_home_books() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    let cal_origin = "https://cal.example.org";
+    let card1_origin = "https://card1.example.org";
+    let card2_origin = "https://card2.example.org";
+    let cal_href = format!("{cal_origin}/cal/ada/work/");
+    let card1_href = format!("{card1_origin}/card/ada/book1/");
+    let card2_href = format!("{card2_origin}/card/ada/book2/");
+    {
+        let dav = a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap();
+        dav.calendar_homes = vec![format!("{cal_origin}/cal/ada/")];
+        dav.contact_homes = vec![format!("{card1_origin}/card/ada/"), format!("{card2_origin}/card/ada/")];
+        dav.collections = vec![
+            DavCollectionState { href: cal_href.clone(), contacts: false, read_only: false, ..Default::default() },
+            DavCollectionState { href: card1_href.clone(), contacts: true, read_only: false, ..Default::default() },
+            DavCollectionState { href: card2_href.clone(), contacts: true, read_only: false, ..Default::default() },
+        ];
+    }
+    a.session.mailbox.calendars.retain(|c| c.id != cal_id);
+    a.session.mailbox.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: Origin { account: id, id: cal_href, ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: 903,
+        account: id,
+        name: "Book 1".into(),
+        remote: card1_href.clone(),
+        writable: true,
+        ..Default::default()
+    });
+    a.session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: 904,
+        account: id,
+        name: "Book 2".into(),
+        remote: card2_href.clone(),
+        writable: true,
+        ..Default::default()
+    });
+    a.passwords.insert(id, "mail".into());
+    a.dav_passwords.insert((id, card2_origin.into()), "good".into());
+    a.execute("people.new", json!({"name": "Refused", "emails": ["r@example.org"], "folder": 903})).unwrap();
+    a.execute("people.new", json!({"name": "Healthy", "emails": ["h@example.org"], "folder": 904})).unwrap();
+
+    // Refuse only card1_origin.
+    let identity = a.dav_identity(id);
+    let sent = a.dav_passwords_of(id);
+    a.settle_dav_outcome(id, 0, false, false, DavProblem::WrongPassword, 0.0, &[], &[card1_origin.to_string()], &sent, &identity);
+
+    // 1. Push sends only card2_origin op and card2_origin credentials.
+    let push_jobs: Arc<Mutex<Vec<DavPushJob>>> = Arc::default();
+    let push_jobs_c = push_jobs.clone();
+    let (push_tx, push_rx) = std::sync::mpsc::channel();
+    let push_rx = Mutex::new(Some(push_rx));
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        push_jobs_c.lock().unwrap().push(job);
+        push_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav_tick();
+    let push_job = push_jobs.lock().unwrap().pop().expect("healthy card2 push started");
+    assert_eq!(push_job.upload.ops.len(), 1);
+    assert_eq!(push_job.upload.ops[0].collection_href, card2_href);
+    assert!(!push_job.passwords.contains_key(card1_origin));
+    assert!(push_job.passwords.contains_key(card2_origin));
+    let items = push_job
+        .upload
+        .ops
+        .iter()
+        .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+        .collect();
+    push_tx
+        .send(DavPushDone {
+            uploaded: DavUploaded {
+                account: id,
+                email: push_job.upload.email,
+                server: push_job.upload.server,
+                generation: push_job.upload.generation,
+                signed_in: vec![card2_origin.into()],
+                items,
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+
+    // 2. Unified pull keeps card2_origin contact_home/collection and omits card1_origin;
+    //    when its listing comes back, omitted card1_origin addressbook is not deleted.
+    let pull_jobs: Arc<Mutex<Vec<DavJob>>> = Arc::default();
+    let pull_jobs_c = pull_jobs.clone();
+    let (pull_tx, pull_rx) = std::sync::mpsc::channel();
+    let pull_rx = Mutex::new(Some(pull_rx));
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        pull_jobs_c.lock().unwrap().push(job);
+        pull_rx.lock().unwrap().take().unwrap()
+    }));
+    a.dav.next = 0.0;
+    a.dav.push_last = true;
+    a.dav.contacts.last = true;
+    a.dav_tick();
+    let pull_job = pull_jobs.lock().unwrap().pop().expect("unified pull started");
+    assert_eq!(pull_job.ask.contact_homes, vec![format!("{card2_origin}/card/ada/")]);
+    assert!(pull_job.ask.collections.iter().all(|c| !c.contacts || c.href == card2_href));
+    assert!(!pull_job.passwords.contains_key(card1_origin));
+    assert!(pull_job.passwords.contains_key(card2_origin));
+
+    pull_tx
+        .send(DavDone {
+            download: DavDownload {
+                account: id,
+                email: pull_job.ask.email,
+                server: pull_job.ask.server,
+                generation: pull_job.ask.generation,
+                signed_in: vec![cal_origin.into(), card2_origin.into()],
+                listing: Some(DavListing {
+                    complete: true,
+                    contact_homes_listed: true,
+                    addressbooks: vec![DavCalendar { href: card2_href.clone(), name: "Book 2".into(), ..Default::default() }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    a.dav_tick();
+
+    assert!(a.session.mailbox.contact_folders.iter().any(|f| f.remote == card1_href), "addressbook on omitted contact_home must not be deleted");
+    assert!(
+        a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().any(|c| c.href == card1_href),
+        "collection state on omitted contact_home must not be deleted"
+    );
+}

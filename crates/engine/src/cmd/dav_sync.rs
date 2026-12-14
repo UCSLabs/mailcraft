@@ -262,6 +262,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                     continue;
                 }
                 let etag = change.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_default();
+                if etag.is_empty() {
+                    continue;
+                }
                 sent_ops.push((
                     (account.id, 0, change.event),
                     DavSent { kind: DavUploadKind::Delete, item: DavSentItem::Event(Box::new(change.base.as_deref().cloned().unwrap_or_default())) },
@@ -348,6 +351,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                     continue;
                 }
                 let etag = change.base.as_deref().map(|b| b.origin.change_key.clone()).unwrap_or_default();
+                if etag.is_empty() {
+                    continue;
+                }
                 sent_ops.push((
                     (account.id, 1, change.contact),
                     DavSent {
@@ -408,7 +414,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
             }
             if task.origin.id.is_empty() {
                 let Some(collection_href) = (if task.list.is_empty() {
-                    default_vtodo.map(str::to_string)
+                    if super::tasks_remote::keeps_tasks(&s.mailbox, account.id) { None } else { default_vtodo.map(str::to_string) }
                 } else {
                     vtodo_cols.iter().find(|c| c.href == task.list).map(|c| c.href.clone())
                 }) else {
@@ -521,6 +527,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     ch.kind = EventChangeKind::Create;
                     ch.remote = String::new();
                     ch.base = None;
+                    applied += 1;
                 } else {
                     s.mailbox.event_changes.remove(at);
                     let _ = s.mailbox.remove_event(item.id);
@@ -545,6 +552,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     ch.kind = ContactChangeKind::Create;
                     ch.remote = String::new();
                     ch.base = None;
+                    applied += 1;
                 } else {
                     s.mailbox.contact_changes.remove(at);
                     let _ = s.mailbox.remove_contact(item.id);
@@ -583,7 +591,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                         (Some(DavSent { item: DavSentItem::Event(b), .. }), Some(e)) if **b != *e
                     );
                 let remote = s.mailbox.event_changes[at].remote.clone();
-                if !edited {
+                if !edited && s.mailbox.event_changes[at].kind != EventChangeKind::Delete {
                     s.mailbox.event_changes.remove(at);
                 } else if let Some(base) = s.mailbox.event_changes[at].base.as_mut() {
                     base.origin.change_key.clear();
@@ -611,7 +619,7 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                         (Some(DavSent { item: DavSentItem::Contact(b), .. }), Some(c)) if **b != *c
                     );
                 let remote = s.mailbox.contact_changes[at].remote.clone();
-                if !edited {
+                if !edited && s.mailbox.contact_changes[at].kind != ContactChangeKind::Delete {
                     s.mailbox.contact_changes.remove(at);
                 } else if let Some(base) = s.mailbox.contact_changes[at].base.as_mut() {
                     base.origin.change_key.clear();
@@ -627,15 +635,11 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     conflict_href = href;
                 }
             } else if let Some(at) = tg_pos {
-                let sent = s.dav_sent.remove(&(account, 2, item.id));
+                let _sent = s.dav_sent.remove(&(account, 2, item.id));
                 s.dav_create_uids.remove(&(account, 2, item.id));
                 s.dav_in_flight_creates.remove(&(account, 2, item.id));
                 let id_href = resource_of(&s.mailbox.task_gone[at].id).to_string();
-                if sent.as_ref().is_some_and(|st| st.kind == DavUploadKind::Update) {
-                    s.mailbox.task_gone[at].etag.clear();
-                } else {
-                    s.mailbox.task_gone.remove(at);
-                }
+                s.mailbox.task_gone[at].etag.clear();
                 if !id_href.is_empty() {
                     forget_seen(s, account, &id_href);
                     conflict_href = id_href;
@@ -1807,6 +1811,7 @@ fn take_read(
         of_resource.entry(resource_of(&event.origin.id).to_string()).or_default().push(event.origin.id.clone());
     }
     let before = (took.added, took.updated, took.removed);
+    let mut queue_changed = false;
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut named: HashSet<&str> = HashSet::new();
     for change in read.changes.iter().take(MAX_CHANGES) {
@@ -1889,6 +1894,12 @@ fn take_read(
                         took.updated += 1;
                     }
                 }
+                None if s.mailbox.event_changes.iter().any(|c| {
+                    c.account == account
+                        && c.kind == EventChangeKind::Delete
+                        && c.base.as_deref().is_none_or(|b| b.calendar == calendar)
+                        && resource_of(&c.remote) == resource_of(&change.href)
+                }) => {}
                 None if room.total < MAX_ACCOUNT_RESOURCES && room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT => {
                     if let Ok(id) = s.mailbox.add_event(event) {
                         of_resource.entry(change.href.clone()).or_default().push(key.clone());
@@ -1908,6 +1919,14 @@ fn take_read(
             }
         }
         if change.gone {
+            let had = s.mailbox.event_changes.len();
+            s.mailbox.event_changes.retain(|c| {
+                !(c.account == account
+                    && c.kind == EventChangeKind::Delete
+                    && c.base.as_deref().is_none_or(|b| b.calendar == calendar)
+                    && resource_of(&c.remote) == resource_of(&change.href))
+            });
+            queue_changed |= s.mailbox.event_changes.len() != had;
             forget_seen(s, account, &change.href);
         } else if partly {
             // Not all of it is here: it isn't named as here under its ETag, so that it is fetched
@@ -1921,6 +1940,20 @@ fn take_read(
             }
             forget_seen(s, account, &change.href);
         } else {
+            if !change.etag.is_empty() {
+                for ch in &mut s.mailbox.event_changes {
+                    if ch.account == account
+                        && ch.kind == EventChangeKind::Delete
+                        && ch.base.as_deref().is_none_or(|b| b.calendar == calendar)
+                        && resource_of(&ch.remote) == resource_of(&change.href)
+                        && let Some(base) = ch.base.as_mut()
+                        && base.origin.change_key != change.etag
+                    {
+                        base.origin.change_key = change.etag.clone();
+                        queue_changed = true;
+                    }
+                }
+            }
             remember(s, account, collection, change, now, !gives);
         }
         if let Some(store) = docs.store() {
@@ -1970,8 +2003,16 @@ fn take_read(
         if let Some(read_in) = s.dav_seen.get_mut(&account) {
             read_in.retain(|href, r| r.collection != collection || present.contains(href.as_str()));
         }
+        let had = s.mailbox.event_changes.len();
+        s.mailbox.event_changes.retain(|c| {
+            !(c.account == account
+                && c.kind == EventChangeKind::Delete
+                && c.base.as_deref().is_some_and(|b| b.calendar == calendar)
+                && !present.contains(resource_of(&c.remote)))
+        });
+        queue_changed |= s.mailbox.event_changes.len() != had;
     }
-    ReadIn { changed: (took.added, took.updated, took.removed) != before, all }
+    ReadIn { changed: queue_changed || (took.added, took.updated, took.removed) != before, all }
 }
 
 /// Takes in what one CalDAV collection's read brought for `VTODO` tasks.
@@ -1997,6 +2038,7 @@ fn take_tasks_read(
     let gone_ids: HashSet<String> = s.mailbox.task_gone.iter().filter(|g| g.account == account).map(|g| g.id.clone()).collect();
     let is_pending = |s: &Session, id: Id| -> bool { writes_on && s.mailbox.task(id).is_some_and(|t| t.synced.as_ref() != Some(&t.fields())) };
     let before = (took.added, took.updated, took.removed);
+    let mut queue_changed = false;
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut named: HashSet<&str> = HashSet::new();
     for change in read.changes.iter().take(MAX_CHANGES) {
@@ -2037,6 +2079,9 @@ fn take_tasks_read(
             }
         }
         if change.gone {
+            let had = s.mailbox.task_gone.len();
+            s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == collection && resource_of(&g.id) == resource_of(&change.href)));
+            queue_changed |= s.mailbox.task_gone.len() != had;
             if !has_calendar {
                 forget_seen(s, account, &change.href);
                 if let Some(store) = docs.store() {
@@ -2044,6 +2089,14 @@ fn take_tasks_read(
                 }
             }
             continue;
+        }
+        if !change.etag.is_empty() {
+            for g in &mut s.mailbox.task_gone {
+                if g.account == account && g.list == collection && resource_of(&g.id) == resource_of(&change.href) && g.etag != change.etag {
+                    g.etag = change.etag.clone();
+                    queue_changed = true;
+                }
+            }
         }
         if fresh.is_empty() {
             if !has_calendar {
@@ -2142,8 +2195,11 @@ fn take_tasks_read(
         if !has_calendar && let Some(read_in) = s.dav_seen.get_mut(&account) {
             read_in.retain(|href, r| r.collection != collection || present.contains(href.as_str()));
         }
+        let had = s.mailbox.task_gone.len();
+        s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == collection && !present.contains(resource_of(&g.id))));
+        queue_changed |= s.mailbox.task_gone.len() != had;
     }
-    ReadIn { changed: (took.added, took.updated, took.removed) != before, all }
+    ReadIn { changed: queue_changed || (took.added, took.updated, took.removed) != before, all }
 }
 
 /// Takes in what one CardDAV address book's read brought.
@@ -2165,6 +2221,7 @@ fn take_contacts_read(
         here.insert(contact.origin.id.clone(), contact.id);
     }
     let before = (took.added, took.updated, took.removed);
+    let mut queue_changed = false;
     let mut all = read.changes.len() <= MAX_CHANGES;
     let mut named: HashSet<&str> = HashSet::new();
     for change in read.changes.iter().take(MAX_CHANGES) {
@@ -2174,6 +2231,14 @@ fn take_contacts_read(
         }
         named.insert(change.href.as_str());
         if change.gone {
+            let had = s.mailbox.contact_changes.len();
+            s.mailbox.contact_changes.retain(|c| {
+                !(c.account == account
+                    && c.kind == ContactChangeKind::Delete
+                    && c.folder == folder
+                    && resource_of(&c.remote) == resource_of(&change.href))
+            });
+            queue_changed |= s.mailbox.contact_changes.len() != had;
             if let Some(id) = here.get(&change.href).copied()
                 && !pending.contains(&id)
                 && s.mailbox.remove_contact(id).is_ok()
@@ -2237,6 +2302,20 @@ fn take_contacts_read(
                     && resource_of(&c.remote) == resource_of(&change.href)
             }) =>
             {
+                if !change.etag.is_empty() {
+                    for ch in &mut s.mailbox.contact_changes {
+                        if ch.account == account
+                            && ch.kind == ContactChangeKind::Delete
+                            && ch.folder == folder
+                            && resource_of(&ch.remote) == resource_of(&change.href)
+                            && let Some(base) = ch.base.as_mut()
+                            && base.origin.change_key != change.etag
+                        {
+                            base.origin.change_key = change.etag.clone();
+                            queue_changed = true;
+                        }
+                    }
+                }
                 continue;
             }
             None if s.mailbox.contacts.len() < MAX_CONTACTS => {
@@ -2285,8 +2364,13 @@ fn take_contacts_read(
         if let Some(read_in) = s.dav_seen.get_mut(&account) {
             read_in.retain(|href, r| r.collection != collection || present.contains(href.as_str()));
         }
+        let had = s.mailbox.contact_changes.len();
+        s.mailbox.contact_changes.retain(|c| {
+            !(c.account == account && c.kind == ContactChangeKind::Delete && c.folder == folder && !present.contains(resource_of(&c.remote)))
+        });
+        queue_changed |= s.mailbox.contact_changes.len() != had;
     }
-    ReadIn { changed: (took.added, took.updated, took.removed) != before, all }
+    ReadIn { changed: queue_changed || (took.added, took.updated, took.removed) != before, all }
 }
 
 /// Remembers a resource read in that no event here can be told by: one without an ETag (so that
