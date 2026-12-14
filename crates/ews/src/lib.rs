@@ -147,11 +147,15 @@ mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
 #[cfg(test)]
+mod folder_exists_tests;
+#[cfg(test)]
 mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
 #[cfg(test)]
 mod mail_tests;
+#[cfg(test)]
+mod on_screen_tests;
 #[cfg(test)]
 mod oof_tests;
 #[cfg(test)]
@@ -188,6 +192,6 @@ pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
 pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};
 pub use resolve::{Candidate, RecipientKind, ResolveNames, Resolved};
-pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail};
+pub use run::{ArchiveProbe, failed_run, fetch_messages, probe_archive, sync_mail, sync_mail_following};
 pub use soap::{Element, Version};
 pub use userconfig::GetUserOptions;

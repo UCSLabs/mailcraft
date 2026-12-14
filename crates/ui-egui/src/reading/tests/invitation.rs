@@ -591,6 +591,37 @@ fn asking_the_calendar_about_a_meeting_sends_nothing_and_waits_its_turn() {
     assert!(app.session.driver.calendar.book.checked(account).is_none());
 }
 
+/// A meeting called off that only a calendar server's calendar shows (#209) is on the calendar, and
+/// can't be taken out from here: that is what is said.
+#[test]
+fn a_cancelled_meeting_a_calendar_server_shows_is_not_said_to_be_off_the_calendar() {
+    let cancel = Meeting { method: "CANCEL", ..Default::default() };
+    let (mut app, account, ids) = mail_app(vec![cancel.mail()]);
+    let href = "https://dav.example.org/cal/avery/".to_string();
+    let origin = |id: &str| mailcraft_model::Origin { account, id: id.into(), ..Default::default() };
+    let collections = vec![mailcraft_model::DavCollectionState { href: href.clone(), ..Default::default() }];
+    let mb = &mut app.session.mailbox;
+    mb.account_mut(account).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
+    mb.calendars.push(mailcraft_model::Calendar { id: 9_000, origin: origin(&href), visible: true, ..Default::default() });
+    let at = |hour| mailcraft_time::DateTime::new(mailcraft_time::Date::new(2026, 10, 15).unwrap(), hour, 0, 0).unwrap();
+    let event = mailcraft_model::Event {
+        calendar: 9_000,
+        uid: cancel.uid.clone(),
+        title: "Design review".into(),
+        start: at(14),
+        end: at(15),
+        origin: origin(&format!("{href}a.ics")),
+        ..Default::default()
+    };
+    mb.add_event(event).unwrap();
+    let mut harness = window(app, (1280.0, 900.0));
+    select(&mut harness, ids[0]);
+    assert!(says(&harness, "This meeting was called off by its organizer."));
+    assert!(!says(&harness, "It is not on your calendar."));
+    assert!(says(&harness, "This meeting is in a calendar that can't be changed from here."));
+    assert!(hit(&harness, "invitationRemove", ids[0]).is_none());
+}
+
 #[test]
 fn an_update_a_cancellation_and_an_answer_each_say_what_they_are() {
     let update = Meeting { more: "SEQUENCE:2".into(), ..Default::default() };
@@ -789,6 +820,42 @@ fn the_message_list_marks_meeting_mail() {
         mail_app(vec![Meeting::default().mail(), Meeting { method: "CANCEL", ..Default::default() }.mail(), reply("ACCEPTED"), with_file]);
     let mut harness = window(app, (1280.0, 900.0));
     harness.run_steps(4);
+}
+
+/// #2290: a mailbox opened again leaves calendar parts on disk. Each row wears the mark it wore
+/// before, without its part being read; one whose kind no one noted (an older file) wears the
+/// paperclip, never nothing.
+#[test]
+fn the_message_list_marks_meeting_mail_whose_part_is_on_disk() {
+    let long = |method, more: &str| Meeting { method, more: format!("{more}\nDESCRIPTION:{}", "x".repeat(2_000)), ..Default::default() }.mail();
+    let reply = |said: &str| long("REPLY", &format!("ATTENDEE;PARTSTAT={said};CN=Maya:mailto:maya@example.org"));
+    let mut with_file = long("REQUEST", "");
+    with_file.attachments.push(Attachment::new("agenda.pdf", "application/pdf", vec![1, 2, 3]));
+    let cases = [
+        (long("REQUEST", ""), (Some("meetingRequest"), false)),
+        (long("COUNTER", ""), (Some("meetingRequest"), false)),
+        (long("CANCEL", ""), (Some("meetingCancelled"), false)),
+        (reply("ACCEPTED"), (Some("meetingAccepted"), false)),
+        (reply("DECLINED"), (Some("meetingDeclined"), false)),
+        (reply("TENTATIVE"), (Some("meetingTentative"), false)),
+        (reply("DELEGATED"), (Some("meetingRequest"), false)),
+        (with_file, (Some("meetingRequest"), true)),
+        (long("PUBLISH", ""), (None, true)),
+    ];
+    let (app, _, ids) = mail_app(cases.iter().map(|(m, _)| m.clone()).collect());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mailbox.mailcraft");
+    mailcraft_engine::store::save(&path, &app.session.mailbox).unwrap();
+    let mailbox = mailcraft_engine::store::open(&path).unwrap().mailbox;
+    for (id, (_, marks)) in ids.iter().zip(&cases) {
+        let m = mailbox.message(*id).unwrap();
+        assert!(!m.attachments[0].is_loaded());
+        assert_eq!(super::super::invitation::list_marks(m), *marks, "{}", m.subject);
+        let mut unnoted = m.clone();
+        let part = &mut unnoted.attachments[0];
+        *part = Attachment { kept: part.kept, ..Attachment::new("invite.ics", "text/calendar", Vec::new()) };
+        assert_eq!(super::super::invitation::list_marks(&unnoted), (None, true));
+    }
 }
 
 /// Invitations nobody should have sent.
