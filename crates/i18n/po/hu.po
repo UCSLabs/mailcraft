@@ -32816,6 +32816,7 @@ msgstr "−Sorok"
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "ennek az aláírásnak már annyi képe volt, amennyi lehet"
 
+#, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 #~ msgstr "A mentés önmagában nem küld semmit. A MailCraft ezután magától olvassa be a kiszolgálókat. Egy fiók kiszolgálóinak módosítása nem vonható vissza, és az előtte végzett műveletek sem."
 

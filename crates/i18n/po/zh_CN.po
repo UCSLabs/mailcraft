@@ -32636,6 +32636,7 @@ msgstr "−行"
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "此签名的图片数量已达上限"
 
+#, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 #~ msgstr "保存本身不会发送任何内容。之后 MailCraft 会自行读取服务器。更换帐户的服务器无法撤消，之前所做的任何操作也无法撤消。"
 

@@ -32853,6 +32853,7 @@ msgstr "−Linhas"
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "esta assinatura já teve tantas imagens quanto pode ter"
 
+#, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 #~ msgstr "Salvar não envia nada. O MailCraft lê os servidores depois, por conta própria. Dar outros servidores a uma conta não pode ser desfeito, nem nada do que foi feito antes."
 

@@ -33059,6 +33059,7 @@ msgstr "−Linii"
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "această semnătură a avut deja atâtea imagini câte poate avea"
 
+#, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
 #~ msgstr "Salvarea nu trimite nimic singură. MailCraft citește apoi serverele pe cont propriu. Schimbarea serverelor unui cont nu poate fi anulată și nici ce s-a făcut înainte."
 
