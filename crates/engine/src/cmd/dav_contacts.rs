@@ -333,23 +333,25 @@ pub(super) fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, C
 
 /// A download of the address book `state` into its folder: made, or brought up to date, with
 /// nothing in it yet.
-fn download_of(account: Id, state: &DavCollectionState) -> ContactsDownload {
-    let folder = RemoteContactFolder { id: state.href.clone(), name: state.name.clone(), writable: may_write(state), ..Default::default() };
+fn download_of(dav_writes: bool, account: Id, state: &DavCollectionState) -> ContactsDownload {
+    let folder =
+        RemoteContactFolder { id: state.href.clone(), name: state.name.clone(), writable: may_write(dav_writes, state), ..Default::default() };
     ContactsDownload { account, folder: Some(folder), ..Default::default() }
 }
 
-/// Whether contacts of the address book may be changed here: not yet, nothing is sent up (D9).
-fn may_write(_: &DavCollectionState) -> bool {
-    false
+/// Whether contacts of the address book may be changed here.
+fn may_write(dav_writes: bool, c: &DavCollectionState) -> bool {
+    dav_writes && !c.read_only
 }
 
 /// The address books the homes list: each is a contacts folder here. One no longer listed goes
 /// only when the listing is whole: it went to its end, nothing was capped, and every address book
 /// in it was taken in. Whether anything changed.
 fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dyn Fn(&str) -> bool, took: &mut Took) -> Result<bool, CmdError> {
-    let mut whole = listing.complete && !listing.capped && listing.calendars.len() <= DavServer::MAX_COLLECTIONS;
+    let discovered = if listing.addressbooks.is_empty() { &listing.calendars } else { &listing.addressbooks };
+    let mut whole = listing.complete && !listing.capped && discovered.len() <= DavServer::MAX_COLLECTIONS;
     let mut listed: Vec<DavCollectionState> = Vec::new();
-    for book in listing.calendars.iter().take(DavServer::MAX_COLLECTIONS) {
+    for book in discovered.iter().take(DavServer::MAX_COLLECTIONS) {
         if !ok_book(&book.href) || book.href.len() > MAX_KEY {
             took.skipped += 1;
             whole = false;
@@ -408,7 +410,8 @@ fn take_listing(s: &mut Session, account: Id, listing: &DavListing, ok_book: &dy
                 continue;
             }
         }
-        match merge_contacts(&mut s.mailbox, &download_of(account, &book)) {
+        let dav_writes = s.dav_writes_on();
+        match merge_contacts(&mut s.mailbox, &download_of(dav_writes, account, &book)) {
             Ok(merged) if merged.checked => (took.calendars, changed) = (took.calendars.saturating_add(1), true),
             Ok(_) => {}
             Err(_) => (took.skipped, took.full) = (took.skipped.saturating_add(1), true),
@@ -469,7 +472,7 @@ struct Book<'a> {
 fn take_read(s: &mut Session, book: Book<'_>, read: &DavRead, cards: &mut Option<Cards>, room: &mut Room, took: &mut Took) -> Result<bool, CmdError> {
     let Book { account, folder, state, now } = book;
     let mut all = read.changes.len() <= MAX_CHANGES;
-    let mut download = ContactsDownload { read_at: now, ..download_of(account, state) };
+    let mut download = ContactsDownload { read_at: now, ..download_of(s.dav_writes_on(), account, state) };
     // (A later page may name an address again, deleted and there again or the other way round: the
     // last word stands, so that what is there again is the contact it was, with the owner's change
     // that waits for it.)

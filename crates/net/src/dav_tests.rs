@@ -2002,3 +2002,46 @@ fn relist_rotates_across_calendars_task_lists_and_addressbooks() {
     assert_eq!(out.collections.first().map(|c| c.href.as_str()), Some(people.as_str()));
     assert!(out.collections[0].complete);
 }
+
+#[test]
+fn contacts_ask_lists_only_contact_homes_as_carddav() {
+    let s = server();
+    s.put_directly("people", "alice.vcf", &card("alice", "Alice")).unwrap();
+    let card_h = card_home(&s);
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![card_h.clone()],
+        contact_homes: vec![card_h],
+        contacts: true,
+        list_homes: true,
+        ..Default::default()
+    };
+    let out = read(&s, &ask);
+    assert_eq!(out.problem, DavProblem::None);
+    let listing = out.listing.as_ref().unwrap();
+    assert!(listing.calendars.is_empty());
+    assert!(listing.task_lists.is_empty());
+    assert_eq!(listing.addressbooks.len(), 1);
+    assert_eq!(listing.addressbooks[0].name, "People");
+    assert!(listing.complete);
+}
+
+#[test]
+fn contacts_ask_empty_home_returns_not_calendar_server() {
+    let s = StandIn::new(ORIGIN, USER, PASSWORD).unwrap();
+    let card_h = card_home(&s);
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![card_h.clone()],
+        contact_homes: vec![card_h],
+        contacts: true,
+        list_homes: true,
+        ..Default::default()
+    };
+    let out = read(&s, &ask);
+    assert_eq!(out.problem, DavProblem::NotCalendarServer);
+}

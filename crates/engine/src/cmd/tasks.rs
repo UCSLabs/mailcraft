@@ -246,6 +246,8 @@ fn reveal(s: &mut Session, t: &Task) {
     if t.origin.account == 0 || s.view.task_list.as_ref().is_some_and(|href| href != &t.list) {
         s.view.task_list = None;
         s.view.task_list_account = None;
+    } else if s.view.task_list.is_some() {
+        s.view.task_list_account = Some(t.origin.account);
     }
 }
 

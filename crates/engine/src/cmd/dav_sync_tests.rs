@@ -2044,6 +2044,54 @@ fn task_reveal_switches_task_list_account_when_two_accounts_share_href() {
 }
 
 #[test]
+fn task_reveal_updates_task_list_account_under_all_accounts_when_two_accounts_share_href() {
+    const SHARED_LIST: &str = "https://dav.example.org/cal/shared/tasks/";
+    let (mut s, id1) = session();
+    s.dav_writes = true;
+    let id2 = s
+        .run("account.add", &json!({"email": "bob@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("account.davSet", &json!({"id": id2, "calendarHomes": ["https://dav.example.org/cal/shared/"]})).unwrap();
+
+    for acc in [id1, id2] {
+        let listing = DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: SHARED_LIST.into(),
+                name: "Shared".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        };
+        let email = s.mailbox.account(acc).unwrap().email.clone();
+        let download = DavDownload {
+            account: acc,
+            email,
+            server: server_of(&s, acc),
+            generation: s.dav_generation.get(&acc).copied().unwrap_or(0),
+            listing: Some(listing),
+            ..Default::default()
+        };
+        s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    }
+
+    s.run("view.taskList", &json!({"value": SHARED_LIST, "account": id2})).unwrap();
+    s.view.task_account = mailcraft_model::AccountChoice::All;
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::All);
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id2));
+
+    let tid = s.run("tasks.new", &json!({"title": "In ada", "account": id1, "list": SHARED_LIST})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.task(tid).unwrap().origin.account, id1);
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::All);
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id1));
+}
+
+#[test]
 fn dav_failed_update_then_delete_without_etag_clears_delete_change() {
     let (mut s, id) = session();
     s.dav_writes = true;

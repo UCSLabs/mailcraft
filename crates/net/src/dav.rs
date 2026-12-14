@@ -510,9 +510,15 @@ impl Run<'_> {
         let mut stopped = None;
         // Homes at which there is no calendar, task list or address book, as far as their addresses go.
         let mut without = 0usize;
+        let home_targets: Vec<(&String, bool)> = if ask.contacts {
+            let contact_only = if contact_homes.is_empty() { homes } else { contact_homes };
+            contact_only.iter().map(|h| (*h, true)).collect()
+        } else {
+            homes.iter().map(|h| (*h, false)).chain(contact_homes.iter().map(|h| (*h, true))).collect()
+        };
         if ask.list_homes {
             let mut listing = DavListing { complete: !left_out, ..Default::default() };
-            for (home, contacts) in homes.iter().map(|h| (*h, false)).chain(contact_homes.iter().map(|h| (*h, true))) {
+            for &(home, contacts) in &home_targets {
                 match self.list_home(home, contacts) {
                     Ok(listed) => {
                         listing.complete &= listed.whole;
@@ -548,7 +554,7 @@ impl Run<'_> {
         // address is likely wrong (a server's root, #2689), and that is said rather than the
         // server's errors. (An account whose last calendar was deleted on the server comes here
         // too.)
-        let total_homes = homes.len() + contact_homes.len();
+        let total_homes = home_targets.len();
         if ask.list_homes && ask.collections.is_empty() && without == total_homes {
             return Err(Fail::Stop(DavProblem::NotCalendarServer));
         }

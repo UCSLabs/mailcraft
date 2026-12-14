@@ -437,3 +437,28 @@ fn forgetting_only_the_marks_is_a_change_to_save() {
     s.run("sync.forgetRemote", &json!({"account": id})).unwrap();
     assert!(s.dirty);
 }
+
+#[test]
+fn take_in_reads_discovered_addressbooks_from_listing_addressbooks() {
+    let (mut s, id) = session();
+    let listing = DavListing {
+        addressbooks: vec![DavCalendar { href: BOOK.into(), name: "Address Book".into(), read_only: false, ..Default::default() }],
+        complete: true,
+        ..Default::default()
+    };
+    let changes = vec![change("a.vcf", "\"1\"", &card("a", "Ada"))];
+    let said = apply(&mut s, id, Some(listing), vec![read(changes, true, true, "tok-1")]);
+    assert_eq!((said["added"].clone(), said["calendars"].clone(), said["problem"].clone()), (json!(1), json!(1), json!("none")));
+    assert_eq!(names(&s), ["Ada"]);
+    let folder = s.mailbox.contact_folders.iter().find(|f| f.account == id).unwrap();
+    assert_eq!((folder.remote.as_str(), folder.name.as_str()), (BOOK, "Address Book"));
+}
+
+#[test]
+fn writable_address_book_is_writable_when_dav_writes_is_on() {
+    let (mut s, id) = session();
+    s.dav_writes = true;
+    first(&mut s, id);
+    let folder = s.mailbox.contact_folders.iter().find(|f| f.account == id).unwrap();
+    assert!(folder.writable);
+}
