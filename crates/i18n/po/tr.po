@@ -20343,6 +20343,11 @@ msgid "The address of the calendar"
 msgstr "Takvimin adresi"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -21867,6 +21872,11 @@ msgstr "sunucuda {total} klasör var: bir işlemde ilk {max} klasör okunur, \"{
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+msgid "The server lists no other address."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs

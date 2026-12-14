@@ -73,7 +73,7 @@ to its server, and sends mail through it. The command line has no way to reach a
   the next Send/Receive, which starts by itself a few seconds after Send; Send asks for the
   password or token when it isn't at hand. The server itself sends it (JMAP submission, RFC 8621):
   the message is uploaded, filed in the server's Sent mailbox (in Drafts where it has none) and
-  submitted, as the identity the server has for the account's address. Who is named in Bcc is told
+  submitted, as the identity the server has for its From address. Who is named in Bcc is told
   to the server as recipients only; the message names none of them. A message the server refuses
   is held in the Outbox with the reason, and so is one whose answer was lost, which may have gone:
   neither is sent again by itself. The copy is filed in Sent (or Drafts) marked as a draft before
@@ -81,19 +81,27 @@ to its server, and sends mail through it. The command line has no way to reach a
   longer marked as a draft went, and one still marked may have gone too (the mark stays when the
   server sends it and then fails to change the copy), and the message held says so. A server that
   offers no submission, or has no identity for the
-  account's address, sends nothing: the message is held and says so. Only Send sends: a message
+  message's From address, sends nothing: the message is held and says so. Only Send sends: a message
   moved into the account's Outbox (a draft, or mail only this computer has) is held there until
   Send Again, and a copy doesn't go into it. A message that was never dated is dated before its
   first try and keeps that date, and what is read or flagged here is not in the message, so that a
   try after one that ended early uploads the same message; a copy the server has from that earlier
   try is sent instead, and filed in Sent as well wherever else it lies (moved into Sent on a server
   that keeps an email in one mailbox).
-  The identity is the one the server has for the account's own address, or failing that one for
-  its whole domain (`*@domain`); an alias the server keeps an identity of its own for is not used,
-  so a message written from that alias is refused by the server (`forbiddenFrom`) and held. The
+  The identity is the one the server has for the message's From address, or failing that one for
+  its whole domain (`*@domain`), the first the server lists (#2377). The
   copy in Sent names no Bcc recipients either, and once the server has the message this
   computer's own copy is let go of, so after sending nothing here records who got a blind copy
   (an IMAP account's copy in Sent keeps them).
+- **The addresses the account sends from are the server's** (#2377): its identities (RFC 8621
+  §6), each with the name the server gives it, are offered in From under the account's own
+  address, as an IMAP account's other addresses are, and a reply is from the address the original
+  was sent to. Each Send/Receive that reads every mailbox reads them (`Identity/get`), and the
+  Outbox goes with the same answer. The account's own address, one for a whole domain (`*@domain`) and
+  one that is no address are left out; 50 at most. A list the server answers with nothing usable,
+  or that could not be read, leaves the one kept as it was. They are not typed in: Account
+  Settings › Other addresses you send from shows them, read only. A signature chosen for one stays
+  with it.
 - **Contacts are kept in step both ways** (#1068, #1076), when the server offers JMAP for
   Contacts (RFC 9610): with each Send/Receive, after the mail. Every address book the account may
   read is a contacts folder in People (its default one is the account's main Contacts), and so is

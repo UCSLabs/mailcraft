@@ -265,6 +265,22 @@ fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_a
 }
 
 #[test]
+fn an_identity_answer_over_its_limit_leaves_the_list_as_it_was() {
+    let (stand_in, _) = world();
+    // Some 1.2 MB of names: more than an answer to `Identity/get` may be.
+    stand_in.with(|d| {
+        for n in 0..600 {
+            d.identity(&format!("alias{n}@example.org"));
+            d.identities.last_mut().unwrap().name = "N".repeat(2_000);
+        }
+    });
+    let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, ..asks(SESSION) });
+    assert!(pieces.iter().all(|piece| piece.identities.is_none()), "no list, so the one kept stays");
+    let end = last(&pieces);
+    assert!(!end.whole && end.errors.iter().any(|line| line.contains("addresses the server sends from")), "{:?}", end.errors);
+}
+
+#[test]
 fn the_identities_are_read_from_a_hostile_list() {
     let list = json!({"list": [
         null, 7, {"id": "I1"}, {"email": ME}, {"id": "a b", "email": ME}, {"id": "I2", "email": 5},

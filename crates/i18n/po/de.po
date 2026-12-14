@@ -19298,6 +19298,11 @@ msgid "The address of the calendar"
 msgstr "Die Adresse des Kalenders"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "Die Adressen, von denen Ihr JMAP-Server dieses Konto senden lässt. Sie kommen beim Senden/Empfangen vom Server und werden dort geändert."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -20748,6 +20753,11 @@ msgstr "Der Server hat {total} Ordner: Ein Durchlauf liest die ersten {max} und 
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Der Server ist ausgelastet. Versuchen Sie es in einigen Minuten erneut."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+msgid "The server lists no other address."
+msgstr "Der Server nennt keine weitere Adresse."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
