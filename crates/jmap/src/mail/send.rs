@@ -210,9 +210,13 @@ pub(super) fn identity_of(answer: &Value, email: &str) -> Option<String> {
 /// (#2377): an identity for a whole domain (`*@domain`) is no address to write in a From.
 pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     let list = answer.get("list").and_then(Value::as_array)?;
+    // A list longer than is taken in is none: cut short, it would drop the addresses past the cut.
+    if list.len() > MAX_IDENTITIES {
+        return None;
+    }
     let mut out = Vec::new();
     let mut usable = false;
-    for identity in list.iter().take(MAX_IDENTITIES) {
+    for identity in list {
         let (Some(id), Some(email)) = (identity.get("id").and_then(Value::as_str), identity.get("email").and_then(Value::as_str)) else { continue };
         // (As strict as the engine is when it takes the list in: an entry it would pass over does not count.)
         let Some(email) = mailcraft_model::mailbox_address(email).filter(|_| Id::new(id).is_ok()) else { continue };
@@ -616,6 +620,10 @@ impl<H: HttpExchange> Run<'_, H> {
                 if let Some(identities) = senders_of(&answer) {
                     let state = answer.get("state").and_then(Value::as_str).and_then(state_of);
                     emit(self.piece(JmapMailResult { identities: Some(identities), identities_state: state, partial: true, ..Default::default() }));
+                } else {
+                    // An answer that is no list MailCraft takes: the one kept stays, and the run says so.
+                    log::info!("jmap mail: the server's sending identities are no list that can be taken");
+                    out.identities.get_or_insert_with(|| "the answer is no list of addresses that can be taken".to_string());
                 }
                 Ok(Some(answer))
             }

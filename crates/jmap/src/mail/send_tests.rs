@@ -350,7 +350,30 @@ fn the_identities_are_read_from_a_hostile_list() {
     assert_eq!(senders_of(&json!({"list": []})), Some(vec![]));
     assert_eq!(senders_of(&json!({"list": [{"id": "I3", "email": "*@example.org"}]})), Some(vec![]));
     let thousands: Vec<_> = (0..1_500).map(|n| json!({"id": format!("I{n}"), "email": ME})).collect();
-    assert_eq!(senders_of(&json!({"list": thousands})).map(|all| all.len()), Some(1_000));
+    assert_eq!(senders_of(&json!({"list": thousands})), None, "more than are taken in: none, not the first of them");
+    let thousand: Vec<_> = (0..1_000).map(|n| json!({"id": format!("I{n}"), "email": ME})).collect();
+    assert_eq!(senders_of(&json!({"list": thousand})).map(|all| all.len()), Some(1_000));
+}
+
+#[test]
+fn an_identity_list_that_cannot_be_taken_leaves_the_list_as_it_was_and_the_run_not_whole() {
+    // Only addresses that are none, or more identities than are taken in.
+    for many in [false, true] {
+        let (stand_in, _) = world();
+        stand_in.with(|d| {
+            if many {
+                (0..1_001).for_each(|n| {
+                    d.identity(&format!("alias{n}@example.org"));
+                });
+            } else {
+                d.identities.iter_mut().for_each(|identity| identity.email = "not an address".into());
+            }
+        });
+        let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, ..asks(SESSION) });
+        assert!(pieces.iter().all(|piece| piece.identities.is_none()), "no list, so the one kept stays");
+        let end = last(&pieces);
+        assert!(!end.whole && end.errors.iter().any(|line| line.contains("addresses the server sends from")), "{:?}", end.errors);
+    }
 }
 
 #[test]
