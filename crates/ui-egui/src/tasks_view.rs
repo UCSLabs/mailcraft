@@ -827,10 +827,10 @@ fn message_row(app: &mut MailApp, ui: &mut Ui, f: &Flagged, copy: u16, rect: Rec
         let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
         x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
     }
-    let color = if done { t.text_dim } else { t.text };
+    let color = motion::mix(t.text, t.text_dim, ticked);
     let title = one_line(&m.subject, 300);
     let title = if title.is_empty() { tl!("(no subject)").to_string() } else { title };
-    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, regular(13.0), color, done);
+    paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &title, regular(13.0), color, ticked);
 
     if check_resp.clicked() {
         tick_message(app, id);

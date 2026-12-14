@@ -59,13 +59,14 @@ fn a_task_ticked_off_eases_into_its_look() {
 fn the_filter_glides_and_the_details_come_in() {
     let mut w = window();
     let t = Tokens::get(&w.ctx);
-    // The filters' highlight: the one rect a filter's height filled with the selection's colour.
+    // The filters' highlight: the lowest rect a filter's height filled with the selection's colour
+    // (the To-Do List and Tasks above them have one of their own).
     let highlight = |w: &testing::Window| {
         let filled = testing::painted(w).into_iter().filter_map(|s| if let Shape::Rect(r) = s { Some(r) } else { None });
         filled
             .filter(|r| r.fill == t.selection && (r.rect.height() - 26.0).abs() < 0.5 && r.rect.width() > 100.0)
             .map(|r| r.rect.min.y)
-            .next()
+            .max_by(f32::total_cmp)
             .unwrap()
     };
     let all = highlight(&w);
@@ -96,5 +97,33 @@ fn the_filter_glides_and_the_details_come_in() {
     assert!(ink(&w, &title(&w, b)) < settled, "the details come in");
     w.run_steps(16);
     assert_eq!(ink(&w, &title(&w, b)), settled);
+    w.run();
+}
+
+/// The To-Do List and Tasks above the filters have a highlight of their own, which glides from
+/// one to the other as the filters' does, and is in place within a quarter of a second.
+#[test]
+fn the_to_do_list_and_tasks_highlight_glides_too() {
+    let mut w = window();
+    let t = Tokens::get(&w.ctx);
+    // Theirs: the topmost rect a row's height filled with the selection's colour.
+    let highlight = |w: &testing::Window| {
+        let filled = testing::painted(w).into_iter().filter_map(|s| if let Shape::Rect(r) = s { Some(r) } else { None });
+        filled
+            .filter(|r| r.fill == t.selection && (r.rect.height() - 26.0).abs() < 0.5 && r.rect.width() > 100.0)
+            .map(|r| r.rect.min.y)
+            .min_by(f32::total_cmp)
+            .unwrap()
+    };
+    w.state_mut().execute("view.todoList", json!({"value": true})).unwrap();
+    w.run_steps(30);
+    let to_do = highlight(&w);
+    w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
+    w.step();
+    w.step();
+    let y = highlight(&w);
+    w.run_steps(16);
+    let tasks = highlight(&w);
+    assert!(to_do < y && y < tasks, "{to_do} < {y} < {tasks}");
     w.run();
 }
