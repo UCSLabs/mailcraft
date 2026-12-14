@@ -1721,3 +1721,66 @@ fn a_picked_mirror_saved_under_zero_takes_its_cached_appointments_with_it() {
     let change = mb.event_changes.iter().find(|c| c.event == cached).expect("the queued edit waits on");
     assert_eq!(change.base.as_ref().expect("the give-up copy").calendar, mirror.id, "and its saved copy names the mirror's new number");
 }
+
+/// A queued deletion with no live copy, where both the queue entry and its saved copy still name
+/// the account number the repair abandoned: the purge has to resolve the saved copy's owner into
+/// the same namespace as the entry's, or the deletion outlives the mirror it was for (#1365 review).
+#[test]
+fn a_stale_mirror_s_base_only_deletion_goes_with_it_across_the_account_rename() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let base = Event { calendar: 46, origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendar(46).is_none(), "the unpicked mirror goes");
+    assert!(mb.event_changes.is_empty(), "and the deletion whose only reference is its saved copy goes too");
+}
+
+/// A stale mirror saved under 0 gets a fresh number before the caches clear, and its cached
+/// copies under 0 are only told from the mailbox's own by the account they name: a queued write
+/// naming that account and 0 goes with the mirror there and then — left behind it would reach the
+/// upload, where the rights check finds no calendar under 0 (#1365 review).
+#[test]
+fn a_queued_write_of_a_stale_mirror_under_zero_goes_before_it_is_renumbered() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let base = Event { calendar: 0, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() };
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: 90,
+        remote: "e-9".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    // (The mailbox's own appointment under 0 names nobody's account and stays.)
+    let own: Id = 91;
+    mb.events.insert(own, std::sync::Arc::new(Event { id: own, calendar: 0, title: "Dentist".into(), ..Default::default() }));
+    mb.repair();
+    assert!(mb.calendars.iter().all(|c| !(c.group == PUBLIC_GROUP && c.origin.id == "pf-holidays")), "the stale mirror went");
+    assert!(mb.event_changes.is_empty(), "its queued deletion went with it rather than wait under a number no calendar has");
+    assert!(mb.event(own).is_some(), "and the mailbox's own appointment under 0 stands");
+}

@@ -361,6 +361,7 @@ pub async fn sync_directory<E: HttpExchange>(
         sends: 0,
         send_cap: usize::MAX,
         route: None,
+        route_retry_spent: 0,
         routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
@@ -899,18 +900,41 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(asked) => {
                     let saw: std::collections::HashSet<&str> = sightings.iter().map(String::as_str).collect();
                     let heard_gone: std::collections::HashSet<&str> = confirmed.iter().map(String::as_str).collect();
-                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
-                        old.gone.retain(|gone| heard_gone.contains(gone.as_str()) || !saw.contains(gone.as_str()));
-                        // (A by-name "no such item" the retry heard is the server's word on that
-                        // id even where the cut read said nothing about it: the engine applies a
-                        // download's deletions whatever else the read brought, so the confirmation
-                        // travels with the results gathered so far, fell the rest or not
-                        // (#1365 review).)
-                        for said in confirmed.iter() {
-                            if !old.gone.iter().any(|kept| kept == said) {
-                                old.gone.push(said.clone());
+                    match at.and_then(|at| out.events.get_mut(at)) {
+                        Some(old) => {
+                            old.gone.retain(|gone| heard_gone.contains(gone.as_str()) || !saw.contains(gone.as_str()));
+                            // (A by-name "no such item" the retry heard is the server's word on that
+                            // id even where the cut read said nothing about it: the engine applies a
+                            // download's deletions whatever else the read brought, so the confirmation
+                            // travels with the results gathered so far, fell the rest or not
+                            // (#1365 review).)
+                            for said in confirmed.iter() {
+                                if !old.gone.iter().any(|kept| kept == said) {
+                                    old.gone.push(said.clone());
+                                }
                             }
                         }
+                        // (The confirmation stands on its own without a first-pass download too:
+                        // the pass that ran out of its share may have queued this calendar before
+                        // ever emitting one, and the engine applies a download's deletions
+                        // whatever else the read brought. It goes out as an incomplete read with
+                        // the calendar's identity; the trial room stays uncommitted, as with any
+                        // failed retry (#1365 review).)
+                        None if !confirmed.is_empty() => {
+                            out.events.push(EventsDownload {
+                                account: request.account,
+                                email: request.email.clone(),
+                                calendar: short.calendar.clone(),
+                                group: short.group.clone(),
+                                from: short.from,
+                                to: short.to,
+                                complete: false,
+                                gone: confirmed,
+                                sighted: sightings,
+                                ..Default::default()
+                            });
+                        }
+                        None => {}
                     }
                     if let Asked::Stop(stop) = asked {
                         return Err(Asked::Stop(stop));
@@ -1847,9 +1871,13 @@ impl<E: HttpExchange> Run<'_, E> {
             // confirmation and the removal stands — or says nothing usable about it: a failed
             // read, or one the room or a failed request couldn't finish. That silence is no
             // newer word than the disowning was, while the listing says the server still shows
-            // the id: the removal waits for a read that speaks for it (#1365 review).)
+            // the id: the removal waits for a read that speaks for it. The sightings count here
+            // too, not only the ids that reached the read queue: the view may name an id and
+            // stop before taking it — the item limit or the room gave no slot — and the server
+            // showed the id just the same (#1365 review).)
             let denied: std::collections::HashSet<&str> = view_gone.iter().map(String::as_str).collect();
-            let shown: std::collections::HashSet<&str> = listed.iter().map(String::as_str).collect();
+            let shown: std::collections::HashSet<&str> =
+                listed.iter().map(String::as_str).chain(download.sighted.iter().map(String::as_str)).collect();
             let disowned: std::collections::HashSet<&str> = named_gone.iter().map(String::as_str).collect();
             download.gone.retain(|id| {
                 !held.contains(id.as_str()) && !(disowned.contains(id.as_str()) && shown.contains(id.as_str()) && !denied.contains(id.as_str()))

@@ -50,6 +50,10 @@ const UNNAMED: &str = "Public folder";
 const GROUP: &str = mailcraft_model::PUBLIC_GROUP;
 /// How many pages of one folder's items are followed.
 const MAX_PAGES: usize = 200;
+/// The most raw entry ids one book's walk remembers. A page can list more rows than was asked
+/// for, and every id is kept for the shift check: past this budget the listing isn't vouched
+/// for — the book isn't whole and none of its entries is taken for gone (#1365 review).
+const MAX_RAW_IDS: usize = 150_000;
 /// How many times the leftover-room rounds are run over the books the room cut short. A round
 /// that brings nothing new stops them; this only bounds the asking when a server keeps changing
 /// what it lists.
@@ -814,6 +818,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 // page before ended with, whatever it was — contact or group.)
                 let overlap = row == 0 && seam.as_deref() == Some(id.as_str());
                 junk |= !raw_seen.insert(id.clone()) && !overlap;
+            }
+            if raw_seen.len() > MAX_RAW_IDS {
+                // (Past what one walk may remember: the shift check can't go on, and a listing
+                // it can't vouch for is no evidence of what the book holds. The walk stops
+                // here; the book stands incomplete (#1365 review).)
+                junk = true;
+                stopped_early = true;
+                break;
             }
             // (A list longer than one book read keeps is not retained to its end: what doesn't fit
             // waits, and the book isn't whole — the cap the account's own books use (#1365 review).)

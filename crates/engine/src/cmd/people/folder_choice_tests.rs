@@ -121,6 +121,9 @@ fn the_account_a_folder_row_names_is_the_one_the_owner_gave_it() {
     run(&mut s, "account.edit", json!({"id": ex, "name": "Example Server"}));
     let first = row(&mut s, ex).remove(0);
     assert_eq!(first["accountName"], json!("Example Server"), "the row names the account the way the folder pane does");
+    // (A name of nothing but spaces is no name: as in the folder pane, the address stands.)
+    s.mailbox.account_mut(ex).unwrap().name = "   ".to_owned();
+    assert_eq!(row(&mut s, ex).remove(0)["accountName"], json!("ben@example.org"), "spaces are no name: the address stands");
 }
 
 #[test]

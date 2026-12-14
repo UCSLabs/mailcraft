@@ -30,6 +30,10 @@ const ADDRESSING: &str = "http://www.w3.org/2005/08/addressing";
 const MAX_ANSWER: usize = 256 * 1024;
 /// The longest header value taken from a server.
 const MAX_VALUE: usize = 320;
+/// The most milliseconds one run waits for route discovery, every lookup together: the routing is
+/// optional, so its `Retry-After` waits share this budget; short retries fit, a long one doesn't
+/// (#1365 review).
+const ROUTE_RETRY_BUDGET_MS: u32 = 60_000;
 
 /// The two values that name the public folder mailbox a request is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,7 +142,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
     /// server without the service is no failure of the run. A busy answer is waited out like any
     /// other request's: the FindFolder that follows would meet the same server, and a Retry-After
-    /// worth a second is no price for the routing the run then asks with (#1365 review).
+    /// worth a second is no price for the routing the run then asks with. The waits of all the
+    /// run's route discovery share [`ROUTE_RETRY_BUDGET_MS`]; a wait that would pass it isn't
+    /// taken and the run falls back right there (#1365 review).
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
         let Ok(request) = request else { return Ok(None) };
         let mut tries = 0u32;
@@ -153,11 +159,23 @@ impl<E: HttpExchange> Run<'_, E> {
             if answer.status() == 200 && answer.body().len() <= request.max_response_bytes() {
                 return Ok(Some(answer.body().to_vec()));
             }
-            if matches!(answer.status(), 429 | 503) && tries < BUSY_TRIES {
-                tries = tries.saturating_add(1);
-                if !(self.wait)(retry_after_ms(answer.retry_after())) {
+            if matches!(answer.status(), 429 | 503) {
+                // (Every busy answer is waited out before the run asks again or falls back —
+                // the last one of the retries included, so no request follows on the server's
+                // heels. The waits of all route discovery share one budget: a wait that would
+                // pass it is passed over, and the run falls back right there (#1365 review).)
+                let ms = retry_after_ms(answer.retry_after());
+                if self.route_retry_spent.saturating_add(ms) > ROUTE_RETRY_BUDGET_MS {
+                    break;
+                }
+                if !(self.wait)(ms) {
                     return Err(Asked::Stop(Stop::Cancelled));
                 }
+                self.route_retry_spent = self.route_retry_spent.saturating_add(ms);
+                if tries >= BUSY_TRIES {
+                    break;
+                }
+                tries = tries.saturating_add(1);
                 continue;
             }
             break;

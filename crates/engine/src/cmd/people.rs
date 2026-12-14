@@ -500,8 +500,9 @@ fn list_folders(s: &mut Session, v: &Value) -> CmdResult {
                 mailcraft_model::contact_sync::FolderOwner::Public => ("public", None),
             };
             // (The name the owner gave the account, with the address as it stands on its own:
-            // the row says whose book it is the way every other listing of accounts says it.)
-            let account_name = if a.name.is_empty() { a.email.as_str() } else { a.name.as_str() };
+            // the row says whose book it is the way the folder pane says it — a name of nothing
+            // but spaces is no name.)
+            let account_name = if a.name.trim().is_empty() { a.email.trim() } else { a.name.trim() };
             Some(json!({
                 "id": f.id, "name": f.name, "account": f.account, "accountName": account_name,
                 "owner": owner, "address": address, "writable": f.writable, "shown": shown == Some(f.id),

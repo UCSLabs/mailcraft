@@ -609,6 +609,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         sends: 0,
         send_cap: usize::MAX,
         route: None,
+        route_retry_spent: 0,
         routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
@@ -1246,7 +1247,7 @@ fn a_view_that_lists_a_gone_series_without_reading_it_defers_the_deletion() {
     let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
     let denied_item =
         r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
-    let server = Script::new(&[view(""), whole(&[None]), view(&named("a")), denied_item.to_owned()]);
+    let server = Script::new(&[view(""), whole(&[None]), view(&named("a")), response("GetItem", denied_item)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let request = mailcraft_model::sync::EwsDirectoryRequest {
@@ -1273,6 +1274,91 @@ fn a_view_that_lists_a_gone_series_without_reading_it_defers_the_deletion() {
     assert!(out.events[0].gone.is_empty(), "the disowning waits: the view listed the id and its read said nothing of it: {:?}", out.events[0].gone);
     assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the held copy stands while the deletion waits");
     assert!(!out.events[0].complete);
+}
+
+/// The first pass ran out of its share before it ever emitted a download for the calendar, and
+/// the retry heard "no such item" for a held series by name before the view was refused. The
+/// confirmation is the server's word on that id and travels with the calendar's identity as an
+/// incomplete read — it stands on its own, with no earlier download to update (#1365 review).
+#[test]
+fn a_refused_retry_carries_a_confirmation_even_with_no_earlier_download() {
+    let denied_view = response(
+        "FindItem",
+        r#"<m:FindItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindItemResponseMessage>"#,
+    );
+    let server = Script::new(&[view(""), whole(&[None]), denied_view]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(4, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1, "the confirmation goes out as a download of its own: {:?}", out.events);
+    let carried = &out.events[0];
+    assert_eq!(carried.gone, ["a"], "the engine gets the explicit deletion");
+    assert!(carried.events.is_empty(), "the read brought nothing else");
+    assert!(!carried.complete, "it vouches for the deletion only, not the stretch");
+    assert_eq!(carried.account, 1);
+    assert!(carried.calendar.is_empty() && carried.group.is_empty(), "the main calendar's identity travels with it");
+}
+
+/// The by-name probe heard "no such item", the view still names the id — and the read queue
+/// had no slot left when the view reached it. The sighting counts even though the id never
+/// reached the whole read: the server showed the appointment, so the older deletion waits for
+/// a read that speaks for it (#1365 review).
+#[test]
+fn a_gone_series_the_view_names_beyond_the_read_limit_waits_too() {
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    // (A view of one more item than a download may queue, the gone series last: the limit is
+    // reached before the view reaches "a", so it is sighted but never queued.)
+    let mut listed_items = String::new();
+    for i in 0..mailcraft_model::remote::MAX_EVENTS {
+        listed_items.push_str(&named(&format!("x-{i}")));
+    }
+    listed_items.push_str(&named("a"));
+    let mut script = vec![view(""), whole(&[None]), view(&listed_items)];
+    let none25: Vec<Option<String>> = (0..crate::directory::GET_BATCH).map(|_| None).collect();
+    for _ in 0..mailcraft_model::remote::MAX_EVENTS.div_ceil(crate::directory::GET_BATCH) {
+        script.push(whole(&none25));
+    }
+    let server = Script::new(&script);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["a".to_owned()] }],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::EventsRoom::for_tests(1 << 14, 1 << 24);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(out.events.len(), 1);
+    assert!(out.events[0].gone.is_empty(), "the view named the id beyond the read limit: the deletion waits: {:?}", out.events[0].gone);
+    assert!(!out.events[0].complete, "the stretch wasn't read to its end: the read limit stepped in");
 }
 
 /// A master the by-name probe held came back from the view as a master again: the listing

@@ -178,6 +178,8 @@ struct PublicServer {
     /// Retry-After like any other request's, and falls back unrouted only when the waits run out
     /// (#1365 review).
     autodiscover_busy: u32,
+    autodiscover_retry_after: &'static str,
+    huge_raw: bool,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox` - each
     /// header kept as an `Option`, so an empty header sent is not mistaken for one left out.
     sent: Mutex<Vec<(String, String, Option<String>, Option<String>)>>,
@@ -234,6 +236,7 @@ impl PublicServer {
             reshuffled_mid: false,
             group_mid: false,
             folder_repeat: false,
+            huge_raw: false,
             empty_promises_more: false,
             full_promises_more: false,
             group_repeat: false,
@@ -248,6 +251,7 @@ impl PublicServer {
             keyless: false,
             routing: false,
             autodiscover_busy: 0,
+            autodiscover_retry_after: "7",
             sent: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
         }
@@ -352,7 +356,7 @@ impl HttpExchange for PublicServer {
             && self.autodiscover_busy > 0
             && self.asked().iter().filter(|b| b.contains("GetUserSettingsRequestMessage")).count() as u32 <= self.autodiscover_busy
         {
-            return std::future::ready(Ok(HttpResponse::new(429, Vec::new()).with_field("Retry-After", "0")));
+            return std::future::ready(Ok(HttpResponse::new(429, Vec::new()).with_field("Retry-After", self.autodiscover_retry_after)));
         }
         if self.routing
             && let Some(answer) = routing_answer(&body)
@@ -384,15 +388,23 @@ impl HttpExchange for PublicServer {
         {
             Some(refused("FindFolder", "ErrorServerBusy"))
         } else if find_folder && self.folder_repeat && body.contains("publicfoldersroot") {
-            // (A view of three that pages two by two: the second page names the first one's last
+            // (A view of four that pages two by two: the second page names the first one's last
             // folder again further down than its seam - the listing shifted between the asks,
-            // while the terminal count still adds up (#1365 review).)
+            // while the counts add up on both pages; the repeated id is the only signal (#1365 review).)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             if off == 0 {
-                Some(folders_raw(&format!("{}{}", folder("f-1", "One", "IPF.Appointment", 0), folder("f-2", "Two", "IPF.Appointment", 0)), 3, false))
+                Some(folders_raw(&format!("{}{}", folder("f-1", "One", "IPF.Appointment", 0), folder("f-2", "Two", "IPF.Appointment", 0)), 4, false))
             } else {
-                Some(folders_raw(&format!("{}{}", folder("f-2", "Two", "IPF.Appointment", 0), folder("f-3", "Three", "IPF.Appointment", 0)), 3, true))
+                Some(folders_raw(&format!("{}{}", folder("f-2", "Two", "IPF.Appointment", 0), folder("f-3", "Three", "IPF.Appointment", 0)), 4, true))
             }
+        } else if find_item && self.huge_raw && body.contains("Id=\"pf-raw\"") {
+            // (A book that lists nothing but distribution lists, and answers every page with far
+            // more rows than was asked for. The walk remembers every listed id for the shift
+            // check; only its raw-id budget can stop it here (#1365 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let rows: String =
+                (0..20_000).map(|i| format!("<t:DistributionList><t:ItemId Id=\"g-{}\" ChangeKey=\"k\"/></t:DistributionList>", off + i)).collect();
+            Some(items_raw(&rows, 1_000_000, false))
         } else if find_folder && self.old_at_cap && body.contains("publicfoldersroot") && self.listed_public() == 200 {
             Some(format!(
                 "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{}\"><s:Body><s:Fault><faultcode>a:ErrorInvalidServerVersion</faultcode><faultstring>No.</faultstring>\
@@ -1385,6 +1397,20 @@ fn run(server: &PublicServer, request: &EwsDirectoryRequest) -> EwsDirectoryResu
     crate::standin::block_on(crate::sync_directory(&client, server, request, &cancel, &mut |_| true)).unwrap()
 }
 
+/// The same, keeping every wait the run takes and how long it was asked to be, so a test can
+/// tell a waited-out busy server from one the run walked straight past.
+fn run_counting_waits(server: &PublicServer, request: &EwsDirectoryRequest) -> (EwsDirectoryResult, Vec<u32>) {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut waits: Vec<u32> = Vec::new();
+    let result = crate::standin::block_on(crate::sync_directory(&client, server, request, &cancel, &mut |ms| {
+        waits.push(ms);
+        true
+    }))
+    .unwrap();
+    (result, waits)
+}
+
 fn picked(id: &str, name: &str, kind: PublicFolderKind) -> PublicFolder {
     PublicFolder { id: id.into(), name: name.into(), kind }
 }
@@ -1408,6 +1434,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         sends: 0,
         send_cap: usize::MAX,
         route: None,
+        route_retry_spent: 0,
         routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,
@@ -2272,6 +2299,21 @@ fn a_folder_named_twice_across_the_pages_says_the_listing_shifted() {
     let listing = result.public_listing.unwrap();
     assert_eq!(listing.len(), 3, "the distinct folders stay listed: {listing:?}");
     assert!(result.public_partial, "the repeated id says the listing shifted: {listing:?}");
+    nothing_written(&server);
+}
+
+/// Every listed id takes part in the shift check, groups included, and a page may answer with
+/// more rows than was asked for — the contact caps don't limit that memory. It has a budget of
+/// its own: past it the walk stops, the book isn't whole, and none of its entries may be taken
+/// for gone (#1365 review).
+#[test]
+fn a_book_whose_pages_overflow_the_raw_id_memory_stands_incomplete() {
+    let server = PublicServer { huge_raw: true, ..PublicServer::new() };
+    let public = vec![picked("pf-raw", "Endless lists", PublicFolderKind::Contacts)];
+    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-raw")).expect("the overflowing book is told");
+    assert!(!book.complete, "a listing past the raw-id budget is no evidence of what the book holds");
+    assert!(book.contacts.is_empty(), "the book lists only groups: nothing to bring down");
     nothing_written(&server);
 }
 
@@ -3615,11 +3657,13 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
 /// waits run out does the run go on unrouted (#1365 review).
 #[test]
 fn a_busy_autodiscover_is_waited_out_before_the_folder_tree_is_asked() {
-    // (Busy twice, then the real answer: three settings asks, and the tree travels routed.)
+    // (Busy twice, then the real answer: three settings asks, two seven-second waits, and the
+    // tree travels routed.)
     let server = PublicServer { routing: true, autodiscover_busy: 2, ..PublicServer::new() };
     let mut request = request();
     request.browse_public = true;
-    run(&server, &request);
+    let (_result, waits) = run_counting_waits(&server, &request);
+    assert_eq!(waits, vec![7_000; 2], "each busy answer is waited out at the server's own delay");
     let sent = server.sent.lock().unwrap().clone();
     let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
     assert_eq!(settings, 3, "two busy answers waited out, the third brings the route");
@@ -3638,14 +3682,17 @@ fn a_busy_autodiscover_is_waited_out_before_the_folder_tree_is_asked() {
 
 /// And a server that stays busy doesn't strand the run: after the waits it goes on asking the
 /// tree without the routing fields — the fallback it always had for a server without the
-/// service. The asks stop with the waits; they don't go on to the request cap.
+/// service. Every busy answer is waited out before the next ask, the last one before the
+/// fallback included, so no request follows on the server's heels. The asks stop with the
+/// waits; they don't go on to the request cap.
 #[test]
 fn an_autodiscover_that_stays_busy_leads_to_an_unrouted_walk_of_limited_asks() {
     let server = PublicServer { routing: true, autodiscover_busy: 99, ..PublicServer::new() };
     let mut request = request();
     request.browse_public = true;
-    let result = run(&server, &request);
+    let (result, waits) = run_counting_waits(&server, &request);
     assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    assert_eq!(waits, vec![7_000; 4], "every busy answer is waited out, the last one before the fallback");
     let sent = server.sent.lock().unwrap().clone();
     let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
     assert_eq!(settings, 4, "the first ask and the waited retries, then the fallback: {settings}");
@@ -3655,5 +3702,40 @@ fn an_autodiscover_that_stays_busy_leads_to_an_unrouted_walk_of_limited_asks() {
         sent.iter().filter(|(_, body, ..)| body.contains("<m:FindFolder")).all(|(_, _, a, m)| a.is_none() && m.is_none()),
         "with no route heard, nothing carries routing fields"
     );
+    nothing_written(&server);
+}
+
+/// Routing is optional, so its waits share one budget across the run's lookups. A wait that
+/// would pass it isn't taken: the run falls back where it stands instead of asking again, so a
+/// server that keeps pushing the time back never holds the whole run (#1365 review).
+#[test]
+fn a_wait_that_would_pass_the_route_budget_ends_the_asking_there() {
+    // (Fifty seconds an answer: the first wait fits the sixty-second budget, the second would
+    // pass it — so two asks, one wait, and the unrouted fallback.)
+    let server = PublicServer { routing: true, autodiscover_busy: 99, autodiscover_retry_after: "50", ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    let (result, waits) = run_counting_waits(&server, &request);
+    assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    assert_eq!(waits, vec![50_000], "only the wait that fits the shared budget is taken");
+    let sent = server.sent.lock().unwrap().clone();
+    let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
+    assert_eq!(settings, 2, "the ask whose wait passed the budget is the last one: {settings}");
+    nothing_written(&server);
+}
+
+/// A Retry-After that alone is more than the whole budget asks nothing of the run: it falls back
+/// to the unrouted walk without waiting a moment.
+#[test]
+fn a_wait_bigger_than_the_whole_route_budget_is_passed_over() {
+    let server = PublicServer { routing: true, autodiscover_busy: 99, autodiscover_retry_after: "120", ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    let (result, waits) = run_counting_waits(&server, &request);
+    assert!(result.public_listing.is_some(), "the tree is still walked, unrouted");
+    assert!(waits.is_empty(), "a wait over the whole budget isn't taken at all: {waits:?}");
+    let sent = server.sent.lock().unwrap().clone();
+    let settings = sent.iter().filter(|(_, body, ..)| body.contains("GetUserSettingsRequestMessage")).count();
+    assert_eq!(settings, 1, "the first busy answer sends the run to the fallback: {settings}");
     nothing_written(&server);
 }

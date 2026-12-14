@@ -188,6 +188,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) send_cap: usize,
     /// The routing fields the next requests carry (public folders, [`crate::routing`]).
     pub(crate) route: Option<crate::routing::Route>,
+    /// Milliseconds of `Retry-After` already waited for route discovery this run, shared by every
+    /// lookup it makes: routing is optional, so its waits share one budget (#1365 review).
+    pub(crate) route_retry_spent: u32,
     /// Where each picked public folder's items are, by folder id.
     pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
@@ -228,6 +231,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             sends: 0,
             send_cap: usize::MAX,
             route: None,
+            route_retry_spent: 0,
             routes: Default::default(),
             store: Store::Primary,
             on_screen: &no_folder,

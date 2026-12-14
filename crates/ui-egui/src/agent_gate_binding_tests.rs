@@ -134,6 +134,10 @@ enum Setup {
     /// came in, holding pf-1, which the owner also shows: the questions about a public folder
     /// need the folder named, and the listing question needs the account to be eligible (#1270).
     Public,
+    /// The same account and listing with nothing shown yet: an open then has a target and a
+    /// folder to show — shown already would be refused, and an open the command would refuse
+    /// asks nothing (#1365 review).
+    PublicOpenable,
 }
 
 /// One row for every command an agent can be asked about: its params in the sample mailbox and
@@ -213,7 +217,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("calendar.unsubscribe", r#"{"id": $calendar}"#, Setup::None),
     ("calendar.subscriptionSettings", r#"{"id": $calendar, "intervalMinutes": 30}"#, Setup::None),
     ("publicFolders.list", r#"{"account": $account}"#, Setup::Public),
-    ("publicFolders.open", r#"{"id": "pf-1"}"#, Setup::Public),
+    ("publicFolders.open", r#"{"id": "pf-1"}"#, Setup::PublicOpenable),
     ("publicFolders.close", r#"{"id": "pf-1"}"#, Setup::Public),
     ("calendar.hideListedCopy", r#"{"address": "x@example.org"}"#, Setup::None),
     ("calendar.moveToAccount", "{}", Setup::None),
@@ -414,7 +418,7 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session.run("sync.applyCategories", &json!({"download": download})).unwrap();
             a.session.run("sync.categoryWrites", &json!({"account": i.account, "allowed": true})).unwrap();
         }
-        Setup::Public => {
+        Setup::Public | Setup::PublicOpenable => {
             // (Public folders open under an Exchange server account: the sample's becomes one.)
             let mb = &mut a.session.mailbox;
             mb.accounts[0].kind = mailcraft_model::AccountKind::Exchange;
@@ -428,7 +432,10 @@ fn set_up(a: &mut MailApp, setup: Setup, i: &Ids) {
             a.session
                 .public_folders
                 .insert(i.account, mailcraft_engine::cmd::public_folders::Listing { folders: Some(vec![folder.clone()]), ..Default::default() });
-            a.session.mailbox.accounts[0].opened_public.push(folder);
+            // The open case starts with nothing shown, so its question has a real target.
+            if matches!(setup, Setup::Public) {
+                a.session.mailbox.accounts[0].opened_public.push(folder);
+            }
         }
         Setup::Step(redo) => {
             a.execute("junk.add", json!({"list": "safe", "entry": "z@example.org"})).unwrap();

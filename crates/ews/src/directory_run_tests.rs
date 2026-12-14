@@ -1236,6 +1236,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         sends: 0,
         send_cap: usize::MAX,
         route: None,
+        route_retry_spent: 0,
         routes: Default::default(),
         page: crate::run::PAGE,
         page_said: false,

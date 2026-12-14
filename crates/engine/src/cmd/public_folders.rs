@@ -154,16 +154,26 @@ fn open(s: &mut Session, v: &Value) -> CmdResult {
     let id = folder_id(v)?;
     let account = account_of(s, v)?;
     let Some(owner) = s.mailbox.account(account) else { return Err(fail("the account is gone")) };
-    if owner.opened_public.iter().any(|o| o.id == id) {
-        return Err(fail("That public folder is shown already."));
-    }
-    if owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
-        return Err(failed!("At most {n} public folders can be shown: remove one first.", n = MAX_PUBLIC_FOLDERS));
+    if let Some(why) = open_refusal(owner, id.as_str()) {
+        return Err(why);
     }
     let found = s.public_folders.get(&account).and_then(|l| l.folders.as_ref()).and_then(|folders| folders.iter().find(|f| f.id == id)).cloned();
     let folder = found.ok_or_else(|| fail("That isn't a calendar or an address book of the last listing of the public folders: list them first."))?;
     s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?.opened_public.push(folder.clone());
     Ok(json!({"account": account, "id": folder.id, "name": folder.name, "kind": kind_code(folder.kind), "pending": true}))
+}
+
+/// Why `publicFolders.open` won't show folder `id` under this account: `None` when it would.
+/// The command answers with these words and [`target`] asks the same question before the owner
+/// is — the yes then only ever holds to a target the command accepts (#1365 review).
+fn open_refusal(owner: &Account, id: &str) -> Option<CmdError> {
+    if owner.opened_public.iter().any(|o| o.id == id) {
+        return Some(fail("That public folder is shown already."));
+    }
+    if owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
+        return Some(failed!("At most {n} public folders can be shown: remove one first.", n = MAX_PUBLIC_FOLDERS));
+    }
+    None
 }
 
 fn close(s: &mut Session, v: &Value) -> CmdResult {
@@ -254,9 +264,9 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
         let account = account_of(s, v).ok()?;
         // (An open that the command itself would refuse is no target: the owner is not asked to
         // confirm showing a folder that is shown already, or one over the account's cap
-        // (#1365 review).)
+        // (#1365 review). One answer serves both, so command and question can't drift.)
         let owner = s.mailbox.account(account)?;
-        if owner.opened_public.iter().any(|o| o.id == id) || owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
+        if open_refusal(owner, id).is_some() {
             return None;
         }
         let folder = s.public_folders.get(&account)?.folders.as_ref()?.iter().find(|f| f.id == id).cloned()?;
