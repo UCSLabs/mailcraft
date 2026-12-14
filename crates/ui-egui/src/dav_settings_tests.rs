@@ -87,7 +87,7 @@ fn a_password_of_their_own_is_held_for_the_origin_the_field_names_and_no_other()
     assert!(d.save(&mut a));
     assert_eq!(a.dav_password(id, CAL).as_deref(), Some("own"));
     assert_eq!(a.dav_password(id, CARD), None, "never lent to another origin");
-    assert!(a.dav_origins_wanting_password(id).is_empty(), "contacts aren't read yet: their password isn't asked for");
+    assert_eq!(a.dav_origins_wanting_password(id), vec![CARD.to_string()], "File › Info asks for the contacts' own");
 }
 
 #[test]
@@ -152,15 +152,45 @@ fn the_status_says_nothing_before_a_read_and_names_the_trouble_after_one() {
     assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), Some("The server wouldn't sign in."));
 }
 
-/// Address books aren't read yet, so they aren't counted.
+/// What is read is counted: an Exchange server's account has its contacts there, so an address
+/// book of another server isn't.
 #[test]
-fn only_calendars_are_said_to_be_read() {
+fn address_books_are_counted_where_they_are_read() {
+    use mailcraft_model::AccountKind::{Exchange, Imap};
     let (mut a, id) = app();
     let collection = |href: &str, contacts| mailcraft_model::DavCollectionState { href: href.into(), contacts, ..Default::default() };
     let (calendar, book) = (collection("/cal/", false), collection("/card/", true));
-    for (collections, said) in [(vec![calendar, book.clone()], Some("1 calendar read")), (vec![book], None)] {
-        a.session.mailbox.account_mut(id).unwrap().dav = Some(mailcraft_model::DavServer { collections, ..Default::default() });
-        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), said);
+    let one = Some("1 calendar or address book read");
+    for (kind, collections, said) in [
+        (Imap, vec![calendar.clone(), book.clone()], Some("2 calendars and address books read")),
+        (Imap, vec![book.clone()], one),
+        (Exchange, vec![calendar, book.clone()], one),
+        (Exchange, vec![book], None),
+    ] {
+        let account = a.session.mailbox.account_mut(id).unwrap();
+        account.kind = kind;
+        account.dav = Some(mailcraft_model::DavServer {
+            collections,
+            calendar_homes: vec![format!("{CAL}/")],
+            contact_homes: vec![format!("{CARD}/")],
+            ..Default::default()
+        });
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()).as_deref(), said, "{kind:?}");
+    }
+}
+
+/// What was said of the contacts' address is said no more once another server keeps the contacts.
+#[test]
+fn trouble_with_contacts_is_said_only_while_they_are_read() {
+    let (mut a, id) = app();
+    a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{CAL}/")], "contactHomes": [format!("{CARD}/")]})).unwrap();
+    for problem in [DavProblem::NotCalendarServer, DavProblem::Certificate, DavProblem::WrongPassword] {
+        a.dav.contacts.shown.insert(id, problem);
+        a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        assert!(status(&a, a.session.mailbox.account(id).unwrap()).is_some(), "{problem:?}");
+        a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+        assert_eq!(status(&a, a.session.mailbox.account(id).unwrap()), None, "{problem:?}");
     }
 }
 
@@ -1108,6 +1138,68 @@ fn the_window_goes_when_another_mailbox_takes_the_place_of_this_one() {
     assert!(a.dialog.is_none());
 }
 
+/// What `draw` puts on the screen.
+fn shown(mut draw: impl FnMut(&mut egui::Ui)) -> Vec<String> {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    // (A window is measured in its first frame, and drawn in the next.)
+    ctx.run_ui(egui::RawInput::default(), &mut draw).textures_delta.clear();
+    let mut out = ctx.run_ui(egui::RawInput::default(), draw);
+    out.textures_delta.clear();
+    fn text(shape: &egui::Shape, into: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => into.push(t.galley.text().to_string()),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| text(s, into)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    out.shapes.iter().for_each(|c| text(&c.shape, &mut all));
+    all
+}
+
+/// Switched off, what was read before stays here and can only be read: the way to stop using it
+/// stays with it, and nothing else of the preview.
+#[test]
+fn switched_off_an_account_with_servers_can_still_stop_using_them() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    let row = |a: &mut MailApp| {
+        let account = a.session.mailbox.account(id).unwrap().clone();
+        shown(|ui| crate::dav_settings::info_row(a, ui, &t, &account))
+    };
+    let stop = "Stop using these servers".to_string();
+    a.session.switch_dav(Some("0"));
+    assert!(row(&mut a).is_empty());
+    a.session.switch_dav(None);
+    a.execute("account.davSet", json!({"id": id, "contactHomes": [format!("{CARD}/ada/")]})).unwrap();
+    assert!(!row(&mut a).contains(&stop));
+    a.session.switch_dav(Some("0"));
+    let shown = row(&mut a);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(shown[0].contains("cards.example.org") && shown[1] == stop);
+}
+
+/// An IMAP account that signs in with Microsoft has its contacts there: a contacts address typed
+/// for it isn't read, and the window says so.
+#[test]
+fn the_window_says_when_a_contacts_address_is_not_read() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    let said = |a: &mut MailApp| {
+        let mut d = DavSettings::open(a, id).unwrap();
+        d.contacts = format!("{CARD}/ada/");
+        let texts = shown(|ui| {
+            let _ = crate::dav_settings::show(ui.ctx(), &mut d, a, &t, false);
+        });
+        texts.iter().any(|t| t == "Contacts at this address aren't read for this kind of account.")
+    };
+    assert!(!said(&mut a));
+    let account = a.session.mailbox.account_mut(id).unwrap();
+    account.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+    assert!(said(&mut a));
+}
+
 /// An account whose own calendars are Google's, or come another way, is told that another server's
 /// address goes in, and isn't given the mail password to send there unless the owner says so. Any
 /// other account isn't told that.
@@ -1240,6 +1332,25 @@ fn settings_dialog_renders_cleanly_in_light_and_dark_themes() {
             let _ = show(ui.ctx(), &mut d, &mut a, &t, false);
         });
         out.textures_delta.clear();
+    }
+}
+
+/// Before Save the window says that a change of servers can't be undone, with a contacts address
+/// alone that isn't read too (an Exchange server's account): that one is no less of a change.
+#[test]
+fn the_window_says_before_save_that_it_cannot_be_undone() {
+    let (mut a, id) = app();
+    let t = crate::theme::Tokens::light();
+    for kind in [mailcraft_model::AccountKind::Imap, mailcraft_model::AccountKind::Exchange, mailcraft_model::AccountKind::Jmap] {
+        a.session.mailbox.account_mut(id).unwrap().kind = kind;
+        let mut d = DavSettings::open(&a, id).unwrap();
+        d.contacts = format!("{CARD}/ada/");
+        let texts = shown(|ui| {
+            let _ = crate::dav_settings::show(ui.ctx(), &mut d, &mut a, &t, false);
+        });
+        assert!(texts.iter().any(|t| t.ends_with("can't be undone, and nor can anything done before it.")), "{kind:?}: {texts:?}");
+        let reads = texts.iter().any(|t| t.contains("MailCraft then syncs"));
+        assert_eq!(reads, kind == mailcraft_model::AccountKind::Imap, "{kind:?}");
     }
 }
 

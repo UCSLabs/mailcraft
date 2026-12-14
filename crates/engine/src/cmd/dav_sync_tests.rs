@@ -1995,3 +1995,160 @@ fn dav_update_replaced_by_delete_during_upload_keeps_delete_with_new_etag() {
     assert_eq!(next_ops[0]["kind"], "delete");
     assert_eq!(next_ops[0]["etag"], "\"e2\"");
 }
+
+#[test]
+fn task_reveal_switches_task_list_account_when_two_accounts_share_href() {
+    const SHARED_LIST: &str = "https://dav.example.org/cal/shared/tasks/";
+    let (mut s, id1) = session();
+    s.dav_writes = true;
+    let id2 = s
+        .run("account.add", &json!({"email": "bob@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.run("account.davSet", &json!({"id": id2, "calendarHomes": ["https://dav.example.org/cal/shared/"]})).unwrap();
+
+    for acc in [id1, id2] {
+        let listing = DavListing {
+            task_lists: vec![mailcraft_model::DavCalendar {
+                href: SHARED_LIST.into(),
+                name: "Shared".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            complete: true,
+            ..Default::default()
+        };
+        let email = s.mailbox.account(acc).unwrap().email.clone();
+        let download = DavDownload {
+            account: acc,
+            email,
+            server: server_of(&s, acc),
+            generation: s.dav_generation.get(&acc).copied().unwrap_or(0),
+            listing: Some(listing),
+            ..Default::default()
+        };
+        s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    }
+
+    s.run("view.taskList", &json!({"value": SHARED_LIST, "account": id2})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id2));
+
+    // Creating a task in id1 on the same SHARED_LIST href must switch task_list_account to id1.
+    let tid = s.run("tasks.new", &json!({"title": "In ada", "account": id1, "list": SHARED_LIST})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.task(tid).unwrap().origin.account, id1);
+    assert_eq!(s.view.task_account, mailcraft_model::AccountChoice::Account(id1));
+    assert_eq!(s.view.task_list.as_deref(), Some(SHARED_LIST));
+    assert_eq!(s.view.task_list_account, Some(id1));
+}
+
+#[test]
+fn dav_failed_update_then_delete_without_etag_clears_delete_change() {
+    let (mut s, id) = session();
+    s.dav_writes = true;
+    apply(&mut s, id, Some(listing()), vec![read(vec![change("one.ics", "\"e1\"", &event("u1", 10, "One"))], true, true, "t1")]);
+
+    let eid = s.mailbox.events.values().next().unwrap().id;
+    s.run("calendar.edit", &json!({"id": eid, "title": "Edited"})).unwrap();
+    let ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0]["kind"], "update");
+    let href = ops[0]["href"].as_str().unwrap().to_string();
+
+    // Update fails on the server, leaving the Update snapshot in dav_sent.
+    let failed_upload = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem { id: eid, href: href.clone(), problem: DavProblem::Busy, ..Default::default() }],
+        ..Default::default()
+    };
+    let res = s.run("sync.applyDavUploaded", &json!({"result": failed_upload})).unwrap();
+    assert_eq!(res["failed"], 1);
+
+    // Delete locally and plan the DELETE; dav_sent must be updated to Delete.
+    s.run("calendar.delete", &json!({"id": eid})).unwrap();
+    let del_ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(del_ops.len(), 1);
+    assert_eq!(del_ops[0]["kind"], "delete");
+
+    // DELETE succeeds with no ETag: must clear the Delete change rather than treating it as a late Update.
+    let del_uploaded = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem { id: eid, href, new_etag: String::new(), ..Default::default() }],
+        ..Default::default()
+    };
+    let res = s.run("sync.applyDavUploaded", &json!({"result": del_uploaded})).unwrap();
+    assert_eq!(res["applied"], 1);
+    assert!(s.mailbox.event_changes.is_empty());
+    assert!(s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"].is_null());
+}
+
+#[test]
+fn dav_cleanup_delete_in_flight_plus_undo_keeps_create_queued() {
+    let (mut s, id) = session();
+    s.dav_writes = true;
+    apply(&mut s, id, Some(listing()), vec![]);
+
+    let cal_id = s.mailbox.calendars.iter().find(|c| c.origin.id == COLLECTION).unwrap().id;
+    let eid = s
+        .run("calendar.new", &json!({"calendar": cal_id, "title": "Temp", "start": "2026-11-10T10:00:00Z", "end": "2026-11-10T11:00:00Z"}))
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+
+    let ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(ops.len(), 1);
+    let ev_href = ops[0]["href"].as_str().unwrap().to_string();
+
+    // Delete locally while Create is in flight, then finish Create -> schedules cleanup Delete.
+    s.run("calendar.delete", &json!({"id": eid})).unwrap();
+    let create_uploaded = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem { id: eid, href: ev_href.clone(), new_etag: "\"e1\"".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    s.run("sync.applyDavUploaded", &json!({"result": create_uploaded})).unwrap();
+    assert_eq!(s.mailbox.event_changes.len(), 1);
+    assert_eq!(s.mailbox.event_changes[0].kind, mailcraft_model::remote::EventChangeKind::Delete);
+
+    // Plan the cleanup DELETE.
+    let del_ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(del_ops.len(), 1);
+    assert_eq!(del_ops[0]["kind"], "delete");
+
+    // Undo restores the event as Create while the cleanup DELETE is in flight.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.event(eid).is_some());
+    assert_eq!(s.mailbox.event_changes.len(), 1);
+    assert_eq!(s.mailbox.event_changes[0].kind, mailcraft_model::remote::EventChangeKind::Create);
+    let origin_before = s.mailbox.event(eid).unwrap().origin.clone();
+
+    // Cleanup DELETE finishes: must NOT ack/drop the restored Create, flip it to Update, or count it as applied.
+    let del_uploaded = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem { id: eid, href: ev_href, new_etag: String::new(), ..Default::default() }],
+        ..Default::default()
+    };
+    let res = s.run("sync.applyDavUploaded", &json!({"result": del_uploaded})).unwrap();
+    assert_eq!(res["applied"], 0);
+    assert_eq!(s.mailbox.event_changes.len(), 1);
+    assert_eq!(s.mailbox.event_changes[0].kind, mailcraft_model::remote::EventChangeKind::Create);
+    assert_eq!(s.mailbox.event(eid).unwrap().origin, origin_before);
+
+    // Next sync.davChanges must schedule a Create PUT for the restored event.
+    let next_ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(next_ops.len(), 1);
+    assert_eq!(next_ops[0]["kind"], "create");
+}

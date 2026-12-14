@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The host's half of reading an account's calendars from a CalDAV server (#209, spec C5 and C9):
+//! The host's half of reading an account's calendars from a CalDAV server, and its contacts from a
+//! CardDAV one ([`DavAsk::contacts`]: the same read of address books) (#209):
 //! `PROPFIND`, `REPORT` and `GET` over the crate's TLS (`https`), the requests and answers
 //! of `mailcraft-dav`, and the decisions of `sync.davRequest` (what to ask) carried out; what came
 //! back is a [`DavDownload`], which the engine takes in (`sync.applyDav`).
@@ -277,8 +278,14 @@ struct Run<'a> {
 /// Read what `ask` says through `x`. The passwords are asked for by origin, and only when that
 /// origin challenges ([`Passwords`]). `now` is Unix seconds (for a `Retry-After` date).
 pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
-    let mut out =
-        DavDownload { account: ask.account, email: ask.email.clone(), server: ask.server.clone(), generation: ask.generation, ..Default::default() };
+    let mut out = DavDownload {
+        account: ask.account,
+        email: ask.email.clone(),
+        server: ask.server.clone(),
+        generation: ask.generation,
+        contacts: ask.contacts,
+        ..Default::default()
+    };
     let mut run = Run {
         x,
         user: ask.username.clone(),
@@ -924,8 +931,8 @@ impl Run<'_> {
             }
             let mut gone: Vec<String> = Vec::new();
             let mut wanted: Vec<(String, String)> = Vec::new();
-            // (Gone by an earlier page: not here any more, whatever version of it was.)
-            let went: HashSet<&str> = out.changes.iter().filter(|c| c.gone).map(|c| c.href.as_str()).collect();
+            // (Named by an earlier page: gone since, or another version by now, whatever was here.)
+            let named: HashSet<&str> = out.changes.iter().map(|c| c.href.as_str()).collect();
             for entry in ms.entries.iter().filter(|e| !e.is_base) {
                 if !self.inside(site, &coll.href, &entry.href) {
                     // (Never held here, so nothing here can be missing it.)
@@ -940,7 +947,7 @@ impl Run<'_> {
                 // (One the server couldn't describe now is a change all the same: the page is
                 // taken in only once it has been read.)
                 let undescribed = !(200..300).contains(&entry.status);
-                if undescribed || went.contains(entry.href.as_str()) || changed(known, &entry.href, &etag) {
+                if undescribed || named.contains(entry.href.as_str()) || changed(known, &entry.href, &etag) {
                     wanted.push((entry.href.clone(), etag));
                 }
             }
@@ -1134,6 +1141,17 @@ fn collect_found(target: &mut Vec<Found>, items: Vec<Found>, capped: &mut bool) 
     }
 }
 
+/// The vCard versions among an address book's `supported-address-data`, each once.
+fn versions_of(data: &[String]) -> Vec<String> {
+    let mut versions: Vec<String> = Vec::new();
+    for version in data.iter().filter_map(|d| d.split_once(';')).filter(|(kind, _)| kind.eq_ignore_ascii_case("text/vcard")).map(|(_, v)| v.trim()) {
+        if matches!(version, "3.0" | "4.0") && !versions.iter().any(|v| v == version) {
+            versions.push(version.to_string());
+        }
+    }
+    versions
+}
+
 fn found_of(entry: &Entry, contacts: bool) -> Found {
     Found {
         calendar: DavCalendar {
@@ -1142,7 +1160,7 @@ fn found_of(entry: &Entry, contacts: bool) -> Found {
             color: entry.color.map(|[r, g, b]| Rgb(r, g, b)),
             // (A server that says nothing of the owner's rights is taken as read-only.)
             read_only: entry.read_only.unwrap_or(true),
-            components: entry.components.clone().unwrap_or_default(),
+            components: if entry.is_addressbook { versions_of(&entry.address_data) } else { entry.components.clone().unwrap_or_default() },
         },
         ctag: entry.ctag.clone(),
         token: entry.sync_token.clone(),

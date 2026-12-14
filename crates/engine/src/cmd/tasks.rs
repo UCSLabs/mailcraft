@@ -241,6 +241,7 @@ fn put(t: &mut Task, place: Id) {
 fn reveal(s: &mut Session, t: &Task) {
     if !shown_account(s).shows(&t.origin) {
         s.view.task_account = AccountChoice::of(&t.origin);
+        s.view.task_list_account = (t.origin.account != 0).then_some(t.origin.account);
     }
     if t.origin.account == 0 || s.view.task_list.as_ref().is_some_and(|href| href != &t.list) {
         s.view.task_list = None;
