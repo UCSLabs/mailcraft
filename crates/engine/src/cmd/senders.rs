@@ -64,8 +64,9 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         return Err(failed!("an account has {max} sender addresses at most", max = MAX_SENDER_ADDRESSES));
     }
     let typed = given.iter().map(entry).collect::<Result<Vec<_>, _>>()?;
-    // Only an account that sends from them; any may be left with none.
-    if !typed.is_empty() && !a.takes_sender_addresses() {
+    // Only an account that sends from them; any may be left with none, but for one whose list its
+    // server keeps (#2377).
+    if (!typed.is_empty() && !a.takes_sender_addresses()) || a.sender_addresses_from_server() {
         return Err(match a.kind {
             AccountKind::Microsoft | AccountKind::Exchange => {
                 failed!("a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet")

@@ -371,6 +371,9 @@ impl JmapMailResult {
         if piece.listing.is_some() {
             self.listing = piece.listing;
         }
+        if piece.identities.is_some() {
+            self.identities = piece.identities;
+        }
         self.pages.extend(piece.pages);
         self.threads.extend(piece.threads);
         self.errors.extend(piece.errors);

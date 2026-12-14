@@ -317,6 +317,8 @@ struct Outcome {
     /// with the change and the message.)
     changes: Option<String>,
     sends: Option<String>,
+    /// Why the addresses the server sends from could not be read (#2377).
+    identities: Option<String>,
     /// Why the mailboxes could not be listed.
     listing: Option<String>,
     /// A request failed in a way that ended the run (the server was busy, or could not be had).
@@ -345,6 +347,7 @@ impl Outcome {
     fn clean(&self) -> bool {
         self.changes.is_none()
             && self.sends.is_none()
+            && self.identities.is_none()
             && self.listing.is_none()
             && self.halted.is_none()
             && self.windows.0 == 0
@@ -366,6 +369,9 @@ impl Outcome {
         }
         if let Some(why) = &self.sends {
             lines.push(format!("Couldn't send what waits in the Outbox: {why}"));
+        }
+        if let Some(why) = &self.identities {
+            lines.push(format!("Couldn't read the addresses the server sends from: {why}"));
         }
         if let Some(why) = &self.listing {
             lines.push(format!("Couldn't list the mailboxes on the server: {why}"));
@@ -555,7 +561,7 @@ impl<'a, H: HttpExchange> Run<'a, H> {
     /// The whole run: the changes go up and the Outbox is sent, then the mailboxes, then the windows.
     async fn all(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<(), Stop> {
         self.changes(out, emit).await?;
-        let identities = self.identities(emit).await?;
+        let identities = self.identities(out, emit).await?;
         self.sends(identities, out, emit).await?;
         let places = self.list(out).await?;
         if self.request.list_folders

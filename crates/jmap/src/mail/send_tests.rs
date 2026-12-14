@@ -245,6 +245,15 @@ fn a_run_that_asks_for_the_identities_brings_them_back_and_sends_with_the_same_a
     assert_eq!(listed, [&vec![address(USER, ""), address(ME, ""), address("ada@work.example", "Ada at work")]]);
     assert_eq!(stand_in.calls().iter().filter(|call| *call == "Identity/get").count(), 1, "the Outbox goes with the same answer");
 
+    // Identity/get that fails: no list, a line, and a run that is not whole; the mail is read all the same.
+    let (stand_in, _) = world();
+    stand_in.with(|d| d.refuse_next.push_back(Some((500, None))));
+    let pieces = run_stand_in(&stand_in, &JmapMailRequest { identities: true, ..asks(SESSION) });
+    assert!(pieces.iter().all(|piece| piece.identities.is_none()));
+    let end = last(&pieces);
+    assert!(!end.whole && end.errors.iter().any(|line| line.contains("addresses the server sends from")), "{:?}", end.errors);
+    assert!(pieces.iter().any(|piece| !piece.pages.is_empty()));
+
     // Not asked for, or a server that sends nothing for the account: no list, and nothing asked for one.
     for (asked, submission) in [(false, true), (true, false)] {
         let (stand_in, _) = world();
@@ -264,6 +273,11 @@ fn the_identities_are_read_from_a_hostile_list() {
     let only = |email: &str, name: &str| SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() };
     assert_eq!(senders_of(&list), Some(vec![only(ME, ""), only("bo@example.org", "Bo")]));
     assert_eq!(senders_of(&json!({"list": 5})), None);
+    // Nothing but entries that are no identity: no answer, and the list stays. Empty, or only a whole
+    // domain: the account has none.
+    assert_eq!(senders_of(&json!({"list": [null, {"id": "a b", "email": ME}, {"email": ME}]})), None);
+    assert_eq!(senders_of(&json!({"list": []})), Some(vec![]));
+    assert_eq!(senders_of(&json!({"list": [{"id": "I3", "email": "*@example.org"}]})), Some(vec![]));
     let thousands: Vec<_> = (0..1_500).map(|n| json!({"id": format!("I{n}"), "email": ME})).collect();
     assert_eq!(senders_of(&json!({"list": thousands})).map(|all| all.len()), Some(1_000));
 }

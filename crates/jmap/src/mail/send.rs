@@ -206,15 +206,22 @@ pub(super) fn identity_of(answer: &Value, email: &str) -> Option<String> {
 pub(super) fn senders_of(answer: &Value) -> Option<Vec<SenderAddress>> {
     let list = answer.get("list").and_then(Value::as_array)?;
     let mut out = Vec::new();
+    let mut usable = false;
     for identity in list.iter().take(MAX_IDENTITIES) {
         let (Some(id), Some(email)) = (identity.get("id").and_then(Value::as_str), identity.get("email").and_then(Value::as_str)) else { continue };
-        if Id::new(id).is_err() || email.starts_with("*@") {
+        if Id::new(id).is_err() {
+            continue;
+        }
+        usable = true;
+        if email.starts_with("*@") {
             continue;
         }
         let name = identity.get("name").and_then(Value::as_str).unwrap_or_default();
         out.push(SenderAddress { email: email.to_string(), display_name: name.to_string(), ..Default::default() });
     }
-    Some(out)
+    // A list of nothing but entries that are no identity is no answer: the From list stays as it was.
+    // (One that is empty, or lists only identities for a whole domain, says the account has none.)
+    (usable || list.is_empty()).then_some(out)
 }
 
 /// The mailbox a sent message is filed in, of those an answer to `Mailbox/get` lists: the first whose role
@@ -564,9 +571,9 @@ impl<H: HttpExchange> Run<'_, H> {
 
     /// The identities the server lists for the account, read when the request asks for them and
     /// it sends mail for the account: they are sent back as its From list (#2377), and the answer is
-    /// kept for sending. Trouble here is passed over (the list stays as it was); a stop that ends any
-    /// step ends the run.
-    pub(super) async fn identities(&self, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
+    /// kept for sending. Trouble here is a line, and a run that is not whole (the list stays as it was);
+    /// a stop that ends any step ends the run.
+    pub(super) async fn identities(&self, out: &mut Outcome, emit: &mut dyn FnMut(JmapMailResult)) -> Result<Option<Value>, Stop> {
         let client = self.connection.client();
         if !self.request.identities || !client.has_capability(CAPABILITY_SUBMISSION) || !client.account_has_capability(CAPABILITY_SUBMISSION) {
             return Ok(None);
@@ -580,8 +587,9 @@ impl<H: HttpExchange> Run<'_, H> {
                 }
                 Ok(Some(answer))
             }
-            Err(Stop::Failed(_) | Stop::Down(_)) => {
+            Err(Stop::Failed(error) | Stop::Down(error)) => {
                 log::info!("jmap mail: the server's sending identities could not be read now");
+                out.identities.get_or_insert_with(|| self.said(&error));
                 Ok(None)
             }
             Err(stop) => Err(stop),
