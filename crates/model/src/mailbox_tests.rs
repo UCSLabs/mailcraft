@@ -1568,3 +1568,34 @@ fn repair_clears_missing_default_calendar_and_contact_folder() {
     m.repair();
     assert_eq!(m.default_contact_folder_id, Some(0));
 }
+
+#[test]
+fn placeholder_ignores_dav_and_allows_coexistence() {
+    let mut m = Mailbox::default();
+    let dav_only = m.add_account(Account { kind: AccountKind::Dav, ..Default::default() });
+    assert_eq!(m.placeholder(), None);
+
+    m.remove_account(dav_only).unwrap();
+    let local = m.add_account(Account { kind: AccountKind::Local, ..Default::default() });
+    assert_eq!(m.placeholder(), Some(local));
+
+    let dav = m.add_account(Account { kind: AccountKind::Dav, ..Default::default() });
+    assert_eq!(m.placeholder(), Some(local));
+
+    m.add_account(Account { kind: AccountKind::Imap, email: "ada@example.org".into(), ..Default::default() });
+    assert_eq!(m.placeholder(), None);
+    assert!(m.account(dav).is_some());
+}
+
+#[test]
+fn default_account_excludes_dav_and_keeps_local() {
+    let mut m = Mailbox::default();
+    let dav = m.add_account(Account { kind: AccountKind::Dav, email: "dav@example.org".into(), ..Default::default() });
+    assert_eq!(m.default_account(), None);
+
+    let local = m.add_account(Account { kind: AccountKind::Local, ..Default::default() });
+    assert_eq!(m.default_account().map(|a| a.id), Some(local));
+
+    m.default_account_id = dav;
+    assert_eq!(m.default_account().map(|a| a.id), Some(local));
+}

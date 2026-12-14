@@ -1755,3 +1755,179 @@ fn task_lists_are_discovered_read_and_pushed() {
     assert_eq!(names(delta_read), vec!["t2.ics"]);
     assert!(delta_read.changes[0].raw.as_deref().is_some_and(|r| r.contains("Write tests")));
 }
+
+#[test]
+fn find_with_uses_urls_without_email_when_user_is_non_empty() {
+    use crate::dav_find::{DavFindAsk, find_with};
+    use mailcraft_model::DavFindFailure;
+
+    let s = server();
+    let dav_url = format!("{ORIGIN}/dav/");
+    let ask_ok = DavFindAsk {
+        email: "",
+        mail_host: "",
+        username: USER,
+        password: PASSWORD,
+        calendars: &dav_url,
+        contacts: &dav_url,
+        trusted: "",
+        password_for: None,
+    };
+    let found = find_with(&ask_ok, &s, &mut |_, _| None, &mut |_, _| Some(true), &|| false).unwrap();
+    assert_eq!(found.calendars, 2);
+    assert_eq!(found.address_books, 1);
+
+    let ask_no_user = DavFindAsk { username: "  ", ..ask_ok };
+    assert_eq!(find_with(&ask_no_user, &s, &mut |_, _| None, &mut |_, _| Some(true), &|| false), Err(DavFindFailure::BadSettings));
+}
+
+#[test]
+fn push_with_create_404_does_not_mark_gone() {
+    struct GoneCreate;
+    impl HttpExchange for GoneCreate {
+        fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            assert_eq!(req.method().as_str(), "PUT");
+            Ok(HttpResponse::new(404, Vec::new()))
+        }
+    }
+    let work = format!("{ORIGIN}/dav/cal/owner/work/");
+    let upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 1,
+            kind: DavUploadKind::Create,
+            collection_href: work,
+            href: "ev1".into(),
+            raw: event("ev1", "20261201T100000Z"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let held = Held::new(Some(PASSWORD));
+    let res = push_with(&upload, &held.lookup(), &GoneCreate, NOW, &Limits::default());
+    assert_eq!(res.items.len(), 1);
+    assert!(!res.items[0].gone);
+    assert_eq!(res.items[0].problem, DavProblem::Refused);
+}
+
+#[test]
+fn push_with_put_without_etag_fetches_etag_via_get() {
+    struct NoEtagPut {
+        inner: StandIn,
+    }
+    impl HttpExchange for NoEtagPut {
+        fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let resp = self.inner.handle(req);
+            if req.method().as_str() == "PUT" && (200..300).contains(&resp.status()) {
+                Ok(HttpResponse::new(resp.status(), resp.body().to_vec()))
+            } else {
+                Ok(resp)
+            }
+        }
+    }
+    let s = server();
+    let work = s.collection_url("work");
+    let proxy = NoEtagPut { inner: s };
+    let held = Held::new(Some(PASSWORD));
+    let upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 1,
+            kind: DavUploadKind::Create,
+            collection_href: work,
+            href: "ev-noetag".into(),
+            raw: event("ev-noetag", "20261201T100000Z"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&upload, &held.lookup(), &proxy, NOW, &Limits::default());
+    assert_eq!(res.problem, DavProblem::None);
+    assert_eq!(res.items.len(), 1);
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert!(!res.items[0].new_etag.is_empty(), "follow-up GET should populate new_etag");
+}
+
+#[test]
+fn push_with_redirect_updates_new_href_and_rejects_off_collection() {
+    struct RedirectPut {
+        location: &'static str,
+    }
+    impl HttpExchange for RedirectPut {
+        fn exchange(&self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            if req.url().ends_with("/work/ev1.ics") {
+                Ok(HttpResponse::new(307, Vec::new()).with_field("Location", self.location))
+            } else {
+                Ok(HttpResponse::new(204, Vec::new()).with_field("ETag", "\"r1\""))
+            }
+        }
+    }
+    let work = format!("{ORIGIN}/dav/cal/owner/work/");
+    let held = Held::new(Some(PASSWORD));
+
+    // Redirect within the same collection updates new_href to final_url.
+    let inside = RedirectPut { location: "/dav/cal/owner/work/sub/" };
+    let upload = DavUpload {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        ops: vec![DavUploadOp {
+            id: 1,
+            kind: DavUploadKind::Create,
+            collection_href: work.clone(),
+            href: "ev1".into(),
+            raw: event("ev1", "20261201T100000Z"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let res = push_with(&upload, &held.lookup(), &inside, NOW, &Limits::default());
+    assert_eq!(res.items[0].problem, DavProblem::None);
+    assert_eq!(res.items[0].new_href, format!("{ORIGIN}/dav/cal/owner/work/sub/ev1.ics"));
+    assert_eq!(res.items[0].new_etag, "\"r1\"");
+
+    // Redirect outside collection_href is rejected with DavProblem::Redirected.
+    let outside = RedirectPut { location: "/dav/cal/owner/other/" };
+    let res_bad = push_with(&upload, &held.lookup(), &outside, NOW, &Limits::default());
+    assert_eq!(res_bad.items[0].problem, DavProblem::Redirected);
+    assert!(res_bad.items[0].new_href.is_empty());
+}
+
+#[test]
+fn relist_rotates_across_calendars_task_lists_and_addressbooks() {
+    let s = server();
+    let work = s.collection_url("work");
+    let shared = s.collection_url("shared");
+    let tasks = s.collection_url("tasks");
+    let people = s.collection_url("people");
+    s.put_directly("work", "e1.ics", &event("e1", "20261201T100000Z")).unwrap();
+    s.put_directly("tasks", "t1.ics", &todo_ics("t1", "Task 1")).unwrap();
+    s.put_directly("people", "c1.vcf", &card("c1", "Alice")).unwrap();
+
+    // Put people first, then tasks, then work/shared; cap changes to 1 so only the first target succeeds.
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        username: USER.into(),
+        homes: vec![home(&s)],
+        contact_homes: vec![format!("{ORIGIN}/dav/card/owner/")],
+        list_homes: true,
+        collections: vec![
+            DavAskCollection { href: people.clone(), contacts: true, ..Default::default() },
+            DavAskCollection { href: tasks.clone(), ..Default::default() },
+            DavAskCollection { href: work.clone(), ..Default::default() },
+            DavAskCollection { href: shared, ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let held = Held::new(Some(PASSWORD));
+    let limits = Limits { changes: 1, ..Limits::default() };
+    let out = run(&ask, &held.lookup(), &s, NOW, &limits);
+    assert_eq!(out.problem, DavProblem::Limits);
+    assert_eq!(out.collections.first().map(|c| c.href.as_str()), Some(people.as_str()));
+    assert!(out.collections[0].complete);
+}

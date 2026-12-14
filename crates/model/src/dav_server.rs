@@ -49,6 +49,10 @@ pub struct DavCollectionState {
     /// The collection's change tag (`getctag`), opaque, for a server without sync tokens.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ctag: String,
+    /// Migration marker to force a one-time re-download of existing `VTODO`s in mixed
+    /// `VEVENT`+`VTODO` calendars after update.
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub tasks_synced: bool,
 }
 
 /// Nothing is known of the owner's rights until the server has said, so a collection starts, and a
@@ -64,6 +68,7 @@ impl Default for DavCollectionState {
             components: Vec::new(),
             sync_token: String::new(),
             ctag: String::new(),
+            tasks_synced: false,
         }
     }
 }

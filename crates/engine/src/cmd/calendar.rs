@@ -293,6 +293,17 @@ pub fn current_calendar(s: &Session) -> Id {
     }
 }
 
+/// The calendar a new event goes into when `"calendar"` is omitted: `default_calendar_id` if it
+/// names a valid, non-subscribed, editable calendar, otherwise [`current_calendar`].
+fn default_event_calendar(s: &Session) -> Id {
+    if let Some(id) = s.mailbox.default_calendar_id
+        && s.mailbox.calendar(id).is_some_and(|c| !c.is_subscribed() && c.can_edit())
+    {
+        return id;
+    }
+    current_calendar(s)
+}
+
 /// A calendar of the mailbox's own, for what is not to be on a server (a meeting nobody is to be
 /// invited to yet): the first there is, or a new one that says where it lives.
 pub(crate) fn own_calendar_or_new(s: &mut Session) -> Result<Id, CmdError> {
@@ -510,7 +521,7 @@ fn create(s: &mut Session, v: &Value, meeting: bool) -> CmdResult {
         return Err(bad("a meeting needs `attendees`"));
     }
     if e.calendar == 0 {
-        e.calendar = current_calendar(s);
+        e.calendar = default_event_calendar(s);
     }
     // A meeting in a calendar that a server keeps is one the server sends invitations for: only
     // when that is said to be meant. Said not to be, it is kept on this computer, and the answer
@@ -711,7 +722,7 @@ pub fn mail_of(s: &Session, id: &str, v: &Value) -> Option<Mail> {
     if matches!(id, "calendar.new" | "calendar.newMeeting") {
         let mut e = Event::default();
         apply(s, &mut e, v).ok()?;
-        let calendar = if e.calendar == 0 { current_calendar(s) } else { e.calendar };
+        let calendar = if e.calendar == 0 { default_event_calendar(s) } else { e.calendar };
         return (served(s, calendar) && !e.attendees.is_empty()).then_some(Mail::Invitation(e.attendees.len()));
     }
     let before = s.mailbox.event(p::id_strict(v, "id").ok()?.or(s.sel.event)?)?.clone();
@@ -755,7 +766,7 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
             // (`send`: false) goes into one of this computer's, and one that says neither is
             // refused.
             let e = drafted(s, v).ok()?;
-            let calendar = if e.calendar == 0 { current_calendar(s) } else { e.calendar };
+            let calendar = if e.calendar == 0 { default_event_calendar(s) } else { e.calendar };
             let people = served(s, calendar) && !e.attendees.is_empty();
             let account = match p::bool(v, "send") {
                 Some(false) if people => 0,

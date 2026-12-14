@@ -6,10 +6,13 @@
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
-use mailcraft_model::{DavCalendar, DavChange, DavDownload, DavListing, DavRead, DavReadState, Id};
+use mailcraft_model::{
+    Calendar, DavCalendar, DavChange, DavCollectionState, DavDownload, DavListing, DavProblem, DavRead, DavReadState, DavUploaded, DavUploadedItem,
+    Id, Origin, Rights,
+};
 use serde_json::json;
 
-use crate::{DavDone, DavJob, MailApp, Services};
+use crate::{DavDone, DavJob, DavPushDone, DavPushJob, MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
 const HOME: &str = "https://dav.example.org";
@@ -736,4 +739,203 @@ fn an_account_that_still_arrives_does_not_hurry_another() {
         a.dav.turn = crate::now_ms() - 1.0;
         assert_eq!(turns(&mut a, &asked), [second, first, first, first, first, first], "{other:?}");
     }
+}
+
+fn app_with_push(writes: bool) -> (MailApp, Id, Id) {
+    let mut session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
+    session.switch_dav(Some(if writes { "1" } else { "0" }));
+    let mut a = MailApp::new(session, Services::default());
+    a.autosave = false;
+    let id = a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let cal_href = format!("{HOME}/cal/ada/work/");
+    a.execute("account.davSet", json!({"id": id, "calendarHomes": [format!("{HOME}/cal/ada/")], "separatePassword": false})).unwrap();
+    a.session.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.push(DavCollectionState {
+        href: cal_href.clone(),
+        contacts: false,
+        read_only: false,
+        ..Default::default()
+    });
+    let cal_id = 900;
+    a.session.mailbox.calendars.push(Calendar {
+        id: cal_id,
+        name: "Work".into(),
+        origin: Origin { account: id, id: cal_href, ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    a.passwords.insert(id, "mail".into());
+    (a, id, cal_id)
+}
+
+#[test]
+fn dav_push_uploads_changes_and_applies_uploaded_result() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    let ev_id =
+        a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap()["id"].as_u64().unwrap();
+    assert!(!a.session.mailbox.event_changes.is_empty());
+
+    let seen: Arc<Mutex<Vec<(usize, Vec<String>)>>> = Arc::default();
+    let seen_clone = seen.clone();
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        seen_clone.lock().unwrap().push((job.upload.ops.len(), job.passwords.keys().cloned().collect()));
+        let (send, receive) = std::sync::mpsc::channel();
+        let items = job
+            .upload
+            .ops
+            .iter()
+            .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+            .collect();
+        let uploaded = DavUploaded {
+            account: job.upload.account,
+            email: job.upload.email.clone(),
+            server: job.upload.server.clone(),
+            generation: job.upload.generation,
+            items,
+            signed_in: vec![HOME.into()],
+            ..Default::default()
+        };
+        send.send(DavPushDone { uploaded }).unwrap();
+        receive
+    }));
+
+    // First tick starts the push job; second tick takes in the completed answer.
+    a.dav_tick();
+    a.dav_tick();
+
+    let recorded = seen.lock().unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, 1);
+    assert_eq!(recorded[0].1, vec![HOME.to_string()]);
+    assert!(a.session.mailbox.event_changes.is_empty(), "uploaded change must be cleared");
+    assert_eq!(a.session.mailbox.event(ev_id).unwrap().origin.change_key, "\"2\"");
+    assert!(a.dav_trouble(id).is_none());
+}
+
+#[test]
+fn dav_push_sets_backoff_and_trouble_on_certificate_problem() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let uploaded = DavUploaded {
+            account: job.upload.account,
+            email: job.upload.email.clone(),
+            server: job.upload.server.clone(),
+            generation: job.upload.generation,
+            problem: DavProblem::Certificate,
+            ..Default::default()
+        };
+        send.send(DavPushDone { uploaded }).unwrap();
+        receive
+    }));
+
+    a.dav_tick();
+    a.dav_tick();
+
+    assert_eq!(a.dav_trouble(id), Some(DavProblem::Certificate));
+    assert!(a.dav.trouble.contains_key(&id));
+}
+
+#[test]
+fn dav_push_rotates_accounts_so_a_500_does_not_starve_other_accounts() {
+    let (mut a, first, cal_first) = app_with_push(true);
+    let second =
+        a.execute("account.add", json!({"email": "bob@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    let cal_href_second = format!("{OTHER}/cal/bob/work/");
+    a.execute("account.davSet", json!({"id": second, "calendarHomes": [format!("{OTHER}/cal/bob/")], "separatePassword": false})).unwrap();
+    a.session.mailbox.account_mut(second).unwrap().dav.as_mut().unwrap().collections.push(DavCollectionState {
+        href: cal_href_second.clone(),
+        contacts: false,
+        read_only: false,
+        ..Default::default()
+    });
+    let cal_second = 901;
+    a.session.mailbox.calendars.push(Calendar {
+        id: cal_second,
+        name: "Bob".into(),
+        origin: Origin { account: second, id: cal_href_second, ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    a.passwords.insert(second, "mail".into());
+
+    a.execute("calendar.new", json!({"calendar": cal_first, "title": "First", "start": "2026-12-01T10:00"})).unwrap();
+    a.execute("calendar.new", json!({"calendar": cal_second, "title": "Second", "start": "2026-12-01T11:00"})).unwrap();
+
+    let pushed: Arc<Mutex<Vec<Id>>> = Arc::default();
+    let pushed_clone = pushed.clone();
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        pushed_clone.lock().unwrap().push(job.upload.account);
+        let (send, receive) = std::sync::mpsc::channel();
+        let uploaded = if job.upload.account == first {
+            DavUploaded {
+                account: job.upload.account,
+                email: job.upload.email.clone(),
+                server: job.upload.server.clone(),
+                generation: job.upload.generation,
+                problem: DavProblem::ServerErrors,
+                ..Default::default()
+            }
+        } else {
+            let items = job
+                .upload
+                .ops
+                .iter()
+                .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), new_etag: "\"2\"".into(), ..Default::default() })
+                .collect();
+            DavUploaded {
+                account: job.upload.account,
+                email: job.upload.email.clone(),
+                server: job.upload.server.clone(),
+                generation: job.upload.generation,
+                items,
+                ..Default::default()
+            }
+        };
+        send.send(DavPushDone { uploaded }).unwrap();
+        receive
+    }));
+
+    // Run two push cycles: first account hits 500, second account must get the next push turn.
+    for _ in 0..4 {
+        a.dav.next = 0.0;
+        a.dav_tick();
+    }
+
+    let order = pushed.lock().unwrap().clone();
+    assert_eq!(order, vec![first, second]);
+}
+
+#[test]
+fn dav_push_reports_server_errors_when_uploaded_items_fail_under_none_problem() {
+    let (mut a, id, cal_id) = app_with_push(true);
+    a.execute("calendar.new", json!({"calendar": cal_id, "title": "Standup", "start": "2026-12-01T10:00"})).unwrap();
+
+    a.services.dav_push = Some(Box::new(move |job: DavPushJob| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let items = job
+            .upload
+            .ops
+            .iter()
+            .map(|op| DavUploadedItem { id: op.id, href: op.href.clone(), problem: DavProblem::ServerErrors, ..Default::default() })
+            .collect();
+        let uploaded = DavUploaded {
+            account: job.upload.account,
+            email: job.upload.email.clone(),
+            server: job.upload.server.clone(),
+            generation: job.upload.generation,
+            problem: DavProblem::None,
+            items,
+            ..Default::default()
+        };
+        send.send(DavPushDone { uploaded }).unwrap();
+        receive
+    }));
+
+    a.dav_tick();
+    a.dav_tick();
+
+    assert_eq!(a.dav_trouble(id), Some(DavProblem::ServerErrors));
+    assert_eq!(a.dav.shown.get(&id), Some(&DavProblem::ServerErrors));
 }

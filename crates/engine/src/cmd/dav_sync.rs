@@ -40,8 +40,8 @@ use mailcraft_model::contact_sync::{ContactChangeKind, ContactFolder, MAX_CONTAC
 use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
 use mailcraft_model::remote::{EventChangeKind, MAX_CONTACTS, MAX_KEY};
 use mailcraft_model::{
-    Calendar, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
-    DavServer, DavUpload, DavUploadKind, DavUploadOp, DavUploaded, Event, Id, Origin, Rights, Task, origin_of,
+    Calendar, Contact, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState,
+    DavServer, DavUpload, DavUploadKind, DavUploadOp, DavUploaded, Event, Id, Origin, Rights, Task, TaskFields, origin_of,
 };
 use serde_json::{Value, json};
 
@@ -71,6 +71,18 @@ pub struct Seen {
     /// It gave no event here (a to-do, or a document that isn't a calendar).
     pub bare: bool,
 }
+
+/// Snapshot of a local item as last handed to the host by `sync.davChanges`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DavSent {
+    Event(Box<Event>),
+    Contact(Box<Contact>),
+    Task(TaskFields),
+}
+
+const EVENT_UID_SALT: u64 = 0x4556_454E_5400_0001;
+const CONTACT_UID_SALT: u64 = 0x434F_4E54_4143_5402;
+const TASK_UID_SALT: u64 = 0x5441_534B_0000_0003;
 /// Most events one resource is taken to hold (a series with its changed occurrences).
 pub(super) const MAX_PER_RESOURCE: usize = 1_000;
 /// Most calendars a mailbox has (as for those made elsewhere).
@@ -159,9 +171,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         .ok_or_else(|| fail("no account has a calendar and contacts server"))?;
     let Some(server) = account.dav.as_ref() else { return Err(fail("no account has a calendar and contacts server")) };
     let mut ops: Vec<DavUploadOp> = Vec::new();
+    let mut sent_ops: Vec<((Id, u8, Id), DavSent)> = Vec::new();
     let opts = mailcraft_ical::WriteOptions { now: s.now(), ..Default::default() };
     let zone = Some(s.zone());
-    let seed = s.rev() ^ s.now().unsigned_abs().rotate_left(32);
 
     for change in &s.mailbox.event_changes {
         if change.account != account.id {
@@ -183,9 +195,10 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         match change.kind {
             EventChangeKind::Create => {
                 let Some(event) = s.mailbox.event(change.event) else { continue };
-                let uuid = new_uid(change.event, seed);
+                let uuid = new_uid(change.event, EVENT_UID_SALT);
                 let href = format!("{}{uuid}.ics", slash(&collection_href));
                 let raw = mailcraft_ical::write_in(&[event], &[], &opts, zone);
+                sent_ops.push(((account.id, 0, change.event), DavSent::Event(Box::new(event.clone()))));
                 ops.push(DavUploadOp {
                     id: change.event,
                     kind: DavUploadKind::Create,
@@ -205,6 +218,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = event.origin.change_key.clone();
                 let raw = mailcraft_ical::write_in(&[event], &[], &opts, zone);
+                sent_ops.push(((account.id, 0, change.event), DavSent::Event(Box::new(event.clone()))));
                 ops.push(DavUploadOp {
                     id: change.event,
                     kind: DavUploadKind::Update,
@@ -237,6 +251,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
 
+    let held_deletions = super::contacts_move::held_deletions(&s.mailbox);
     for change in &s.mailbox.contact_changes {
         if change.account != account.id {
             continue;
@@ -251,9 +266,10 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         match change.kind {
             ContactChangeKind::Create => {
                 let Some(contact) = s.mailbox.contact(change.contact) else { continue };
-                let uuid = new_uid(change.contact, seed);
+                let uuid = new_uid(change.contact, CONTACT_UID_SALT);
                 let href = format!("{}{uuid}.vcf", slash(&collection_href));
                 let raw = mailcraft_vcard::write(&[contact]);
+                sent_ops.push(((account.id, 1, change.contact), DavSent::Contact(Box::new(contact.clone()))));
                 ops.push(DavUploadOp {
                     id: change.contact,
                     kind: DavUploadKind::Create,
@@ -273,6 +289,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = contact.origin.change_key.clone();
                 let raw = mailcraft_vcard::write(&[contact]);
+                sent_ops.push(((account.id, 1, change.contact), DavSent::Contact(Box::new(contact.clone()))));
                 ops.push(DavUploadOp {
                     id: change.contact,
                     kind: DavUploadKind::Update,
@@ -285,6 +302,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 });
             }
             ContactChangeKind::Delete => {
+                if held_deletions.contains(&change.contact) {
+                    continue;
+                }
                 let href = resource_of(&change.remote).to_string();
                 if href.is_empty() {
                     continue;
@@ -318,12 +338,20 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
             if href.is_empty() {
                 continue;
             }
+            let etag = if !gone.etag.is_empty() {
+                gone.etag.clone()
+            } else {
+                s.dav_seen.get(&account.id).and_then(|seen| seen.get(&href)).map(|r| r.etag.clone()).unwrap_or_default()
+            };
+            if etag.is_empty() {
+                continue;
+            }
             ops.push(DavUploadOp {
                 id: 0,
                 kind: DavUploadKind::Delete,
                 collection_href: col.href.clone(),
                 href,
-                etag: String::new(),
+                etag,
                 raw: String::new(),
                 contacts: false,
                 is_task: true,
@@ -341,9 +369,10 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }) else {
                     continue;
                 };
-                let uuid = new_uid(task.id, seed);
+                let uuid = new_uid(task.id, TASK_UID_SALT);
                 let href = format!("{}{uuid}.ics", slash(&collection_href));
                 let raw = mailcraft_ical::write(&[], &[task.as_ref()], &opts);
+                sent_ops.push(((account.id, 2, task.id), DavSent::Task(task.fields())));
                 ops.push(DavUploadOp {
                     id: task.id,
                     kind: DavUploadKind::Create,
@@ -362,6 +391,7 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
                 }
                 let etag = task.origin.change_key.clone();
                 let raw = mailcraft_ical::write(&[], &[task.as_ref()], &opts);
+                sent_ops.push(((account.id, 2, task.id), DavSent::Task(task.fields())));
                 ops.push(DavUploadOp {
                     id: task.id,
                     kind: DavUploadKind::Update,
@@ -390,6 +420,9 @@ fn changes(s: &mut Session, v: &Value) -> CmdResult {
         generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
         ops,
     };
+    for (key, snapshot) in sent_ops {
+        s.dav_sent.insert(key, snapshot);
+    }
     Ok(json!({"upload": upload}))
 }
 
@@ -422,10 +455,12 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
             && s.mailbox.task(item.id).is_some_and(|t| t.origin.account == account);
         if item.gone {
             if let Some(at) = ev_pos {
+                s.dav_sent.remove(&(account, 0, item.id));
                 s.mailbox.event_changes.remove(at);
                 let _ = s.mailbox.remove_event(item.id);
                 gone += 1;
             } else if let Some(at) = ct_pos {
+                s.dav_sent.remove(&(account, 1, item.id));
                 s.mailbox.contact_changes.remove(at);
                 let _ = s.mailbox.remove_contact(item.id);
                 gone += 1;
@@ -433,13 +468,16 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 s.mailbox.task_gone.remove(at);
                 gone += 1;
             } else if task_hit {
+                s.dav_sent.remove(&(account, 2, item.id));
                 let _ = s.mailbox.remove_task_quietly(item.id);
                 gone += 1;
             }
             continue;
         }
         if item.conflict {
+            let mut conflict_href = String::new();
             if let Some(at) = ev_pos {
+                s.dav_sent.remove(&(account, 0, item.id));
                 let remote = s.mailbox.event_changes[at].remote.clone();
                 s.mailbox.event_changes.remove(at);
                 let href = if let Ok(e) = s.mailbox.event_mut(item.id) {
@@ -450,8 +488,10 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 };
                 if !href.is_empty() {
                     forget_seen(s, account, &href);
+                    conflict_href = href;
                 }
             } else if let Some(at) = ct_pos {
+                s.dav_sent.remove(&(account, 1, item.id));
                 let remote = s.mailbox.contact_changes[at].remote.clone();
                 s.mailbox.contact_changes.remove(at);
                 let href = if let Ok(c) = s.mailbox.contact_mut(item.id) {
@@ -462,19 +502,40 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                 };
                 if !href.is_empty() {
                     forget_seen(s, account, &href);
+                    conflict_href = href;
                 }
             } else if let Some(at) = tg_pos {
+                let id_href = resource_of(&s.mailbox.task_gone[at].id).to_string();
                 s.mailbox.task_gone.remove(at);
+                if !id_href.is_empty() {
+                    forget_seen(s, account, &id_href);
+                    conflict_href = id_href;
+                }
             } else if task_hit && let Ok(t) = s.mailbox.task_mut(item.id) {
+                s.dav_sent.remove(&(account, 2, item.id));
                 t.origin.change_key.clear();
                 t.synced = Some(t.fields());
                 let href = resource_of(&t.origin.id).to_string();
                 if !href.is_empty() {
                     forget_seen(s, account, &href);
+                    conflict_href = href;
                 }
             }
             if !item.href.is_empty() {
-                forget_seen(s, account, resource_of(&item.href));
+                let href = resource_of(&item.href);
+                forget_seen(s, account, href);
+                if conflict_href.is_empty() {
+                    conflict_href = href.to_string();
+                }
+            }
+            if !conflict_href.is_empty()
+                && let Ok(acc) = s.mailbox.account_mut(account)
+                && let Some(dav) = acc.dav.as_mut()
+            {
+                for col in dav.collections.iter_mut().filter(|c| within(&c.href, &conflict_href)) {
+                    col.sync_token.clear();
+                    col.ctag.clear();
+                }
             }
             conflicts += 1;
             continue;
@@ -486,32 +547,81 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
         let final_href = if !item.new_href.is_empty() { item.new_href.as_str() } else { item.href.as_str() };
         if let Some(at) = ev_pos {
             let kind = s.mailbox.event_changes[at].kind;
-            s.mailbox.event_changes.remove(at);
-            if kind != EventChangeKind::Delete
-                && let Ok(e) = s.mailbox.event_mut(item.id)
-            {
-                if !final_href.is_empty() {
-                    e.origin.id = final_href.to_string();
+            let sent = s.dav_sent.remove(&(account, 0, item.id));
+            if kind == EventChangeKind::Delete {
+                s.mailbox.event_changes.remove(at);
+            } else {
+                let unchanged = match (sent.as_ref(), s.mailbox.event(item.id)) {
+                    (Some(DavSent::Event(b)), Some(e)) => **b == *e,
+                    (None, _) => true,
+                    _ => false,
+                };
+                if let Ok(e) = s.mailbox.event_mut(item.id) {
+                    if !final_href.is_empty() {
+                        e.origin.id = final_href.to_string();
+                    }
+                    e.origin.change_key = item.new_etag.clone();
                 }
-                e.origin.change_key = item.new_etag.clone();
+                if unchanged {
+                    s.mailbox.event_changes.remove(at);
+                } else if let Some(ch) = s.mailbox.event_changes.get_mut(at)
+                    && ch.kind == EventChangeKind::Create
+                {
+                    ch.kind = EventChangeKind::Update;
+                    if !final_href.is_empty() {
+                        ch.remote = final_href.to_string();
+                    }
+                    if let Some(DavSent::Event(mut b)) = sent {
+                        if !final_href.is_empty() {
+                            b.origin.id = final_href.to_string();
+                        }
+                        b.origin.change_key = item.new_etag.clone();
+                        ch.base = Some(b);
+                    }
+                }
             }
             applied += 1;
         } else if let Some(at) = ct_pos {
             let kind = s.mailbox.contact_changes[at].kind;
-            s.mailbox.contact_changes.remove(at);
-            if kind != ContactChangeKind::Delete
-                && let Ok(c) = s.mailbox.contact_mut(item.id)
-            {
-                if !final_href.is_empty() {
-                    c.origin.id = final_href.to_string();
+            let sent = s.dav_sent.remove(&(account, 1, item.id));
+            if kind == ContactChangeKind::Delete {
+                s.mailbox.contact_changes.remove(at);
+            } else {
+                let unchanged = match (sent.as_ref(), s.mailbox.contact(item.id)) {
+                    (Some(DavSent::Contact(b)), Some(c)) => **b == *c,
+                    (None, _) => true,
+                    _ => false,
+                };
+                if let Ok(c) = s.mailbox.contact_mut(item.id) {
+                    if !final_href.is_empty() {
+                        c.origin.id = final_href.to_string();
+                    }
+                    c.origin.change_key = item.new_etag.clone();
                 }
-                c.origin.change_key = item.new_etag.clone();
+                if unchanged {
+                    s.mailbox.contact_changes.remove(at);
+                } else if let Some(ch) = s.mailbox.contact_changes.get_mut(at)
+                    && ch.kind == ContactChangeKind::Create
+                {
+                    ch.kind = ContactChangeKind::Change;
+                    if !final_href.is_empty() {
+                        ch.remote = final_href.to_string();
+                    }
+                    if let Some(DavSent::Contact(mut b)) = sent {
+                        if !final_href.is_empty() {
+                            b.origin.id = final_href.to_string();
+                        }
+                        b.origin.change_key = item.new_etag.clone();
+                        ch.base = Some(b);
+                    }
+                }
             }
             applied += 1;
         } else if let Some(at) = tg_pos {
             s.mailbox.task_gone.remove(at);
             applied += 1;
         } else if task_hit {
+            let sent = s.dav_sent.remove(&(account, 2, item.id));
             if let Ok(t) = s.mailbox.task_mut(item.id) {
                 if !final_href.is_empty() {
                     t.origin.id = final_href.to_string();
@@ -522,7 +632,11 @@ fn uploaded(s: &mut Session, v: &Value) -> CmdResult {
                     }
                 }
                 t.origin.change_key = item.new_etag.clone();
-                t.synced = Some(t.fields());
+                let synced_fields = match sent {
+                    Some(DavSent::Task(fields)) if fields != t.fields() => fields,
+                    _ => t.fields(),
+                };
+                t.synced = Some(synced_fields);
             }
             applied += 1;
         }
@@ -645,6 +759,7 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_listed.remove(&account);
     s.dav_asked.remove(&account);
     s.dav_seen.remove(&account);
+    s.dav_sent.retain(|(acc, _, _), _| *acc != account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(file) = s.path.clone() {
         crate::dav_raw::drop_all(&file, account);
@@ -690,13 +805,16 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let mut collections: Vec<DavAskCollection> = calendars
         .iter()
         .filter(|state| held.contains(state.href.as_str()) || supports_vtodo(&state.components))
-        .map(|state| DavAskCollection {
-            href: state.href.clone(),
-            sync_token: state.sync_token.clone(),
-            ctag: state.ctag.clone(),
-            known: Vec::new(),
-            contacts: false,
-            is_task: supports_vtodo(&state.components) && !state.components.is_empty() && !state.components.iter().any(|k| k == "VEVENT"),
+        .map(|state| {
+            let needs_task_init = supports_vtodo(&state.components) && !state.tasks_synced;
+            DavAskCollection {
+                href: state.href.clone(),
+                sync_token: if needs_task_init { String::new() } else { state.sync_token.clone() },
+                ctag: if needs_task_init { String::new() } else { state.ctag.clone() },
+                known: Vec::new(),
+                contacts: false,
+                is_task: supports_vtodo(&state.components) && !state.components.is_empty() && !state.components.iter().any(|k| k == "VEVENT"),
+            }
         })
         .chain(addressbooks.iter().filter(|state| held_books.contains(state.href.as_str())).map(|state| DavAskCollection {
             href: state.href.clone(),
@@ -983,8 +1101,12 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
             // (A read that stopped short with nothing to go on from leaves the token where it
             // was: asked again from there, the server answers as it did, and nothing is lost.)
             let token = if read.complete || !token.is_empty() { token } else { c.sync_token.clone() };
-            if c.sync_token != token || c.ctag != new_ctag {
+            let mark_tasks_synced = read.complete && supports_vtodo(&c.components) && !c.tasks_synced;
+            if c.sync_token != token || c.ctag != new_ctag || mark_tasks_synced {
                 (c.sync_token, c.ctag) = (token, new_ctag);
+                if mark_tasks_synced {
+                    c.tasks_synced = true;
+                }
                 changed = true;
             }
         }
@@ -1237,6 +1359,7 @@ fn take_listing(
                     c.origin = Origin::default();
                 }
             }
+            s.mailbox.contact_changes.retain(|ch| !(ch.account == account && ids.contains(&ch.folder) && ch.kind == ContactChangeKind::Create));
             s.mailbox.contact_folders.retain(|f| !ids.contains(&f.id));
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
@@ -1797,6 +1920,15 @@ fn take_contacts_read(
                         took.updated += 1;
                     }
                 }
+            }
+            None if s.mailbox.contact_changes.iter().any(|c| {
+                c.account == account
+                    && c.kind == ContactChangeKind::Delete
+                    && c.folder == folder
+                    && resource_of(&c.remote) == resource_of(&change.href)
+            }) =>
+            {
+                continue;
             }
             None if s.mailbox.contacts.len() < MAX_CONTACTS => {
                 let id = s.mailbox.add_contact(contact);

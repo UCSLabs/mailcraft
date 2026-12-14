@@ -1617,3 +1617,195 @@ fn tasks_new_under_read_only_task_list_falls_back_and_explicit_refuses() {
     assert_eq!(s.mailbox.tasks[&t2].list, "");
     assert_eq!(s.view.task_list, None);
 }
+
+#[test]
+fn calendar_new_prefers_default_calendar_id_over_current_calendar() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    let cal_a = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: cal_a, name: "Cal A".into(), visible: true, ..Default::default() });
+    let cal_b = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: cal_b, name: "Cal B".into(), visible: true, ..Default::default() });
+    s.run("calendar.setCurrent", &json!({"id": cal_a})).unwrap();
+    s.run("calendar.setDefault", &json!({"calendar": cal_b})).unwrap();
+
+    let ev_default = s.run("calendar.new", &json!({"title": "Defaulted"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(ev_default).unwrap().calendar, cal_b);
+
+    let ev_explicit = s.run("calendar.new", &json!({"title": "Explicit", "calendar": cal_a})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(ev_explicit).unwrap().calendar, cal_a);
+}
+
+#[test]
+fn people_keeps_contacts_requires_discovered_carddav_collection() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    s.dav_enabled = true;
+    let dav_id = s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap()["id"].as_u64().unwrap();
+    assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
+
+    let book_listing = DavListing {
+        addressbooks: vec![mailcraft_model::DavCalendar {
+            href: "https://dav.example.org/card/book/".into(),
+            name: "Book".into(),
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let download = DavDownload {
+        account: dav_id,
+        email: String::new(),
+        server: server_of(&s, dav_id),
+        listing: Some(book_listing),
+        collections: vec![],
+        ..Default::default()
+    };
+    s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    assert!(crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
+}
+
+#[test]
+fn default_contact_folder_respects_explicit_local_zero() {
+    let (mut s, id) = session();
+    let book_listing = DavListing {
+        addressbooks: vec![mailcraft_model::DavCalendar {
+            href: "https://dav.example.org/card/book/".into(),
+            name: "Book".into(),
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(book_listing), vec![]);
+    s.run("contacts.setDefault", &json!({"folder": 0})).unwrap();
+    assert_eq!(crate::cmd::contacts_remote::default_contact_folder(&s), Ok(0));
+}
+
+#[test]
+fn view_task_list_account_param_and_dav_off_and_from_message() {
+    const LIST_A: &str = "https://dav.example.org/cal/a/tasks/";
+    let (mut s, id) = session();
+    s.dav_writes = true;
+    let listing = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: LIST_A.into(),
+            name: "Work".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing), vec![]);
+
+    s.run("view.taskList", &json!({"value": LIST_A, "account": id})).unwrap();
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_A));
+
+    let folder_id = s.mailbox.folders.iter().find(|f| f.account == id).unwrap().id;
+    let msg_id = s
+        .mailbox
+        .add_message(mailcraft_model::Message { account: id, folder: folder_id, subject: "Follow up".into(), ..Default::default() })
+        .unwrap();
+    let tid = s.run("tasks.fromMessage", &json!({"id": msg_id})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.task(tid).unwrap().list, LIST_A);
+    assert_eq!(s.view.task_list.as_deref(), Some(LIST_A));
+
+    s.run("account.davOff", &json!({"id": id})).unwrap();
+    assert_eq!(s.view.task_list, None);
+}
+
+#[test]
+fn dav_sync_tasks_synced_stable_create_conflict_and_snapshot() {
+    const TASKS: &str = "https://dav.example.org/cal/ada/tasks/";
+    let (mut s, id) = session();
+    s.dav_writes = true;
+    let listing = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: TASKS.into(),
+            name: "Tasks".into(),
+            components: vec!["VEVENT".into(), "VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing), vec![]);
+
+    // Seed a sync_token while tasks_synced is still false: davRequest must clear it.
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections[0].sync_token = "old-tok".into();
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask["ask"]["collections"][0]["syncToken"], "");
+
+    // Complete read marks tasks_synced = true.
+    let read = DavRead {
+        href: TASKS.into(),
+        state: DavReadState::Read,
+        complete: true,
+        sync_token: "tok-2".into(),
+        ctag: "ct-2".into(),
+        ..Default::default()
+    };
+    apply(&mut s, id, None, vec![read]);
+    let col = &s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0];
+    assert!(col.tasks_synced);
+    assert_eq!(col.sync_token, "tok-2");
+
+    // Create task: href is deterministic across retries, and post-davChanges edit is preserved.
+    let tid = s.run("tasks.new", &json!({"title": "V1", "account": id, "list": TASKS})).unwrap()["id"].as_u64().unwrap();
+    let op1 = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"][0].clone();
+    s.rev();
+    let op2 = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"][0].clone();
+    assert_eq!(op1["href"], op2["href"]);
+
+    // Edit locally before applyDavUploaded arrives.
+    s.run("tasks.edit", &json!({"id": tid, "title": "V2"})).unwrap();
+    let uploaded = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem {
+            id: tid,
+            href: op1["href"].as_str().unwrap().into(),
+            new_etag: "\"e1\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    s.run("sync.applyDavUploaded", &json!({"result": uploaded})).unwrap();
+    // Next davChanges must still emit an Update for "V2".
+    let next_ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(next_ops.len(), 1);
+    assert_eq!(next_ops[0]["kind"], "update");
+
+    // Conflict resets collection sync_token and ctag.
+    let conflict_uploaded = mailcraft_model::DavUploaded {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        items: vec![mailcraft_model::DavUploadedItem {
+            id: tid,
+            href: next_ops[0]["href"].as_str().unwrap().into(),
+            conflict: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    s.run("sync.applyDavUploaded", &json!({"result": conflict_uploaded})).unwrap();
+    let col = &s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections[0];
+    assert_eq!(col.sync_token, "");
+    assert_eq!(col.ctag, "");
+
+    // TaskGone without etag is not emitted; with etag it is emitted.
+    s.mailbox.task_gone.push(mailcraft_model::TaskGone {
+        account: id,
+        id: format!("{TASKS}gone-no-etag.ics"),
+        list: TASKS.into(),
+        etag: String::new(),
+    });
+    assert!(s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"].is_null());
+    s.mailbox.task_gone[0].etag = "\"e-gone\"".into();
+    let del_ops = s.run("sync.davChanges", &json!({"account": id})).unwrap()["upload"]["ops"].as_array().unwrap().clone();
+    assert_eq!(del_ops.len(), 1);
+    assert_eq!(del_ops[0]["etag"], "\"e-gone\"");
+}

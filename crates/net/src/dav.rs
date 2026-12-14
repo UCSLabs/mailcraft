@@ -361,38 +361,47 @@ pub fn push_with(upload: &DavUpload, passwords: Passwords<'_>, x: &dyn HttpExcha
             continue;
         };
         let kind = if op.contacts { Kind::AddressBook } else { Kind::Calendar };
-        let (target_url, response) = match op.kind {
+        let response = match op.kind {
             DavUploadKind::Create => {
                 let name = create_name(op);
-                let created_url = match run.sites.get(site).map(|s| s.anon.put_create(kind, &op.collection_href, &name, &op.raw)) {
-                    Some(Ok((url, _))) => url,
-                    _ => {
-                        out.items.push(DavUploadedItem { id: op.id, href: op.href.clone(), problem: DavProblem::Refused, ..Default::default() });
-                        continue;
-                    }
-                };
-                let resp = run.call(site, &op.collection_href, &|ep, col| ep.put_create(kind, col, &name, &op.raw).map(|(_, req)| req));
-                (created_url, resp)
+                run.call(site, &op.collection_href, &|ep, col| ep.put_create(kind, col, &name, &op.raw).map(|(_, req)| req))
             }
-            DavUploadKind::Update => {
-                let resp = run.call(site, &op.href, &|ep, url| ep.put_change(kind, &op.collection_href, url, &op.etag, &op.raw));
-                (op.href.clone(), resp)
-            }
-            DavUploadKind::Delete => {
-                let resp = run.call(site, &op.href, &|ep, url| ep.delete(&op.collection_href, url, &op.etag));
-                (op.href.clone(), resp)
-            }
+            DavUploadKind::Update => run.call(site, &op.href, &|ep, url| ep.put_change(kind, &op.collection_href, url, &op.etag, &op.raw)),
+            DavUploadKind::Delete => run.call(site, &op.href, &|ep, url| ep.delete(&op.collection_href, url, &op.etag)),
         };
         match response {
-            Ok(response) => {
+            Ok((response, final_url)) => {
                 let mut item = DavUploadedItem { id: op.id, href: op.href.clone(), ..Default::default() };
                 match status::classify(&response, now) {
                     Verdict::Done => {
-                        item.new_href = target_url;
-                        item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
+                        if !run.inside(site, &op.collection_href, &final_url) {
+                            item.problem = DavProblem::Redirected;
+                        } else {
+                            item.new_href = final_url;
+                            item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
+                            if matches!(op.kind, DavUploadKind::Create | DavUploadKind::Update) && item.new_etag.is_empty() {
+                                match run.call(site, &item.new_href, &|ep, url| ep.get(url)) {
+                                    Ok((response, _)) if matches!(status::classify(&response, now), Verdict::Done) => {
+                                        item.new_etag = response.header("etag").map(|s| usable(Some(s))).unwrap_or_default();
+                                    }
+                                    Ok(_) | Err(Fail::Skip | Fail::TooLarge) => {}
+                                    Err(Fail::Stop(problem)) => {
+                                        out.items.push(item);
+                                        out.problem = problem;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                     Verdict::PreconditionFailed => item.conflict = true,
-                    Verdict::Gone => item.gone = true,
+                    Verdict::Gone => {
+                        if matches!(op.kind, DavUploadKind::Create) {
+                            item.problem = DavProblem::Refused;
+                        } else {
+                            item.gone = true;
+                        }
+                    }
                     Verdict::Forbidden | Verdict::SyncTokenInvalid => item.problem = DavProblem::Refused,
                     _ => item.problem = DavProblem::ServerErrors,
                 }
@@ -530,17 +539,18 @@ impl Run<'_> {
         // (Those it found in the order they are asked in, which gives each its turn at being the
         // first: one may use up the run. One that isn't known yet comes before them.)
         let turn: HashMap<&str, usize> = ask.collections.iter().enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
-        found.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
-        found_tasks.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
-        found_books.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         let targets: Vec<(DavAskCollection, Option<&Found>)> = if ask.list_homes {
-            found
+            let mut eligible: Vec<&Found> = found
                 .iter()
                 // (A calendar the engine has no room for is not read: it would be read whole at
                 // every run, and none of it kept.)
                 .filter(|f| !ask.no_room || known.contains_key(f.calendar.href.as_str()))
                 .chain(found_tasks.iter().filter(|f| known.contains_key(f.calendar.href.as_str())))
                 .chain(found_books.iter().filter(|f| !ask.contacts_no_room || known.contains_key(f.calendar.href.as_str())))
+                .collect();
+            eligible.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
+            eligible
+                .into_iter()
                 .map(|f| {
                     let mut ask_col = known.get(f.calendar.href.as_str()).map(|c| (*c).clone()).unwrap_or_else(|| DavAskCollection {
                         href: f.calendar.href.clone(),
@@ -577,7 +587,12 @@ impl Run<'_> {
     /// One request, with its challenge and its redirects. `build` makes the request for an address
     /// on the endpoint it is given. [`Run::redirected`] says afterwards whether the answer came
     /// from another address than `url`.
-    fn call(&mut self, site: usize, url: &str, build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>) -> Result<HttpResponse, Fail> {
+    fn call(
+        &mut self,
+        site: usize,
+        url: &str,
+        build: &dyn Fn(&Endpoint, &str) -> Result<HttpRequest, RequestError>,
+    ) -> Result<(HttpResponse, String), Fail> {
         let mut target = url.to_string();
         let mut redirects = 0;
         let mut retried = false;
@@ -650,7 +665,7 @@ impl Run<'_> {
                         }
                     }
                     self.redirected = redirects > 0;
-                    return Ok(response);
+                    return Ok((response, request.url().to_owned()));
                 }
             }
         }
@@ -691,7 +706,7 @@ impl Run<'_> {
     /// a calendar that is not listed is taken for one that is gone.
     fn list_home(&mut self, home: &str, contacts: bool) -> Result<Listed, Fail> {
         let Some(site) = self.site_of(home) else { return Err(Fail::Skip) };
-        let response = self.call(site, home, &|ep, url| ep.propfind_collections(url))?;
+        let (response, _) = self.call(site, home, &|ep, url| ep.propfind_collections(url))?;
         // (Answered at another address: what it lists is no proof of what this home holds.)
         let redirected = self.redirected;
         // (What a server says of an address that is no collection: iCloud's root answers 400, others
@@ -770,7 +785,7 @@ impl Run<'_> {
 
     /// The change tag and sync token of a collection, asked for by themselves.
     fn state_of(&mut self, site: usize, href: &str) -> Result<(Option<String>, Option<String>), Fail> {
-        let response = match self.call(site, href, &|ep, url| ep.propfind_state(url)) {
+        let (response, _) = match self.call(site, href, &|ep, url| ep.propfind_state(url)) {
             Err(Fail::TooLarge) => return Ok((None, None)),
             other => other?,
         };
@@ -794,7 +809,7 @@ impl Run<'_> {
     ) -> Result<(), Fail> {
         out.complete = false;
         out.sync_token = String::new();
-        let response = match self.call(site, &coll.href, &|ep, url| ep.propfind_members(url)) {
+        let (response, _) = match self.call(site, &coll.href, &|ep, url| ep.propfind_members(url)) {
             Err(Fail::TooLarge) => return Err(Fail::Skip),
             other => other?,
         };
@@ -873,7 +888,7 @@ impl Run<'_> {
                 return Ok(Delta::Short);
             }
             let asked = token.clone();
-            let response = match self.call(site, &coll.href, &|ep, url| ep.sync_collection(url, Some(&asked), Some(MAX_PAGE))) {
+            let (response, _) = match self.call(site, &coll.href, &|ep, url| ep.sync_collection(url, Some(&asked), Some(MAX_PAGE))) {
                 Err(Fail::TooLarge) => return Ok(stuck(pages)),
                 other => other?,
             };
@@ -969,7 +984,7 @@ impl Run<'_> {
             self.room()?;
             let hrefs: Vec<&str> = batch.iter().map(|(h, _)| h.as_str()).collect();
             let ms = match self.call(site, collection, &|ep, url| ep.multiget(kind, url, &hrefs)) {
-                Ok(response) if !self.redirected => self.multistatus(site, &response, collection).ok(),
+                Ok((response, _)) if !self.redirected => self.multistatus(site, &response, collection).ok(),
                 Ok(_) | Err(Fail::Skip | Fail::TooLarge) => None,
                 Err(stop) => return Err(stop),
             };
@@ -1031,7 +1046,7 @@ impl Run<'_> {
         if !self.inside(site, collection, href) {
             return Ok(Got::Never);
         }
-        let response = match self.call(site, href, &|ep, url| ep.get(url)) {
+        let (response, _) = match self.call(site, href, &|ep, url| ep.get(url)) {
             Ok(response) => response,
             Err(Fail::TooLarge) => return Ok(Got::Never),
             Err(Fail::Skip) => return Ok(Got::NotNow),

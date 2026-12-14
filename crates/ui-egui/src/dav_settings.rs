@@ -467,25 +467,15 @@ impl DavSettings {
                     return false;
                 }
             };
-            if typed && let Some(new_id) = res.get("id").and_then(serde_json::Value::as_u64) {
-                let mut origins: Vec<String> = Vec::new();
-                for home in calendar_homes.iter().chain(&contact_homes) {
-                    if let Some(origin) = origin_of(home)
-                        && !origins.contains(&origin)
-                    {
-                        origins.push(origin);
-                    }
-                }
-                if origins.is_empty()
+            if let Some(new_id) = res.get("id").and_then(serde_json::Value::as_u64) {
+                self.account = new_id;
+                self.standalone = false;
+                if typed
                     && let Some(origin) = self.password_origin()
+                    && !app.hold_dav_password(new_id, &origin, &self.password)
                 {
-                    origins.push(origin);
-                }
-                for origin in origins {
-                    if !app.hold_dav_password(new_id, &origin, &self.password) {
-                        self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
-                        return false;
-                    }
+                    self.error = tl!("MailCraft is still removing the old password for this server. Try Save again in a moment.").to_string();
+                    return false;
                 }
             }
             app.dav.next = 0.0;
@@ -925,127 +915,4 @@ pub(crate) fn editable_contact_folders(app: &MailApp) -> Vec<(Id, String)> {
         }
     }
     items
-}
-
-#[cfg(test)]
-mod tests {
-    use mailcraft_engine::Session;
-    use mailcraft_model::contact_sync::ContactFolder;
-    use mailcraft_model::{Calendar, Id, Rights};
-    use serde_json::json;
-
-    use super::{DavSettings, editable_calendars, editable_contact_folders, show};
-    use crate::theme::{Accent, Tokens};
-    use crate::{MailApp, Services};
-
-    const NOW: i64 = 1_791_993_600;
-    const CARD: &str = "https://cards.example.org";
-
-    fn app() -> (MailApp, Id) {
-        let session = Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0);
-        let mut a = MailApp::new(session, Services::default());
-        a.autosave = false;
-        a.session.dav_enabled = true;
-        let id =
-            a.execute("account.add", json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
-        (a, id)
-    }
-
-    #[test]
-    fn contacts_alone_can_be_saved_for_sync() {
-        let (mut a, id) = app();
-        let mut d = DavSettings::open(&a, id).unwrap();
-        d.contacts = format!("{CARD}/addressbooks/ada/");
-        assert!(d.contacts_alone());
-        assert!(d.save(&mut a));
-        let server = a.session.mailbox.account(id).unwrap().dav.as_ref().unwrap();
-        assert!(server.calendar_homes.is_empty());
-        assert_eq!(server.contact_homes, vec![format!("{CARD}/addressbooks/ada/")]);
-    }
-
-    #[test]
-    fn default_calendar_and_contacts_lists_filter_editable_only() {
-        let (mut a, id) = app();
-        a.session.mailbox.calendars.push(Calendar { id: 500, name: "Writable Cal".into(), rights: Rights::Edit, ..Default::default() });
-        a.session.mailbox.calendars.push(Calendar { id: 501, name: "ReadOnly Cal".into(), rights: Rights::Read, ..Default::default() });
-        a.session.mailbox.calendars.push(Calendar {
-            id: 502,
-            name: "Subscribed Cal".into(),
-            subscription: Some(Default::default()),
-            rights: Rights::Edit,
-            ..Default::default()
-        });
-        let cals = editable_calendars(&a);
-        assert!(cals.iter().any(|(cid, _)| *cid == 500));
-        assert!(!cals.iter().any(|(cid, _)| *cid == 501 || *cid == 502));
-
-        a.session.mailbox.contact_folders.push(ContactFolder {
-            id: 600,
-            account: id,
-            name: "Work CardDAV".into(),
-            writable: true,
-            ..Default::default()
-        });
-        a.session.mailbox.contact_folders.push(ContactFolder {
-            id: 601,
-            account: id,
-            name: "Shared RO".into(),
-            writable: false,
-            ..Default::default()
-        });
-        let folders = editable_contact_folders(&a);
-        assert_eq!(folders[0].0, 0);
-        assert!(folders.iter().any(|(fid, _)| *fid == 600));
-        assert!(!folders.iter().any(|(fid, _)| *fid == 601));
-
-        a.execute("calendar.setDefault", json!({"calendar": 500})).unwrap();
-        assert_eq!(a.session.mailbox.default_calendar(), Some(500));
-        a.execute("contacts.setDefault", json!({"folder": 600})).unwrap();
-        assert_eq!(a.session.mailbox.default_contact_folder(), Some(600));
-        a.execute("contacts.setDefault", json!({"folder": 0})).unwrap();
-        assert_eq!(a.session.mailbox.default_contact_folder(), Some(0));
-    }
-
-    #[test]
-    fn settings_dialog_renders_cleanly_in_light_and_dark_themes() {
-        for dark in [false, true] {
-            let (mut a, id) = app();
-            let mut d = DavSettings::open(&a, id).unwrap();
-            let ctx = egui::Context::default();
-            let t = Tokens::build(dark, Accent::default(), false);
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let _ = show(ui.ctx(), &mut d, &mut a, &t, false);
-            });
-            out.textures_delta.clear();
-        }
-    }
-
-    #[test]
-    fn standalone_dav_account_can_be_added_and_renders_cleanly() {
-        let (mut a, _) = app();
-        let mut d = DavSettings::open_standalone(&a).unwrap();
-        assert!(d.standalone);
-        assert_eq!(d.account, 0);
-        assert!(d.separate && d.forced);
-        d.account_name = "Nextcloud".into();
-        d.calendars = "https://nc.example.org/remote.php/dav/calendars/ada/".into();
-        d.contacts = "https://nc.example.org/remote.php/dav/addressbooks/users/ada/".into();
-        d.username = "ada".into();
-        d.password = "secret".into();
-        assert!(d.save(&mut a));
-
-        let dav_acc = a.session.mailbox.accounts.iter().find(|acc| acc.kind == mailcraft_model::AccountKind::Dav).unwrap();
-        assert_eq!(dav_acc.name, "Nextcloud");
-        assert_eq!(a.dav_password(dav_acc.id, "https://nc.example.org").as_deref(), Some("secret"));
-
-        for dark in [false, true] {
-            let mut d_ui = DavSettings::open_standalone(&a).unwrap();
-            let ctx = egui::Context::default();
-            let t = Tokens::build(dark, Accent::default(), false);
-            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let _ = show(ui.ctx(), &mut d_ui, &mut a, &t, false);
-            });
-            out.textures_delta.clear();
-        }
-    }
 }

@@ -96,7 +96,7 @@ fn dav_task_lists_filter_label_and_render_in_light_and_dark() {
     const EVENTS_ONLY: &str = "https://cloud.example.org/dav/ada/events/";
 
     let mut w = testing::window("view.tasks");
-    w.state_mut().session.dav_enabled = true;
+    w.state_mut().session.switch_dav(Some("1"));
     w.state_mut().execute("view.todoList", json!({"value": false})).unwrap();
     w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
 

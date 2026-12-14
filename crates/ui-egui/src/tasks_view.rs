@@ -386,7 +386,7 @@ fn dav_list_label(a: &mailcraft_model::Account, col: &mailcraft_model::DavCollec
     if conn.is_empty() { list_name } else { format!("{list_name} ({conn})") }
 }
 
-fn visible_vtodo_lists(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, shown: AccountChoice) -> Vec<(String, String)> {
+fn visible_vtodo_list_entries(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, shown: AccountChoice) -> Vec<(Id, String, String)> {
     if !dav_enabled {
         return Vec::new();
     }
@@ -402,26 +402,51 @@ fn visible_vtodo_lists(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, sh
         }
         if let Some(d) = a.dav.as_ref() {
             for col in d.collections.iter().filter(|c| tasks::is_vtodo_col(c)) {
-                lists.push((col.href.clone(), dav_list_label(a, col)));
+                lists.push((a.id, col.href.clone(), dav_list_label(a, col)));
             }
         }
     }
     lists
 }
 
-fn dav_list_by_href(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, href: &str) -> Option<(Id, String)> {
-    if !dav_enabled {
+#[cfg(test)]
+fn visible_vtodo_lists(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, shown: AccountChoice) -> Vec<(String, String)> {
+    visible_vtodo_list_entries(mailbox, dav_enabled, shown).into_iter().map(|(_, href, label)| (href, label)).collect()
+}
+
+fn has_writable_vtodo(s: &mailcraft_engine::Session, account: Id) -> bool {
+    s.dav_writes_on()
+        && s.mailbox
+            .account(account)
+            .filter(|a| a.may_have_dav())
+            .and_then(|a| a.dav.as_ref())
+            .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && tasks::is_vtodo_col(c)))
+}
+
+fn dav_writable_list_by_href(s: &mailcraft_engine::Session, href: &str) -> Option<(Id, String)> {
+    if !s.dav_writes_on() || href.is_empty() {
         return None;
     }
-    for a in mailbox.accounts_in_order() {
+    let preferred = match s.view.task_account {
+        AccountChoice::Account(id) => Some(id),
+        _ => None,
+    };
+    let find_in = |a: &mailcraft_model::Account| {
         if !a.may_have_dav() {
-            continue;
+            return None;
         }
-        if let Some(col) = a.dav.as_ref().and_then(|d| d.collections.iter().find(|c| tasks::is_vtodo_col(c) && c.href == href)) {
-            return Some((a.id, dav_list_label(a, col)));
-        }
+        a.dav
+            .as_ref()
+            .and_then(|d| d.collections.iter().find(|c| !c.read_only && tasks::is_vtodo_col(c) && c.href == href))
+            .map(|col| (a.id, dav_list_label(a, col)))
+    };
+    if let Some(id) = preferred
+        && let Some(a) = s.mailbox.account(id)
+        && let Some(found) = find_in(a)
+    {
+        return Some(found);
     }
-    None
+    s.mailbox.accounts_in_order().into_iter().find_map(find_in)
 }
 
 fn task_place_label(mailbox: &mailcraft_model::Mailbox, task: &Task) -> String {
@@ -469,16 +494,16 @@ fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
                 let _ = app.run("view.taskFilter", json!({"value": filter}));
             }
         }
-        let vtodo_lists = visible_vtodo_lists(&app.session.mailbox, app.session.dav_enabled, shown);
+        let vtodo_lists = visible_vtodo_list_entries(&app.session.mailbox, app.session.dav_enabled, shown);
         if !vtodo_lists.is_empty() {
             ui.add_space(6.0);
             widgets::pane_heading(ui, tl!("Task Lists"));
             let active_list = app.session.view.task_list.clone();
-            for (href, label) in &vtodo_lists {
-                let current = active_list.as_deref() == Some(href.as_str());
+            for (acct_id, href, label) in &vtodo_lists {
+                let current = active_list.as_deref() == Some(href.as_str()) && shown == AccountChoice::Account(*acct_id);
                 if pane_row(ui, &t, "list", label, current, "", false).clicked() {
-                    let value = if current { serde_json::Value::Null } else { json!(href) };
-                    let _ = app.run("view.taskList", json!({"value": value}));
+                    let params = if current { json!({"value": serde_json::Value::Null}) } else { json!({"value": href, "account": acct_id}) };
+                    let _ = app.run("view.taskList", params);
                 }
             }
         }
@@ -630,7 +655,7 @@ fn add_hint(app: &MailApp, today: bool) -> String {
         return if today { tl!("Add a task due today") } else { tl!("Add a task") }.to_string();
     }
     if let Some(href) = s.view.task_list.as_deref()
-        && let Some((account, label)) = dav_list_by_href(&s.mailbox, s.dav_enabled, href)
+        && let Some((account, label)) = dav_writable_list_by_href(s, href)
     {
         let text = match (today, app.tasks_held(account)) {
             (false, false) => tl!("Add a task to {address}"),
@@ -644,6 +669,7 @@ fn add_hint(app: &MailApp, today: bool) -> String {
         // Nobody has said: it can still be offered to an account.
         return if today { tl!("Add a task due today on this computer for now") } else { tl!("Add a task on this computer for now") }.to_string();
     };
+    let place = if place != 0 && !tasks_remote::keeps_tasks(&s.mailbox, place) && !has_writable_vtodo(s, place) { 0 } else { place };
     match place {
         0 => if today { tl!("Add a task due today on this computer") } else { tl!("Add a task on this computer") }.to_string(),
         account => {

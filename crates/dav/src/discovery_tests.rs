@@ -1587,3 +1587,20 @@ fn an_unproven_home_that_refuses_the_password_fails_only_itself_and_is_sent_it_n
     assert!(world.to("web.example.net").iter().any(|s| s.path == "/" && !s.credential));
     assert_eq!(world.to("web.example.net").iter().filter(|s| s.credential).count(), 1);
 }
+
+#[test]
+fn from_urls_discovers_without_email_and_rejects_empty_urls() {
+    assert!(Discovery::from_urls(secret(), None, None).is_err());
+    assert!(Discovery::from_urls(secret(), Some("  "), Some("")).is_err());
+
+    let world = World::new(&["https://dav.example.net"]);
+    let outcome = Discovery::from_urls(secret(), Some("https://dav.example.net/dav/"), Some("https://dav.example.net/dav/")).unwrap().run(
+        &world,
+        no_srv,
+        |_| panic!("typed origin needs no consent"),
+    );
+    let done = found(outcome);
+    assert_eq!(names(done.calendars().unwrap()), ["Work", "Shared"]);
+    let books: Vec<_> = done.contacts().unwrap().collections().address_books.iter().filter_map(|c| c.display_name.clone()).collect();
+    assert_eq!(books, ["People"]);
+}

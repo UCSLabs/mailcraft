@@ -98,7 +98,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"value": "all" | "here" | number} — every account's tasks, those kept on this computer (0 is the same), or one account's"#),
         CommandSpec::new("view.taskList", "Filter by Task List", "Tasks", task_list)
             .reads()
-            .params(r#"{"value": string | null} — the href of a DAV VTODO task list, or null to show all lists"#),
+            .params(r#"{"value": string | null, "account"?: number} — the href of a DAV VTODO task list, or null to show all lists"#),
         CommandSpec::new("view.peopleAccount", "Show Contacts Of", "People", people_account)
             .reads()
             .params(r#"{"value": "all" | "here" | number} — every account's contacts, those kept on this computer (0 is the same), or one account's"#),
@@ -727,6 +727,10 @@ fn task_list(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => return Err(bad("`value` is a task list href or null")),
     };
     if let Some(href) = href {
+        let wanted_account = match v.get("account") {
+            None | Some(Value::Null) => None,
+            Some(_) => Some(p::req_id(v, "account")?),
+        };
         let account_id = s
             .dav_enabled
             .then(|| {
@@ -734,7 +738,8 @@ fn task_list(s: &mut Session, v: &Value) -> CmdResult {
                     .accounts
                     .iter()
                     .find(|a| {
-                        a.may_have_dav()
+                        wanted_account.is_none_or(|id| a.id == id)
+                            && a.may_have_dav()
                             && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| super::tasks::is_vtodo_col(c) && c.href == href))
                     })
                     .map(|a| a.id)

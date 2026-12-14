@@ -34,6 +34,7 @@ libfuzzer_sys::fuzz_target!(|data: &[u8]| {
             calendars: vec![mailcraft_model::DavCalendar { href: COLLECTION.into(), name: text.chars().take(100).collect(), ..Default::default() }],
             complete: true,
             capped: false,
+            ..Default::default()
         }),
         collections: vec![DavRead {
             href: COLLECTION.into(),

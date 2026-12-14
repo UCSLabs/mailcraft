@@ -83,19 +83,30 @@ pub fn find_with(
     question: &mut dyn FnMut(&str, DavFindQuestion) -> Option<bool>,
     stopped: &dyn Fn() -> bool,
 ) -> Result<DavFound, DavFindFailure> {
-    let user = if ask.username.trim().is_empty() { ask.email.trim() } else { ask.username.trim() };
+    let email = ask.email.trim();
+    let user = if ask.username.trim().is_empty() { email } else { ask.username.trim() };
+    if user.is_empty() {
+        return Err(DavFindFailure::BadSettings);
+    }
     let secret = Secret::basic(user, ask.password).map_err(|_| DavFindFailure::BadSettings)?;
-    let mut search = Discovery::new(ask.email.trim(), secret, true, true).map_err(|_| DavFindFailure::BadSettings)?;
+    let cal = Some(ask.calendars.trim()).filter(|s| !s.is_empty());
+    let card = Some(ask.contacts.trim()).filter(|s| !s.is_empty());
+    let mut search = if email.is_empty() && (cal.is_some() || card.is_some()) {
+        Discovery::from_urls(secret, cal, card).map_err(|_| DavFindFailure::BadSettings)?
+    } else {
+        let mut s = Discovery::new(email, secret, true, true).map_err(|_| DavFindFailure::BadSettings)?;
+        for (kind, typed) in [(Kind::Calendar, ask.calendars), (Kind::AddressBook, ask.contacts)] {
+            if !typed.trim().is_empty() {
+                s = s.typed(kind, typed).map_err(|_| DavFindFailure::BadSettings)?;
+            }
+        }
+        s
+    };
     if !ask.mail_host.trim().is_empty() {
         search = search.mail_host(ask.mail_host);
     }
     if let Some(origin) = ask.password_for {
         search = search.password_for(origin);
-    }
-    for (kind, typed) in [(Kind::Calendar, ask.calendars), (Kind::AddressBook, ask.contacts)] {
-        if !typed.trim().is_empty() {
-            search = search.typed(kind, typed).map_err(|_| DavFindFailure::BadSettings)?;
-        }
     }
     let mut outcome = Outcome::Failed(Failure::TooManyRedirects);
     for _ in 0..ROUNDS {

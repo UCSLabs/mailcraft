@@ -4188,8 +4188,18 @@ mod task {
             let mailbox = &app.session.mailbox;
             let categories = mailbox.categories_of(self.category_account()).to_vec();
             let place = self.place.unwrap_or(0);
+            let dav_writes = app.session.dav_writes_on();
             let places: Vec<(Id, String)> = tasks_remote::visible_task_accounts(mailbox, app.session.dav_enabled)
                 .into_iter()
+                .filter(|&id| {
+                    tasks_remote::keeps_tasks(mailbox, id)
+                        || (dav_writes
+                            && mailbox
+                                .account(id)
+                                .filter(|a| a.may_have_dav())
+                                .and_then(|a| a.dav.as_ref())
+                                .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && tasks::is_vtodo_col(c))))
+                })
                 .chain([0])
                 .map(|a| (a, crate::widgets::place_name(mailbox, a)))
                 .collect();

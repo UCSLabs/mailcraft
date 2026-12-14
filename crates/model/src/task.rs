@@ -187,6 +187,9 @@ pub struct TaskGone {
     pub id: String,
     /// And the list it is in.
     pub list: String,
+    /// The last ETag known for it, for a conditional CalDAV `VTODO` delete.
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub etag: String,
 }
 
 /// The lists of each account's to-dos that its server shares with other people (To Do's

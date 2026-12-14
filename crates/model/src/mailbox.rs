@@ -2073,21 +2073,27 @@ impl Mailbox {
         self.accounts.iter_mut().find(|a| a.id == id).ok_or(not_found("account", id))
     }
 
-    /// The placeholder of an empty mailbox, when that is what it has: its only account, with no
-    /// address and no mail. A first start makes one; the first account added takes its place, and
-    /// removing the only account leaves a fresh one (#313).
+    /// The placeholder of an empty mailbox, when that is what it has: its only non-DAV account,
+    /// local, with no address and no mail. A first start makes one; the first mail account added
+    /// takes its place, and removing the only mail account leaves a fresh one (#313).
     pub fn placeholder(&self) -> Option<Id> {
-        match self.accounts.as_slice() {
-            [only] if only.email.is_empty() && self.messages.is_empty() => Some(only.id),
+        if !self.messages.is_empty() {
+            return None;
+        }
+        let mut non_dav = self.accounts.iter().filter(|a| a.kind != AccountKind::Dav);
+        match (non_dav.next(), non_dav.next()) {
+            (Some(only), None) if only.kind == AccountKind::Local && only.email.is_empty() => Some(only.id),
             _ => None,
         }
     }
 
     /// The account new mail is written from: the one the owner chose ([`Mailbox::set_default_account`]),
-    /// else the first one. (A file may name a shared mailbox or an online archive there, which
-    /// [`Mailbox::set_default_account`] never does: it is passed over.)
+    /// else the first one. (A file may name a shared mailbox, an online archive, or a standalone
+    /// DAV account there, which [`Mailbox::set_default_account`] never does: it is passed over.)
     pub fn default_account(&self) -> Option<&Account> {
-        self.account(self.default_account_id).filter(|a| !a.is_shared() && !a.is_archive()).or(self.accounts.first())
+        self.account(self.default_account_id)
+            .filter(|a| !a.is_shared() && !a.is_archive() && a.kind != AccountKind::Dav)
+            .or_else(|| self.accounts.iter().find(|a| a.kind != AccountKind::Dav))
     }
 
     /// Why `account` can't be the default account, or `None` when it can: it is one of the
@@ -5051,7 +5057,12 @@ impl Mailbox {
     pub fn remove_task(&mut self, id: Id) -> Result<(), ModelError> {
         let task = self.tasks.remove(&id).ok_or(not_found("task", id))?;
         if task.origin.is_remote() && !task.origin.id.is_empty() && self.task_gone.len() < crate::task::MAX_TASK_GONE {
-            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone() });
+            self.task_gone.push(crate::TaskGone {
+                account: task.origin.account,
+                id: task.origin.id.clone(),
+                list: task.list.clone(),
+                etag: task.origin.change_key.clone(),
+            });
         }
         Ok(())
     }

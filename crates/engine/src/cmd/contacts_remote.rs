@@ -312,6 +312,9 @@ pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
     if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
         return Ok(folder);
     }
+    if let Some(folder) = s.mailbox.default_contact_folder_id.filter(|f| usable(*f)) {
+        return Ok(folder);
+    }
     let accounts = super::people::contact_accounts(&s.mailbox);
     let account = match accounts.as_slice() {
         [] => return Ok(0),

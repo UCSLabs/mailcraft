@@ -122,6 +122,19 @@ fn dav_writable_vtodo(s: &Session, account: Id, list: &str) -> bool {
             .is_some_and(|d| d.collections.iter().any(|c| !c.read_only && is_vtodo_col(c) && c.href == list))
 }
 
+fn active_task_list(s: &Session, account: AccountChoice) -> Option<&str> {
+    let href = s.view.task_list.as_deref().filter(|h| !h.is_empty())?;
+    if !s.dav_enabled {
+        return None;
+    }
+    let exists = s.mailbox.accounts.iter().any(|a| {
+        account.shows(&Origin { account: a.id, ..Default::default() })
+            && a.may_have_dav()
+            && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| is_vtodo_col(c) && c.href == href))
+    });
+    exists.then_some(href)
+}
+
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account
 /// that keeps tasks there is nothing to choose, and an account that no longer does is All accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
@@ -135,11 +148,15 @@ pub fn shown_account(s: &Session) -> AccountChoice {
 /// Where a new task goes when nothing else says: where the owner last put one, else the account
 /// they sent their local tasks to. `None` when they have never said: it stays here, and the
 /// question about local tasks offers it like any other.
-fn last_place(mailbox: &Mailbox) -> Option<Id> {
-    if task_accounts(mailbox).is_empty() {
+fn last_place(s: &Session) -> Option<Id> {
+    let has_dav_writable = s.dav_writes_on() && s.mailbox.accounts.iter().any(|a| dav_default_task_list(s, a.id).is_some());
+    if task_accounts(&s.mailbox).is_empty() && !has_dav_writable {
         return None;
     }
-    mailbox.task_place.filter(|place| *place == 0 || keeps_tasks(mailbox, *place)).or_else(|| tasks_home(mailbox))
+    s.mailbox
+        .task_place
+        .filter(|place| *place == 0 || keeps_tasks(&s.mailbox, *place) || dav_default_task_list(s, *place).is_some())
+        .or_else(|| tasks_home(&s.mailbox))
 }
 
 /// Where a new task goes unless told otherwise: an account, or 0 for this computer.
@@ -147,7 +164,7 @@ pub fn new_task_place(s: &Session) -> Option<Id> {
     match shown_account(s) {
         AccountChoice::Account(account) => Some(account),
         AccountChoice::Here => Some(0),
-        AccountChoice::All => last_place(&s.mailbox),
+        AccountChoice::All => last_place(s),
     }
 }
 
@@ -373,7 +390,7 @@ pub(super) fn sorted_of(s: &Session, filter: TaskFilter, account: AccountChoice)
         .values()
         .map(|t| t.as_ref())
         .filter(|t| account.shows(&t.origin))
-        .filter(|t| s.view.task_list.as_deref().is_none_or(|href| t.list == href))
+        .filter(|t| active_task_list(s, account).is_none_or(|href| t.list == href))
         .filter(|t| match filter {
             TaskFilter::Active => !t.is_complete(),
             TaskFilter::Today => !t.is_complete() && t.due.is_some_and(|d| d <= today),
@@ -400,6 +417,9 @@ fn arrange(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn list(s: &mut Session, v: &Value) -> CmdResult {
+    if active_task_list(s, shown_account(s)).is_none() {
+        s.view.task_list = None;
+    }
     let filter = match p::str(v, "filter") {
         Some(f) => crate::session::parse_enum::<TaskFilter>(f).ok_or_else(|| bad("`filter` is active, today, overdue, completed or all"))?,
         None => s.view.task_filter,
@@ -463,6 +483,13 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     };
     if let Some(place) = place {
         put(&mut task, place);
+        if place != 0 {
+            if let Some(list) = s.view.task_list.as_deref().filter(|l| !l.is_empty() && dav_writable_vtodo(s, place, l)) {
+                task.list = list.to_string();
+            } else if let Some(default_list) = dav_default_task_list(s, place) {
+                task.list = default_list;
+            }
+        }
     }
     reveal(s, &task);
     let id = s.mailbox.add_task(task);

@@ -622,6 +622,47 @@ impl Discovery {
         })
     }
 
+    /// A search starting only from explicit calendar or contacts URLs (for standalone DAV accounts
+    /// without an e-mail address). At least one URL must be non-empty.
+    pub fn from_urls(authorization: Secret, calendars: Option<&str>, contacts: Option<&str>) -> Result<Self, EndpointError> {
+        let cal = calendars.map(str::trim).filter(|s| !s.is_empty());
+        let card = contacts.map(str::trim).filter(|s| !s.is_empty());
+        if cal.is_none() && card.is_none() {
+            return Err(EndpointError::Malformed);
+        }
+        let mut search = Self {
+            authorization,
+            preset: None,
+            domain: String::new(),
+            mail_host: None,
+            wanted: [cal.is_some(), card.is_some()],
+            typed: [None, None],
+            typed_origins: Vec::new(),
+            via_loopback: false,
+            listing: None,
+            unproven: Vec::new(),
+            refused: Vec::new(),
+            todo: VecDeque::new(),
+            job: None,
+            found: Discovered::default(),
+            trusted: Vec::new(),
+            signed_in: Vec::new(),
+            declined: Vec::new(),
+            only: None,
+            agreed: Vec::new(),
+            waiting: Waiting::Idle,
+            requests: 0,
+            reason: None,
+        };
+        if let Some(url) = cal {
+            search = search.typed(Kind::Calendar, url)?;
+        }
+        if let Some(url) = card {
+            search = search.typed(Kind::AddressBook, url)?;
+        }
+        Ok(search)
+    }
+
     /// The account's own mail server (its IMAP host, `imap.example.org`): asked after the domain,
     /// and the password may go to it. A known provider's IMAP host also says whose DAV servers
     /// the account's are. A Microsoft or Google mail server ends the search as such.
@@ -832,7 +873,7 @@ impl Discovery {
 
     /// Why the owner is asked about `origin`.
     fn reason_for(&self, origin: &Origin) -> ConsentReason {
-        if is_within(origin.host(), &self.domain) { ConsentReason::OwnDomain } else { ConsentReason::Elsewhere }
+        if !self.domain.is_empty() && is_within(origin.host(), &self.domain) { ConsentReason::OwnDomain } else { ConsentReason::Elsewhere }
     }
 
     /// The proof that the password may go to `origin`, which only this machine makes: the origin
@@ -876,7 +917,7 @@ impl Discovery {
             let why = self.reason.unwrap_or(Failure::TooManyRedirects);
             return self.finish(Outcome::Failed(why));
         }
-        if !is_within(origin.host(), &self.domain) && !self.may_sign_in(&origin) && !this_machine {
+        if (self.domain.is_empty() || !is_within(origin.host(), &self.domain)) && !self.may_sign_in(&origin) && !this_machine {
             let host = label(&origin);
             let ask = Ask { stage, url, origin: key, authed: false, options, basic: false, before: true };
             self.waiting = Waiting::Consent(Consent { host, reason: ConsentReason::Elsewhere }, ask);

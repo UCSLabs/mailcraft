@@ -1724,6 +1724,9 @@ pub struct Session {
     /// asked for before (`DavAsk::generation`) is not taken in, even when the settings are the
     /// same again. Never saved, and never cleared: it only goes up.
     pub dav_generation: std::collections::HashMap<Id, u64>,
+    /// Snapshots of local items handed to the host by `sync.davChanges`, keyed by
+    /// `(account, kind_tag, item_id)`. Never saved.
+    pub dav_sent: std::collections::HashMap<(Id, u8, Id), crate::cmd::dav_sync::DavSent>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -1975,6 +1978,7 @@ impl Session {
             dav_asked: Default::default(),
             dav_seen: Default::default(),
             dav_generation: Default::default(),
+            dav_sent: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -4527,6 +4531,7 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.dav_sent.clear();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
         self.openings = self.openings.wrapping_add(1);
