@@ -485,7 +485,6 @@ const SAFE: &[&str] = &[
     "ui.closeDialog",
     "ui.theme",
     "ui.spelling",
-    "ui.grammar",
     // Ignore All: kept until MailCraft quits, never saved.
     "ui.dictionary.ignore",
     "ui.highContrast",
@@ -698,6 +697,9 @@ const SETTINGS: &[&str] = &[
     "ui.dismissUpdateNotice",
     "ui.dismissSettingsNotice",
     "ui.dismissSoftwareNotice",
+    // Grammar checking is off until the owner turns it on (#954): turning it on sends what they
+    // write to the LanguageTool server. Asking whether it is on is safe (`classify`).
+    "ui.grammar",
 ];
 
 const NEVER: &[&str] = &[
@@ -983,6 +985,7 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
+        "ui.grammar" if params.get("enabled").is_none() => return Access::Safe,
         _ => {}
     }
     if base != Access::Safe {

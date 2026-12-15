@@ -164,6 +164,8 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.senderImages"
         | "ui.desktopAlerts"
         | "ui.closeToTray"
+        // Grammar checking turned on or off (File › Options › Spelling, #954).
+        | "ui.grammar"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"
         | "ui.swipeAction"

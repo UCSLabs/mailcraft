@@ -464,3 +464,13 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
+
+/// Grammar checking is the owner's to turn on or off (#954): an agent may only ask whether it is on.
+#[test]
+fn grammar_checking_is_the_owners_to_turn_on() {
+    let s = sample();
+    assert_eq!(classify(&s, "ui.grammar", &json!({})), Access::Safe);
+    assert_eq!(classify(&s, "ui.grammar", &json!({"enabled": true})), Access::Owner(Class::Settings));
+    assert_eq!(classify(&s, "ui.grammar", &json!({"enabled": false})), Access::Owner(Class::Settings));
+    assert_eq!(classify(&s, "ui.grammar", &json!({"enabled": null})), Access::Owner(Class::Settings));
+}
