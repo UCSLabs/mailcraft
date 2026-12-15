@@ -3199,12 +3199,12 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // (A public folder the owner doesn't have shown: closing the pick is the owner's word that
     // the mirror is done with, and a host payload that arrives late must not raise its calendar
     // and events from the dead. The directory apply asks this of its picks before it ever reads
-    // the folder; this is the same question where the events merge is asked on its own. A row
-    // that still stands, or a pick that does — the first read of a chosen folder — may merge
-    // (#1270 review).)
+    // the folder; this is the same question where the events merge is asked on its own. The pick
+    // is the whole question — a row still standing doesn't answer it: the owner may have closed
+    // the folder while a read of it was on the way, and merging on the strength of the row would
+    // refill the mirror the close just emptied (#1270 review).)
     if exchange_account
         && download.group == mailcraft_model::PUBLIC_GROUP
-        && !mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == remote_calendar)
         && !mailbox
             .account(account)
             .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote_calendar))
@@ -3213,7 +3213,13 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
-    if let Some(shown) = mailbox.calendars.iter_mut().find(|shown| shown.id == calendar) {
+    // (The row the resolution settled on, found by its identity: a damaged file can leave another
+    // calendar sharing the local number, and the first row by number alone could be that one —
+    // the read-only promise would then fall on an own calendar while the mirror kept its
+    // writable rights (#1270 review).)
+    if let Some(shown) =
+        mailbox.calendars.iter_mut().find(|shown| shown.id == calendar && shown.origin.account == account && shown.origin.id == remote_calendar)
+    {
         let rights = if download.free_busy {
             Rights::FreeBusy
         } else if exchange_account && (download.group == mailcraft_model::PUBLIC_GROUP || shown.group == mailcraft_model::PUBLIC_GROUP) {
@@ -3863,10 +3869,21 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         .filter(|calendar| calendar.origin.account == account && calendar.group != mailcraft_model::PUBLIC_GROUP)
         .map(|calendar| calendar.origin.id.as_str())
         .collect();
+    // (The public folders the owner has shown: a directory list describes them whether or not
+    // they are still picked, and a closed one must not be raised from the dead by a list read
+    // while its answer was on the way — the events merge asks the same question (#1270 review).)
+    let picks: HashSet<String> = s
+        .mailbox
+        .account(account)
+        .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+        .map(|a| a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect())
+        .unwrap_or_default();
     let kept = download.calendars.len();
-    download
-        .calendars
-        .retain(|remote| !(exchange && remote.group == mailcraft_model::PUBLIC_GROUP && (remote.main || own_ids.contains(remote.id.as_str()))));
+    download.calendars.retain(|remote| {
+        !(exchange
+            && remote.group == mailcraft_model::PUBLIC_GROUP
+            && (remote.main || own_ids.contains(remote.id.as_str()) || !picks.contains(remote.id.as_str())))
+    });
     if download.calendars.len() < kept {
         // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
         // the sweep below would remove the own calendar standing there with its events — the very
@@ -3881,12 +3898,6 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // the account's own (#1270 review). Such a list never removes anything.
     let no_main = !none_listed && !download.calendars.iter().any(|calendar| calendar.main);
     if no_main {
-        let picks: HashSet<String> = s
-            .mailbox
-            .account(account)
-            .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            .map(|a| a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect())
-            .unwrap_or_default();
         download
             .calendars
             .retain(|calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && calendar.rights == Rights::Read && picks.contains(&calendar.id));
@@ -3919,15 +3930,12 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             // calendar: the mirror row must not be turned into that calendar in place. Its
             // cached appointments outside the read window would sit on a row that no longer
             // reads as a mirror — no longer read-only, and closing the pick would no longer
-            // sweep them, since the sweep only follows mirrors. The mirror goes here as closing
-            // its pick would, the dead pick with it, and the ordinary calendar is made fresh
-            // below and read on its own terms (#1365 review).)
-            if let Some(mirror_id) = at.and_then(|place| mailbox.calendars.get(place)).map(|row| row.id) {
-                forget_calendars(mailbox, &[mirror_id]);
-                if let Ok(owner) = mailbox.account_mut(account) {
-                    owner.opened_public.retain(|pick| !(pick.kind == mailcraft_model::PublicFolderKind::Calendar && pick.id == remote.id));
-                }
-            }
+            // sweep them, since the sweep only follows mirrors. The mirror goes here exactly as
+            // closing its pick would — by the server identity, the dead pick with it, and the
+            // closed account's own events by their account, never by the local number alone,
+            // which an own calendar can share and which would then lose its appointments and
+            // queued edits with the mirror (#1270, #1365 review).)
+            let _ = super::public_folders::forget(mailbox, account, &remote.id);
             at = None;
         }
         if let Some(calendar) = at.and_then(|at| mailbox.calendars.get_mut(at)) {

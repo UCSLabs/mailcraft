@@ -10,6 +10,14 @@ const OUT_OF_RANGE: Id = (1 << 53) + 7;
 /// A second id beyond range: a calendar's own number, damaged next to the account's.
 const ALSO_OUT_OF_RANGE: Id = (1 << 53) + 21;
 
+/// A legal id right at the range the file may hold: it makes the number repair hands out next
+/// the first one beyond range.
+const AT_RANGE: Id = 1 << 53;
+
+/// The first id beyond range: the number repair hands out when a legal one stands at
+/// `AT_RANGE` — and one another calendar may still be holding.
+const JUST_BEYOND: Id = (1 << 53) + 1;
+
 /// A saved Exchange account with an out-of-range id is given a fresh number — and its public
 /// mirrors go with it: a stale public calendar the owner no longer has picked is removed together
 /// with its events, instead of surviving for ever because the repair looked for it under the
@@ -1693,4 +1701,102 @@ fn a_picked_mirror_saved_under_zero_takes_its_cached_appointments_with_it() {
     assert_ne!(own.calendar, mirror.id, "and the local appointment didn't follow it");
     let change = mb.event_changes.iter().find(|c| c.event == cached).expect("the queued edit waits on");
     assert_eq!(change.base.as_ref().expect("the give-up copy").calendar, mirror.id, "and its saved copy names the mirror's new number");
+}
+
+/// A queued edit on a stale mirror whose account the repair renumbered goes with the mirror:
+/// the account renumber leaves a change that resolves to a mirror at the number it was saved
+/// under, so its saved copy is recognised by that original id — reading it through the fresh one
+/// missed it, and the stranded change would later be sent against a calendar that no longer
+/// exists (#1270 review).
+#[test]
+fn a_queued_edit_saves_its_base_at_the_original_account_number() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.event_changes.push(crate::remote::EventChange {
+        account: OUT_OF_RANGE,
+        kind: crate::remote::EventChangeKind::Update,
+        event: 7,
+        remote: "pf-7".into(),
+        base: Some(Box::new(Event {
+            id: 7,
+            calendar: 40,
+            origin: Origin { account: OUT_OF_RANGE, id: "pf-7".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.calendar(40).is_none(), "the stale mirror goes");
+    assert!(mb.event_changes.is_empty(), "and the queued edit naming its saved copy goes with it, though the account it names was renumbered");
+}
+
+/// When the file holds a legal id right at its range, an ordinary calendar on the number just
+/// above it and a picked mirror saved without a number, repair hands the mirror exactly the
+/// broken number the ordinary calendar holds. A reference is then moved once, at the number the
+/// file saved it under: an appointment on the mirror's zero follows the mirror to its fresh
+/// number — not the ordinary calendar the mirror's fresh number just pushed one step further.
+/// A sequential rewrite (zero onto the fresh number, then that number through the rename) handed
+/// it to the wrong calendar (#1270 review).
+#[test]
+fn an_idless_appointment_follows_the_mirror_not_the_calendar_the_mirror_replaced() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account {
+        id: 3,
+        email: "ada@example.org".into(),
+        kind: AccountKind::Exchange,
+        opened_public: vec![PublicFolder { id: "pf-x".into(), name: "X".into(), kind: crate::PublicFolderKind::Calendar }],
+        ..Default::default()
+    });
+    // (The mirror stands first: it is the first to take the number repair hands out next —
+    // which is exactly the one the out-of-range calendar still holds.)
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "X".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 3, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (A legal id at the very limit makes the number repair hands out the first broken one.)
+    mb.calendars.push(Calendar {
+        id: AT_RANGE,
+        name: "Edge".into(),
+        origin: Origin { account: 3, id: "edge".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: JUST_BEYOND,
+        name: "Work".into(),
+        origin: Origin { account: 3, id: "own".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let held =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 3, id: "pf-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(crate::remote::EventChange {
+        account: 3,
+        kind: crate::remote::EventChangeKind::Update,
+        event: held,
+        remote: "pf-1".into(),
+        base: Some(Box::new(Event {
+            id: held,
+            calendar: 0,
+            origin: Origin { account: 3, id: "pf-1".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-x").expect("the mirror stands");
+    let work = mb.calendars.iter().find(|c| c.origin.id == "own").expect("the own calendar stands");
+    assert_eq!(mirror.id, JUST_BEYOND, "the mirror takes the number the out-of-range calendar held");
+    assert_ne!(work.id, JUST_BEYOND, "and that calendar is pushed one further up");
+    assert_eq!(mb.event(held).expect("the appointment stands").calendar, mirror.id, "it follows the mirror whose zero it shared");
+    let change = mb.event_changes.iter().find(|c| c.event == held).expect("the queued edit stands");
+    assert_eq!(change.base.as_deref().expect("with its saved copy").calendar, mirror.id, "and the saved copy with it");
 }
