@@ -3199,12 +3199,17 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // (A public folder the owner doesn't have shown: closing the pick is the owner's word that
     // the mirror is done with, and a host payload that arrives late must not raise its calendar
     // and events from the dead. The directory apply asks this of its picks before it ever reads
-    // the folder; this is the same question where the events merge is asked on its own. The pick
-    // is the whole question — a row still standing doesn't answer it: the owner may have closed
-    // the folder while a read of it was on the way, and merging on the strength of the row would
-    // refill the mirror the close just emptied (#1270 review).)
+    // the folder; this is the same question where the events merge is asked on its own. The
+    // pick is the only word that the folder is shown — a row standing here is no authorization
+    // of its own, as a late calendar list can re-raise one — and a payload that leaves the
+    // group out is public too when the row it would merge into is a mirror (#1270, #1365
+    // reviews).)
     if exchange_account
-        && download.group == mailcraft_model::PUBLIC_GROUP
+        && (download.group == mailcraft_model::PUBLIC_GROUP
+            || mailbox
+                .calendars
+                .iter()
+                .any(|c| c.origin.account == account && c.origin.id == remote_calendar && c.group == mailcraft_model::PUBLIC_GROUP))
         && !mailbox
             .account(account)
             .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote_calendar))
