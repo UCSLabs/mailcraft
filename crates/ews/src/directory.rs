@@ -355,6 +355,10 @@ pub struct ContactsPage {
     /// evidence of what the book holds, the folder walk's reason for the same page (#1270
     /// review).
     pub total: Option<u32>,
+    /// The server gave a `TotalItemsInView` that isn't a count: said, but unreadable — not the
+    /// same as leaving it out. The page's contacts stand, but nothing is taken for gone on the
+    /// strength of a listing whose count can't be checked (#1270 review).
+    pub total_invalid: bool,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -446,7 +450,9 @@ impl FindContacts {
             }
         }
         page.last = includes_last(root);
-        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
+        let said = root.attribute("TotalItemsInView");
+        page.total = said.and_then(|total| total.trim().parse().ok());
+        page.total_invalid = said.is_some() && page.total.is_none();
         Ok(page)
     }
 }
@@ -524,6 +530,11 @@ impl GetContactItems {
     /// Each contact asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<GotContact>, Error> {
         let messages = reply.messages("GetItem")?;
+        // (Out of order, or answered for another number of contacts than were asked, no row of
+        // the answer is any one contact's word — least of all a "not found", which could take a
+        // living contact away on another id's account. Those rows are unread; only a correctly
+        // paired answer settles them (#1270 review).)
+        let ordered = !contacts_misordered(&messages, &self.ids);
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
@@ -538,7 +549,7 @@ impl GetContactItems {
                     // the copy held on the strength of it (#1365 review).)
                     .filter(|contact| contact.id == *asked)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered => GotContact::Gone,
                 Err(_) => GotContact::Failed,
             })
             .collect();
@@ -546,6 +557,22 @@ impl GetContactItems {
         out.resize(self.ids.len(), GotContact::Failed);
         Ok(out)
     }
+}
+
+/// Whether a contacts `GetItem` answer can't be paired with the ids asked, place by place: it
+/// answers for another number of contacts than were asked, or a success names another contact
+/// than the one asked at its place (read from the item id alone, whatever else the body says).
+fn contacts_misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
+    messages.len() != ids.len()
+        || messages.iter().enumerate().any(|(place, message)| {
+            message
+                .ok()
+                .ok()
+                .and_then(|node| node.child_in(MESSAGES, "Items"))
+                .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
+                .and_then(item_id)
+                .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+        })
 }
 
 /// An item as a list gives it: its id, and what the list says of it. One without its time

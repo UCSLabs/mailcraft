@@ -103,7 +103,10 @@ impl PartialRead {
 #[derive(Default)]
 pub(crate) struct EwsCalendar {
     job: Option<Job>,
-    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
+    /// (From, to, when, and the public calendars the read covered: a read of the own calendars
+    /// alone says nothing of a folder picked since — opening it must not wait out the minutes an
+    /// earlier read of other days' picks holds the days (#1270 review).)
+    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64, Vec<String>)>>,
     /// The failed reads, keyed by the public calendars the read covered: an error about one
     /// pick's calendars waits for that selection alone, so closing the calendar that couldn't
     /// be read leaves the rest to start again at once (#1270 review).
@@ -177,15 +180,16 @@ impl MailApp {
             if self.session.driver.round.is_queued(account) || self.ews_extra_for(account) {
                 continue;
             }
-            if self.ews_calendar_read_lately(account, window, now) {
-                continue;
-            }
             // (The public calendars a read of this account would cover: a partial read only
             // holds the days back while the same ones are picked — closing the calendar that
             // came in part must not leave the account's own calendars waiting for its retry
-            // (#1365 review). Taken from the mailbox, before the request is built: while a
-            // read holds, nothing is built at all (#1365 review).)
+            // (#1365 review) — and a whole read holds them back only for the same selection too.
+            // Taken from the mailbox, before the request is built: while a read holds, nothing
+            // is built at all (#1365 review).)
             let picks = self.ews_calendar_picks(account);
+            if self.ews_calendar_read_lately(account, window, now, &picks) {
+                continue;
+            }
             // (The failure waits by the same selection: the error was about those calendars,
             // and closing one takes its wait with it, while the unchanged selection keeps
             // growing its backoff as before (#1270 review).)
@@ -213,19 +217,27 @@ impl MailApp {
     }
 
     /// Whether `window` of `account`'s calendar was read in the last few minutes.
-    fn ews_calendar_read_lately(&self, account: Id, window: (Timestamp, Timestamp), now: f64) -> bool {
-        self.ews_calendar
-            .read
-            .get(&account)
-            .is_some_and(|read| read.iter().any(|(from, to, at)| *from <= window.0 && window.1 <= *to && now - at < FRESH_MS))
+    fn ews_calendar_read_lately(&self, account: Id, window: (Timestamp, Timestamp), now: f64, picks: &[String]) -> bool {
+        self.ews_calendar.read.get(&account).is_some_and(|read| {
+            read.iter().any(|(from, to, at, read_picks)| *from <= window.0 && window.1 <= *to && now - at < FRESH_MS && read_picks == picks)
+        })
     }
 
     /// `account`'s calendar was read for `from..to` at `now` (a Send/Receive's stretch, or a job's).
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
-        // (Whoever read them: days now read whole wait for nothing any more.)
+        let picks = self.ews_calendar_picks(account);
+        self.ews_calendar_was_read_with(account, from, to, now, picks);
+    }
+
+    /// As [`ews_calendar_was_read`](Self::ews_calendar_was_read), for a read that covered the
+    /// public calendars `picks` (a job's own, which the owner may have changed since).
+    fn ews_calendar_was_read_with(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64, picks: Vec<String>) {
+        // (Whoever read them: days now read whole wait for nothing any more — for the selection
+        // that read them: a read of the own calendars alone doesn't make a public calendar's
+        // days whole (#1270 review).)
         if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
-            parts.retain(|part| !(from <= part.stretch.0 && part.stretch.1 <= to));
-            for part in parts.iter_mut().filter(|part| from < part.stretch.1 && part.stretch.0 < to) {
+            parts.retain(|part| !(part.picks == picks && from <= part.stretch.0 && part.stretch.1 <= to));
+            for part in parts.iter_mut().filter(|part| part.picks == picks && from < part.stretch.1 && part.stretch.0 < to) {
                 part.whole_since.push((from, to));
                 if part.whole_since.len() > MAX_READ {
                     part.whole_since.remove(0);
@@ -233,8 +245,8 @@ impl MailApp {
             }
         }
         let read = self.ews_calendar.read.entry(account).or_default();
-        read.retain(|(_, _, at)| now - at < FRESH_MS);
-        read.push((from, to, now));
+        read.retain(|(_, _, at, _)| now - at < FRESH_MS);
+        read.push((from, to, now, picks));
         if read.len() > MAX_READ {
             read.remove(0);
         }
@@ -348,7 +360,7 @@ impl MailApp {
             }
         } else if came_whole {
             self.ews_calendar.failures.remove(&(account, job.picks.clone()));
-            self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
+            self.ews_calendar_was_read_with(account, job.stretch.0, job.stretch.1, now, job.picks.clone());
         } else {
             self.ews_calendar_failed(account, job.picks.clone(), now);
         }

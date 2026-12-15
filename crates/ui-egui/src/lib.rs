@@ -3047,8 +3047,9 @@ impl MailApp {
             // dialog, and the command runs below so that the refusal is said as any command's is.
             // Forward likewise: for an item of a public folder the dialog stays shut (it is only
             // read here), and the command's own refusal is said instead of a silent nothing
-            // (#1270 review).
-            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting") {
+            // (#1270 review). So does the Public Folders dialog for an account that can't show
+            // any (#1270 review).
+            if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders" | "forwardMeeting" | "publicFolders") {
                 return Ok(json!({"pending": name}));
             }
         }

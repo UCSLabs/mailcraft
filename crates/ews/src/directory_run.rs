@@ -912,6 +912,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         // room itself — the trial room's refund of the held events is thrown
                         // away with the rejected retry, and the shared room still carries the
                         // cut read's charges (#1270 review).)
+                        // (Older removals a newer word supersedes go first, so that what the retry
+                        // itself confirms gone below — also a series it first read as a master
+                        // and then found to be none — is added after, and kept (#1270 review).)
+                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.iter().any(|found| found == kept));
                         for said in &download.gone {
                             // (The refund is only for the copies actually taken out; the
                             // confirmation stands either way — a series the by-name probe found
@@ -930,10 +934,6 @@ impl<E: HttpExchange> Run<'_, E> {
                                 old.gone.push(said.clone());
                             }
                         }
-                        // (A removal the first read made of a series the retry has found since
-                        // — whether or not its copy fitted — is superseded: the cached series
-                        // stands while the newer lookup says the server has it.)
-                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.iter().any(|found| found == kept));
                         continue;
                     }
                     // (A confirmed removal the retry says nothing about stands: the retry ran
@@ -1081,10 +1081,11 @@ impl<E: HttpExchange> Run<'_, E> {
                 // walk holds contradicts it the other way: entries were taken out of a listing
                 // that in fact brought more, so somebody moved — either way the page says
                 // nothing of what the book holds (#1270 review).)
-                capped |= page.total.is_some_and(|total| {
-                    total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX))
-                        || total < u32::try_from(ids.len()).unwrap_or(u32::MAX)
-                });
+                capped |= page.total_invalid
+                    || page.total.is_some_and(|total| {
+                        total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX))
+                            || total < u32::try_from(ids.len()).unwrap_or(u32::MAX)
+                    });
                 listed = page.last && !capped;
                 break;
             }

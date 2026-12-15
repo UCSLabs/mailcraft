@@ -4989,32 +4989,55 @@ impl Session {
     /// task `item` as it is now (#494: what the owner is changing in a window or the dialog goes
     /// with it). Worked out of the mailbox the undo runs on (`Session::as_run_finds`).
     pub fn undo_removes(&self, redo: bool, item: Id) -> bool {
-        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return false };
+        self.undo_removes_among(redo, &[item]).contains(&item)
+    }
+
+    /// Which of `items` the undo (or redo) would take away, as [`Session::undo_removes`] says of
+    /// each. The merge that tells what its last trim takes is made once however many items are
+    /// asked about, and only when an item the per-item rules leave standing needs it: the desktop
+    /// asks for every open appointment window at once (#1270 review).
+    pub fn undo_removes_among(&self, redo: bool, items: &[Id]) -> std::collections::HashSet<Id> {
+        let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return std::collections::HashSet::new() };
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
-        let uid = |m: &Mailbox| m.event(item).map(|e| e.uid.clone());
-        // (An event or a contact the step didn't touch stays, as undo leaves it (#1674): the
-        // step's snapshot may hold fewer, or other, than there are now, since a download.)
-        let event = uid(now).is_some() && uid(&step.mailbox) != uid(now) && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
-        let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
-        let other = now.task(item).is_some() && !there(&step.mailbox);
-        let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
-        // (A contact a run brought of a public book the step's mailbox doesn't show: the swap
-        // takes it with the book, as closing the folder does (#1270 review).)
-        let public = crate::cmd::public_folders::swap_takes_contact(&step.mailbox, now, &item);
-        // (The last trim of `keep_in_step`: when the merge fills the calendar table, a public pick
-        // left without room waits for a later read with its cached appointments — an appointment
-        // unchanged since the snapshot goes with it, whatever its uid says. The per-event rule
-        // above doesn't see the trim; this reads it off the same merge `undo_takes` runs (#1270
-        // review).)
-        let trimmed = !(event || other || contact || public) && now.event(item).is_some() && {
-            let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
-            for account in crate::cmd::public_folders::open_changed(&back, now) {
-                crate::cmd::public_folders::after_open_swap(&mut back, now, account);
-            }
-            back.event(item).is_none()
-        };
-        event || other || contact || public || trimmed
+        let uid = |m: &Mailbox, item: Id| m.event(item).map(|e| e.uid.clone());
+        let mut back: Option<Mailbox> = None;
+        items
+            .iter()
+            .copied()
+            .filter(|&item| {
+                // (An event or a contact the step didn't touch stays, as undo leaves it (#1674): the
+                // step's snapshot may hold fewer, or other, than there are now, since a download.)
+                let event = uid(now, item).is_some()
+                    && uid(&step.mailbox, item) != uid(now, item)
+                    && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
+                let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
+                let other = now.task(item).is_some() && !there(&step.mailbox);
+                let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
+                // (A contact a run brought of a public book the step's mailbox doesn't show: the swap
+                // takes it with the book, as closing the folder does (#1270 review).)
+                let public = crate::cmd::public_folders::swap_takes_contact(&step.mailbox, now, &item);
+                if event || other || contact || public {
+                    return true;
+                }
+                // (The last trim of `keep_in_step`: when the merge fills the calendar table, a public pick
+                // left without room waits for a later read with its cached appointments — an appointment
+                // unchanged since the snapshot goes with it, whatever its uid says. The per-event rule
+                // above doesn't see the trim; this reads it off the same merge `undo_takes` runs (#1270
+                // review).)
+                if now.event(item).is_none() {
+                    return false;
+                }
+                let back = back.get_or_insert_with(|| {
+                    let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+                    for account in crate::cmd::public_folders::open_changed(&back, now) {
+                        crate::cmd::public_folders::after_open_swap(&mut back, now, account);
+                    }
+                    back
+                });
+                back.event(item).is_none()
+            })
+            .collect()
     }
 
     /// Whether undoing the last step (or redoing, `redo`) would put back another version of the

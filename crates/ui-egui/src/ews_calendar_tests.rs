@@ -405,6 +405,48 @@ fn days_read_whole_inside_a_partial_stretch_no_longer_wait() {
     assert!(parts.iter().any(|part| part.holds(window, 3.0)), "the rest still waits");
 }
 
+/// A read of the own calendars alone says nothing of a public calendar picked after it: opening
+/// the folder starts its first read at once, while an unchanged selection still holds the days
+/// back for the minutes a whole read keeps them (#1270 review).
+#[test]
+fn a_folder_picked_after_a_whole_read_is_read_at_once() {
+    let (mut a, account, _) = app(found);
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(!a.ews_calendar_tick_at(2.0), "the same selection waits out the minutes");
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    assert!(a.ews_calendar_tick_at(3.0), "a folder picked since is read at once");
+}
+
+/// A whole read of the own calendars doesn't end the wait of a public calendar's days that came
+/// in part: the selections differ (#1270 review).
+#[test]
+fn a_read_of_other_picks_leaves_a_partial_stretch_waiting() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.events.iter_mut().for_each(|download| download.complete = false);
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    let window = a.session.calendar_window();
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    a.ews_calendar_was_read(account, window.0 - 1, window.1 + 1, 2.0);
+    assert!(
+        a.ews_calendar.partial.get(&account).is_some_and(|parts| !parts.is_empty()),
+        "a read without that pick leaves its partial record standing"
+    );
+}
+
 /// Two reads that overlap have a window read whole between them; a gap keeps it waiting.
 #[test]
 fn days_two_reads_have_between_them_no_longer_wait() {

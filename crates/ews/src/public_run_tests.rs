@@ -81,6 +81,9 @@ struct PublicServer {
     /// Name one more own book, `pf-late`, once the picked book pf-m-0 has been listed: made
     /// between the two inventories of the own books.
     late_book: bool,
+    /// As `late_book`'s first inventory, but a second one that names the same books: the first
+    /// is whole and nothing is added to it.
+    late_same: bool,
     /// Say it is busy to every other listing of the public folders, so that the
     /// last request the cap allows finds a busy server.
     busy: bool,
@@ -213,6 +216,7 @@ impl PublicServer {
             edge_groupless: false,
             held_overlap: false,
             late_book: false,
+            late_same: false,
             busy: false,
             deny_contact_root: false,
             moved_default: false,
@@ -282,11 +286,18 @@ fn folders_raw(xml: &str, total: u32, last: bool) -> String {
 }
 
 fn folders(xml: &str) -> String {
-    folders_raw(xml, 1, true)
+    // (The view's size is the number of rows it carries: a terminal page counting another number
+    // says the listing moved (#1270 review).)
+    folders_raw(xml, xml.matches("<t:Folder>").count() as u32, true)
 }
 
 /// A `FindItem` answer with a given item count and last-page flag.
 fn items_raw(xml: &str, total: u32, last: bool) -> String {
+    items_raw_text(xml, &total.to_string(), last)
+}
+
+/// As [`items_raw`], with the count as the server writes it: also one that isn't a number.
+fn items_raw_text(xml: &str, total: &str, last: bool) -> String {
     response(
         "FindItem",
         &format!(
@@ -665,11 +676,16 @@ impl HttpExchange for PublicServer {
             // are over the cap — a reader that dropped the first and capped the second alone
             // would still call the whole thing whole (#1365 review).)
             let late = self.late_book && self.asked().iter().any(|earlier| earlier.contains("Id=\"c-w-"));
-            let count = if self.late_book { 249 } else { 250 };
-            let named = if late { count - 1 } else { count };
+            // (With `late_book` or `late_same` the first inventory fits the places a picked book
+            // leaves — 248 named books and the default are the 249 of them — so the first pass
+            // holds a whole inventory for the continuation to extend: the second one names two
+            // books the first lacks, and the two together are 251 (#1270 review).)
+            let count = if self.late_book || self.late_same { 248 } else { 250 };
+            let named = if late { count - 2 } else { count };
             let mut many: String = (0..named).map(|i| folder(&format!("pf-o-{i}"), &format!("Own book {i}"), "IPF.Contact", 0)).collect();
             if late {
                 many.push_str(&folder("pf-late", "Late book", "IPF.Contact", 0));
+                many.push_str(&folder("pf-late-2", "Second late book", "IPF.Contact", 0));
             }
             Some(folders_raw(&many, count, true))
         } else if find_folder
@@ -2879,6 +2895,80 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
 }
 
+/// A terminal page whose count can't be read says nothing of what the book holds: the contacts it
+/// named stand, the book isn't whole, and a reconciliation hands no room back for the contacts it
+/// left out (#1270 review).
+#[test]
+fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_evidence() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = ShortTotal { ids: &["c-a"], total: "bad" };
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, _retry, listing, _changed))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-bad-first"),
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 1, "the contact the page named stands");
+    assert!(!complete && listing.is_none(), "an unreadable count finishes nothing and gives no listing");
+    // (The reconciliation: the page names only c-a while the run holds c-b too.)
+    let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((_c, _complete, _retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-bad-again"), &mut room, 1, &seen, true))
+    else {
+        panic!("the book wasn't listed");
+    };
+    assert!(listing.is_none(), "so c-b is not credited as gone");
+}
+
+/// A contacts `GetItem` answer that can't be paired with the ids asked — here a "not found" and
+/// two successes naming the contacts in the other order — settles no contact as gone by position;
+/// a correctly paired "not found" still does (#1270 review).
+#[test]
+fn a_misaligned_contact_batch_settles_no_contact_as_gone() {
+    let ids = vec![("c-a".to_owned(), "K".to_owned()), ("c-b".to_owned(), "K".to_owned())];
+    let not_found =
+        "<m:GetItemResponseMessage ResponseClass=\"Error\"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>";
+    let found = |id: &str| {
+        format!(
+            "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>\
+             <t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+        )
+    };
+    let get = crate::directory::GetContactItems::new(&ids);
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{}{}", found("c-b"), found("c-a"))).as_bytes()).unwrap();
+    let got = get.answer(&reply).unwrap();
+    assert!(!matches!(got[0], crate::directory::GotContact::Gone), "the first row is nobody's word: the answer is longer than the request");
+    // (Paired with the right length and the right ids, a "not found" is the contact's own word.)
+    let get = crate::directory::GetContactItems::new(&ids[..1]);
+    let reply = crate::reply::Reply::parse(response("GetItem", not_found).as_bytes()).unwrap();
+    assert!(matches!(get.answer(&reply).unwrap()[0], crate::directory::GotContact::Gone), "a one-item answer settles it");
+    // (And a success naming the other contact at the first place shows the order is wrong.)
+    let get = crate::directory::GetContactItems::new(&ids);
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{}{not_found}", found("c-b"))).as_bytes()).unwrap();
+    let got = get.answer(&reply).unwrap();
+    assert!(!matches!(got[1], crate::directory::GotContact::Gone), "the not-found beside a misplaced success is nobody's word");
+}
+
+/// A terminal folder page counting fewer folders than the rows the walk reached contradicts the
+/// listing as a larger count does; an empty page with a count of zero is an empty tree (#1270
+/// review).
+#[test]
+fn a_terminal_total_below_the_rows_reached_makes_the_listing_partial() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a"], "0", true)] });
+    assert_eq!(found, ["pf-a"], "the folder it brought stands");
+    assert!(cut, "the count says none: the listing moved");
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", true)] });
+    assert_eq!(found.len(), 2);
+    assert!(!cut, "a count that matches the rows is whole");
+}
+
 /// A folder listing answered by offset: `(offset, folder ids, TotalItemsInView as the server
 /// says it, last page)` — the pages of a root without anything below it.
 struct FolderPager {
@@ -2940,7 +3030,7 @@ fn an_unreadable_total_is_not_an_empty_tree() {
 /// One terminal page naming `ids` (each at key `K1`) and counting the book at `total`.
 struct ShortTotal {
     ids: &'static [&'static str],
-    total: u32,
+    total: &'static str,
 }
 
 impl HttpExchange for ShortTotal {
@@ -2948,7 +3038,7 @@ impl HttpExchange for ShortTotal {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         let answer = if body.contains("<m:FindItem") {
             let page: String = self.ids.iter().map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/></t:Contact>")).collect();
-            items_raw(&page, self.total, true)
+            items_raw_text(&page, self.total, true)
         } else if body.contains("<m:GetItem") {
             let xml: Vec<String> = self
                 .ids
@@ -2984,7 +3074,7 @@ fn short_total_folder(id: &str) -> crate::folder::FolderInfo {
 #[test]
 fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
-    let server = ShortTotal { ids: &["c-held", "c-new"], total: 1 };
+    let server = ShortTotal { ids: &["c-held", "c-new"], total: "1" };
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-held".to_owned(), "K1".to_owned())]);
@@ -3004,7 +3094,7 @@ fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
 #[test]
 fn a_short_count_finishes_no_reconciliation() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
-    let server = ShortTotal { ids: &["c-a", "c-b"], total: 1 };
+    let server = ShortTotal { ids: &["c-a", "c-b"], total: "1" };
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
@@ -3600,9 +3690,20 @@ fn a_failed_continuation_listing_withholds_the_removal_authority() {
 
 #[test]
 fn two_inventories_naming_more_books_than_a_result_may_say_nothing_is_gone() {
-    let server = PublicServer { shares: true, own_big: 6000, own_books: true, late_book: true, ..PublicServer::new() };
+    // (The control first: a first inventory that fits and a second that adds nothing leaves the
+    // whole inventory as the result's removal authority — so the withheld one below is the union
+    // guard's doing, not the first pass's.)
+    let same = PublicServer { shares: true, own_big: 6000, own_books: true, late_same: true, ..PublicServer::new() };
     let mut request = request();
     request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let whole = run(&same, &request);
+    assert!(
+        whole.contact_listed.iter().any(|p| p.owner == mailcraft_model::contact_sync::FolderOwner::Own && p.books.len() >= 248),
+        "the first inventory is there and whole: {:?}",
+        whole.contact_listed.iter().map(|p| p.books.len()).collect::<Vec<_>>()
+    );
+    // (Now the second inventory adds two books: 251 together, more than a result may say.)
+    let server = PublicServer { shares: true, own_big: 6000, own_books: true, late_book: true, ..PublicServer::new() };
     let result = run(&server, &request);
     assert!(result.contact_listed.is_empty(), "{:?}", result.contact_listed.iter().map(|p| p.books.len()).collect::<Vec<_>>());
     result.check().unwrap();

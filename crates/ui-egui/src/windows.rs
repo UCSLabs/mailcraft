@@ -596,7 +596,19 @@ pub(crate) fn replacing_unsaved(app: &MailApp) -> Option<Value> {
 /// Delete or cut names every member of its set, conservatively including its whole series;
 /// removing a calendar takes its appointments, an undo or redo what the step brings back.
 pub(crate) fn removing_unsaved(app: &MailApp, id: &str, p: &Value) -> Option<Value> {
-    unsaved_of(app.windows.open.iter().filter(|w| matches!(&w.what, What::Event { event: Some((e, _)), .. } if takes_away(app, id, p, *e))))
+    // (An undo or redo is worked out once for all the windows: the merge it is read off is the
+    // costly part, and each window asking for it again would repeat it — #1270 review.)
+    let undone: Option<std::collections::HashSet<Id>> = matches!(id, "edit.undo" | "edit.redo").then(|| {
+        let events: Vec<Id> =
+            app.windows.open.iter().filter_map(|w| if let What::Event { event: Some((e, _)), .. } = &w.what { Some(*e) } else { None }).collect();
+        app.session.undo_removes_among(id == "edit.redo", &events)
+    });
+    unsaved_of(app.windows.open.iter().filter(|w| {
+        matches!(&w.what, What::Event { event: Some((e, _)), .. } if match &undone {
+            Some(gone) => gone.contains(e),
+            None => takes_away(app, id, p, *e),
+        })
+    }))
 }
 
 /// Whether `calendar.delete`, a cut `calendar.paste`, `calendar.removeCalendar`, `people.delete`, `tasks.delete`,

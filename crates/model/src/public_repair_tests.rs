@@ -2287,3 +2287,150 @@ fn a_saved_deletion_of_a_picked_public_book_goes_and_an_ordinary_books_stays() {
     let folders: Vec<Id> = mb.contact_changes.iter().map(|c| c.folder).collect();
     assert_eq!(folders, [51], "only the ordinary book's deletion stays: {folders:?}");
 }
+
+/// Two accounts swap numbers under the repair: a deletion of the account that took the other's
+/// old number, whose saved copy points at a calendar number the other account's stale mirror
+/// holds, was renamed with its account already — it is read as it stands, and waits; the other
+/// account's own deletion for its stale mirror goes with it (#1270 review).
+#[test]
+fn a_swapped_accounts_ordinary_deletion_waits_while_the_stale_mirror_s_goes() {
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 2, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 1, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's stale mirror: no pick on her account.)
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: TOP + 2, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let deletion = |account: Id, event: Id, remote: &str| EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event,
+        remote: remote.into(),
+        base: Some(Box::new(Event { calendar: 46, origin: Origin { account, id: remote.into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    };
+    mb.event_changes.push(deletion(TOP + 2, 800, "ev-ada"));
+    mb.event_changes.push(deletion(TOP + 1, 801, "ev-bob"));
+    mb.repair();
+    let ids: Vec<Id> = mb.accounts.iter().map(|a| a.id).collect();
+    assert_eq!(ids, [TOP + 1, TOP + 2], "the accounts swapped numbers: {ids:?}");
+    let remotes: Vec<&str> = mb.event_changes.iter().map(|c| c.remote.as_str()).collect();
+    assert_eq!(remotes, ["ev-bob"], "Bob's deletion waits and Ada's goes with her mirror: {remotes:?}");
+}
+
+/// A live event that repair gave the id an absent event's deletion waits for is no evidence about
+/// that deletion: its server name says it is another event (#1270 review).
+#[test]
+fn an_event_keyed_anew_by_the_repair_discards_no_unrelated_deletion() {
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (A stale mirror of the account, with a cached event saved under an id out of range.)
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        TOP + 7,
+        std::sync::Arc::new(Event {
+            id: TOP + 7,
+            calendar: 46,
+            title: "Ascension".into(),
+            origin: Origin { account: 7, id: "ev-mirror".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    // (An ordinary deletion for an event that isn't here, under the id the repair hands out first.)
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: TOP + 1,
+        remote: "ev-ordinary".into(),
+        base: Some(Box::new(Event {
+            calendar: 47,
+            origin: Origin { account: 7, id: "ev-ordinary".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.events.values().all(|e| e.origin.id != "ev-mirror"), "the stale mirror's event went with it");
+    assert!(mb.event_changes.iter().any(|c| c.remote == "ev-ordinary"), "the ordinary deletion waits on");
+}
+
+/// A stale mirror and a picked mirror of two accounts share one damaged calendar number: each
+/// gets a number of its own, and the events follow by the account they name — the stale mirror's
+/// goes with it, the picked one's follows its calendar (#1270 review).
+#[test]
+fn events_follow_their_own_mirror_when_two_accounts_share_a_damaged_number() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-b".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(bob);
+    for (account, remote) in [(7, "pf-a"), (8, "pf-b")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: remote.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let event = |account: Id, id: &str| Event {
+        calendar: ALSO_OUT_OF_RANGE,
+        origin: Origin { account, id: id.into(), ..Default::default() },
+        ..Default::default()
+    };
+    let stale = mb.add_event(event(7, "ev-7")).unwrap();
+    let picked = mb.add_event(event(8, "ev-8")).unwrap();
+    mb.repair();
+    let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-b").expect("the picked mirror stands");
+    assert_ne!(mirror.id, ALSO_OUT_OF_RANGE, "it has a number of its own now");
+    assert!(mb.calendars.iter().all(|c| c.origin.id != "pf-a"), "the stale mirror went");
+    assert!(mb.event(stale).is_none(), "and its cached event with it");
+    assert_eq!(mb.event(picked).map(|e| e.calendar), Some(mirror.id), "the picked mirror's event follows its calendar");
+}
+
+/// A mirror saved under calendar 0 for an account number two accounts share has no owner the
+/// repair can name: its events under 0 are not attached to it, and stay for the recovery
+/// (#1270 review).
+#[test]
+fn a_zero_mirror_of_an_ambiguous_account_takes_no_events() {
+    let mut mb = Mailbox::default();
+    for email in ["ada@example.org", "bob@example.org"] {
+        mb.accounts.push(Account { id: OUT_OF_RANGE, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
+    }
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let cached = mb
+        .add_event(Event { calendar: 0, origin: Origin { account: OUT_OF_RANGE, id: "e-9".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    mb.repair();
+    let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-holidays").map(|c| c.id);
+    let event = mb.event(cached).expect("the event stands for the recovery");
+    assert_ne!(Some(event.calendar), mirror, "no owner can be named: it isn't attached to the mirror");
+}

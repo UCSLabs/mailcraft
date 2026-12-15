@@ -610,17 +610,16 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         .filter(|(account, folder)| {
             // (Evidence of a transition, not only an ordinary row with the folder's id: the pick
             // is gone from `now` — a pick still shown there was saved beside the ordinary row,
-            // not closed by the sync — the mailbox going back still has the folder's mirror,
-            // and the account is on the same server in both, so the ordinary row can be that
-            // very folder: another server's calendar of that id is no flip of this one's
-            // (#1270 review).)
+            // not closed by the sync — and the account is on the same server in both, so the
+            // ordinary row can be that very folder: another server's calendar of that id is no
+            // flip of this one's. The mailbox going back needs no mirror of the folder: a step
+            // taken before its first download holds the pick alone, and the sync that turned
+            // the folder ordinary since removed the pick all the same (#1270 review).)
             let ordinary =
                 now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
             let still_shown = now.account(*account).is_none_or(|n| n.opened_public.iter().any(|o| o.kind == folder.kind && o.id == folder.id));
-            let had_mirror =
-                out.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group == mailcraft_model::PUBLIC_GROUP);
             let url = |mb: &Mailbox| mb.account(*account).and_then(|a| a.ews.as_ref()).map(|e| e.url.clone());
-            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !still_shown && had_mirror && url(out) == url(now)
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !still_shown && url(out) == url(now)
         })
         .map(|(account, folder)| (account, folder.id))
         .collect();

@@ -260,7 +260,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // unreadable page that brought nothing, or simply after the entries this
                     // page did bring. The tree is not whole either way; a terminal page that
                     // reached its total stays complete (#1270 review).)
-                    if page.ended && page.total.unwrap_or(0) > offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX)) {
+                    // (And the other way: a count below the rows the walk reached contradicts the
+                    // listing just as a larger one does — the server counted entries out of a
+                    // view that in fact brought more. Empty with a count of zero is an empty tree
+                    // (#1270 review).)
+                    if page.ended && page.total.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
                         cut = true;
                     }
                     break;
@@ -887,7 +891,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // `at` only holds the ones to fetch, which leaves out the held ones of a retry
                 // and is empty in a reconciliation. The contacts stand, and nothing they were in
                 // is refunded (#1270 review).)
-                let counts_less = page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
+                // (A total the server said but that isn't a count says nothing either: the page's
+                // contacts stand, and no deletion follows from it (#1270 review).)
+                let counts_less = page.total_invalid || page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
                 listed = page.last && !promises_more && !counts_less;
                 // (A clean end of the listing is a stop a later round might better; the
                 // contradictory one isn't: the next walk meets the same contradiction where

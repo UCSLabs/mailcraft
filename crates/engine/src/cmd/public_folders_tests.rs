@@ -491,6 +491,106 @@ fn undoing_a_close_leaves_the_account_at_its_folder_cap() {
     );
 }
 
+/// A close undone over a full folder table brings the pick back and leaves the book and its
+/// contacts waiting; a later undo of an earlier change to one of those contacts keeps them
+/// waiting too — the contact does not come back on a folder that isn't there (#1270 review).
+#[test]
+fn a_later_undo_does_not_bring_back_a_contact_of_a_book_that_waits_for_room() {
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    // (An earlier change to the contact: a category it carries is renamed.)
+    s.mailbox.contact_mut(contact).unwrap().categories = vec!["Red category".into()];
+    s.run("category.rename", &json!({"account": account, "from": "Red category", "to": "Urgent"})).unwrap();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-phones"), "the pick comes back");
+    assert!(s.mailbox.contact(contact).is_none(), "its contact waits with the book");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(
+        s.mailbox.contacts.values().all(|c| c.folder == 0 || s.mailbox.contact_folder(c.folder).is_some()),
+        "no contact names a folder that isn't there"
+    );
+    assert!(s.mailbox.contact(contact).is_none(), "and the contact of the waiting book stays absent");
+}
+
+/// The account already holds as many contacts folders as it may: the picked public book gets no
+/// place in the mailbox. The run's answer says so, and nothing the owner has is lost for it — no
+/// folder, contact or waiting change goes (#1270 review).
+#[test]
+fn a_public_book_for_an_account_whose_folders_are_full_is_refused_and_nothing_is_lost() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        remote: format!("books/{n}"),
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    let mine = s.mailbox.add_contact(Contact {
+        folder: 10_000 + (MAX_CONTACT_FOLDERS - 1) as u64,
+        origin: Origin { account, id: "c-own".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let folders = s.mailbox.contact_folders.len();
+    let applied = crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert_eq!(applied["refused"], json!(1), "the book is refused: {applied:?}");
+    assert!(
+        applied["errors"].as_array().is_some_and(|e| e.iter().any(|l| l.as_str().is_some_and(|l| l.contains("too many contacts folders")))),
+        "and the owner is told why: {applied:?}"
+    );
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.owner != FolderOwner::Public), "no public book was made");
+    assert_eq!(s.mailbox.contact_folders.len(), folders, "no own folder was dropped for it");
+    assert!(s.mailbox.contact(mine).is_some(), "and no contact");
+    assert!(pick_shown(&s, account, "pf-phones"), "the pick stands, to be read when a place frees");
+}
+
+/// Asking about several appointments at once says the same of each as asking one at a time: the
+/// merge the answer is read off is made once for all of them (#1270 review).
+#[test]
+fn asking_about_several_appointments_at_once_says_what_asking_one_by_one_does() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    let ids: Vec<u64> = (0..4)
+        .map(|n| {
+            s.mailbox
+                .add_event(Event {
+                    calendar: 1,
+                    title: format!("Own {n}"),
+                    origin: Origin { account, id: format!("ev-{n}"), ..Default::default() },
+                    ..Default::default()
+                })
+                .unwrap()
+        })
+        .collect();
+    s.run("junk.add", &json!({"list": "safe", "entry": "z@example.org"})).unwrap();
+    for redo in [false, true] {
+        let among = s.undo_removes_among(redo, &ids);
+        for id in &ids {
+            assert_eq!(among.contains(id), s.undo_removes(redo, *id), "appointment {id} (redo {redo})");
+        }
+    }
+}
+
 fn pick_shown(s: &Session, account: u64, id: &str) -> bool {
     s.mailbox.account(account).is_some_and(|a| a.opened_public.iter().any(|p| p.id == id))
 }
@@ -3725,4 +3825,163 @@ fn an_ordinary_download_of_a_number_sharer_still_queues_its_category_update() {
         "the categories the server lacks wait to be sent: {:?}",
         s.mailbox.event_changes.len()
     );
+}
+
+/// A picked folder that has no cached row yet and is listed twice — as an ordinary calendar and
+/// as a public one — is the ordinary calendar whichever descriptor comes first, and the list says
+/// it isn't whole (#1270 review).
+#[test]
+fn a_folder_listed_both_ways_is_the_ordinary_calendar_in_either_order() {
+    for ordinary_first in [true, false] {
+        let (mut s, account) = session();
+        s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+            id: "pf-new".into(),
+            name: "Team".into(),
+            kind: PublicFolderKind::Calendar,
+        });
+        let main = RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() };
+        let ordinary = RemoteCalendar { id: "pf-new".into(), name: "Team".into(), group: "Work".into(), rights: Rights::Edit, ..Default::default() };
+        let public = RemoteCalendar {
+            id: "pf-new".into(),
+            name: "Team".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            ..Default::default()
+        };
+        let calendars = if ordinary_first { vec![main, ordinary, public] } else { vec![main, public, ordinary] };
+        let applied =
+            crate::cmd::remote::apply_calendars(&mut s, &CalendarsDownload { account, complete: true, calendars, ..Default::default() }).unwrap();
+        let row = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-new").expect("the folder's id made a calendar");
+        assert_ne!(row.group, mailcraft_model::PUBLIC_GROUP, "an ordinary calendar, whatever the order (ordinary first: {ordinary_first})");
+        assert_eq!(applied["complete"], json!(false), "the list says a descriptor was refused (ordinary first: {ordinary_first})");
+    }
+}
+
+/// A complete public read that leaves an id out is no word about an ordinary calendar's event: a
+/// base-less deletion check for it stays pending (#1270 review).
+#[test]
+fn a_public_read_settles_no_baseless_deletion_check_of_an_ordinary_calendar() {
+    use mailcraft_model::remote::{EventChangeKind, EventCheck};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.event_checks.push(EventCheck {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 900,
+        remote: "ev-ordinary".into(),
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-h".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        ..Default::default()
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
+}
+
+/// The same folder id picked as a calendar (a refreshed listing changed its kind) is no pick of
+/// an address book: a late contacts result for it makes neither the book nor its contacts
+/// (#1270 review).
+#[test]
+fn a_late_contacts_result_needs_a_pick_of_an_address_book() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-phones".into(),
+        name: "Phone list".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.owner != FolderOwner::Public), "no public address book was made for a pick of a calendar");
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-1"), "and none of its contacts");
+    // (A pick of the address book takes the same result in.)
+    let owner = s.mailbox.account_mut(account).unwrap();
+    owner.opened_public.clear();
+    owner.opened_public.push(PublicFolder { id: "pf-phones".into(), name: "Phone list".into(), kind: PublicFolderKind::Contacts });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.owner == FolderOwner::Public && f.remote == "pf-phones"), "the picked book comes in");
+}
+
+/// A step taken before the folder's first download holds the pick alone, no mirror. When a sync
+/// since has found the folder ordinary and taken the pick away, undoing the step doesn't reopen
+/// the pick (#1270 review).
+#[test]
+fn a_step_before_the_first_download_does_not_reopen_a_pick_the_sync_removed() {
+    use mailcraft_model::{AccountKind, Mailbox};
+    let mut before = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    before.accounts.push(a);
+    // (No mirror yet: the folder was picked, and nothing has been read.)
+    let mut now = before.clone();
+    now.account_mut(1).unwrap().opened_public.clear();
+    now.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut out = before.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    assert!(out.account(1).unwrap().opened_public.is_empty(), "the pick the sync removed stays removed: {:?}", out.account(1).unwrap().opened_public);
+}
+
+/// The undo trim takes a mirror's row under a number another account's calendar shares, and the
+/// cached appointments that name the mirror's account with it; the sharer's own stay
+/// (#1270 review).
+#[test]
+fn the_undo_trim_takes_the_mirror_s_attributable_appointments_and_not_the_sharer_s() {
+    use mailcraft_model::{Event, Mailbox};
+    let mut out = Mailbox::default();
+    for (id, email) in [(1u64, "ada@example.org"), (2, "bob@example.org")] {
+        let mut a = Account { id, email: email.into(), kind: mailcraft_model::AccountKind::Exchange, ..Default::default() };
+        if id == 1 {
+            a.opened_public.push(PublicFolder { id: "pf-q".into(), name: "Q".into(), kind: PublicFolderKind::Calendar });
+        }
+        out.accounts.push(a);
+    }
+    for id in 1..=199u64 {
+        out.calendars.push(Calendar {
+            id,
+            name: format!("Own {id}"),
+            origin: Origin { account: 1, id: format!("own-{id}"), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Mirror".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-q".into(), ..Default::default() },
+        ..Default::default()
+    });
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Work".into(),
+        origin: Origin { account: 2, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event =
+        |account: u64, id: &str| Event { calendar: 500, origin: Origin { account, id: id.into(), ..Default::default() }, ..Default::default() };
+    let theirs = out.add_event(event(1, "ev-m")).unwrap();
+    let work = out.add_event(event(2, "ev-w")).unwrap();
+    let ambiguous = out.add_event(event(0, "")).unwrap();
+    assert!(out.calendars.len() > crate::cmd::remote::MAX_CALENDARS, "the table is overfull");
+    let now = out.clone();
+    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::default());
+    assert!(merged.calendars.iter().all(|c| c.origin.id != "pf-q" || c.group != "Public Folders"), "the mirror gave up the place");
+    assert!(merged.event(theirs).is_none(), "its cached appointment went with it");
+    assert!(merged.event(work).is_some(), "the sharer's own stays");
+    assert!(merged.event(ambiguous).is_some(), "and one whose owner can't be told");
+    assert!(merged.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-q"), "the pick stays");
 }

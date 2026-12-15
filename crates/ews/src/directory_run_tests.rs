@@ -1239,6 +1239,11 @@ fn find_ok(items: &str, last: bool) -> String {
 
 /// As [`find_ok`], with the server's count of the whole listing alongside.
 fn find_ok_total(items: &str, last: bool, total: u32) -> String {
+    find_ok_text_total(items, last, &total.to_string())
+}
+
+/// As [`find_ok_total`], with the count as the server writes it: also one that isn't a number.
+fn find_ok_text_total(items: &str, last: bool, total: &str) -> String {
     crate::standin::response(
         "FindItem",
         &format!(
@@ -1697,6 +1702,9 @@ enum Book {
     /// the walk read contacts the count doesn't hold, so it says nothing about contacts no
     /// page brought.
     TotalUnder,
+    /// The pages line up, but the last one says a count that isn't a number: the walk can't tell
+    /// whether the listing holds more than it reached.
+    BadTotal,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1756,6 +1764,11 @@ impl crate::http::HttpExchange for PagedContacts {
             // (The walk ended with four distinct contacts, the terminal page counts two: entries
             // the walk never saw can't be judged gone against a count that doesn't even hold
             // what it brought.)
+            (_, Book::BadTotal) => find_ok_text_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                "bad",
+            ),
             (_, Book::TotalUnder) => find_ok_total(
                 r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
                 true,
@@ -1906,6 +1919,29 @@ fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
     assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
+}
+
+/// A terminal page whose count can't be read leaves the own book without its completeness: the
+/// contacts it named stand, but nothing is taken for gone on a count nobody can check (#1270
+/// review).
+#[test]
+fn an_unreadable_total_on_the_terminal_page_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let bad = PagedContacts { book: Book::BadTotal };
+    let mut run = directory_run(&client, &bad);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "an unreadable count is no evidence of deletions: {ids:?}");
 }
 
 /// The own-book reader refuses a terminal page whose count falls below the distinct contacts the

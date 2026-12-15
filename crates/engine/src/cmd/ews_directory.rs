@@ -271,6 +271,8 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // its calendar, its events and its address book are passed over, and what `close` removed of
     // them stays removed. The account's own parts, and the folders still shown, are applied.)
     let opened: Vec<String> = a.opened_public.iter().map(|o| o.id.clone()).collect();
+    let book_picks: Vec<String> =
+        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.clone()).collect();
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;
     let stale_public = |id: &str| !opened.iter().any(|o| o == id);
     let closed_public: Vec<String> = result
@@ -377,8 +379,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
-        // (A public book closed meanwhile is passed over, like its calendar.)
-        if download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && stale_public(&f.id)) {
+        // (A public book closed meanwhile is passed over, like its calendar. The pick has to be
+        // one of an address book: the same folder id picked as a calendar after a refreshed
+        // listing changed its kind is no word that its books are wanted, and a late result
+        // would make the folder and its contacts again (#1270 review).)
+        if download.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && !book_picks.contains(&f.id)) {
             continue;
         }
         contacts = contacts.saturating_add(download.contacts.len());

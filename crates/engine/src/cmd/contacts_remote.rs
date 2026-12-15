@@ -252,6 +252,12 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         .filter(|f| !mailbox.contact_folders.iter().any(|g| g.account == f.account && g.owner == f.owner && g.remote == f.remote))
         .map(|f| (f.account, f.remote.clone()))
         .collect();
+    // (The public books this snapshot holds: whichever of them isn't here once the folders of
+    // `now` are in place and the restorable ones are back is a book that waits for room, and its
+    // contacts wait with it — a later step that touched one must not bring it back onto a
+    // folder that isn't there (#1270 review).)
+    let snapshot_books: HashSet<Id> =
+        mailbox.contact_folders.iter().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.id != 0).map(|f| f.id).collect();
     mailbox.contact_folders.clone_from(&now.contact_folders);
     // (Cap: an account never holds more than [`mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS`]
     // folders, not even for one swap — a Send/Receive after the close may have filled the last
@@ -271,8 +277,14 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
         restored.push((book.account, book.remote.clone()));
         mailbox.contact_folders.push(book);
     }
-    if !roomless.is_empty() {
-        let homeless: Vec<Id> = mailbox.contacts.iter().filter(|(_, c)| roomless.contains(&c.folder)).map(|(id, _)| *id).collect();
+    {
+        let here: HashSet<Id> = mailbox.contact_folders.iter().map(|f| f.id).collect();
+        let homeless: Vec<Id> = mailbox
+            .contacts
+            .iter()
+            .filter(|(_, c)| roomless.contains(&c.folder) || (snapshot_books.contains(&c.folder) && !here.contains(&c.folder)))
+            .map(|(id, _)| *id)
+            .collect();
         for id in homeless {
             let _ = mailbox.remove_contact(id);
         }

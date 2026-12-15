@@ -1165,6 +1165,56 @@ fn a_retry_that_confirms_an_unheld_series_gone_still_records_it() {
     assert!(!out.events[0].complete, "and the retry's incompleteness stands too");
 }
 
+/// The retry's preliminary read finds the series a master; the view then finds it is a single
+/// outside the stretch — the series is retired, a kind change — and an unrelated item fails, so
+/// the retry can't replace the first download. Its own later word stands: the retirement is kept
+/// even though the series was answered once as a master (#1270 review).
+#[test]
+fn a_rejected_retry_keeps_its_own_later_retirement_of_a_series() {
+    use mailcraft_model::remote::{RemoteEvent, RemoteEventKind};
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (In the view's read the same id is a single far outside the stretch asked for.)
+    let single_far = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k2"/><t:Subject>s</t:Subject><t:Start>2040-01-01T09:00:00Z</t:Start><t:End>2040-01-01T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#;
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[
+        view(""),
+        whole(&[Some(master.to_owned())]),
+        view(&format!("{}{}", named("s"), named("z"))),
+        whole(&[Some(single_far.to_owned()), None]),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        ..Default::default()
+    };
+    let held = |id: &str, kind: RemoteEventKind| RemoteEvent { id: id.to_owned(), kind, ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload {
+        events: vec![held("a", RemoteEventKind::Single), held("s", RemoteEventKind::SeriesMaster)],
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(0, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert!(
+        out.events[0].gone.iter().any(|said| said == "s"),
+        "the retirement the retry made stands in the first download: {:?}",
+        out.events[0].gone
+    );
+    assert!(out.events[0].events.iter().all(|e| e.id != "s"), "and the cached series master is gone from it");
+}
+
 /// The retry confirms a series gone but can't replace the first read: the occurrences the first
 /// read linked to that series go with the master, and every copy that leaves hands its place
 /// back. Left linked, the merge would recover the series from an occurrence and skip the removal
@@ -1255,6 +1305,12 @@ fn a_removal_does_not_outlive_a_newer_lookup_that_found_the_series() {
         "the newer lookup found the series, copy or no copy: the earlier removal doesn't stand: {:?}",
         out.events[0].gone
     );
+    // (And the first read's download stands as it was: the retry updated the removal evidence, it
+    // didn't replace the held events — a retry that cleared the removal by replacing the
+    // download would drop `a` as well.)
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the held event stands: {ids:?}");
+    assert!(!out.events[0].complete, "and the download is still not whole");
 }
 
 /// A batch asked for two by-name series answered out of order: the "not found" stands at the

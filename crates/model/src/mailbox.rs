@@ -4840,7 +4840,7 @@ impl Mailbox {
     /// contacts and events a run brought. They are read-only mirrors of the server: kept on,
     /// they would sit as local copies of what only the server owns, in a book nobody can close
     /// (#1270 review). Picking the folder again reads it all back.
-    fn repair_public_caches(&mut self, account_renamed: &HashMap<Id, Id>) -> Vec<String> {
+    fn repair_public_caches(&mut self, account_renamed: &HashMap<Id, Id>, left_at_old: &HashSet<(Id, Id, String)>) -> Vec<String> {
         use crate::contact_sync::FolderOwner;
         let mut fixed = Vec::new();
         // (The repair runs after the account renumbering: a mirror's cached events name the
@@ -4950,12 +4950,24 @@ impl Mailbox {
                 // each other and still name a calendar that was some other account's mirror, and
                 // that account's change waits for its own account (#1270 review).)
                 let lives_in = |cal: Id, repaired: Id| removed_accts.get(&cal).is_some_and(|s| s.contains(&repaired));
-                let stands_for = |cal: Id, owner: Id| lives_in(cal, owner_now(owner));
+                // (Only a change the account renumber left at the abandoned number is read through
+                // the rename: every other one was renamed with its account and names it as it
+                // stands now — translating that again would send a deletion of one account to the
+                // mirrors of the account that took its old number (#1270 review).)
+                let at_old = left_at_old.contains(&(change.event, change.account, change.remote.clone()));
+                let current = |account: Id| if at_old { owner_now(account) } else { account };
+                let stands_for = |cal: Id, owner: Id| lives_in(cal, current(owner));
                 // (A live event names its account as the repair just renumbered it: read it as
                 // it stands — translating it again would send two accounts that swapped numbers
-                // to each other's mirrors and strand the change (#1270 review).)
-                let shown =
-                    self.events.get(&change.event).is_some_and(|e| in_mirror(e, owner_now(change.account)) && lives_in(e.calendar, e.origin.account));
+                // to each other's mirrors and strand the change (#1270 review). It is evidence
+                // only for a change that names it: an event keyed anew by the repair may stand
+                // under the id of an absent one a deletion still waits for, and its server name
+                // tells the two apart.)
+                let shown = self.events.get(&change.event).is_some_and(|e| {
+                    (change.remote.is_empty() || e.origin.id == change.remote)
+                        && in_mirror(e, current(change.account))
+                        && lives_in(e.calendar, e.origin.account)
+                });
                 let saved = change.base.as_deref().is_some_and(|b| {
                     // (A saved copy that names no owner is told whose it is by the queue itself:
                     // a response of the mirror's own, left without the account in its base, must
@@ -6931,6 +6943,15 @@ impl Mailbox {
         // Only an unambiguous one counts: exactly one calendar of that account stood under 0
         // and the repair kept it (#1365 review).)
         let mut zero_remap: HashMap<Id, Id> = HashMap::new();
+        // (A damaged number two calendars share: each gets a number of its own, and its events
+        // follow by the number and the account they name — where that pair names one calendar.
+        // Events whose pair names none or several stay on the old number, the recovery path that
+        // always was (#1270 review).)
+        let mut renamed_pair: HashMap<(Id, Id), Id> = HashMap::new();
+        let mut pair_count: HashMap<(Id, Id), usize> = HashMap::new();
+        for c in &self.calendars {
+            *pair_count.entry((c.id, c.origin.account)).or_default() += 1;
+        }
         for c in &mut self.calendars {
             if c.id == 0 || !sane(&c.id) {
                 let old = c.id;
@@ -6944,18 +6965,24 @@ impl Mailbox {
                 self.next_id = self.next_id.saturating_add(1);
                 if old != 0 && bad_of.get(&old).is_none_or(|n| *n <= 1) {
                     renamed.insert(old, c.id);
+                } else if old != 0 && pair_count.get(&(old, c.origin.account)) == Some(&1) {
+                    renamed_pair.insert((old, c.origin.account), c.id);
                 }
                 if old == 0
                     && c.group == crate::PUBLIC_GROUP
                     && c.origin.account != 0
                     && keeps.get(&c.origin.account) == Some(&true)
+                    // (The owner is one the repair can tell: under a number two accounts share
+                    // neither is the mirror's owner, and its events stay for the recovery
+                    // (#1270 review).)
+                    && (sane(&c.origin.account) || account_count.get(&c.origin.account) == Some(&1))
                     && zero_owners.get(&c.origin.account).is_some_and(|(all, stale)| *all == 1 && *stale == 0)
                 {
                     zero_remap.insert(c.origin.account, c.id);
                 }
             }
         }
-        if !zero_remap.is_empty() || !renamed.is_empty() {
+        if !zero_remap.is_empty() || !renamed.is_empty() || !renamed_pair.is_empty() {
             // (One lookup per reference, at the number the file saved it under: a sequential
             // rewrite moves a reference twice when a mirror's fresh number is an ordinary
             // calendar's old one — the appointment would follow the ordinary calendar instead
@@ -6965,7 +6992,11 @@ impl Mailbox {
             // once the mirror moved up, and land in the mailbox's default calendar as orphans
             // (#1365 review).)
             let moved = |calendar: Id, account: Id| -> Option<Id> {
-                if calendar == 0 { if account == 0 { None } else { zero_remap.get(&account).copied() } } else { renamed.get(&calendar).copied() }
+                if calendar == 0 {
+                    if account == 0 { None } else { zero_remap.get(&account).copied() }
+                } else {
+                    renamed.get(&calendar).copied().or_else(|| renamed_pair.get(&(calendar, account)).copied())
+                }
             };
             for e in self.events.values_mut() {
                 if let Some(new) = moved(e.calendar, e.origin.account) {
@@ -7012,6 +7043,10 @@ impl Mailbox {
         // their account by the id it had in the file — without them, the public-cache repair
         // would look for stale mirrors under an id nobody has any more (#1270 review).)
         let mut account_renamed: HashMap<Id, Id> = HashMap::new();
+        // (The queued changes the account renumber left at the abandoned number — a mirror's own:
+        // they name the server, and the number they carry says whose mirror they were. Told by
+        // the event, the account and the server's name for the event.)
+        let mut left_at_old: HashSet<(Id, Id, String)> = HashSet::new();
         // (Numbers a calendar still names as its account while no account of the file holds
         // them: a renumbered account must not take one, or that calendar would become a mirror
         // of the account it never came from — and a stale mirror's purge would take its events
@@ -7150,6 +7185,7 @@ impl Mailbox {
                     (None, None) => continue,
                 };
                 if public_cals.contains(&mirror) {
+                    left_at_old.insert((c.event, c.account, c.remote.clone()));
                     continue;
                 }
                 if let Some(new) = account_renamed.get(&c.account).copied() {
@@ -7607,7 +7643,7 @@ impl Mailbox {
         // (After the picks are clamped with their accounts above, and before the orphaning below:
         // a stale public calendar's events leave with it, they are not first moved to a calendar
         // of the mailbox's own and left there (#1270 review).)
-        fixed.extend(self.repair_public_caches(&account_renamed));
+        fixed.extend(self.repair_public_caches(&account_renamed, &left_at_old));
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one

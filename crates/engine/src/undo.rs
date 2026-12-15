@@ -678,6 +678,18 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             // id — only the mirror's row goes (#1270 review).)
             out.calendars
                 .retain(|c| !(c.id == id && c.origin.account == account && c.origin.id == origin && c.group == mailcraft_model::PUBLIC_GROUP));
+            // (The mirror's cached appointments go with it where the account they name can be told
+            // from the sharer's: events naming the mirror's account leave once no surviving row of
+            // that account holds the number — the rule a direct close follows — while the
+            // sharer's own and any whose owner can't be told stay (#1270 review).)
+            if !out.calendars.iter().any(|c| c.id == id && c.origin.account == account) {
+                let leaving: Vec<Id> = out.events.values().filter(|e| e.calendar == id && e.origin.account == account).map(|e| e.id).collect();
+                let gone: HashSet<Id> = leaving.iter().copied().collect();
+                for event in leaving {
+                    let _ = out.remove_event(event);
+                }
+                out.event_changes.retain(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&c.event));
+            }
         }
     }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo

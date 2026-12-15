@@ -3076,7 +3076,10 @@ fn check_sent(
                 let told = match check.base.as_deref() {
                     Some(base) if base.recurrence.is_some() => complete && base.calendar == calendar,
                     Some(base) => covers(base),
-                    None => complete,
+                    // (A base-less check is settled by a whole read of the calendar it names — which
+                    // the check doesn't carry: a complete public folder's read that leaves the id
+                    // out says nothing of an ordinary calendar's event (#1270 review).)
+                    None => complete && download.group != mailcraft_model::PUBLIC_GROUP,
                 };
                 if told {
                     seen(merged, &check);
@@ -3895,12 +3898,22 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
         .map(|a| a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect())
         .unwrap_or_default();
+    // (The ordinary descriptors of the list itself count as the account's own too: a picked folder
+    // with no cached row yet has none to collide with, and `tidy` would keep whichever of two
+    // descriptors of one id came first — the stored calendar would then depend on the order the
+    // server listed them in (#1270 review).)
+    let incoming_own: HashSet<String> = download
+        .calendars
+        .iter()
+        .filter(|remote| mailcraft_model::clean_name(&remote.group).unwrap_or_default() != mailcraft_model::PUBLIC_GROUP)
+        .map(|remote| mailcraft_model::remote::key(&remote.id))
+        .collect();
     let raw_kept = download.calendars.len();
     download.calendars.retain(|remote| {
         let id = mailcraft_model::remote::key(&remote.id);
         !(exchange
             && mailcraft_model::clean_name(&remote.group).unwrap_or_default() == mailcraft_model::PUBLIC_GROUP
-            && (remote.main || own_ids.contains(id.as_str()) || !picks.contains(id.as_str())))
+            && (remote.main || own_ids.contains(id.as_str()) || incoming_own.contains(&id) || !picks.contains(id.as_str())))
     });
     // (A descriptor refused on its way in says nothing of the id it named either: the list keeps
     // its incompleteness from here, not only from the second refusal (#1270 review).)
