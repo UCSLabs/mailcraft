@@ -2080,6 +2080,9 @@ fn queued_writes_naming_a_number_only_stale_mirrors_shared_go_with_their_events(
     });
     mb.repair();
     assert!(mb.events.values().all(|e| e.calendar != ALSO_OUT_OF_RANGE), "the cached events under the shared damaged number went");
+    // (Gone, not filed away: an appointment that landed on the fallback calendar also leaves the
+    // damaged number, and the queue assertions below would pass on the saved copies alone.)
+    assert!(mb.event(90).is_none(), "the cached appointment was removed, not moved to another calendar");
     assert!(
         mb.event_changes.iter().all(|c| c.event != 90),
         "the queued write naming the shared number goes with them: {:?}",
