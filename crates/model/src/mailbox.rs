@@ -4914,7 +4914,10 @@ impl Mailbox {
                 // from the survivor's own and stays — the same rule the events below follow.
                 // Both sides are brought into the queue entry's namespace first: the live
                 // appointment carries the number this repair gave its account, while the saved
-                // copy kept the number the file saved (#1365 review).)
+                // copy kept the number the file saved. A mirror's own queued change was left at
+                // the number it was saved under — the account renumber skips a change that
+                // resolves to a mirror — so mapping the saved copy is exactly what recognises it
+                // (#1270, #1365 review).)
                 let owner = owner_now(change.account);
                 let in_mirror =
                     |e: &crate::calendar::Event, account: Id| removed.contains(&e.calendar) && !surviving.contains(&e.calendar) && account == owner;
@@ -6877,55 +6880,32 @@ impl Mailbox {
                 }
             }
         }
-        if !zero_remap.is_empty() {
-            // (The mirror's cached events shared 0 with the mailbox's own appointments; the
-            // account they name is the mark only cached events carry. Without this they would
-            // sit on 0, find no calendar there once the mirror moved up, and land in the
-            // mailbox's default calendar as orphans (#1365 review).)
+        if !zero_remap.is_empty() || !renamed.is_empty() {
+            // (One lookup per reference, at the number the file saved it under: a sequential
+            // rewrite moves a reference twice when a mirror's fresh number is an ordinary
+            // calendar's old one — the appointment would follow the ordinary calendar instead
+            // of the mirror it belongs to (#1270 review). The mirror's cached events shared 0
+            // with the mailbox's own appointments; the account they name is the mark only
+            // cached events carry, and without this they would sit on 0, find no calendar there
+            // once the mirror moved up, and land in the mailbox's default calendar as orphans
+            // (#1365 review).)
+            let moved = |calendar: Id, account: Id| -> Option<Id> {
+                if calendar == 0 { if account == 0 { None } else { zero_remap.get(&account).copied() } } else { renamed.get(&calendar).copied() }
+            };
             for e in self.events.values_mut() {
-                if e.calendar == 0
-                    && e.origin.account != 0
-                    && let Some(new) = zero_remap.get(&e.origin.account).copied()
-                {
+                if let Some(new) = moved(e.calendar, e.origin.account) {
                     Arc::make_mut(e).calendar = new;
                 }
             }
             // (The saved copy a queued change keeps names its calendar by the number the file
-            // saved too: one left on 0 finds no calendar at the rights check and lets the change
-            // through unchecked. Same account's mark as the events above (#1270 review).)
+            // saved too: the rights check at upload reads the saved copy, and one still naming a
+            // stale number finds no calendar and lets the change through unchecked. Same
+            // account's mark as the events above (#1270, #1365 review).)
             for c in &mut self.event_changes {
                 if let Some(base) = c.base.as_mut()
-                    && base.calendar == 0
-                    && base.origin.account != 0
-                    && let Some(new) = zero_remap.get(&base.origin.account).copied()
+                    && let Some(new) = moved(base.calendar, base.origin.account)
                 {
                     base.calendar = new;
-                }
-            }
-            for check in &mut self.event_checks {
-                if let Some(base) = check.base.as_mut()
-                    && base.calendar == 0
-                    && base.origin.account != 0
-                    && let Some(new) = zero_remap.get(&base.origin.account).copied()
-                {
-                    base.calendar = new;
-                }
-            }
-        }
-        if !renamed.is_empty() {
-            for e in self.events.values_mut() {
-                if let Some(new) = renamed.get(&e.calendar) {
-                    Arc::make_mut(e).calendar = *new;
-                }
-            }
-            // (The copy a queued change keeps names its calendar by the number the file saved
-            // too: the rights check at upload reads the saved copy, and one still naming the old
-            // number finds no calendar and lets the change through unchecked (#1365 review).)
-            for c in &mut self.event_changes {
-                if let Some(base) = c.base.as_mut()
-                    && let Some(new) = renamed.get(&base.calendar)
-                {
-                    base.calendar = *new;
                 }
             }
             // (A confirmation of a deletion keeps the calendar's number in its saved copy too:
@@ -6933,9 +6913,9 @@ impl Mailbox {
             //  (#1365 review).)
             for check in &mut self.event_checks {
                 if let Some(base) = check.base.as_mut()
-                    && let Some(new) = renamed.get(&base.calendar)
+                    && let Some(new) = moved(base.calendar, base.origin.account)
                 {
-                    base.calendar = *new;
+                    base.calendar = new;
                 }
             }
         }

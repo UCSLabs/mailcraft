@@ -204,14 +204,25 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     // go by that identity, never by the local id alone: the repair can leave a mirror and an own
     // calendar sharing one local id, and forgetting the pick by id would empty the own calendar
     // with its appointments too. Events naming the shared number leave only where no surviving
-    // row claims it (#1365 review).)
+    // row claims it — and where a survivor claims it for another account, the closed account's
+    // own events still leave: the survivor can't be theirs, and keeping them would strand them
+    // on a calendar that no longer reads as their mirror (#1270, #1365 review).)
     let is_mirror = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
     let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| is_mirror(c)).map(|c| c.id).collect();
     let mut events = 0usize;
     if !mirrors.is_empty() {
         let surviving: std::collections::HashSet<Id> = mb.calendars.iter().filter(|c| !is_mirror(c)).map(|c| c.id).collect();
-        let doomed: Vec<Id> =
-            mb.events.values().filter(|e| mirrors.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+        let claimed_same: std::collections::HashSet<Id> =
+            mb.calendars.iter().filter(|c| !is_mirror(c) && c.origin.account == account).map(|c| c.id).collect();
+        let doomed: Vec<Id> = mb
+            .events
+            .values()
+            .filter(|e| {
+                mirrors.contains(&e.calendar)
+                    && (!surviving.contains(&e.calendar) || (!claimed_same.contains(&e.calendar) && e.origin.account == account))
+            })
+            .map(|e| e.id)
+            .collect();
         for event in &doomed {
             let _ = mb.remove_event(*event);
         }
