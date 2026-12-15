@@ -165,6 +165,9 @@ pub struct HttpRequest {
     /// request that makes or sends something: if its answer is lost after it went out, it may
     /// have happened, and it is never sent again.
     repeatable: bool,
+    /// A request the run treats as nothing when it isn't answered (the routing lookups): a
+    /// sign-in problem seen on it says nothing about the run's own sign-in (#1270 review).
+    optional: bool,
 }
 
 impl HttpRequest {
@@ -179,7 +182,7 @@ impl HttpRequest {
             .take(MAX_FIELDS)
             .map(|(name, value)| ((*name).to_owned(), value.chars().filter(|c| !c.is_control()).collect()))
             .collect();
-        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, repeatable: true })
+        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, repeatable: true, optional: false })
     }
 
     /// A `POST` of the SOAP document `body` to `url`, with `authorization` in its `Authorization`
@@ -223,6 +226,20 @@ impl HttpRequest {
     /// Whether the program may send the request again after a failure of the connection.
     pub fn is_repeatable(&self) -> bool {
         self.repeatable
+    }
+
+    /// Marks a request the run treats as nothing when it isn't answered: a transport that
+    /// remembers sign-in troubles keeps one seen on this request out of the run's own sign-in
+    /// result (#1270 review).
+    #[must_use]
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
+
+    /// Whether a sign-in problem seen on this request belongs to the run.
+    pub fn is_optional(&self) -> bool {
+        self.optional
     }
 
     /// The method.

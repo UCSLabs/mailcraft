@@ -1689,6 +1689,10 @@ enum Book {
     /// The pages line up, but the last one counts the listing fuller than the walk reached:
     /// entries it never put in front of the walk may still stand in the book.
     LyingTotal,
+    /// The second page leads with the entry the step back asked for, but lists a contact from
+    /// further back again inside itself: the listing moved between the requests and somebody
+    /// moved up.
+    RepeatInside,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1735,6 +1739,9 @@ impl crate::http::HttpExchange for PagedContacts {
             (_, Book::IdlessLead) => page(&["g", "c-3", "c-4"], true),
             // (c-2 is gone from the server's list: whoever took its place is never seen.)
             (_, Book::OneEntry) => page(&["c-3", "c-4"], true),
+            // (The seam lines up at the head; inside the page, c-2 stands twice — the listing
+            // moved and whoever took its place was stepped over.)
+            (_, Book::RepeatInside) => page(&["c-3", "c-2", "c-4"], true),
             // (The pages hold still, but the terminal one counts five entries where the walk
             // ended with four: an entry no page brought may still stand in the book.)
             (_, Book::LyingTotal) => find_ok_total(
@@ -2077,4 +2084,28 @@ fn a_run_without_public_books_keeps_no_listings_for_a_continuation_it_cannot_mak
     );
     let without = listings(false);
     assert!(without.is_empty(), "with no public books the listing would only be held to nothing: {without:?}");
+}
+
+/// The step back overlaps one entry, so only the page's first row may repeat it: a repeat
+/// further inside the page says the listing moved between the requests — the head seam lines up,
+/// and only the row-by-row look hears that somebody moved up and was stepped over (#1270,
+/// #1365 reviews).
+#[test]
+fn a_repeat_inside_the_page_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let shifted = PagedContacts { book: Book::RepeatInside };
+    let mut run = directory_run(&client, &shifted);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert!(!whole, "a contact listed twice inside the pages says the listing moved: {ids:?}");
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the contacts the walk brought still stand");
 }

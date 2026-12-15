@@ -81,3 +81,17 @@ fn a_replica_answer_only_routes_the_folder_it_names() {
     let other_case = Reply::parse(envelope(message("PF-A") + &message("pf-b")).as_bytes()).unwrap();
     assert_eq!(read_replicas(&other_case, &asked).unwrap(), [None, guid], "an id differing only in case is not the id that was asked");
 }
+
+/// Exchange allows `!` (and the rest of what an SMTP address may hold) in a public folder mailbox
+/// alias: such an address is a route the server supplied, not noise to drop — both the folder
+/// tree's route and a content mailbox's address come through this check (#1270 review).
+#[test]
+fn an_smtp_alias_with_an_exclamation_still_routes() {
+    assert_eq!(header_value("pf!west@example.org").as_deref(), Some("pf!west@example.org"));
+    let answer = |settings: &str| format!("<a><UserSettings>{settings}</UserSettings></a>");
+    let one = |name: &str, value: &str| format!("<UserSetting><Name>{name}</Name><Value>{value}</Value></UserSetting>");
+    let both = one("PublicFolderInformation", "pf!west@example.org") + &one("InternalRpcClientServer", "box!west@example.org");
+    assert!(hierarchy_of(answer(&both).as_bytes()).is_some(), "the folder tree keeps the route the server gave");
+    let content = "<a:AutodiscoverResponse><Response><User><AutoDiscoverSMTPAddress>pf!west@example.org</AutoDiscoverSMTPAddress></User></Response></a:AutodiscoverResponse>";
+    assert_eq!(content_address(content.as_bytes()).as_deref(), Some("pf!west@example.org"), "a content mailbox keeps its address");
+}

@@ -212,7 +212,7 @@ fn a_read_the_merge_refused_is_not_taken_for_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.failures.contains_key(&(account, Vec::new())));
 }
 
 /// What a read of the server the account was set to before brings is nobody's: not even a
@@ -257,7 +257,7 @@ fn a_dropped_answer_counts_as_a_failed_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.failures.contains_key(&(account, Vec::new())));
 }
 
 /// A mailbox whose servers the owner hasn't confirmed reads nothing (#2418).
@@ -278,7 +278,7 @@ fn another_mailbox_forgets_the_reads() {
     let (mut a, account, asked) = app(found);
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    a.ews_calendar_failed(account, 1.0);
+    a.ews_calendar_failed(account, Vec::new(), 1.0);
     a.clear_jobs_on_replace();
     assert!(a.ews_calendar.read.is_empty() && a.ews_calendar.failures.is_empty());
     assert!(a.ews_calendar_tick_at(MINUTE), "read again, not taken as read lately");
@@ -342,7 +342,7 @@ fn a_part_of_the_days_on_screen_is_not_taken_for_read() {
     });
     assert!(a.ews_calendar_tick_at(0.0));
     a.poll_ews_calendar(1.0);
-    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.failures.contains_key(&account));
+    assert!(a.ews_calendar.partial.contains_key(&account) && !a.ews_calendar.failures.contains_key(&(account, Vec::new())));
     assert!(!a.ews_calendar_tick_at(2.0), "the same days wait a moment");
     // Other days don't wait for it.
     for _ in 0..8 {
@@ -455,4 +455,30 @@ fn a_closed_public_calendar_takes_its_retry_wait_with_it() {
     // And the own-only read counts from one again: a minute, not the grown wait of the closed
     // selection carried over (#1365 review).
     assert!(a.ews_calendar_tick_at(t + 1.0 + 61_000.0), "the own-only read waits a minute, not the old count");
+}
+
+/// A failed read waits by the selection it was made for: the error is about the calendars that
+/// were picked for the read, so closing the one that couldn't be read leaves the rest to start
+/// at once, while a selection that keeps failing keeps growing its backoff as before (#1270
+/// review).
+#[test]
+fn a_failing_public_calendar_takes_its_failure_wait_with_it() {
+    let (mut a, account, _) = app(|request| {
+        let mut result = found(request);
+        result.errors = vec!["Couldn't read Team / Holidays".into()];
+        result
+    });
+    a.session.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.poll_ews_calendar(1.0);
+    assert!(!a.ews_calendar_tick_at(30_000.0), "the failing selection waits its moment");
+    // The owner closes the calendar that couldn't be read.
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    assert!(a.ews_calendar_tick_at(2.0), "a read without the closed calendar starts at once");
+    a.poll_ews_calendar(3.0);
+    assert!(!a.ews_calendar_tick_at(4.0), "and the selection that failed again keeps its own wait");
 }

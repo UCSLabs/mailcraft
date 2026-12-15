@@ -269,9 +269,25 @@ impl GetCalendarItems {
         Element::new("m:GetItem").child(shape).child(ids)
     }
 
+    /// Whether the answer's successes name items other than the ones asked at their places: a
+    /// server that answers out of order pairs every message with the wrong id, and then neither
+    /// a success naming another item nor a "not found" is the word of the item standing at its
+    /// place. Such an answer is worth nothing per item; the read asks the items one at a time,
+    /// where the pairing can't be mixed up (#1270 review).
+    pub fn misaligned(&self, reply: &Reply) -> bool {
+        match reply.messages("GetItem") {
+            Ok(messages) => misordered(&messages, &self.ids),
+            Err(_) => false,
+        }
+    }
+
     /// Each item asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<Got>, Error> {
         let messages = reply.messages("GetItem")?;
+        // (Out of order, no row of the answer is any one item's word — least of all a "not
+        // found", which could take a living item away on another id's account. Those rows fail;
+        // only a one-item answer, which can't be mispaired, settles them (#1270 review).)
+        let ordered = !misordered(&messages, &self.ids);
         let mut out: Vec<Got> = messages
             .iter()
             .zip(self.ids.iter())
@@ -285,7 +301,7 @@ impl GetCalendarItems {
                     // whole (#1365 review).)
                     .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => Got::Gone,
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered => Got::Gone,
                 Err(_) => Got::Failed,
             })
             .collect();
@@ -293,6 +309,21 @@ impl GetCalendarItems {
         out.resize(self.ids.len(), Got::Failed);
         Ok(out)
     }
+}
+
+/// Whether a `GetItem` answer stands out of order: any success naming an item other than the
+/// one asked at its place. A success that can't be read names nothing and says nothing of the
+/// order; an error carries no id to misplace.
+fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
+    messages.iter().enumerate().any(|(place, message)| {
+        message
+            .ok()
+            .ok()
+            .and_then(|node| node.child_in(MESSAGES, "Items"))
+            .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
+            .and_then(read_calendar)
+            .is_some_and(|event| ids.get(place).is_some_and(|asked| *asked != event.id))
+    })
 }
 
 /// A page of a contacts folder: the ids the list gave, the contacts themselves coming with

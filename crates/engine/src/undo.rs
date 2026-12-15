@@ -656,14 +656,25 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         let victim = out
             .calendars
             .iter()
-            .find(|c| {
+            .filter(|c| {
                 c.group == mailcraft_model::PUBLIC_GROUP
                     && out.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
             })
-            .map(|c| (c.id, c.name.clone()));
-        let Some((id, name)) = victim else { break };
+            // (One whose number no other row shares gives up its place first: sweeping by the
+            // number alone would take a sharing ordinary calendar and its queued edits with the
+            // mirror (#1270, #1365 reviews).)
+            .min_by_key(|c| usize::from(out.calendars.iter().filter(|o| o.id == c.id).count() > 1))
+            .map(|c| (c.id, c.origin.account, c.origin.id.clone(), c.name.clone()));
+        let Some((id, account, origin, name)) = victim else { break };
         waiting.push(name);
-        crate::cmd::remote::forget_calendars(&mut out, &[id]);
+        let exclusive = out.calendars.iter().filter(|c| c.id == id).count() == 1;
+        if exclusive {
+            crate::cmd::remote::forget_calendars(&mut out, &[id]);
+        } else {
+            // (A shared number leaves the chosen row and nothing else: events naming it may be
+            // the sharer's, and an ambiguous owner is no licence to delete (#1270 review).)
+            out.calendars.retain(|c| !(c.id == id && c.origin.account == account && c.origin.id == origin));
+        }
     }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).

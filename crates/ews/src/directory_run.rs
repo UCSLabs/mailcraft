@@ -903,12 +903,16 @@ impl<E: HttpExchange> Run<'_, E> {
                         // away with the rejected retry, and the shared room still carries the
                         // cut read's charges (#1270 review).)
                         for said in &download.gone {
+                            // (The refund is only for a copy actually taken out; the confirmation
+                            // stands either way — a series the by-name probe found gone is gone
+                            // whether or not the first pass kept a copy of it here, and the
+                            // engine removes it by the `gone` entry alone (#1270 review).)
                             if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
                                 old.events.retain(|held| held.id != *said);
                                 room.give_back(std::slice::from_ref(&held));
-                                if !old.gone.iter().any(|kept| kept == said) {
-                                    old.gone.push(said.clone());
-                                }
+                            }
+                            if !old.gone.iter().any(|kept| kept == said) {
+                                old.gone.push(said.clone());
                             }
                         }
                         continue;
@@ -1017,12 +1021,21 @@ impl<E: HttpExchange> Run<'_, E> {
             // contact, and only the raw ids tell a steady listing from a shifted one.)
             capped |= blind;
             capped |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
+            // (The id the page before ended with, kept for the row-by-row check below — `back_to`
+            // goes on to carry this page's end for the next seam.)
+            let seam = back_to.take();
             back_to = page.last_listed.clone();
-            for contact in page.ids {
-                // (An id the walk already holds - the seam repeat the step back asked for, or
-                // one a shift brought back from further behind: the newer version's key stands,
-                // and the id counts toward the cap once.)
+            for (row, contact) in page.ids.into_iter().enumerate() {
+                // (An id the walk already holds: the only repeat that isn't a shift is the entry
+                // the step back asked for again — the page's first, under the very id the page
+                // before ended with. A repeat further inside the page says the listing moved
+                // between the requests and somebody moved up, exactly the one the plain step
+                // ahead steps over — the public reader's rule; the newer version's key stands,
+                // and the id counts toward the cap once (#1270, #1365 reviews).)
                 if let Some(&place) = at.get(&contact.0) {
+                    if !(row == 0 && seam.as_deref() == Some(contact.0.as_str())) {
+                        capped = true;
+                    }
                     if let Some(prior) = ids.get_mut(place) {
                         prior.1.clone_from(&contact.1);
                     }
@@ -1543,6 +1556,12 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The id's own answer, as the series read's kind changes are: the tail below keeps it
         // only where no copy or answer of this read stands for it.)
         download.gone.extend(turned_kind.iter().cloned());
+        // (Masters this read has just said are gone — a kind change, or the listing's own by-name
+        // deletions. An occurrence may not stay linked to one of those: the download says the
+        // series is no more, and a day pointing at its id would ask the engine to keep an event
+        // of a series it was told to remove. Such an occurrence stands as an event of its own,
+        // like one whose master was never read (#1270 review).)
+        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).collect();
         // (Charged by the room is every event of this list: the items read now, and the reused
         // ones, which kept their charge — the give back above let go of the copies not taken
         // over, and a reused event was taken out of that set before it.)
@@ -1551,7 +1570,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut cut = events.len();
         for (at, event) in events.iter_mut().enumerate() {
             if matches!(event.kind, RemoteEventKind::Occurrence | RemoteEventKind::Exception) {
-                if let Some(master) = by_uid.get(&event.uid) {
+                if let Some(master) = by_uid.get(&event.uid).filter(|master| !retired.contains(master.as_str())) {
                     // (The series id it is given is kept too: spent from the run's room. When it
                     // doesn't fit, neither this nor the rest is kept, and the read is not whole.)
                     if !room.spend_bytes(master.len().saturating_sub(event.series.len())) {
@@ -1694,8 +1713,45 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
-                Ok(items) => whole &= took(get.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted),
+            // (Whether this batch's answer names its items out of place — see
+            // [`directory::GetCalendarItems::misaligned`].)
+            let mis = std::cell::Cell::new(false);
+            match self
+                .ask(&get.element(), &|reply| {
+                    mis.set(get.misaligned(reply));
+                    get.answer(reply)
+                })
+                .await
+            {
+                Ok(mut items) => {
+                    // (An out-of-order answer settles nothing per item — not even a "not
+                    // found", which could name a living item's neighbour. The rows the read
+                    // depends on most, the ones asked about by name, are read again one at a
+                    // time, where an answer can't be mispaired; the rest stay unread and keep
+                    // the read from claiming to be whole (#1270 review).)
+                    if mis.get() {
+                        log::info!("ews calendar: a batch answered out of order; its by-name items read one at a time");
+                        for (id, item) in get.ids().iter().zip(items.iter_mut()) {
+                            if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
+                                continue;
+                            }
+                            // (Past what is asked so in a run: the row stays unread.)
+                            let Some(left) = self.one_at_a_time.checked_sub(1) else { break };
+                            self.one_at_a_time = left;
+                            let one = directory::GetCalendarItems::new(std::slice::from_ref(id));
+                            match self.ask(&one.element(), &|reply| one.answer(reply)).await {
+                                Ok(single) => {
+                                    if let Some(got) = single.into_iter().next() {
+                                        *item = got;
+                                    }
+                                }
+                                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                                Err(_) => {}
+                            }
+                        }
+                    }
+                    whole &= took(get.ids(), items, &mut out, &mut gone, answered, changed_kind, room, by_name, expected, wanted)
+                }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader
                 // won't take): read again an item at a time, so only what can't be read fails.

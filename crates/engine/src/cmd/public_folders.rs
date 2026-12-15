@@ -219,9 +219,22 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         mb.calendars.retain(|c| !is_mirror(c));
         // (The waiting changes go with their events, deletions excepted — as the plain forgetting
         // does: a deletion is of an event that went before, and a change naming an appointment of
-        // the surviving row can't be told from its own and stays.)
+        // the surviving row can't be told from its own and stays. One exception is told apart by
+        // the account: a deletion whose saved copy names the closed mirror, when no surviving row
+        // of the change's own account could own it, is the mirror's — kept, it would go up under
+        // a number-sharer's editable rights once the mirror's read-only row is gone (#1365
+        // review).)
         let gone: std::collections::HashSet<Id> = doomed.iter().copied().collect();
-        mb.event_changes.retain(|change| change.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&change.event));
+        let survivors: std::collections::HashSet<(Id, Id)> = mb.calendars.iter().map(|c| (c.id, c.origin.account)).collect();
+        mb.event_changes.retain(|change| {
+            let mirror_own = change.kind == mailcraft_model::remote::EventChangeKind::Delete
+                && change.base.as_deref().is_some_and(|b| {
+                    mirrors.contains(&b.calendar)
+                        && (b.origin.account == 0 || b.origin.account == change.account)
+                        && !survivors.contains(&(b.calendar, change.account))
+                });
+            (change.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&change.event)) && !mirror_own
+        });
         events = doomed.len();
     }
     // (Every row of the book: a file can hold it twice under two local ids (#1270 review).)
@@ -233,12 +246,33 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         .collect();
     // (Membership is the folder: a contact the file left without an origin still sits in the book
     // and leaves with it, where the origin's account alone would strand it as an
-    // On-this-computer contact. Id 0 names no book — it is the local folder (#1270 review).)
-    let gone: Vec<Id> = mb.contacts.values().filter(|c| books.contains(&c.folder)).map(|c| c.id).collect();
+    // On-this-computer contact — unless another account's book shares the number, which makes the
+    // link ambiguous and the contact stays with that book. A contact naming another account is
+    // not this book's row: it stands and goes to its own account's contacts folder (#1270, #1365
+    // reviews). Id 0 names no book — it is the local folder.)
+    let other_books: std::collections::HashSet<Id> = mb.contact_folders.iter().filter(|f| f.account != account).map(|f| f.id).collect();
+    let foreign: Vec<(Id, Id)> = mb
+        .contacts
+        .values()
+        .filter(|c| books.contains(&c.folder) && c.origin.account != 0 && c.origin.account != account)
+        .map(|c| (c.id, c.origin.account))
+        .collect();
+    let gone: Vec<Id> = mb
+        .contacts
+        .values()
+        .filter(|c| books.contains(&c.folder) && (c.origin.account == account || (c.origin.account == 0 && !other_books.contains(&c.folder))))
+        .map(|c| c.id)
+        .collect();
     let mut contacts = 0usize;
     for contact in gone {
         if mb.remove_contact(contact).is_ok() {
             contacts = contacts.saturating_add(1);
+        }
+    }
+    for (id, owner) in foreign {
+        let Some(folder) = mb.ensure_main_contact_folder(owner) else { continue };
+        if let Ok(c) = mb.contact_mut(id) {
+            c.folder = folder;
         }
     }
     mb.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));
@@ -527,6 +561,37 @@ pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox, touched: &
 /// The names of the shown folders whose calendar `now` has but this couldn't bring back — no
 /// room in the table: the caller says they wait for a later read (#1270 review).
 pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> Vec<String> {
+    // (A picked folder `now` says the server lists as an ordinary calendar: the sync reconciled
+    // that flip outside any undo step — it took the pick and the mirror and made an ordinary row.
+    // Undoing an unrelated edit must not raise the mirror and its pick over that; a pick the step
+    // itself closed has no ordinary row against it and restores untouched (#1270 review). Only
+    // the calendar half goes: a book of the same folder id belongs to another question.)
+    let flipped: Vec<(Id, String)> = out
+        .accounts
+        .iter()
+        .flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.clone())))
+        .filter(|(account, folder)| {
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar
+                && now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP)
+        })
+        .map(|(account, folder)| (account, folder.id))
+        .collect();
+    for (account, id) in flipped {
+        if let Ok(owner) = out.account_mut(account) {
+            owner.opened_public.retain(|o| !(o.id == id && o.kind == mailcraft_model::PublicFolderKind::Calendar));
+        }
+        let is_flip = |c: &Calendar| c.origin.account == account && c.origin.id == id && c.group == mailcraft_model::PUBLIC_GROUP;
+        let doomed: Vec<Id> = out.calendars.iter().filter(|c| is_flip(c)).map(|c| c.id).collect();
+        let surviving: std::collections::HashSet<Id> = out.calendars.iter().filter(|c| !is_flip(c)).map(|c| c.id).collect();
+        let events: Vec<Id> =
+            out.events.values().filter(|e| doomed.contains(&e.calendar) && !surviving.contains(&e.calendar)).map(|e| e.id).collect();
+        let left: std::collections::HashSet<Id> = events.iter().copied().collect();
+        for event in events {
+            let _ = out.remove_event(event);
+        }
+        out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Delete || !left.contains(&c.event));
+        out.calendars.retain(|c| !is_flip(c));
+    }
     let adding: Vec<Calendar> = staying_calendars(out, now, touched).into_iter().cloned().collect();
     for calendar in adding {
         if settled_count(out, now) >= super::remote::MAX_CALENDARS {
@@ -535,7 +600,12 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // it touched: undo is exactly what brings those back, and forgetting them here would
             // eat what the event merge can't restore afterwards. Without a safe place to make,
             // the public calendar waits for a later run instead (#1270 review).)
-            let Some(gone) = out.calendars.iter().find(|c| place_free(out, now, touched, c)).map(|c| c.id) else { continue };
+            // (Only a calendar whose number no other row shares gives up its place: sweeping by
+            // the number alone would take the sharer's row and events with it, and the public
+            // calendar waits for a later run rather than trade one loss for another (#1270
+            // review).)
+            let exclusive = |c: &Calendar| out.calendars.iter().filter(|o| o.id == c.id).count() == 1;
+            let Some(gone) = out.calendars.iter().find(|c| place_free(out, now, touched, c) && exclusive(c)).map(|c| c.id) else { continue };
             super::remote::forget_calendars(out, &[gone]);
         }
         out.calendars.push(calendar);

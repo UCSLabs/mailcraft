@@ -142,6 +142,10 @@ struct PublicServer {
     /// 999: the contradiction is where the walk stands still, and sends the book no more
     /// rounds on its own account (#1270 review).
     contradiction_stops: bool,
+    /// Answer pf-ts1 with one terminal page naming three contacts while counting the book at
+    /// two: a count below the rows the walk reached contradicts the listing the same way a
+    /// fuller one does (#1270 review).
+    total_small: bool,
     /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
     /// the byte budget - the master that stepped aside must still come back if it fits.
     turned_big: bool,
@@ -230,6 +234,7 @@ impl PublicServer {
             huge_reconcile: false,
             total_lie: false,
             contradiction_stops: false,
+            total_small: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -1022,7 +1027,8 @@ impl HttpExchange for PublicServer {
             } else {
                 false
             };
-            let end = off.saturating_add(512).min(total);
+            let shown = if two && second { total - 1 } else { total };
+            let end = off.saturating_add(512).min(shown);
             let page: String = (off..end)
                 .map(|i| {
                     let n = if i < 5 { i } else { i + 1 };
@@ -1030,8 +1036,7 @@ impl HttpExchange for PublicServer {
                     format!("<t:Contact><t:ItemId Id=\"c-sp{}-{n}\" ChangeKey=\"AQ==\"/></t:Contact>", if two { 2 } else { 1 })
                 })
                 .collect();
-            let shown = if two && second { total - 1 } else { total };
-            Some(items_raw(&page, shown as u32, end >= total))
+            Some(items_raw(&page, shown as u32, end >= shown))
         } else if find_item && self.total_lie && body.contains("Id=\"pf-lt") {
             // (Two books fill the room to the last contact; pf-lt2's listings after the first
             // are one terminal page that names a single entry while counting a listing of two:
@@ -1082,6 +1087,20 @@ impl HttpExchange for PublicServer {
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-ct-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
+        } else if find_item && self.total_small && body.contains("Id=\"pf-ts") {
+            // (One terminal page naming three contacts while counting the book at two: a count
+            // under the rows the walk reached says nothing of what the book holds (#1270
+            // review).)
+            let page: String = (1..=3).map(|i| format!("<t:Contact><t:ItemId Id=\"c-ts-{i}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            Some(items_raw(&page, 2, true))
+        } else if body.contains("<m:GetItem") && self.total_small && body.contains("Id=\"c-ts") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-ts-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-ts-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.spent_count && body.contains("Id=\"c-sp") {
             let ids: Vec<String> = body
                 .split("Id=\"c-sp")
@@ -1109,7 +1128,8 @@ impl HttpExchange for PublicServer {
             } else {
                 false
             };
-            let end = off.saturating_add(512).min(total);
+            let shown = if one && second { total - 1 } else { total };
+            let end = off.saturating_add(512).min(shown);
             let book = body.split("Id=\"pf-q").nth(1).and_then(|rest| rest.chars().next()).unwrap_or('1');
             let page: String = (off..end)
                 .map(|i| {
@@ -1117,8 +1137,7 @@ impl HttpExchange for PublicServer {
                     format!("<t:Contact><t:ItemId Id=\"c-q{book}-{n}\" ChangeKey=\"AQ==\"/></t:Contact>")
                 })
                 .collect();
-            let shown = if one && second { total - 1 } else { total };
-            Some(items_raw(&page, shown as u32, end >= total))
+            Some(items_raw(&page, shown as u32, end >= shown))
         } else if body.contains("<m:GetItem") && self.spent_mid && body.contains("Id=\"c-q") {
             let ids: Vec<String> = body
                 .split("Id=\"c-q")
@@ -1146,15 +1165,15 @@ impl HttpExchange for PublicServer {
             } else {
                 false
             };
-            let end = off.saturating_add(512).min(total);
+            let shown = if one && second { total - 1 } else { total };
+            let end = off.saturating_add(512).min(shown);
             let page: String = (off..end)
                 .map(|i| {
                     let n = if one && second && i >= 5 { i + 1 } else { i };
                     format!("<t:Contact><t:ItemId Id=\"c-h{}-{n}\" ChangeKey=\"AQ==\"/></t:Contact>", if one { 1 } else { 2 })
                 })
                 .collect();
-            let shown = if one && second { total - 1 } else { total };
-            Some(items_raw(&page, shown as u32, end >= total))
+            Some(items_raw(&page, shown as u32, end >= shown))
         } else if body.contains("<m:GetItem") && self.huge_reconcile && body.contains("Id=\"c-h") {
             let ids: Vec<String> = body
                 .split("Id=\"c-h")
@@ -1827,6 +1846,90 @@ fn a_view_read_that_finds_a_listed_master_turned_single_retires_it() {
     nothing_written(&server.inner);
 }
 
+/// The same turn, with the series' occurrence in the view's batch: the read retires the master
+/// by kind change, and the occurrence must not stay linked to the id the download has just
+/// said is gone — an engine that removes the series while a day still points at it would keep
+/// a ghost event. The occurrence stands as an event of its own, like one whose master was
+/// never read (#1270 review).
+#[test]
+fn an_occurrence_of_a_master_the_same_read_retired_is_no_longer_linked_to_it() {
+    struct TurnedWithOccurrence {
+        inner: PublicServer,
+    }
+    impl HttpExchange for TurnedWithOccurrence {
+        async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The plain listing brings the master.)
+                return Ok(HttpResponse::new(200, items("<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"AQ==\"/></t:CalendarItem>").into_bytes()));
+            }
+            if body.contains("<m:CalendarView") && body.contains("Id=\"pf-holidays\"") {
+                // (The view brings the master and, the day after it, an occurrence.)
+                return Ok(HttpResponse::new(
+                    200,
+                    items(
+                        "<t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"AQ==\"/><t:Start>2026-07-01T08:00:00Z</t:Start>\
+                         <t:End>2026-07-01T09:00:00Z</t:End></t:CalendarItem>\
+                         <t:CalendarItem><t:ItemId Id=\"ev-o\" ChangeKey=\"AQ==\"/><t:Start>2026-07-02T08:00:00Z</t:Start>\
+                         <t:End>2026-07-02T09:00:00Z</t:End></t:CalendarItem>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"ev-o\"") {
+                // (The view's read: the master answers as a single far outside the stretch, and
+                // the occurrence names the turned series' uid.)
+                return Ok(HttpResponse::new(
+                    200,
+                    response(
+                        "GetItem",
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"K2\"/><t:Subject>One-off</t:Subject>\
+                         <t:Start>2055-01-01T08:00:00Z</t:Start><t:End>2055-01-01T09:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType>\
+                         <t:UID>uid-t</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>\
+                         <m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"ev-o\" ChangeKey=\"K1\"/><t:Subject>Day</t:Subject>\
+                         <t:Start>2026-07-02T08:00:00Z</t:Start><t:End>2026-07-02T09:00:00Z</t:End><t:CalendarItemType>Occurrence</t:CalendarItemType>\
+                         <t:UID>uid-t</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            if body.contains("<m:GetItem") && body.contains("Id=\"ev-t\"") {
+                // (The listing's read finds the series master.)
+                return Ok(HttpResponse::new(
+                    200,
+                    response(
+                        "GetItem",
+                        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"AQ==\"/><t:Subject>Stand</t:Subject>\
+                         <t:Start>2026-06-01T08:00:00Z</t:Start><t:End>2026-06-01T09:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
+                         <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
+                         <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                         <t:UID>uid-t</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
+                    )
+                    .into_bytes(),
+                ));
+            }
+            self.inner.exchange(request).await
+        }
+    }
+    let server = TurnedWithOccurrence { inner: PublicServer::new() };
+    let request = EwsDirectoryRequest { public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)], ..request() };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &server);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut room, &mut events, &[])).unwrap().ok().unwrap();
+    let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
+    assert!(download.gone.iter().any(|id| id == "ev-t"), "the kind change retires the master: {:?}", download.gone);
+    let occurrence = download.events.iter().find(|e| e.id == "ev-o").expect("the occurrence the view named stands");
+    assert_eq!(occurrence.kind, mailcraft_model::remote::RemoteEventKind::Single, "the day of a retired series stands as an event of its own");
+    assert_eq!(occurrence.series, "", "nothing points at the id the download has just said is gone");
+    nothing_written(&server.inner);
+}
+
 /// The listing read a master at one version and the view's read brings the same id back as a
 /// master too — the server's newer copy of the series, rule changed. Dropping it would hand the
 /// merge the old rule the server just replaced; the newer master stands in the stepped copy's
@@ -2384,6 +2487,25 @@ fn a_contradictory_terminal_page_sends_the_book_no_more_rounds() {
     assert_eq!(book.contacts.len(), 6, "the contacts the page did name stand: {}", book.contacts.len());
     assert!(!book.complete, "and the book keeps saying it isn't whole");
     let listings = server.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-ct1\"")).count();
+    assert_eq!(listings, 1, "a stop the next round would meet again asks for no relisting: {listings}");
+    nothing_written(&server);
+}
+
+/// The mirror contradiction: one terminal page naming three contacts while counting the book
+/// at two. A count under the rows the walk reached says the server counted entries out of a
+/// listing that in fact brought more — somebody moved, and the page says nothing of what the
+/// book holds: its contacts stand, the book stays a part-book, and the next walk would meet
+/// the same contradiction where this one stood (#1270 review).
+#[test]
+fn a_terminal_page_counting_fewer_rows_than_it_named_is_not_whole() {
+    let server = PublicServer { total_small: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-ts1", "Contradictory count", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-ts1")).expect("the book is told");
+    assert_eq!(book.contacts.len(), 3, "the contacts the page named stand: {}", book.contacts.len());
+    assert!(!book.complete, "the contradicting count finishes nothing and withholds its deletion evidence");
+    let listings = server.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-ts1\"")).count();
     assert_eq!(listings, 1, "a stop the next round would meet again asks for no relisting: {listings}");
     nothing_written(&server);
 }
