@@ -566,6 +566,9 @@ fn a_deleted_or_moved_message_leaves_at_once() {
     run(&mut s, "mail.select", json!({"id": listed[0]}));
     run(&mut s, "mail.move", json!({"folder": archive}));
     assert!(!ids(&mut s).contains(&listed[0]));
+    // The messages selected after the delete and the move were shown, so read (#2865): one is
+    // made unread again for the search below to find.
+    run(&mut s, "mail.markUnread", json!({"ids": [listed[3]]}));
     // A search of every folder leaves out Deleted Items.
     run(&mut s, "view.filter", json!({"value": "all"}));
     run(&mut s, "view.search", json!({"query": "is:unread", "scope": "everywhere"}));

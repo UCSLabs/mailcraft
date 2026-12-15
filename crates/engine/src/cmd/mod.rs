@@ -594,7 +594,8 @@ fn rules_due(s: &mut Session) -> Vec<Id> {
 /// After messages left the list (deleted, moved): select the row that took the place of the
 /// first one, as mail programs do, so Delete, Delete, Delete walks down the list. When the owner
 /// chose to go up (`afterRemoval`, #1604), the nearest row still listed above the first one, or
-/// the first row when none is left above it, so the list is walked up.
+/// the first row when none is left above it, so the list is walked up. The message selected so
+/// is shown, and marked read, as one clicked on is (#2865).
 pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[Id]) {
     let gone: HashSet<Id> = removed.iter().copied().collect();
     if !s.sel.messages.iter().any(|id| gone.contains(id)) {
@@ -674,6 +675,9 @@ pub(crate) fn select_after_removal(s: &mut Session, before: &[Row], removed: &[I
             s.sel.anchor_row = Some((row.id, row.copy));
         }
         s.keep_selected(&rows);
+        // The message it lands on is shown as a click on it would show it: read, at once or once
+        // File › Options' seconds have passed (#2865).
+        mail::mark_opened(s, false);
     }
 }
 

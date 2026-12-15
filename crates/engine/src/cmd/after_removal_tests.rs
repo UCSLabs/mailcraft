@@ -163,3 +163,59 @@ fn a_shift_range_after_it_runs_from_the_row_selected_not_the_first_copy() {
     assert_eq!(picked, want, "not c, between a's first row and d");
     assert!(!s.sel.messages.contains(&c));
 }
+
+/// The sample's Inbox with the message at `rows[2]` selected and the one below it unread, as an
+/// owner has it who is about to delete or move the message they read (#2865).
+fn reading_above_an_unread_one() -> (Session, Vec<Id>) {
+    let (mut s, rows) = inbox();
+    run(&mut s, "mail.markUnread", json!({"ids": [rows[3]]}));
+    run(&mut s, "mail.select", json!({"id": rows[2]}));
+    assert!(!s.mailbox.message(rows[3]).unwrap().read);
+    (s, rows)
+}
+
+#[test]
+fn the_message_selected_after_a_delete_or_move_is_marked_read_as_a_click_would() {
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [rows[3]]);
+    assert!(s.mailbox.message(rows[3]).unwrap().read, "shown in the reading pane: read");
+    assert_eq!(s.folder_counts().unread(s.view.folder), s.mailbox.unread_count(s.view.folder));
+    // Undo takes the delete back, and the mark that came with it.
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.mailbox.message(rows[2]).is_some_and(|m| m.folder == s.view.folder), "back in its folder");
+    assert!(!s.mailbox.message(rows[3]).unwrap().read, "unread again");
+
+    // A move does the same.
+    let (mut s, rows) = reading_above_an_unread_one();
+    let account = s.mailbox.accounts[0].id;
+    let archive = s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+    run(&mut s, "mail.move", json!({"folder": archive}));
+    assert_eq!(s.sel.messages, [rows[3]]);
+    assert!(s.mailbox.message(rows[3]).unwrap().read);
+}
+
+#[test]
+fn the_message_selected_after_a_delete_follows_the_options_for_reading() {
+    // Some seconds chosen: it waits for them, as one clicked on does.
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "file.options", json!({"readDelay": 5}));
+    run(&mut s, "mail.delete", json!({}));
+    assert!(!s.mailbox.message(rows[3]).unwrap().read, "not yet");
+    assert_eq!(s.read_waiting().map(|(id, _)| id), Some(rows[3]));
+    run(&mut s, "mail.markShownRead", json!({}));
+    assert!(s.mailbox.message(rows[3]).unwrap().read, "once the seconds have passed");
+
+    // Reading doesn't mark mail read: it stays unread.
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "file.options", json!({"markReadOnOpen": false}));
+    run(&mut s, "mail.delete", json!({}));
+    assert!(!s.mailbox.message(rows[3]).unwrap().read);
+
+    // With the reading pane off nothing shows it: it stays unread.
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "view.readingPane", json!({"value": "off"}));
+    run(&mut s, "mail.delete", json!({}));
+    assert_eq!(s.sel.messages, [rows[3]]);
+    assert!(!s.mailbox.message(rows[3]).unwrap().read);
+}
