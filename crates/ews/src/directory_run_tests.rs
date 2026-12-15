@@ -1705,6 +1705,8 @@ enum Book {
     /// The pages line up, but the last one says a count that isn't a number: the walk can't tell
     /// whether the listing holds more than it reached.
     BadTotal,
+    /// The first page says a count that isn't a number, the terminal one a good count.
+    BadFirstTotal,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1743,6 +1745,11 @@ impl crate::http::HttpExchange for PagedContacts {
             (0, Book::GroupAtEdge) => page(&["c-1", "c-2", "d-1"], false),
             (0, Book::IdlessTail) => page(&["c-1", "c-2", "g"], false),
             (0, Book::OneEntry) => page(&["c-1"], false),
+            (0, Book::BadFirstTotal) => find_ok_text_total(
+                r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-2" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#,
+                false,
+                "bad",
+            ),
             (0, _) => page(&["c-1", "c-2", "c-3"], false),
             (_, Book::Steady) => page(&["c-3", "c-4"], true),
             (_, Book::Shifted) => page(&["c-4", "c-5"], true),
@@ -1768,6 +1775,11 @@ impl crate::http::HttpExchange for PagedContacts {
                 r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
                 true,
                 "bad",
+            ),
+            (_, Book::BadFirstTotal) => find_ok_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                4,
             ),
             (_, Book::TotalUnder) => find_ok_total(
                 r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
@@ -1944,6 +1956,28 @@ fn an_unreadable_total_on_the_terminal_page_is_not_whole() {
     assert!(!whole, "an unreadable count is no evidence of deletions: {ids:?}");
 }
 
+/// An unreadable count on an early page is not forgotten when the terminal page's count is fine:
+/// the own book isn't whole, so nothing is taken for gone from the listing (#1270 review).
+#[test]
+fn an_unreadable_total_on_an_early_page_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let bad = PagedContacts { book: Book::BadFirstTotal };
+    let mut run = directory_run(&client, &bad);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "the first page's unreadable count is no evidence of deletions: {ids:?}");
+}
+
 /// The own-book reader refuses a terminal page whose count falls below the distinct contacts the
 /// walk read, like the public reader: a count that doesn't even hold what the pages brought says
 /// nothing about the contacts none of them brought (#1270 review).
@@ -2095,6 +2129,90 @@ fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole(
     let unretained = out(None);
     assert!(unretained.contacts.iter().any(|c| c.id == "c-3"), "an unretained listing still reads the book on: {:?}", unretained.contacts);
     assert!(!unretained.complete, "a book the continuation can't check against its first listing isn't whole: {unretained:?}");
+}
+
+/// As [`StoodOver`], with a book of six contacts in two pages: the inventory shifted between the
+/// requests, so the second page leads with the entry the step back asked for and still lets one
+/// contact (`c-5`) slip between the pages, the count staying at six (#1270 review).
+struct SlippedBetweenPages {
+    /// The whole book on one page instead.
+    single: bool,
+}
+
+impl crate::http::HttpExchange for SlippedBetweenPages {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let item = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+            let xml = if self.single {
+                find_ok_total(&["c-1", "c-2", "c-3"].map(item).concat(), true, 3)
+            } else if offset == 0 {
+                find_ok_total(&["c-1", "c-2", "c-3", "c-4"].map(item).concat(), false, 6)
+            } else {
+                find_ok_total(&["c-4", "c-7", "c-6"].map(item).concat(), true, 6)
+            };
+            return Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        let messages: String = ids
+            .iter()
+            .map(|n| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                )
+            })
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+    }
+}
+
+/// A book the first pass never listed has no earlier listing to hold the continuation's to: a
+/// listing of several pages that agrees with itself at the seam alone is no evidence of what the
+/// book holds — a contact that slipped between the pages stays unasked, and a complete download
+/// would have the merge remove its cached copy. One page can't have shifted and stays whole
+/// (#1270 review).
+#[test]
+fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole() {
+    let client = calendar_client();
+    fn run_with<E: crate::http::HttpExchange>(client: &crate::Client, server: &E) -> mailcraft_model::remote::ContactsDownload {
+        let mut run = directory_run(client, server);
+        let request =
+            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        out.contacts.push(mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        let mut room = ContactsRoom::new(0);
+        // (The first pass skipped this book: no listing of it was kept.)
+        let listed = std::collections::HashMap::new();
+        let short = vec![String::new()];
+        let Some(Ok(())) =
+            crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+        else {
+            panic!("the continuation didn't answer")
+        };
+        out.contacts.into_iter().next().expect("the own book is told")
+    }
+    let slipped = run_with(&client, &SlippedBetweenPages { single: false });
+    assert!(slipped.contacts.iter().any(|c| c.id == "c-7"), "what the pages named is read: {:?}", slipped.contacts);
+    assert!(!slipped.complete, "a listing that agrees with itself at the seam alone authorizes no removal: {slipped:?}");
+    let single = run_with(&client, &SlippedBetweenPages { single: true });
+    assert!(single.complete, "a listing of one page stays whole: {single:?}");
 }
 
 /// One contacts book, listed whole; every contact read is refused, so the book stays short.

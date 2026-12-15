@@ -564,6 +564,26 @@ fn a_series_deleted_on_the_server_goes_here() {
     assert_eq!(read.gone, ["s-gone"]);
 }
 
+/// A "not found" followed by a success row holding both items asked for, the second one first, is
+/// no item's word: the row's first item names the one asked at its place, but the row also names
+/// the item the "not found" stands for, so nothing may be taken for gone on its strength
+/// (#1270 review).
+#[test]
+fn a_success_row_holding_several_items_settles_no_calendar_item_as_gone() {
+    let not_found =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let both = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="K"/></t:CalendarItem><t:CalendarItem><t:ItemId Id="s-a" ChangeKey="K"/></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let get = crate::directory::GetCalendarItems::new(&["s-a".to_owned(), "s-b".to_owned()]);
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{both}")).as_bytes()).unwrap();
+    assert!(get.misaligned(&reply), "a row of two items is not one item's answer");
+    assert!(!matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "so the first row is nobody's word");
+    // (A row that holds just the item asked for at its place is still aligned.)
+    let one = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="K"/></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{one}")).as_bytes()).unwrap();
+    assert!(!get.misaligned(&reply));
+    assert!(matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a properly paired answer settles it");
+}
+
 fn calendar_folder() -> crate::folder::FolderInfo {
     crate::folder::FolderInfo {
         id: crate::folder::FolderId::new("f-1").unwrap(),

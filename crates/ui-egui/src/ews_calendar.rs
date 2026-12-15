@@ -105,8 +105,11 @@ pub(crate) struct EwsCalendar {
     job: Option<Job>,
     /// (From, to, when, and the public calendars the read covered: a read of the own calendars
     /// alone says nothing of a folder picked since — opening it must not wait out the minutes an
-    /// earlier read of other days' picks holds the days (#1270 review).)
-    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64, Vec<String>)>>,
+    /// earlier read of other days' picks holds the days (#1270 review). And the local numbers of
+    /// the mirror calendars of those picks the read left: closing a pick takes its cache away
+    /// and opening it again restores the selection without the cache, so a read whose mirrors
+    /// are gone is no read of what is shown now.)
+    read: HashMap<Id, Vec<(Timestamp, Timestamp, f64, Vec<String>, Vec<Id>)>>,
     /// The failed reads, keyed by the public calendars the read covered: an error about one
     /// pick's calendars waits for that selection alone, so closing the calendar that couldn't
     /// be read leaves the rest to start again at once (#1270 review).
@@ -148,7 +151,7 @@ impl MailApp {
 
     /// The ids of the public calendars a calendar read of `account` would cover: the ones the
     /// owner picked, as the request builder takes them ([`ews_directory_request`]).
-    fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
+    pub(crate) fn ews_calendar_picks(&self, account: Id) -> Vec<String> {
         self.session.mailbox.accounts.iter().find(|a| a.id == account).map_or(Vec::new(), |a| {
             a.opened_public
                 .iter()
@@ -219,11 +222,18 @@ impl MailApp {
     /// Whether `window` of `account`'s calendar was read in the last few minutes.
     fn ews_calendar_read_lately(&self, account: Id, window: (Timestamp, Timestamp), now: f64, picks: &[String]) -> bool {
         self.ews_calendar.read.get(&account).is_some_and(|read| {
-            read.iter().any(|(from, to, at, read_picks)| *from <= window.0 && window.1 <= *to && now - at < FRESH_MS && read_picks == picks)
+            read.iter().any(|(from, to, at, read_picks, mirrors)| {
+                *from <= window.0
+                    && window.1 <= *to
+                    && now - at < FRESH_MS
+                    && read_picks == picks
+                    && mirrors.iter().all(|id| self.session.mailbox.calendars.iter().any(|c| c.id == *id && c.origin.account == account))
+            })
         })
     }
 
     /// `account`'s calendar was read for `from..to` at `now` (a Send/Receive's stretch, or a job's).
+    #[cfg(test)]
     pub(crate) fn ews_calendar_was_read(&mut self, account: Id, from: Timestamp, to: Timestamp, now: f64) {
         let picks = self.ews_calendar_picks(account);
         self.ews_calendar_was_read_with(account, from, to, now, picks);
@@ -244,9 +254,18 @@ impl MailApp {
                 }
             }
         }
+        // (The mirrors of the picks this read covered, as they stand once it was taken in.)
+        let mirrors: Vec<Id> = self
+            .session
+            .mailbox
+            .calendars
+            .iter()
+            .filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && picks.contains(&c.origin.id))
+            .map(|c| c.id)
+            .collect();
         let read = self.ews_calendar.read.entry(account).or_default();
-        read.retain(|(_, _, at, _)| now - at < FRESH_MS);
-        read.push((from, to, now, picks));
+        read.retain(|(_, _, at, _, _)| now - at < FRESH_MS);
+        read.push((from, to, now, picks, mirrors));
         if read.len() > MAX_READ {
             read.remove(0);
         }
@@ -254,11 +273,15 @@ impl MailApp {
 
     /// A Send/Receive's piece was taken in: the stretch of the calendar it read counts as read
     /// (#1274), when its calendar part came whole and was taken in.
-    pub(crate) fn ews_calendar_run_read(&mut self, stretch: Option<(Id, Timestamp, Timestamp)>, said: &serde_json::Value) {
+    ///
+    /// `picks`: the public calendars picked when the run's request was made — what it read, not
+    /// what is picked by the time it ends: a folder opened while it ran was not part of it, and
+    /// its first read must not wait out the minutes a read it was no part of holds (#1270 review).
+    pub(crate) fn ews_calendar_run_read(&mut self, stretch: Option<(Id, Timestamp, Timestamp)>, picks: &[String], said: &serde_json::Value) {
         if let Some((account, from, to)) = stretch
             && said["calendarTaken"].as_bool() == Some(true)
         {
-            self.ews_calendar_was_read(account, from, to, crate::now_ms());
+            self.ews_calendar_was_read_with(account, from, to, crate::now_ms(), picks.to_vec());
         }
     }
 

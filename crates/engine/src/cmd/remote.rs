@@ -2972,6 +2972,7 @@ fn check_sent(
     waiting: &HashMap<String, EventChangeKind>,
     email: &str,
     offset_at: &dyn Fn(Timestamp) -> i32,
+    public: bool,
     merged: &mut Merged,
 ) -> Checked {
     let mut checked = Checked::default();
@@ -3078,8 +3079,10 @@ fn check_sent(
                     Some(base) => covers(base),
                     // (A base-less check is settled by a whole read of the calendar it names — which
                     // the check doesn't carry: a complete public folder's read that leaves the id
-                    // out says nothing of an ordinary calendar's event (#1270 review).)
-                    None => complete && download.group != mailcraft_model::PUBLIC_GROUP,
+                    // out says nothing of an ordinary calendar's event. Whether the read is a
+                    // public folder's is the resolved row's say, not the payload's group, which a
+                    // host may leave out (#1270 review).)
+                    None => complete && !public,
                 };
                 if told {
                     seen(merged, &check);
@@ -3331,7 +3334,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // What was sent to the server and is yet to be seen there: is it in this download as it was
     // sent? What isn't yet stays as it is here for now, as what waits to be sent does.
     let before_checks = mailbox.event_checks.clone();
-    let checked = check_sent(mailbox, account, calendar, download, &series, &rest, &waiting, &email, offset_at, &mut merged);
+    let checked = check_sent(mailbox, account, calendar, download, &series, &rest, &waiting, &email, offset_at, public_row, &mut merged);
     waiting.extend(checked.held);
     for (name, days) in checked.held_days {
         waiting_days.entry(name).or_default().extend(days);
@@ -4072,8 +4075,12 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         // for one of its own to keep what wasn't sent. Only the named rows go — the filter above
         // already kept public mirrors out, and a removal by the number alone would take a mirror
         // sharing it back in (#1270 review).)
+        // (The mirror stays out of the removal's predicate as it does of the candidates': a
+        // repaired file can hold a picked mirror and an ordinary row under one number, account
+        // and remote id, and the three marks alone would take both (#1270 review).)
         mailbox.calendars.retain(|calendar| {
-            !gone_rows.iter().any(|(id, acc, oid)| calendar.id == *id && calendar.origin.account == *acc && calendar.origin.id == *oid)
+            (exchange && calendar.group == mailcraft_model::PUBLIC_GROUP)
+                || !gone_rows.iter().any(|(id, acc, oid)| calendar.id == *id && calendar.origin.account == *acc && calendar.origin.id == *oid)
         });
         // (Nothing on a number a surviving row still claims is moved or dropped: an event
         // naming the shared number may be the survivor's own, and carrying it off to a local

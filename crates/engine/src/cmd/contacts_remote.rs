@@ -256,8 +256,12 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
     // `now` are in place and the restorable ones are back is a book that waits for room, and its
     // contacts wait with it — a later step that touched one must not bring it back onto a
     // folder that isn't there (#1270 review).)
-    let snapshot_books: HashSet<Id> =
-        mailbox.contact_folders.iter().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.id != 0).map(|f| f.id).collect();
+    let snapshot_books: std::collections::HashMap<Id, Id> = mailbox
+        .contact_folders
+        .iter()
+        .filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.id != 0)
+        .map(|f| (f.id, f.account))
+        .collect();
     mailbox.contact_folders.clone_from(&now.contact_folders);
     // (Cap: an account never holds more than [`mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS`]
     // folders, not even for one swap — a Send/Receive after the close may have filled the last
@@ -279,12 +283,27 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
     }
     {
         let here: HashSet<Id> = mailbox.contact_folders.iter().map(|f| f.id).collect();
-        let homeless: Vec<Id> = mailbox
-            .contacts
-            .iter()
-            .filter(|(_, c)| roomless.contains(&c.folder) || (snapshot_books.contains(&c.folder) && !here.contains(&c.folder)))
-            .map(|(id, _)| *id)
-            .collect();
+        let (mut homeless, mut foreign): (Vec<Id>, Vec<Id>) = (Vec::new(), Vec::new());
+        for (id, c) in &mailbox.contacts {
+            if !(roomless.contains(&c.folder) || (snapshot_books.contains_key(&c.folder) && !here.contains(&c.folder))) {
+                continue;
+            }
+            // (A contact naming another account than the book's isn't the book's row — closing
+            // the book moved it to its own account's folder — and the book waiting for room is
+            // no owner's wish to delete it: it stays as `now` has it, in the folder the close
+            // gave it, and nothing is queued for its server (#1270 review).)
+            let theirs = c.origin.account != 0 && snapshot_books.get(&c.folder).is_some_and(|book| *book != c.origin.account);
+            if theirs && now.contacts.contains_key(id) {
+                foreign.push(*id);
+            } else {
+                homeless.push(*id);
+            }
+        }
+        for id in foreign {
+            if let Some(kept) = now.contacts.get(&id) {
+                mailbox.contacts.insert(id, kept.clone());
+            }
+        }
         for id in homeless {
             let _ = mailbox.remove_contact(id);
         }

@@ -2956,6 +2956,68 @@ fn a_misaligned_contact_batch_settles_no_contact_as_gone() {
     assert!(!matches!(got[1], crate::directory::GotContact::Gone), "the not-found beside a misplaced success is nobody's word");
 }
 
+/// The same for a success row holding both contacts asked for: a "not found" and then a row of
+/// the second and the first contact is no word of the first one (#1270 review).
+#[test]
+fn a_success_row_holding_several_contacts_settles_no_contact_as_gone() {
+    let ids = vec![("c-a".to_owned(), "K".to_owned()), ("c-b".to_owned(), "K".to_owned())];
+    let not_found =
+        "<m:GetItemResponseMessage ResponseClass=\"Error\"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>";
+    let both = "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>\
+         <t:Contact><t:ItemId Id=\"c-b\" ChangeKey=\"K\"/><t:DisplayName>B</t:DisplayName></t:Contact>\
+         <t:Contact><t:ItemId Id=\"c-a\" ChangeKey=\"K\"/><t:DisplayName>A</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>";
+    let get = crate::directory::GetContactItems::new(&ids);
+    let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{both}")).as_bytes()).unwrap();
+    let got = get.answer(&reply).unwrap();
+    assert!(!matches!(got[0], crate::directory::GotContact::Gone), "c-a is in the answer, so it can't be gone");
+}
+
+/// A page that says a total which isn't a count, followed by pages with good counts: the unreadable
+/// total is not forgotten at the terminal page, so the book isn't whole and gives no listing to
+/// remove cached contacts by (#1270 review).
+#[test]
+fn an_unreadable_total_on_an_early_contacts_page_withholds_completeness() {
+    struct BadFirst;
+    impl HttpExchange for BadFirst {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                let contact = |id: &str| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/></t:Contact>");
+                if off == 0 {
+                    items_raw_text(&(contact("c-1") + &contact("c-2") + &contact("c-3")), "bad", false)
+                } else {
+                    items_raw_text(&(contact("c-3") + &contact("c-4")), "4", true)
+                }
+            } else if body.contains("<m:GetItem") {
+                let xml: Vec<String> = ["c-1", "c-2", "c-3", "c-4"]
+                    .iter()
+                    .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                    .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>P {id}</t:DisplayName></t:Contact>"))
+                    .collect();
+                contacts_whole(&xml)
+            } else {
+                panic!("only a folder listing or an item read is asked for here")
+            };
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &BadFirst);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, _retry, listing, _changed))) = crate::standin::block_on(run.read_public_contacts(
+        &short_total_folder("pf-bad-early"),
+        &mut room,
+        1,
+        &std::collections::HashMap::new(),
+        false,
+    )) else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 4, "every contact the pages named is read");
+    assert!(!complete && listing.is_none(), "the first page's unreadable count is kept to the end");
+}
+
 /// A terminal folder page counting fewer folders than the rows the walk reached contradicts the
 /// listing as a larger count does; an empty page with a count of zero is an empty tree (#1270
 /// review).

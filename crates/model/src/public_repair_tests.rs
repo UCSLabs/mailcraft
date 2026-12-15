@@ -1446,6 +1446,289 @@ fn a_deletion_check_finds_its_split_calendar_by_the_repaired_owner() {
     assert_eq!(base.calendar, work.id, "the copy's calendar is the number that calendar holds now: a whole read of it can confirm the deletion");
 }
 
+/// A deletion's saved copy and a deletion check's that name no owner follow the record's own
+/// account through the split of a shared calendar number: the copy would look its calendar up
+/// under the owner "nobody" and keep the abandoned number, and a whole read of the repaired
+/// calendar could not confirm the deletion (#1270 review).
+#[test]
+fn an_ownerless_deletion_base_follows_its_records_account_through_the_split() {
+    use crate::remote::{EventChange, EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account: ALSO_OUT_OF_RANGE, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let base = |remote: &str| {
+        Some(Box::new(Event { calendar: 40, origin: Origin { account: 0, id: remote.into(), ..Default::default() }, ..Default::default() }))
+    };
+    mb.event_checks.push(EventCheck {
+        account: ALSO_OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 92,
+        remote: "e-92".into(),
+        base: base("e-92"),
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange {
+        account: ALSO_OUT_OF_RANGE,
+        kind: EventChangeKind::Delete,
+        event: 93,
+        remote: "e-93".into(),
+        base: base("e-93"),
+        ..Default::default()
+    });
+    mb.repair();
+    let work = mb.calendars.iter().find(|c| c.origin.id == "cal-work").expect("the ordinary calendar stands").id;
+    assert_ne!(work, 40, "the shared number was split and the ordinary calendar moved");
+    let check = mb.event_checks.iter().find(|c| c.event == 92).expect("the check waits on");
+    assert_eq!(check.base.as_ref().map(|b| b.calendar), Some(work), "the check's copy follows its record's account");
+    let change = mb.event_changes.iter().find(|c| c.event == 93).expect("the deletion waits on");
+    assert_eq!(change.base.as_ref().map(|b| b.calendar), Some(work), "and so does the queued deletion's");
+}
+
+/// The same for a number that was damaged and shared by two accounts' mirrors: the copy that
+/// names no owner follows the record's account to that account's mirror (#1270 review).
+#[test]
+fn an_ownerless_deletion_base_follows_its_records_account_through_a_shared_damaged_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-b".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(bob);
+    for (account, remote) in [(7, "pf-a"), (8, "pf-b")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: remote.into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    mb.event_changes.push(EventChange {
+        account: 8,
+        kind: EventChangeKind::Delete,
+        event: 93,
+        remote: "e-93".into(),
+        base: Some(Box::new(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 0, id: "e-93".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let bob_cal = mb.calendars.iter().find(|c| c.origin.id == "pf-b").expect("Bob's mirror stands").id;
+    assert_ne!(bob_cal, ALSO_OUT_OF_RANGE, "the damaged number was replaced");
+    // (Bob's mirror is a public folder's: a deletion of its event waits no longer, or follows the
+    // calendar — either way it never keeps the abandoned number.)
+    assert!(
+        mb.event_changes.iter().all(|c| c.base.as_ref().is_none_or(|b| b.calendar != ALSO_OUT_OF_RANGE)),
+        "no copy keeps the abandoned number: {:?}",
+        mb.event_changes
+    );
+}
+
+/// A deletion check waiting on a stale mirror leaves with the mirror: a read of another calendar
+/// can never confirm what the removed calendar held. A check on a calendar that stands waits on
+/// (#1270 review).
+#[test]
+fn a_stale_mirrors_deletion_check_goes_with_it() {
+    use crate::remote::{EventChangeKind, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    for (event, calendar, remote) in [(92, 46, "e-mirror"), (93, 47, "e-work")] {
+        mb.event_checks.push(EventCheck {
+            account: 7,
+            kind: EventChangeKind::Delete,
+            event,
+            remote: remote.into(),
+            base: Some(Box::new(Event { calendar, origin: Origin { account: 7, id: remote.into(), ..Default::default() }, ..Default::default() })),
+            ..Default::default()
+        });
+    }
+    mb.repair();
+    let remotes: Vec<&str> = mb.event_checks.iter().map(|c| c.remote.as_str()).collect();
+    assert_eq!(remotes, ["e-work"], "the mirror's check went with it, the ordinary calendar's waits: {remotes:?}");
+}
+
+/// A live event the repair keyed anew under an id an absent event's deletion waits for is no
+/// evidence about that deletion when the accounts are renumbered too: the deletion follows its
+/// own account to the number the account now holds (#1270 review).
+#[test]
+fn a_deletion_follows_a_renumbered_account_though_an_unrelated_event_holds_its_id() {
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: TOP + 8, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: TOP + 8, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: TOP + 8, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        TOP + 7,
+        std::sync::Arc::new(Event {
+            id: TOP + 7,
+            calendar: 46,
+            title: "Ascension".into(),
+            origin: Origin { account: TOP + 8, id: "ev-mirror".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.event_changes.push(EventChange {
+        account: TOP + 8,
+        kind: EventChangeKind::Delete,
+        event: TOP + 1,
+        remote: "ev-ordinary".into(),
+        base: Some(Box::new(Event {
+            calendar: 47,
+            origin: Origin { account: TOP + 8, id: "ev-ordinary".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let account = mb.accounts[0].id;
+    assert_ne!(account, TOP + 8, "the account got a number in range");
+    let change = mb.event_changes.iter().find(|c| c.remote == "ev-ordinary").expect("the ordinary deletion waits on");
+    assert_eq!(change.account, account, "it follows its account: an upload for that account selects it");
+    assert_eq!(change.base.as_ref().map(|b| b.origin.account), Some(account), "and so does its saved copy");
+}
+
+/// An occurrence deletion has no server name of its own (its series has): an empty name is no
+/// licence to read any event at its number as the one it is about (#1270 review).
+#[test]
+fn an_occurrence_deletion_is_not_taken_for_a_stale_mirrors_event_by_its_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        TOP + 7,
+        std::sync::Arc::new(Event {
+            id: TOP + 7,
+            calendar: 46,
+            origin: Origin { account: 7, id: "ev-mirror".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: TOP + 1,
+        series: "ev-series".into(),
+        occurrence: 1_800_000_000,
+        base: Some(Box::new(Event {
+            calendar: 47,
+            origin: Origin { account: 7, id: "ev-series".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.events.values().all(|e| e.origin.id != "ev-mirror"), "the stale mirror's event went with it");
+    assert!(mb.event_changes.iter().any(|c| c.series == "ev-series"), "the occurrence deletion waits on: {:?}", mb.event_changes);
+}
+
+/// A mirror saved under the number 0 goes with its cached events, but not an unrelated deletion
+/// whose event number a repair-keyed event now holds: the change leaves by the server's name of
+/// the event, not by the number alone (#1270 review).
+#[test]
+fn the_zero_numbered_mirror_cleanup_keeps_a_deletion_that_only_shares_an_event_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 47,
+        name: "Work".into(),
+        origin: Origin { account: 7, id: "own-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.events.insert(
+        TOP + 7,
+        std::sync::Arc::new(Event {
+            id: TOP + 7,
+            calendar: 0,
+            origin: Origin { account: 7, id: "ev-mirror".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.event_changes.push(EventChange {
+        account: 7,
+        kind: EventChangeKind::Delete,
+        event: TOP + 1,
+        remote: "ev-ordinary".into(),
+        base: Some(Box::new(Event {
+            calendar: 47,
+            origin: Origin { account: 7, id: "ev-ordinary".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.events.values().all(|e| e.origin.id != "ev-mirror"), "the stale mirror's event went with it");
+    assert!(mb.event_changes.iter().any(|c| c.remote == "ev-ordinary"), "the ordinary deletion waits on: {:?}", mb.event_changes);
+}
+
 /// The base of a saved change names the mirror's calendar under an account that is not the
 /// mirror's — a file whose origin account was never filled in. The change's own account names
 /// the mirror, and the broken copy must not pass that edit for an ordinary one (#1270 review).

@@ -653,6 +653,19 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // calendar back into whatever room there is then, and the owner hears why it isn't here
     // (#1270 review).)
     while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
+        // (A server's calendar a sync removed since the snapshot gives up its place before a
+        // public mirror does: the server no longer has it, and the pick is the owner's. Never
+        // one the step took away or whose events it touched, which the undo brings back, and
+        // only one whose number no other row shares (#1270 review).)
+        let spare = out
+            .calendars
+            .iter()
+            .find(|c| crate::cmd::public_folders::place_free(&out, now, touched, c) && out.calendars.iter().filter(|o| o.id == c.id).count() == 1)
+            .map(|c| c.id);
+        if let Some(id) = spare {
+            crate::cmd::remote::forget_calendars(&mut out, &[id]);
+            continue;
+        }
         let victim = out
             .calendars
             .iter()

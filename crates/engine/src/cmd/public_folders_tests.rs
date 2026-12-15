@@ -2139,6 +2139,49 @@ fn undo_does_not_evict_the_empty_calendar_it_puts_back() {
     assert!(out.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "and with a safe place it comes in");
 }
 
+/// A server's calendars a sync removed since the snapshot give up their places before the mirror
+/// does: the snapshot's table is full, the sync freed two places and three subscriptions took
+/// them, and the undo — which keeps the subscriptions — still fits the table (#1270 review).
+#[test]
+fn an_undo_that_overfills_the_table_first_drops_what_the_server_removed() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public = listing();
+    let mut then = s.mailbox.clone();
+    then.calendars.push(Calendar {
+        id: 5_000,
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    for n in 0..2 {
+        then.calendars.push(Calendar {
+            id: 4_000 + n,
+            origin: Origin { account, id: format!("sec-{n}"), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + then.calendars.len() as u64;
+        then.calendars.push(Calendar { id, ..Default::default() });
+    }
+    // (Now: the pick was closed, the sync removed the two server calendars, and three
+    // subscriptions came.)
+    let mut now = then.clone();
+    now.account_mut(account).unwrap().opened_public.clear();
+    now.calendars.retain(|c| c.id != 5_000 && !c.origin.id.starts_with("sec-"));
+    for n in 0..3 {
+        now.calendars.push(Calendar {
+            id: 6_000 + n,
+            subscription: Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() }),
+            ..Default::default()
+        });
+    }
+    assert!(now.calendars.len() <= crate::cmd::remote::MAX_CALENDARS, "the live table fits");
+    let (back, _) = crate::undo::keep_in_step(then, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
+    assert!(back.calendars.len() <= crate::cmd::remote::MAX_CALENDARS, "the undo's table fits: {}", back.calendars.len());
+    assert!(back.calendars.iter().all(|c| !c.origin.id.starts_with("sec-")), "the calendars the server removed stay removed");
+}
+
 /// The retention prediction sees the same protection: a calendar the step removed gives up no
 /// room, so a mirror downloaded since the step is not predicted to keep its appointments when
 /// the undo leaves it no table slot. Predicting it in would have the preview say the
@@ -3124,6 +3167,58 @@ fn closing_a_repaired_book_rehomes_the_foreign_contact_after_an_id_collision() {
     );
 }
 
+/// A public book that holds another account's contact (a repaired file): closing it moves the
+/// contact to its own account's folder, and an undo that has no room for the book again waits with
+/// the book's own contacts only — the foreign one stays where the close put it, and no deletion is
+/// queued for its server (#1270 review).
+#[test]
+fn an_undo_without_room_for_the_book_keeps_the_rehomed_foreign_contact() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let own = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    assert_eq!(s.mailbox.contact(foreign).unwrap().folder, main, "the close gave it Bob's main folder");
+    // (A Send/Receive after the close filled the slot the book left.)
+    let held = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    s.mailbox.contact_folders.extend((held..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-phones"), "the pick comes back");
+    assert!(s.mailbox.contact(own).is_none(), "the book's own contact waits with it");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.folder), Some(main), "the foreign contact stays in Bob's folder");
+    assert!(
+        s.mailbox.contact_changes.iter().all(|c| !(c.contact == foreign && c.kind == ContactChangeKind::Delete)),
+        "and no deletion is queued for Bob's server: {:?}",
+        s.mailbox.contact_changes
+    );
+}
+
 /// A sync that turned a picked folder into an ordinary calendar did it outside any undo step:
 /// undoing an unrelated edit must not raise the mirror and its pick over the ordinary row —
 /// while an undo of the close itself, with no ordinary row against it, restores untouched
@@ -3168,6 +3263,78 @@ fn staying_public_caches_leave_a_flipped_folder_alone() {
     crate::cmd::public_folders::run_public_stay(&mut out, &closed, &crate::undo::Touched::default());
     assert!(out.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-x"), "a pick the step itself closed stays restored");
     assert!(out.calendar(5).is_some(), "and its mirror with it");
+}
+
+/// A sync that turned a picked folder into an ordinary calendar made a calendar of its own, with
+/// the appointments it downloaded: undoing an unrelated edit keeps that calendar and them, and the
+/// closed pick stays closed (#1270 review).
+#[test]
+fn an_undo_keeps_the_ordinary_calendar_a_sync_made_of_a_picked_folder() {
+    use mailcraft_model::{AccountKind, Event, Mailbox};
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    base.add_event(Event { calendar: 5, origin: Origin { account: 1, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let mut flipped = base.clone();
+    flipped.account_mut(1).unwrap().opened_public.clear();
+    flipped.calendars.clear();
+    flipped.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let downloaded = flipped
+        .add_event(Event { calendar: 77, origin: Origin { account: 1, id: "ev-2".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    let (back, _) = crate::undo::keep_in_step(base.clone(), &crate::undo::Touched::default(), &flipped, mailcraft_i18n::Lang::English);
+    assert!(back.calendar(77).is_some(), "the ordinary calendar the sync made stays");
+    assert!(back.event(downloaded).is_some(), "and the appointment it downloaded");
+    assert!(back.account(1).unwrap().opened_public.iter().all(|o| o.id != "pf-x"), "the pick the server made ordinary stays closed");
+    assert!(back.calendar(5).is_none(), "and its mirror is gone");
+}
+
+/// An ordinary calendar that already carried the folder's id beside the pick: an explicit Close of
+/// the pick leaves it standing, and undoing the Close brings the pick and its mirror back — that
+/// calendar is no conversion the sync made (#1270 review).
+#[test]
+fn undoing_a_close_restores_a_pick_whose_id_an_ordinary_calendar_shares() {
+    use mailcraft_model::{AccountKind, Mailbox};
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    base.calendars.push(Calendar {
+        id: 6,
+        name: "Mine".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut closed = base.clone();
+    closed.account_mut(1).unwrap().opened_public.clear();
+    closed.calendars.retain(|c| c.id != 5);
+    let mut out = base.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &closed, &crate::undo::Touched::default());
+    assert!(out.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-x"), "the closed pick comes back");
+    assert!(out.calendar(5).is_some(), "with its mirror");
+    assert!(out.calendar(6).is_some(), "and the ordinary calendar stands");
 }
 
 /// A browse result that arrives where no browse was asked for — after another mailbox was opened
@@ -3274,7 +3441,7 @@ fn the_undo_trim_spares_an_ordinary_calendar_sharing_the_mirrors_number() {
         crate::cmd::remote::MAX_CALENDARS
     );
     let now = out.clone();
-    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::default());
+    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
     assert_eq!(merged.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the trim made room");
     assert!(merged.calendars.iter().any(|c| c.origin.id == "own-work"), "Work stands");
     assert!(merged.event(kept).is_some(), "and its appointment");
@@ -3325,7 +3492,7 @@ fn the_undo_trim_spares_an_ordinary_calendar_sharing_the_mirror_s_every_id() {
         out.calendars.len(),
         crate::cmd::remote::MAX_CALENDARS
     );
-    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::default());
+    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
     assert_eq!(merged.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the trim made room");
     assert!(merged.calendars.iter().any(|c| c.origin.id == "pf-q" && c.group != "Public Folders"), "the ordinary row sharing every id stands");
     assert!(merged.calendars.iter().all(|c| c.origin.id != "pf-q" || c.group != "Public Folders"), "only the mirror gave up the place");
@@ -3889,6 +4056,87 @@ fn a_public_read_settles_no_baseless_deletion_check_of_an_ordinary_calendar() {
     assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
 }
 
+/// The same when the payload leaves its group out: the stored row says the read is a public
+/// folder's, so a complete read that leaves an ordinary calendar's id out still settles nothing
+/// for it (#1270 review).
+#[test]
+fn a_public_read_without_a_group_settles_no_baseless_deletion_check_either() {
+    use mailcraft_model::remote::{EventChangeKind, EventCheck};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.event_checks.push(EventCheck {
+        account,
+        kind: EventChangeKind::Delete,
+        event: 900,
+        remote: "ev-ordinary".into(),
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        calendar: "pf-h".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        ..Default::default()
+    };
+    crate::cmd::remote::merge_events(&mut s.mailbox, &download, &|_| 0).unwrap();
+    assert_eq!(s.mailbox.event_checks.len(), 1, "the check waits for a read of its own calendar");
+}
+
+/// A repaired file can hold a picked mirror and an ordinary row under one number, account and
+/// remote id. A complete inventory that leaves the ordinary calendar out removes that row alone:
+/// the mirror and its cached appointments stand (#1270 review).
+#[test]
+fn an_inventory_that_drops_an_ordinary_calendar_keeps_the_mirror_beside_it() {
+    use mailcraft_model::Event;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-x".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    for (group, rights) in [(mailcraft_model::PUBLIC_GROUP, Rights::Read), ("", Rights::Edit)] {
+        s.mailbox.calendars.push(Calendar {
+            id: 700,
+            name: "Team".into(),
+            group: group.into(),
+            rights,
+            origin: Origin { account, id: "pf-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let cached = s
+        .mailbox
+        .add_event(Event { calendar: 700, origin: Origin { account, id: "ev-c".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 700 && c.group == mailcraft_model::PUBLIC_GROUP), "the mirror of the picked folder stands");
+    assert!(s.mailbox.event(cached).is_some(), "and its cached appointment");
+    assert!(s.mailbox.calendars.iter().all(|c| !(c.id == 700 && c.group.is_empty())), "the ordinary row the inventory left out goes");
+}
+
 /// The same folder id picked as a calendar (a refreshed listing changed its kind) is no pick of
 /// an address book: a late contacts result for it makes neither the book nor its contacts
 /// (#1270 review).
@@ -3978,7 +4226,7 @@ fn the_undo_trim_takes_the_mirror_s_attributable_appointments_and_not_the_sharer
     let ambiguous = out.add_event(event(0, "")).unwrap();
     assert!(out.calendars.len() > crate::cmd::remote::MAX_CALENDARS, "the table is overfull");
     let now = out.clone();
-    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::default());
+    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
     assert!(merged.calendars.iter().all(|c| c.origin.id != "pf-q" || c.group != "Public Folders"), "the mirror gave up the place");
     assert!(merged.event(theirs).is_none(), "its cached appointment went with it");
     assert!(merged.event(work).is_some(), "the sharer's own stays");

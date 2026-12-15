@@ -562,7 +562,7 @@ fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
 /// its events, and evicting it would eat what the undo restores — and never one whose events
 /// the step touched: the merge restores those, and an event whose calendar was forgotten is
 /// dropped (#1270 review).
-fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched, c: &Calendar) -> bool {
+pub(crate) fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched, c: &Calendar) -> bool {
     removed_since(then, c, now)
         && !touched.holds_calendar(c.origin.account, &c.origin.id)
         && !then.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id))
@@ -619,7 +619,13 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                 now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
             let still_shown = now.account(*account).is_none_or(|n| n.opened_public.iter().any(|o| o.kind == folder.kind && o.id == folder.id));
             let url = |mb: &Mailbox| mb.account(*account).and_then(|a| a.ews.as_ref()).map(|e| e.url.clone());
-            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !still_shown && url(out) == url(now)
+            // (An ordinary calendar the mailbox going back already holds under the folder's id
+            // is no sync's conversion: it stood beside the pick all along, and a step that
+            // closed the pick — an explicit Close — takes it back with the undo, whatever
+            // calendar that leaves standing (#1270 review).)
+            let stood =
+                out.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !stood && !still_shown && url(out) == url(now)
         })
         .map(|(account, folder)| (account, folder.id))
         .collect();
@@ -638,6 +644,15 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         }
         out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Delete || !left.contains(&c.event));
         out.calendars.retain(|c| !is_flip(c));
+        // (The ordinary calendar the sync made of the folder stays: it came after the step's
+        // snapshot under a number of its own, and the appointments it downloaded keep to it
+        // through the merge of the events. As far as the table has room and no row holds its
+        // number (#1270 review).)
+        for made in now.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == id && c.group != mailcraft_model::PUBLIC_GROUP) {
+            if out.calendars.len() < super::remote::MAX_CALENDARS && out.calendars.iter().all(|c| c.id != made.id) {
+                out.calendars.push(made.clone());
+            }
+        }
     }
     let adding: Vec<Calendar> = staying_calendars(out, now, touched).into_iter().cloned().collect();
     for calendar in adding {

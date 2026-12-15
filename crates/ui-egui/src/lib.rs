@@ -2540,8 +2540,10 @@ pub(crate) enum MailRun {
     /// `opening`: the mailbox opening it was started under ([`Session::openings`]).
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
     /// An Exchange server account's run ([`ews_mail`]). `browse`: its request carries the listing
-    /// of the public folders the owner asked for — only this run can read it (#1270 review).
-    Ews { account: Id, opening: u64, browse: bool, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// of the public folders the owner asked for — only this run can read it, until its result
+    /// is taken in (#1270 review). `picks`: the public calendars picked when its request was
+    /// made, which is what a calendar read it makes covers.
+    Ews { account: Id, opening: u64, browse: bool, picks: Vec<String>, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
 }
 
 impl MailApp {

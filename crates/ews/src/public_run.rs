@@ -772,6 +772,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An entry the server listed but gave no usable id for: it is in nobody's list, so the
         // book isn't whole and none of its contacts may be taken for gone.)
         let mut junk = false;
+        // (Whether any page said a total that isn't a count: the terminal page's good count
+        // can't make up for it - the listing is not the evidence of what the book holds
+        // (#1270 review).)
+        let mut total_unreadable = false;
         // (The listing held more contacts than this book's share of the run's room may keep.)
         let mut over = false;
         // (A reconciliation listing longer than the id cap: no evidence of what the book holds.)
@@ -802,6 +806,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
+            total_unreadable |= page.total_invalid;
             junk |= page.contacts > page.ids.len();
             // (Against the raw first and last of each page: a distribution list ends one now
             // and then, and the step back re-lists it — the page after leads with it, not with
@@ -893,7 +898,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // is refunded (#1270 review).)
                 // (A total the server said but that isn't a count says nothing either: the page's
                 // contacts stand, and no deletion follows from it (#1270 review).)
-                let counts_less = page.total_invalid || page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
+                let counts_less = total_unreadable || page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
                 listed = page.last && !promises_more && !counts_less;
                 // (A clean end of the listing is a stop a later round might better; the
                 // contradictory one isn't: the next walk meets the same contradiction where

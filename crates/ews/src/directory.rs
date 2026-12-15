@@ -320,13 +320,19 @@ impl GetCalendarItems {
 fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
     messages.len() != ids.len()
         || messages.iter().enumerate().any(|(place, message)| {
-            message
-                .ok()
-                .ok()
-                .and_then(|node| node.child_in(MESSAGES, "Items"))
-                .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-                .and_then(item_id)
-                .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+            message.ok().ok().and_then(|node| node.child_in(MESSAGES, "Items")).is_some_and(|items| {
+                // (A success row holds one item: one with several is no row of the answer
+                // to this id alone, and no "not found" elsewhere in the answer may be paired
+                // with a place on its strength - the item one row names may be the very one
+                // another row says is gone (#1270 review).)
+                items.children.iter().filter(|c| *c.namespace == *TYPES).count() > 1
+                    || items
+                        .children
+                        .iter()
+                        .find(|c| *c.namespace == *TYPES)
+                        .and_then(item_id)
+                        .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+            })
         })
 }
 
@@ -565,13 +571,19 @@ impl GetContactItems {
 fn contacts_misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
     messages.len() != ids.len()
         || messages.iter().enumerate().any(|(place, message)| {
-            message
-                .ok()
-                .ok()
-                .and_then(|node| node.child_in(MESSAGES, "Items"))
-                .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-                .and_then(item_id)
-                .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+            message.ok().ok().and_then(|node| node.child_in(MESSAGES, "Items")).is_some_and(|items| {
+                // (A success row holds one item: one with several is no row of the answer
+                // to this id alone, and no "not found" elsewhere in the answer may be paired
+                // with a place on its strength - the item one row names may be the very one
+                // another row says is gone (#1270 review).)
+                items.children.iter().filter(|c| *c.namespace == *TYPES).count() > 1
+                    || items
+                        .children
+                        .iter()
+                        .find(|c| *c.namespace == *TYPES)
+                        .and_then(item_id)
+                        .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+            })
         })
 }
 

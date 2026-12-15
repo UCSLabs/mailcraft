@@ -4933,6 +4933,7 @@ impl Mailbox {
             // copy — they go with the mirror, and ordinary calendars' changes stay queued
             // (#1270 review).)
             let before = self.event_changes.len();
+            let lives_in_removed = |cal: Id, repaired: Id| removed_accts.get(&cal).is_some_and(|s| s.contains(&repaired));
             self.event_changes.retain(|change| {
                 // (Where a calendar of the same id survived, a change naming it can't be told
                 // from the survivor's own and stays — the same rule the events below follow.
@@ -4963,10 +4964,12 @@ impl Mailbox {
                 // only for a change that names it: an event keyed anew by the repair may stand
                 // under the id of an absent one a deletion still waits for, and its server name
                 // tells the two apart.)
+                // (The server's name for what the change is about: the event's own, or for an
+                // occurrence the series it is one of — an occurrence deletion has no name of its
+                // own, and an empty one would let any event stand for it.)
+                let named = if change.remote.is_empty() { change.series.as_str() } else { change.remote.as_str() };
                 let shown = self.events.get(&change.event).is_some_and(|e| {
-                    (change.remote.is_empty() || e.origin.id == change.remote)
-                        && in_mirror(e, current(change.account))
-                        && lives_in(e.calendar, e.origin.account)
+                    (named.is_empty() || e.origin.id == named) && in_mirror(e, current(change.account)) && lives_in(e.calendar, e.origin.account)
                 });
                 let saved = change.base.as_deref().is_some_and(|b| {
                     // (A saved copy that names no owner is told whose it is by the queue itself:
@@ -4982,6 +4985,21 @@ impl Mailbox {
                         && stands_for(b.calendar, owner)
                 });
                 !(shown || saved)
+            });
+            // (A deletion check waiting on one of these mirrors goes with it by the same marks: a
+            // read of another calendar can never confirm what the removed calendar held, and the
+            // check would count as unverified until it expires. The account is the check's as the
+            // repair renumbered it — checks are never skipped by the account renumber. A check
+            // whose base names a surviving calendar, another account's, or none stays (#1270
+            // review).)
+            self.event_checks.retain(|check| {
+                !check.base.as_deref().is_some_and(|b| {
+                    let owner = if b.origin.account == 0 { check.account } else { b.origin.account };
+                    (b.origin.account == 0 || b.origin.account == check.account)
+                        && removed.contains(&b.calendar)
+                        && !surviving.contains(&b.calendar)
+                        && lives_in_removed(b.calendar, owner)
+                })
             });
             let dropped = before - self.event_changes.len();
             let events: Vec<Id> = self
@@ -6848,6 +6866,12 @@ impl Mailbox {
             .map(|(id, _)| *id)
             .collect();
         if !stale_accts.is_empty() {
+            // (The server's name of each cached event that goes: a change naming one of these
+            // event numbers is the mirror's own only where its server name agrees — a repair
+            // that keyed events anew can leave the number of an absent event a deletion still
+            // waits for under one of the mirror's, and that deletion is somebody else's
+            // (#1270 review).)
+            let gone_names: HashMap<Id, String> = doomed.iter().filter_map(|id| self.events.get(id).map(|e| (*id, e.origin.id.clone()))).collect();
             for id in &doomed {
                 let _ = self.remove_event(*id);
             }
@@ -6865,7 +6889,10 @@ impl Mailbox {
             // record's own: the owner a damaged file lost comes back from the record it rides
             // on, so a mirror's own answer is purged while a foreign one stands (#1270,
             // #1365 reviews).)
-            let gone_set: HashSet<Id> = doomed.iter().copied().collect();
+            let names_gone = |c: &crate::remote::EventChange| {
+                let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
+                gone_names.get(&c.event).is_some_and(|n| named.is_empty() || n == named)
+            };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
                 let owner = if b.origin.account == 0 { acc } else { b.origin.account };
                 // (Only where every calendar under the number is one the repair removes: a
@@ -6873,7 +6900,7 @@ impl Mailbox {
                 // names, and its deletion or check waits (#1270 review).)
                 only_stale.get(&b.calendar) == Some(&true) && stale_accts.get(&b.calendar).is_some_and(|s| s.contains(&owner))
             };
-            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || gone_set.contains(&c.event)));
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
             self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
@@ -6903,6 +6930,9 @@ impl Mailbox {
         let going: HashSet<Id> = zero_owners.iter().filter(|(_, (all, stale))| *stale > 0 && stale == all).map(|(account, _)| *account).collect();
         if !going.is_empty() {
             let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && going.contains(&e.origin.account)).map(|(id, _)| *id).collect();
+            // (As above: a change leaves with the mirror's events by the server's name of the
+            // event too, not by the event number alone (#1270 review).)
+            let gone_names: HashMap<Id, String> = gone.iter().filter_map(|id| self.events.get(id).map(|e| (*id, e.origin.id.clone()))).collect();
             for id in &gone {
                 let _ = self.remove_event(*id);
             }
@@ -6913,11 +6943,14 @@ impl Mailbox {
             // it is by the queue it rides on — the mirror's own answer goes like one that names
             // the account — while a copy naming an account the repair leaves standing stays
             // somebody else's (#1270, #1365 reviews).)
-            let gone_set: HashSet<Id> = gone.into_iter().collect();
+            let names_gone = |c: &crate::remote::EventChange| {
+                let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
+                gone_names.get(&c.event).is_some_and(|n| named.is_empty() || n == named)
+            };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
                 b.calendar == 0 && (if b.origin.account == 0 { going.contains(&acc) } else { going.contains(&b.origin.account) })
             };
-            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || gone_set.contains(&c.event)));
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || names_gone(c)));
             self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (Numbers an orphan appointment still names, which no calendar of the file has: a
@@ -7007,6 +7040,12 @@ impl Mailbox {
             // saved too: the rights check at upload reads the saved copy, and one still naming a
             // stale number finds no calendar and lets the change through unchecked. Same
             // account's mark as the events above (#1270, #1365 review).)
+            // (A saved copy that names no account is told whose it is by the queue record it
+            // rides on under any number, not only under 0: two accounts that shared a calendar
+            // number split between them, and a deletion's copy that carries no owner follows the
+            // calendar of the account it is queued for — an explicit owner is kept as it is, and
+            // a number only a unique remap moves goes on moving by the number alone (#1270
+            // review).)
             // (A saved copy under 0 that names no account is told whose it is by the queue
             // record it rides on, as the purges above do: a mirror saved as 0 for account 7 is
             // the only calendar the number can mean for it, so the copy follows it. The
@@ -7015,7 +7054,7 @@ impl Mailbox {
             for c in &mut self.event_changes {
                 let queue = c.account;
                 if let Some(base) = c.base.as_mut() {
-                    let owner = if base.calendar == 0 && base.origin.account == 0 { queue } else { base.origin.account };
+                    let owner = if base.origin.account == 0 { queue } else { base.origin.account };
                     if let Some(new) = moved(base.calendar, owner) {
                         base.calendar = new;
                     }
@@ -7027,7 +7066,7 @@ impl Mailbox {
             for check in &mut self.event_checks {
                 let queue = check.account;
                 if let Some(base) = check.base.as_mut() {
-                    let owner = if base.calendar == 0 && base.origin.account == 0 { queue } else { base.origin.account };
+                    let owner = if base.origin.account == 0 { queue } else { base.origin.account };
                     if let Some(new) = moved(base.calendar, owner) {
                         base.calendar = new;
                     }
@@ -7158,7 +7197,13 @@ impl Mailbox {
             // own account (#1270 review).)
             let public_numbers: HashSet<Id> = public_cals.iter().map(|(id, _)| *id).collect();
             for c in &mut self.event_changes {
-                let mirror = match (self.events.get(&c.event), c.base.as_ref()) {
+                // (A live event is evidence only for the change that names it: a repair that keyed
+                // events anew can leave an unrelated event under the id of an absent one a
+                // deletion still waits for, and the server's name for the event tells the two
+                // apart — as the purge below holds it to (#1270 review).)
+                let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
+                let live = self.events.get(&c.event).filter(|e| named.is_empty() || e.origin.id == named);
+                let mirror = match (live, c.base.as_ref()) {
                     (Some(e), _) => (e.calendar, e.origin.account),
                     (None, Some(b)) => {
                         let owner = (b.calendar, owner_now(b.origin.account));
@@ -7347,18 +7392,24 @@ impl Mailbox {
             // (The copies a queued change and a deletion check keep name their calendar by the
             // number the file saved too — the same rewrites the out-of-range calendars get
             // above, keyed by account so each side of the split follows its own calendar.)
+            // (A copy that names no account is told whose it is by the record it rides on: the
+            // split is keyed by calendar and account, and the copy's own would find nothing.)
             for c in &mut self.event_changes {
-                if let Some(base) = c.base.as_mut()
-                    && let Some(new) = split.get(&(base.calendar, base.origin.account))
-                {
-                    base.calendar = *new;
+                let queue = c.account;
+                if let Some(base) = c.base.as_mut() {
+                    let owner = if base.origin.account == 0 { queue } else { base.origin.account };
+                    if let Some(new) = split.get(&(base.calendar, owner)) {
+                        base.calendar = *new;
+                    }
                 }
             }
             for check in &mut self.event_checks {
-                if let Some(base) = check.base.as_mut()
-                    && let Some(new) = split.get(&(base.calendar, base.origin.account))
-                {
-                    base.calendar = *new;
+                let queue = check.account;
+                if let Some(base) = check.base.as_mut() {
+                    let owner = if base.origin.account == 0 { queue } else { base.origin.account };
+                    if let Some(new) = split.get(&(base.calendar, owner)) {
+                        base.calendar = *new;
+                    }
                 }
             }
             fixed.push("a calendar number held by two calendars split between them".into());

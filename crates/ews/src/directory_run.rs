@@ -1010,6 +1010,19 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
     pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
+        let (ids, listed, _pages) = self.list_book_paged(folder, mailbox).await?;
+        Ok((ids, listed))
+    }
+
+    /// As [`list_book`](Self::list_book), and in how many pages the listing was walked: a listing
+    /// of one page can't have shifted between two requests, one of several only agrees with
+    /// itself at the page seams (#1270 review).
+    pub(crate) async fn list_book_paged(
+        &mut self,
+        folder: &FolderInfo,
+        mailbox: Option<&str>,
+    ) -> Result<(Vec<(String, String)>, bool, usize), Asked> {
+        let mut pages = 0usize;
         let mut ids: Vec<(String, String)> = Vec::new();
         // (Where each listed id sits in `ids`: a listing that shifted between pages can name a
         // contact again from further back than the expected repeat at the page end. One entry
@@ -1038,8 +1051,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 None => find,
             };
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            pages = pages.saturating_add(1);
             // (A contact the server listed that couldn't be read: the list isn't whole.)
             capped |= page.ids.len() < page.contacts;
+            // (A total the server said but that isn't a count, on any page: a later page's good
+            // count doesn't make the listing whole again (#1270 review).)
+            capped |= page.total_invalid;
             // (Against the raw first and last of each page: a distribution list ends one now and
             // then, and the step back re-lists it — the page after leads with it, not with a
             // contact, and only the raw ids tell a steady listing from a shifted one.)
@@ -1105,7 +1122,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        Ok((ids, listed))
+        Ok((ids, listed, pages))
     }
 
     /// The account's own books the first pass left short, after the picked public books had
@@ -1176,7 +1193,7 @@ impl<E: HttpExchange> Run<'_, E> {
             if room.spent() {
                 break;
             }
-            let (ids, list_whole) = match self.list_book(folder, mailbox).await {
+            let (ids, list_whole, pages) = match self.list_book_paged(folder, mailbox).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (One book that can't be read again keeps what the first pass brought of it.)
@@ -1205,7 +1222,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The first pass walked this book's listing but the run couldn't retain it:
                 // a download the continuation can't check against that listing isn't whole.)
                 Some(None) => false,
-                None => have.keys().all(|id| listed_ids.contains(id)),
+                // (A book the first pass never listed has no earlier listing to hold this one
+                // to: a listing of one page can't have shifted, but one of several agrees with
+                // itself at the seams alone — a contact stepped over by a shift between the
+                // requests stays unasked, and a complete download would have the merge remove
+                // its cached copy. Such a listing's contacts stand, and nothing is taken for
+                // gone on its strength (#1270 review).)
+                None => pages <= 1 && have.keys().all(|id| listed_ids.contains(id)),
             };
             let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,

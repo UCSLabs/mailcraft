@@ -538,3 +538,73 @@ fn a_failing_public_calendar_takes_its_failure_wait_with_it() {
     a.poll_ews_calendar(3.0);
     assert!(!a.ews_calendar_tick_at(4.0), "and the selection that failed again keeps its own wait");
 }
+
+/// Closing a public calendar takes its cache away, and opening it again restores the selection
+/// without the cache: the read of that selection is no read of what is shown now, and the first
+/// read after reopening starts at once (#1270 review).
+#[test]
+fn a_reopened_public_calendar_is_not_held_back_by_the_read_of_its_removed_cache() {
+    let (mut a, account, _) = app(found);
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let mirror = a.session.mailbox.alloc_id();
+    a.session.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: mirror,
+        name: "Holidays".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        origin: mailcraft_model::Origin { account, id: "pf-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let window = a.session.calendar_window();
+    let picks = vec!["pf-1".to_owned()];
+    a.ews_calendar_was_read(account, window.0, window.1, 0.0);
+    assert!(a.ews_calendar_read_lately(account, window, 1.0, &picks), "the read holds the days while its cache stands");
+    // (The close: the cache goes. The reopen: the selection comes back, the cache doesn't.)
+    a.session.mailbox.calendars.retain(|c| c.id != mirror);
+    assert!(!a.ews_calendar_read_lately(account, window, 2.0, &picks), "the same selection, without the cache the read left, is read again");
+}
+
+/// What a Send/Receive read is what its request asked for: a folder the owner opened while it was
+/// under way was no part of it, and its first read waits for nothing (#1270 review).
+#[test]
+fn a_run_records_the_selection_its_request_was_made_with() {
+    let (mut a, account, _) = app(found);
+    let window = a.session.calendar_window();
+    a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    // (The run's request was made before the folder was opened: its selection was empty.)
+    a.ews_calendar_run_read(Some((account, window.0, window.1)), &[], &json!({"calendarTaken": true}));
+    let now_picks = a.ews_calendar_picks(account);
+    assert_eq!(now_picks, ["pf-1"]);
+    assert!(!a.ews_calendar_read_lately(account, window, 1.0, &now_picks), "the folder opened meanwhile is not read yet");
+    assert!(a.ews_calendar_read_lately(account, window, 1.0, &[]), "the run's own selection is");
+}
+
+/// The listing a run carried is read once its piece comes in: the run goes on with other
+/// requests, and the dialog must not show it as still reading (#1270 review).
+#[test]
+fn a_run_stops_reading_a_listing_once_the_listing_has_come() {
+    let (mut a, account, _) = app(found);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: true, picks: Vec::new(), pieces: rx });
+    assert!(a.public_listing_reading(account), "a run that carries the listing is reading it");
+    let directory = mailcraft_model::sync::EwsDirectoryResult { account, email: ME.into(), public_browsed: true, ..Default::default() };
+    let piece = mailcraft_model::sync::EwsMailResult {
+        account,
+        email: ME.into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        directory: Some(Box::new(directory)),
+        partial: true,
+        ..Default::default()
+    };
+    tx.send(piece).unwrap();
+    a.poll_ews();
+    assert!(a.sync_rx.is_some(), "the run goes on with its other requests");
+    assert!(!a.public_listing_reading(account), "but its listing has come");
+}
