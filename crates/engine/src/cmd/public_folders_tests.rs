@@ -3390,3 +3390,74 @@ fn a_mirror_turning_ordinary_takes_only_itself_and_its_own_events() {
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-x" && c.group != "Public Folders"), "the ordinary calendar is made fresh");
     assert!(s.mailbox.account(account).unwrap().opened_public.iter().all(|o| o.id != "pf-x"), "the dead pick goes too");
 }
+
+/// A payload that leaves the group out is a public download too when the stored row it would
+/// merge into is a mirror: the pick stays the whole question, and with the pick open the same
+/// payload merges and the row keeps its read-only promise (#1270 review).
+#[test]
+fn events_that_leave_the_group_out_answer_to_the_stored_mirror_and_its_pick() {
+    let (mut s, account) = session();
+    s.mailbox.calendars.push(Calendar {
+        id: 502,
+        name: "Team / Holidays".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let refused = crate::cmd::remote::merge_events(
+        &mut s.mailbox,
+        &EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            calendar: "pf-holidays".into(),
+            group: String::new(),
+            from: 1,
+            to: 2_000_000_000,
+            complete: true,
+            events: vec![RemoteEvent {
+                id: "ev-1".into(),
+                title: "Summer break".into(),
+                start: 1_782_892_800,
+                end: 1_782_896_400,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        &|_| 0,
+    );
+    assert!(refused.is_err(), "the stored mirror asks the pick question even when the payload leaves the group out");
+    assert!(s.mailbox.events.values().all(|e| e.origin.id != "ev-1"), "and nothing was merged");
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let merged = crate::cmd::remote::merge_events(
+        &mut s.mailbox,
+        &EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            calendar: "pf-holidays".into(),
+            group: String::new(),
+            from: 1,
+            to: 2_000_000_000,
+            complete: true,
+            events: vec![RemoteEvent {
+                id: "ev-1".into(),
+                title: "Summer break".into(),
+                start: 1_782_892_800,
+                end: 1_782_896_400,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        &|_| 0,
+    );
+    assert!(merged.is_ok(), "with the pick open the same group-less payload merges");
+    assert_eq!(
+        s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").map(|c| c.rights),
+        Some(Rights::Read),
+        "and the mirror stays read-only"
+    );
+}
