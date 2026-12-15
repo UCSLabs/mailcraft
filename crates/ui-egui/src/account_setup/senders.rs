@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Account Settings › Sender addresses (#797): the other addresses an IMAP account sends from
-//! over the same sign-in, each with the name recipients see and the signature it starts with, in
-//! two lists by kind (#1313): the owner's own aliases, and the addresses of others' the owner may
-//! send as. Saved by `account.setSenderAddresses`, which checks them.
+//! over the same sign-in, or a Microsoft account's (#2576), each with the name recipients see and
+//! the signature it starts with, in two lists by kind (#1313): the owner's own aliases, and the
+//! addresses of others' the owner may send as. Saved by `account.setSenderAddresses`, which checks
+//! them.
 
 use egui::{RichText, TextEdit, Ui};
 use mailcraft_model::{Account, Id, MAX_ADDRESS, MAX_NAME, MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
@@ -29,6 +30,9 @@ pub(crate) struct Row {
 pub(crate) struct Senders {
     pub(crate) rows: Vec<Row>,
     was: Vec<Row>,
+    /// A Microsoft account's: its aliases, which Microsoft sends from only when the organisation
+    /// lets it (#2576).
+    microsoft: bool,
 }
 
 impl Senders {
@@ -42,7 +46,7 @@ impl Senders {
             .iter()
             .map(|s| Row { email: s.email.clone(), name: s.display_name.clone(), signature: s.signature.clone(), kind: s.kind })
             .collect();
-        Some(Senders { was: rows.clone(), rows })
+        Some(Senders { was: rows.clone(), rows, microsoft: a.kind == mailcraft_model::AccountKind::Microsoft })
     }
 
     /// The rows that say something: an empty one the owner added and left is no address (one with
@@ -114,6 +118,14 @@ impl Senders {
             ))
             .color(t.text_dim),
         );
+        if self.microsoft {
+            ui.label(
+                RichText::new(tl!(
+                    "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from this account's own address."
+                ))
+                .color(t.text_dim),
+            );
+        }
         let alias = self.list(ui, signatures, SenderKind::Alias);
         caption(ui, tl!("Addresses you may send as"), t);
         ui.label(
@@ -122,6 +134,14 @@ impl Senders {
             ))
             .color(t.text_dim),
         );
+        if self.microsoft {
+            ui.label(
+                RichText::new(tl!(
+                    "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+                ))
+                .color(t.text_dim),
+            );
+        }
         let send_as = self.list(ui, signatures, SenderKind::SendAs);
         // Moves and removals once both lists are drawn, so no row is drawn twice in a frame or
         // takes another's widget ids. The higher row goes first, so the lower stays where it is.

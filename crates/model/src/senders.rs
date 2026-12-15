@@ -11,10 +11,13 @@
 //!   a spoofer too, may send mail from it, and a reply to mail sent to it is from the account's
 //!   own address.
 //!
-//! Only an account kept in step by IMAP and sending through SMTP has them
-//! ([`Account::takes_sender_addresses`]): a Microsoft account sends as another address only with
-//! a permission its server gives, which this does not ask for, and a JMAP account sends nothing
-//! yet. Another account's list is kept in its file as it is and never used.
+//! An account kept in step by IMAP and sending through SMTP has them, and so does a Microsoft
+//! account (#2576): the aliases of its mailbox, which Microsoft 365 sends from when the
+//! organisation allows sending from aliases (otherwise it sends from the mailbox's own address),
+//! and an address the mailbox may send as, such as a distribution list (#1313). Not a shared
+//! mailbox, an Exchange server account, nor a JMAP account
+//! ([`Account::takes_sender_addresses`]). Another account's list is kept in its file as it is and
+//! never used.
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -138,9 +141,10 @@ impl Account {
     }
 
     /// Whether the account sends from other addresses of its own: one kept in step by IMAP that
-    /// sends through SMTP.
+    /// sends through SMTP, or a Microsoft account's own mailbox (its aliases, #2576). Never a
+    /// shared mailbox.
     pub fn takes_sender_addresses(&self) -> bool {
-        self.kind == AccountKind::Imap && !self.is_shared()
+        matches!(self.kind, AccountKind::Imap | AccountKind::Microsoft) && !self.is_shared()
     }
 
     /// Its other sender addresses that are used: none for an account that doesn't take them, and
