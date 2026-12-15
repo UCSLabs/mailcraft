@@ -886,6 +886,13 @@ fn reply_and_delete(s: &mut Session, v: &Value) -> CmdResult {
         Some(bin) => {
             s.mailbox.move_message(id, bin)?;
             super::select_after_removal(s, &before, &[id]);
+            // The reply may take the reading pane, where the message selected in its place isn't
+            // shown: it waits instead, as for File › Options' seconds, and the window marks it
+            // read once the pane shows it, at once when no seconds are chosen (#2865 review).
+            if let Some(next) = s.opened.take() {
+                s.read_waits = s.read_waits.wrapping_add(1);
+                s.waiting_read = Some((next, s.read_waits));
+            }
             true
         }
         None => false,

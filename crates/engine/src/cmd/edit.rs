@@ -99,7 +99,9 @@ fn undo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, false)?;
     refuse_taking(s, "edit.undo", false)?;
     let label = s.undo_label();
+    let focus = s.sel.focus();
     s.undo();
+    waits_no_more(s, focus);
     let said = said(s);
     Ok(json!({"undone": label, "notUndone": said}))
 }
@@ -108,9 +110,20 @@ fn redo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, true)?;
     refuse_taking(s, "edit.redo", true)?;
     let label = s.redo_label();
+    let focus = s.sel.focus();
     s.redo();
+    waits_no_more(s, focus);
     let said = said(s);
     Ok(json!({"redone": label, "notRedone": said}))
+}
+
+/// After an Undo or Redo that selected other messages again (#485), nothing waits to be marked
+/// read (#1757): the message that waited was put out of sight, and its seconds would carry on
+/// from before (#2865 review).
+fn waits_no_more(s: &mut Session, focus: Option<mailcraft_model::Id>) {
+    if s.sel.focus() != focus {
+        s.waiting_read = None;
+    }
 }
 
 /// What the undo or redo couldn't do, said in the status bar too.

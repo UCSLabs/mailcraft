@@ -115,3 +115,32 @@ fn the_seconds_count_only_while_it_is_in_sight() {
     at(&ctx, &mut app, 37.1);
     assert!(read(&app, a));
 }
+
+/// Reply and Delete with no seconds chosen: the message selected in place of the one answered is
+/// marked read once the reading pane shows it, not while the reply is written there (#2865
+/// review); with replies in a window of their own the pane shows it, and it is marked at once.
+#[test]
+fn the_message_after_reply_and_delete_is_marked_read_once_in_sight() {
+    for in_window in [false, true] {
+        let (mut app, a, _) = app(0);
+        app.ui.replies_in_window = in_window;
+        let ctx = egui::Context::default();
+        ctx.run_ui(RawInput { time: Some(0.0), ..Default::default() }, |ui| app.ui(ui)).drop_without_applying_deltas();
+        let rows: Vec<Id> = app.session.rows().iter().map(|r| r.id).collect();
+        let below = rows[rows.iter().position(|id| *id == a).unwrap() + 1];
+        app.run("mail.markUnread", json!({"ids": [below]})).unwrap();
+        app.run("mail.select", json!({"id": a})).unwrap();
+        app.run("mail.replyAndDelete", json!({})).unwrap();
+        assert_eq!(app.session.sel.focus(), Some(below));
+        at(&ctx, &mut app, 1.0);
+        if in_window {
+            assert!(read(&app, below), "the reading pane shows it");
+            continue;
+        }
+        assert!(crate::windows::compose_window::pane_compose(&app).is_some(), "the reply is in the reading pane");
+        assert!(!read(&app, below), "behind the reply");
+        app.run("compose.discard", json!({})).unwrap();
+        at(&ctx, &mut app, 2.0);
+        assert!(read(&app, below), "back in sight");
+    }
+}

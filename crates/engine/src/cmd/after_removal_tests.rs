@@ -206,6 +206,19 @@ fn the_message_selected_after_a_delete_follows_the_options_for_reading() {
     run(&mut s, "mail.markShownRead", json!({}));
     assert!(s.mailbox.message(rows[3]).unwrap().read, "once the seconds have passed");
 
+    // Undo selects the deleted message again: the one below waits no more, and Redo doesn't
+    // carry on with the seconds counted before (#2865 review).
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "file.options", json!({"readDelay": 5}));
+    run(&mut s, "mail.delete", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(s.sel.messages, [rows[2]]);
+    assert_eq!(s.read_waiting(), None);
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(s.sel.messages, [rows[3]]);
+    assert_eq!(s.read_waiting(), None);
+    assert!(!s.mailbox.message(rows[3]).unwrap().read);
+
     // Reading doesn't mark mail read: it stays unread.
     let (mut s, rows) = reading_above_an_unread_one();
     run(&mut s, "file.options", json!({"markReadOnOpen": false}));
@@ -218,4 +231,17 @@ fn the_message_selected_after_a_delete_follows_the_options_for_reading() {
     run(&mut s, "mail.delete", json!({}));
     assert_eq!(s.sel.messages, [rows[3]]);
     assert!(!s.mailbox.message(rows[3]).unwrap().read);
+}
+
+#[test]
+fn the_message_selected_after_reply_and_delete_waits_for_the_reading_pane() {
+    // The reply may be written in the reading pane: the message selected in place of the one
+    // answered waits until the pane shows it, with no seconds chosen too (#2865 review).
+    let (mut s, rows) = reading_above_an_unread_one();
+    run(&mut s, "mail.replyAndDelete", json!({}));
+    assert_eq!(s.sel.messages, [rows[3]]);
+    assert!(!s.mailbox.message(rows[3]).unwrap().read, "behind the reply");
+    assert_eq!(s.read_waiting().map(|(id, _)| id), Some(rows[3]));
+    run(&mut s, "mail.markShownRead", json!({}));
+    assert!(s.mailbox.message(rows[3]).unwrap().read, "once the pane shows it");
 }
