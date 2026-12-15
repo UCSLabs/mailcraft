@@ -1693,6 +1693,10 @@ enum Book {
     /// further back again inside itself: the listing moved between the requests and somebody
     /// moved up.
     RepeatInside,
+    /// The pages line up, but the last one counts the listing smaller than the walk reached:
+    /// the walk read contacts the count doesn't hold, so it says nothing about contacts no
+    /// page brought.
+    TotalUnder,
 }
 
 /// A contacts listing as two pages, answered as `book` plays out between them.
@@ -1748,6 +1752,14 @@ impl crate::http::HttpExchange for PagedContacts {
                 r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
                 true,
                 5,
+            ),
+            // (The walk ended with four distinct contacts, the terminal page counts two: entries
+            // the walk never saw can't be judged gone against a count that doesn't even hold
+            // what it brought.)
+            (_, Book::TotalUnder) => find_ok_total(
+                r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact><t:Contact><t:ItemId Id="c-4" ChangeKey="k"/></t:Contact>"#,
+                true,
+                2,
             ),
         };
         Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
@@ -1894,6 +1906,29 @@ fn a_terminal_page_counting_more_than_the_walk_reached_is_not_whole() {
     let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
     assert!(!whole, "the count promises an entry no page brought: the listing says nothing about deletions: {ids:?}");
+}
+
+/// The own-book reader refuses a terminal page whose count falls below the distinct contacts the
+/// walk read, like the public reader: a count that doesn't even hold what the pages brought says
+/// nothing about the contacts none of them brought (#1270 review).
+#[test]
+fn a_terminal_page_counting_fewer_contacts_than_the_walk_read_is_not_whole() {
+    let client = calendar_client();
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "People".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let under = PagedContacts { book: Book::TotalUnder };
+    let mut run = directory_run(&client, &under);
+    let Some(Ok((ids, whole))) = crate::standin::block_on(run.list_book(&folder, None)) else { panic!("the book wasn't listed") };
+    assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "what the pages did bring stands");
+    assert!(!whole, "the count holds less than the walk read: the listing says nothing about deletions: {ids:?}");
 }
 
 /// Answer every `GetItem` with `c-r-1` as the server now has it: a body far beyond the small

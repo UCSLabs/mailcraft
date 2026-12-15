@@ -2926,6 +2926,50 @@ fn closing_a_public_book_rehomes_a_foreign_contact() {
     assert_eq!(kept.folder, main, "it lives in Bob's own contacts folder now");
 }
 
+/// Close after a repair over a file that held two folders under one local id: Ada's picked public
+/// book and Bob's own contacts folder. The repair keeps the picked book's row and drops the
+/// second one; closing the book then still takes only what is the book's: the contact naming Bob
+/// is not a row of Ada's book and goes to Bob's main contacts folder, while the book's own and
+/// the unmarked one — the repair left no other claim on the number — leave with it (#1365 review).
+#[test]
+fn closing_a_repaired_book_rehomes_the_foreign_contact_after_an_id_collision() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    // (The file's collision: one local id, Ada's picked public book and Bob's own contacts
+    // folder.)
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account: other, name: "Bob's people".into(), ..Default::default() });
+    let own = s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account, id: "c-a".into(), ..Default::default() }, ..Default::default() });
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let unmarked = s.mailbox.add_contact(Contact { folder: 60, ..Default::default() });
+    // (The repair first: ids are unique, so it keeps the picked book's row and drops the second
+    // row of the shared id; the close runs on what that left.)
+    s.mailbox.repair();
+    crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
+    assert!(s.mailbox.contact(own).is_none(), "the book's own contact goes");
+    assert!(s.mailbox.contact(unmarked).is_none(), "and the unmarked one, whose folder link the repair left unambiguous");
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    let kept = s.mailbox.contact(foreign).expect("Bob's contact is not a row of Ada's book, even under a colliding id");
+    assert_eq!(kept.folder, main, "it lives in Bob's own contacts folder now");
+    assert!(
+        s.mailbox.contact_folders.iter().all(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-book")),
+        "the book's row is the one that went"
+    );
+}
+
 /// A sync that turned a picked folder into an ordinary calendar did it outside any undo step:
 /// undoing an unrelated edit must not raise the mirror and its pick over the ordinary row —
 /// while an undo of the close itself, with no ordinary row against it, restores untouched
@@ -3019,6 +3063,56 @@ fn the_undo_trim_spares_an_ordinary_calendar_sharing_the_mirrors_number() {
     assert!(merged.calendars.iter().all(|c| c.origin.id != "pf-q" || c.group != "Public Folders"), "the mirror gave up the place");
 }
 
+/// The trim tells the mirror's row by its group even when a saved file holds the mirror and an
+/// ordinary calendar under one number, one account and one remote id: only the mirror's row gives
+/// up the place, the ordinary row stands (#1270, #1365 reviews).
+#[test]
+fn the_undo_trim_spares_an_ordinary_calendar_sharing_the_mirror_s_every_id() {
+    use mailcraft_model::Mailbox;
+    let mut out = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: mailcraft_model::AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-q".into(), name: "Q".into(), kind: PublicFolderKind::Calendar });
+    out.accounts.push(a);
+    for id in 1..=199u64 {
+        out.calendars.push(Calendar {
+            id,
+            name: format!("Own {id}"),
+            origin: Origin { account: 1, id: format!("own-{id}"), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Mirror".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-q".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (`now` holds the mirror but no ordinary row of the folder — so no sync flip is claimed and
+    // the trim below really runs.)
+    let now = out.clone();
+    // (The twin of the test above: the step being restored brings an ordinary row carrying the
+    // mirror's remote id as well, as a file the repair never split can hold both under one
+    // identity.)
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Work".into(),
+        origin: Origin { account: 1, id: "pf-q".into(), ..Default::default() },
+        ..Default::default()
+    });
+    assert!(
+        out.calendars.len() > crate::cmd::remote::MAX_CALENDARS,
+        "the table is overfull: {}/{}",
+        out.calendars.len(),
+        crate::cmd::remote::MAX_CALENDARS
+    );
+    let (merged, _said) = crate::undo::keep_in_step(out, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::default());
+    assert_eq!(merged.calendars.len(), crate::cmd::remote::MAX_CALENDARS, "the trim made room");
+    assert!(merged.calendars.iter().any(|c| c.origin.id == "pf-q" && c.group != "Public Folders"), "the ordinary row sharing every id stands");
+    assert!(merged.calendars.iter().all(|c| c.origin.id != "pf-q" || c.group != "Public Folders"), "only the mirror gave up the place");
+}
+
 /// A complete list of the account's own calendars takes the gone row by its identity: a public
 /// mirror the repair left on the same number stands, and events naming the shared number stay
 /// while it claims it (#1270 review).
@@ -3067,6 +3161,76 @@ fn a_gone_from_the_list_spares_the_mirror_sharing_its_number() {
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-h" && c.group == "Public Folders"), "the mirror the list says nothing of stands");
     assert!(s.mailbox.event(mirror_ev).is_some(), "the mirror's cached appointment stands");
     assert!(s.mailbox.event(own_ev).is_some(), "and the one that may belong to either while the number is shared");
+}
+
+/// The gone sweep gives up waiting edits before its survivor check looks at the rows still
+/// standing: an edit of an event on the gone calendar's number is kept — event and queued change
+/// alike — while another row, here the public mirror, still claims that number (#1270 review).
+#[test]
+fn a_queued_edit_on_a_shared_number_survives_the_gone_sweep() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-h".into(),
+        name: "Team".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 40,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 40,
+        name: "Gone".into(),
+        origin: Origin { account, id: "own-gone".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let own = s
+        .mailbox
+        .add_event(Event {
+            calendar: 40,
+            title: "Changed here".into(),
+            origin: Origin { account, id: "ev-own".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    // (The server's copy, before the edit here — the change has something left to tell.)
+    let base = Event {
+        calendar: 40,
+        title: "As the server has it".into(),
+        origin: Origin { account, id: "ev-own".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Update,
+        event: own,
+        remote: "ev-own".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "own-gone"), "the calendar the list doesn't carry goes");
+    assert!(s.mailbox.event(own).is_some(), "the event on the shared number stands");
+    assert_eq!(s.mailbox.event(own).unwrap().calendar, 40, "and stays where it was, not rehomed");
+    assert!(
+        s.mailbox.event_changes.iter().any(|c| c.event == own && c.kind == EventChangeKind::Update),
+        "the waiting edit stands while the mirror still claims the number"
+    );
 }
 
 /// The undo trim and the eviction that makes room for a returning public calendar both stop at a

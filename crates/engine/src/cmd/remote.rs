@@ -4036,11 +4036,16 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         mailbox.calendars.retain(|calendar| {
             !gone_rows.iter().any(|(id, acc, oid)| calendar.id == *id && calendar.origin.account == *acc && calendar.origin.id == *oid)
         });
-        dropped = keep_unsent(mailbox, account, &gone);
+        // (Nothing on a number a surviving row still claims is moved or dropped: an event
+        // naming the shared number may be the survivor's own, and carrying it off to a local
+        // calendar with its queued change would hand the survivor an edit it never made
+        // (#1270 review).)
+        let survivors: std::collections::HashSet<Id> = mailbox.calendars.iter().map(|calendar| calendar.id).collect();
+        let movable: Vec<Id> = gone.iter().copied().filter(|id| !survivors.contains(id)).collect();
+        dropped = keep_unsent(mailbox, account, &movable);
         // (Events leave only where no surviving row still claims the number the removal took: a
         // sharer's events naming it may be its own, and an ambiguous owner is no licence to
         // delete (#1270 review).)
-        let survivors: std::collections::HashSet<Id> = mailbox.calendars.iter().map(|calendar| calendar.id).collect();
         let events: Vec<Id> = mailbox
             .events
             .values()

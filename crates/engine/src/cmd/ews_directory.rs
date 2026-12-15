@@ -310,6 +310,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(&c.id)) {
             kept = mailcraft_model::remote::CalendarsDownload {
                 calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(&c.id))).cloned().collect(),
+                // (A list with a descriptor pulled out of it says nothing about the rest: left
+                // complete, its sweep would read the ordinary calendar of the same server id as
+                // deleted, when the dropped descriptor was the only word about it (#1270
+                // review).)
+                complete: false,
                 ..list.clone()
             };
             &kept

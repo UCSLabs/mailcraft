@@ -1053,9 +1053,14 @@ impl<E: HttpExchange> Run<'_, E> {
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
                 // (A terminal page whose reported total promises entries past where the walk
-                // ended has entries no page brought: as in the public reader's rule, a listing
-                // missing entries may not say what became of what stands in it (#1270 review).)
-                capped |= page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX)));
+                // ended has entries no page brought, and one counting fewer contacts than the
+                // walk holds contradicts it the other way: entries were taken out of a listing
+                // that in fact brought more, so somebody moved — either way the page says
+                // nothing of what the book holds (#1270 review).)
+                capped |= page.total.is_some_and(|total| {
+                    total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX))
+                        || total < u32::try_from(ids.len()).unwrap_or(u32::MAX)
+                });
                 listed = page.last && !capped;
                 break;
             }

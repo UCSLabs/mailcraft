@@ -672,8 +672,12 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             crate::cmd::remote::forget_calendars(&mut out, &[id]);
         } else {
             // (A shared number leaves the chosen row and nothing else: events naming it may be
-            // the sharer's, and an ambiguous owner is no licence to delete (#1270 review).)
-            out.calendars.retain(|c| !(c.id == id && c.origin.account == account && c.origin.id == origin));
+            // the sharer's, and an ambiguous owner is no licence to delete. The public group is
+            // part of the mark: repair does not split two same-account rows, and a file can hold
+            // the mirror and an ordinary calendar under one number, one account and one remote
+            // id — only the mirror's row goes (#1270 review).)
+            out.calendars
+                .retain(|c| !(c.id == id && c.origin.account == account && c.origin.id == origin && c.group == mailcraft_model::PUBLIC_GROUP));
         }
     }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo

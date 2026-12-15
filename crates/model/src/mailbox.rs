@@ -4945,13 +4945,27 @@ impl Mailbox {
                 let in_mirror = |e: &crate::calendar::Event, owner: Id| {
                     removed.contains(&e.calendar) && !surviving.contains(&e.calendar) && e.origin.account == owner
                 };
-                let shown = self.events.get(&change.event).is_some_and(|e| in_mirror(e, owner_now(change.account)));
+                // (Membership in the removal set: the account must be one the removed row itself
+                // stood for, as the repair just renumbered it — base and queue can agree with
+                // each other and still name a calendar that was some other account's mirror, and
+                // that account's change waits for its own account (#1270 review).)
+                let stands_for = |cal: Id, owner: Id| removed_accts.get(&cal).is_some_and(|s| s.contains(&owner_now(owner)));
+                let shown = self
+                    .events
+                    .get(&change.event)
+                    .is_some_and(|e| in_mirror(e, owner_now(change.account)) && stands_for(e.calendar, e.origin.account));
                 let saved = change.base.as_deref().is_some_and(|b| {
                     // (A saved copy that names no owner is told whose it is by the queue itself:
                     // a response of the mirror's own, left without the account in its base, must
                     // go with the mirror like one that names it — a base naming a different
-                    // account stays queued, it is somebody else's (#1365 review).)
-                    in_mirror(b, change.account) || (b.origin.account == 0 && removed.contains(&b.calendar) && !surviving.contains(&b.calendar))
+                    // account stays queued, it is somebody else's (#1365 review). The base is
+                    // held to the queue at the saved account numbers, and mirror membership is
+                    // checked at the owner as the repair just renumbered it (#1270 review).)
+                    let owner = if b.origin.account == 0 { change.account } else { b.origin.account };
+                    (b.origin.account == 0 || b.origin.account == change.account)
+                        && removed.contains(&b.calendar)
+                        && !surviving.contains(&b.calendar)
+                        && stands_for(b.calendar, owner)
                 });
                 !(shown || saved)
             });
@@ -6814,8 +6828,31 @@ impl Mailbox {
             })
             .map(|(id, _)| *id)
             .collect();
-        for id in doomed {
-            let _ = self.remove_event(id);
+        if !stale_accts.is_empty() {
+            for id in &doomed {
+                let _ = self.remove_event(*id);
+            }
+            // (A queued write of one of these mirrors names its calendar by the number this
+            // repair renumbers: the base it carries then names a number that stands for
+            // nobody, the rights check finds no calendar there and lets the write through to
+            // the server. It goes whether or not a live event is left under the number — a
+            // saved deletion is exactly what a read-only mirror holds back and what is here
+            // without one. A calendar that stands — ordinary or still picked — keeps its
+            // queued writes: only_stale says this number only when every calendar under it
+            // is one the repair removes. The account rides with the number: a saved copy
+            // naming another account's calendar under the same number is no stale mirror's
+            // write — that account's own row is simply missing here, and its deletion waits
+            // for its account to speak. A saved copy naming no account at all is the queue
+            // record's own: the owner a damaged file lost comes back from the record it rides
+            // on, so a mirror's own answer is purged while a foreign one stands (#1270,
+            // #1365 reviews).)
+            let gone_set: HashSet<Id> = doomed.iter().copied().collect();
+            let names_mirror = |acc: Id, b: &crate::calendar::Event| {
+                let owner = if b.origin.account == 0 { acc } else { b.origin.account };
+                stale_accts.get(&b.calendar).is_some_and(|s| s.contains(&owner))
+            };
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || gone_set.contains(&c.event)));
+            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (A mirror saved with the number 0 — the number of the appointments kept on this
         // computer: its cached events share that number with the mailbox's own and no calendar
@@ -6844,20 +6881,22 @@ impl Mailbox {
         let going: HashSet<Id> = zero_owners.iter().filter(|(_, (all, stale))| *stale > 0 && stale == all).map(|(account, _)| *account).collect();
         if !going.is_empty() {
             let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && going.contains(&e.origin.account)).map(|(id, _)| *id).collect();
-            for id in gone {
-                let _ = self.remove_event(id);
+            for id in &gone {
+                let _ = self.remove_event(*id);
             }
-            // (A queued response whose saved copy names 0 without an owner is told whose it is by
-            // the queue: with every zero-number mirror of that account gone, the rights check at
-            // send time would find no read-only calendar to hold it back — the same refund the
-            // events get above, so the response goes too. A saved copy naming an account of its
-            // own is somebody else's and stays (#1365 review).)
-            let stale_zero = |c: &crate::remote::EventChange| {
-                going.contains(&c.account) && c.base.as_deref().is_some_and(|b| b.calendar == 0 && b.origin.account == 0)
+            // (A queued write of one of these mirrors names it by the account its saved copy
+            // carries — the one mark a copy under 0 has. Left queued it would outlive the
+            // calendar that says it may not be sent: the rights check finds no calendar under 0
+            // and lets it through to the server. A saved copy that names no owner is told whose
+            // it is by the queue it rides on — the mirror's own answer goes like one that names
+            // the account — while a copy naming an account the repair leaves standing stays
+            // somebody else's (#1270, #1365 reviews).)
+            let gone_set: HashSet<Id> = gone.into_iter().collect();
+            let names_mirror = |acc: Id, b: &crate::calendar::Event| {
+                b.calendar == 0 && (if b.origin.account == 0 { going.contains(&acc) } else { going.contains(&b.origin.account) })
             };
-            self.event_changes.retain(|c| !stale_zero(c));
-            self.event_checks
-                .retain(|c| !(going.contains(&c.account) && c.base.as_deref().is_some_and(|b| b.calendar == 0 && b.origin.account == 0)));
+            self.event_changes.retain(|c| !(c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)) || gone_set.contains(&c.event)));
+            self.event_checks.retain(|c| !c.base.as_deref().is_some_and(|b| names_mirror(c.account, b)));
         }
         // (Numbers an orphan appointment still names, which no calendar of the file has: a
         // renumbered calendar must not take such a number, or a stale mirror's purge would

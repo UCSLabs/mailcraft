@@ -766,3 +766,27 @@ fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
         "the picked calendar keeps its place in a calendar-only read as well"
     );
 }
+
+/// The directory wrapper drops a public descriptor for a folder nobody has open. The list it
+/// leaves behind no longer claims to be whole: with the hole torn out, its sweep would read an
+/// ordinary calendar of the same server id as deleted, though the dropped descriptor was the
+/// only word about that id (#1270 review).
+#[test]
+fn a_dropped_public_descriptor_does_not_condemn_an_ordinary_calendar() {
+    let (mut s, account) = session();
+    let main = || RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() };
+    let team = RemoteCalendar { id: "pf-team".into(), name: "Team".into(), group: "Work".into(), rights: Rights::Edit, ..Default::default() };
+    let first = CalendarsDownload { account, email: ME.into(), complete: true, calendars: vec![main(), team], ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(first), ..Default::default() }).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-team"), "the ordinary calendar came in");
+    // (A late result still carries pf-team, as a public folder this owner never opened.)
+    let late = RemoteCalendar { id: "pf-team".into(), name: "Team".into(), group: mailcraft_model::PUBLIC_GROUP.into(), ..Default::default() };
+    let second = CalendarsDownload { account, email: ME.into(), complete: true, calendars: vec![main(), late], ..Default::default() };
+    let applied =
+        apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(second), ..Default::default() }).unwrap();
+    assert_eq!(applied["calendarsTaken"], json!(false), "the list with a hole in it takes nothing in: {applied:?}");
+    assert!(
+        s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-team"),
+        "the ordinary calendar stands: the dropped descriptor said nothing about it"
+    );
+}

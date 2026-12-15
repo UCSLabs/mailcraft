@@ -146,6 +146,10 @@ struct PublicServer {
     /// two: a count below the rows the walk reached contradicts the listing the same way a
     /// fuller one does (#1270 review).
     total_small: bool,
+    /// Answer pf-su1 with two pages whose seam is a distribution list, the terminal one counting
+    /// the book below the distinct contacts the walk read: the floor measures contacts, not raw
+    /// rows with groups subtracted again (#1270 review).
+    seam_under: bool,
     /// On `pf-turn` beside `turned_single`: the turned single is so big that its copy fails
     /// the byte budget - the master that stepped aside must still come back if it fits.
     turned_big: bool,
@@ -235,6 +239,7 @@ impl PublicServer {
             total_lie: false,
             contradiction_stops: false,
             total_small: false,
+            seam_under: false,
             old_at_cap: false,
             busy_at_cap: false,
             keyless: false,
@@ -1099,6 +1104,39 @@ impl HttpExchange for PublicServer {
             let xml: Vec<String> = ids
                 .iter()
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-ts-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
+                .collect();
+            Some(contacts_whole(&xml))
+        } else if find_item && self.seam_under && body.contains("Id=\"pf-su") {
+            // (A group at the seam: the page after the step back leads with it again, so the
+            // walk saw its rows twice while the raw seam still matches. The terminal page
+            // counts the book at two — while the walk read three distinct contacts. A floor
+            // that took groups off the reached rows again couldn't see this count contradict
+            // the listing; the floor is the contacts the walk holds (#1270 review).)
+            let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            if off == 0 {
+                Some(items_raw(
+                    "<t:Contact><t:ItemId Id=\"c-su-1\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-su-2\" ChangeKey=\"AQ==\"/></t:Contact>\
+                     <t:Grouped><t:ItemId Id=\"d-su-1\" ChangeKey=\"AQ==\"/></t:Grouped>",
+                    2,
+                    false,
+                ))
+            } else if off == 2 {
+                Some(items_raw(
+                    "<t:Grouped><t:ItemId Id=\"d-su-1\" ChangeKey=\"AQ==\"/></t:Grouped>\
+                     <t:Contact><t:ItemId Id=\"c-su-3\" ChangeKey=\"AQ==\"/></t:Contact>",
+                    2,
+                    true,
+                ))
+            } else {
+                Some(items_raw("", 2, true))
+            }
+        } else if body.contains("<m:GetItem") && self.seam_under && body.contains("Id=\"c-su") {
+            let ids: Vec<String> =
+                body.split("Id=\"c-su-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            let xml: Vec<String> = ids
+                .iter()
+                .map(|n| format!("<t:Contact><t:ItemId Id=\"c-su-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
         } else if body.contains("<m:GetItem") && self.spent_count && body.contains("Id=\"c-sp") {
@@ -2507,6 +2545,24 @@ fn a_terminal_page_counting_fewer_rows_than_it_named_is_not_whole() {
     assert!(!book.complete, "the contradicting count finishes nothing and withholds its deletion evidence");
     let listings = server.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-ts1\"")).count();
     assert_eq!(listings, 1, "a stop the next round would meet again asks for no relisting: {listings}");
+    nothing_written(&server);
+}
+
+/// Two pages meeting on a distribution list, the terminal one counting the book below the
+/// distinct contacts the walk read: the seam group was seen twice, and a floor that subtracted
+/// groups from the reached rows a second time measured below what the pages had actually named.
+/// The floor is the distinct contacts, and a count under it finishes nothing (#1270 review).
+#[test]
+fn a_group_at_the_seam_does_not_let_a_short_count_finish_the_book() {
+    let server = PublicServer { seam_under: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-su1", "Group seam count", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-su1")).expect("the book is told");
+    assert_eq!(book.contacts.len(), 3, "the contacts the pages named stand: {}", book.contacts.len());
+    assert!(!book.complete, "the count holds less than the walk read distinct contacts: {book:?}");
+    let listings = server.asked().iter().filter(|b| b.contains("<m:FindItem") && b.contains("Id=\"pf-su1\"")).count();
+    assert_eq!(listings, 2, "the two pages are read once each, and a stop the next round would meet again asks for no relisting: {listings}");
     nothing_written(&server);
 }
 
