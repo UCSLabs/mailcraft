@@ -641,3 +641,84 @@ fn rtl_submenu_keyboard_navigation_enters_and_returns_with_arrow_right() {
     assert!(child_open, "pointer click still opens RTL submenu");
     assert_ne!(ctx.memory(|m| m.focused()), Some(c1), "pointer opening must not move keyboard focus to child item");
 }
+
+#[test]
+fn rtl_submenu_keeps_arrow_right_inside_focused_text_input() {
+    let _language = RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::Hebrew);
+
+    let ctx = egui::Context::default();
+    let mut query = String::from("abc");
+    let mut parent_id = None;
+    let mut input_id = None;
+    let mut item_id = None;
+    let mut child_open = false;
+
+    let run = |events: Vec<egui::Event>,
+               query: &mut String,
+               parent_id: &mut Option<egui::Id>,
+               input_id: &mut Option<egui::Id>,
+               item_id: &mut Option<egui::Id>,
+               child_open: &mut bool| {
+        let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 600.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            egui::Area::new(egui::Id::unique("rtl_submenu_text_anchor")).fixed_pos(pos2(550.0, 80.0)).show(ui.ctx(), |ui| {
+                let trigger = ui.button("Open");
+                crate::rtl::popup_menu(&trigger).open_memory(Some(egui::SetOpenCommand::Bool(true))).show(|ui| {
+                    ui.set_min_width(220.0);
+                    let sub = crate::rtl::menu_button(ui, "העברה תמיד", |ui| {
+                        let edit = ui.add(egui::TextEdit::singleline(query).desired_width(180.0));
+                        *input_id = Some(edit.id);
+                        *item_id = Some(ui.button("דואר נכנס").id);
+                    });
+                    *parent_id = Some(sub.response.id);
+                    *child_open = sub.inner.is_some();
+                });
+            });
+        });
+        out.textures_delta.clear();
+    };
+
+    let key = |k: egui::Key| vec![egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
+
+    for _ in 0..3 {
+        run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    }
+    let parent = parent_id.expect("parent submenu button id");
+
+    // Open the RTL submenu via keyboard; first focusable entry is the TextEdit.
+    ctx.memory_mut(|m| m.request_focus(parent));
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(key(egui::Key::ArrowLeft), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    let edit = input_id.expect("submenu text input id");
+    let item = item_id.expect("submenu button id");
+    assert!(child_open, "submenu should be open");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(edit), "text input should be focused");
+
+    // Place caret at index 1 ("a|bc"), then press ArrowRight: caret moves to index 2 while focus
+    // and the open submenu stay intact.
+    if let Some(mut state) = egui::text_edit::TextEditState::load(&ctx, edit) {
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(1))));
+        state.store(&ctx, edit);
+    }
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(key(egui::Key::ArrowRight), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    assert!(child_open, "ArrowRight inside focused TextEdit must not close RTL submenu");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(edit), "ArrowRight inside focused TextEdit must keep focus in the text input");
+    let caret = egui::text_edit::TextEditState::load(&ctx, edit)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| r.primary.index)
+        .expect("caret after ArrowRight");
+    assert_eq!(caret, egui::text::CharIndex(2), "ArrowRight should advance the caret inside the TextEdit");
+
+    // Moving focus to an ordinary menu button restores ArrowRight submenu return.
+    ctx.memory_mut(|m| m.request_focus(item));
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(key(egui::Key::ArrowRight), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    run(Vec::new(), &mut query, &mut parent_id, &mut input_id, &mut item_id, &mut child_open);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(parent), "ArrowRight on ordinary submenu button should still return focus to parent");
+    assert!(!child_open, "ArrowRight on ordinary submenu button should close RTL submenu");
+}

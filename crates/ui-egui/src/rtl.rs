@@ -383,6 +383,7 @@ fn rtl_submenu_show<R>(
                     }
                 } else if focused_before.is_some_and(|f| entries.contains(&f))
                     && ui.memory(|mem| mem.focused()) == focused_before
+                    && !ui.ctx().text_edit_focused()
                     && ui.input_mut(|i| i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight))
                 {
                     ui.memory_mut(|mem| {
