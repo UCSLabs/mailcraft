@@ -2311,3 +2311,100 @@ fn a_part_whose_file_is_missing_is_never_let_go_of() {
     let kept = evictable(&path, id, m);
     assert!(kept.is_none_or(|lean| lean.body.text == m.body.text), "the only copy stays in memory");
 }
+
+/// A content folder reached through a link may be another mailbox's: what this mailbox no longer
+/// names is no reason to take anything of that one's, by a sweep or once a save lets it go.
+#[test]
+fn a_sweep_never_empties_another_mailboxs_content_through_a_link() {
+    let tmp = Temp::new("linked-root");
+    let (ours, theirs) = (tmp.0.join("ours.mailcraft"), tmp.0.join("theirs.mailcraft"));
+    let mb = mailbox(3);
+    save(&theirs, &mb).unwrap();
+    let their_dir = blob_dir(&theirs);
+    let before = files(&their_dir);
+    assert!(before.len() >= 4, "{before:?}");
+    // Old enough for any sweep.
+    for (file, _) in &before {
+        age(file, Duration::from_secs(3600));
+    }
+    // A mailbox that names nothing, whose content folder is a link to theirs.
+    save(&ours, &Mailbox::default()).unwrap();
+    let _ = fs::remove_dir_all(blob_dir(&ours));
+    if !link(&their_dir, &blob_dir(&ours)) {
+        eprintln!("links can't be made here");
+        return;
+    }
+    assert_eq!(sweep(&ours, Duration::ZERO).unwrap().removed, 0);
+    // What their messages name, let go of by ours.
+    let id = *mb.messages.keys().next().unwrap();
+    forget_when_saved(&ours, 1, content_names(id, mb.messages.get(&id).unwrap()));
+    save(&ours, &Mailbox::default()).unwrap();
+    assert_eq!(forget_due(&ours, 1).removed, 0);
+    assert_eq!(files(&their_dir), before);
+    assert!(whole(&theirs) == mb);
+}
+
+/// A two-digit folder of a mailbox's own content folder that is a link leads elsewhere: content let
+/// go of is never removed through it.
+#[test]
+fn content_let_go_of_is_never_removed_through_a_linked_folder() {
+    let tmp = Temp::new("linked-sub");
+    let path = tmp.file();
+    let mut mb = mailbox(3);
+    save(&path, &mb).unwrap();
+    let id = *mb.messages.keys().next().unwrap();
+    let names = content_names(id, mb.messages.get(&id).unwrap());
+    // Each folder its content is in is put elsewhere, a link left in its place.
+    let elsewhere = tmp.0.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let dir = blob_dir(&path);
+    let mut moved = Vec::new();
+    for r in &names {
+        let (sub, _) = blob_path(&dir, &Digest(r.sha256)).unwrap();
+        if !real_dir(&sub) {
+            continue;
+        }
+        let to = elsewhere.join(sub.file_name().unwrap());
+        fs::rename(&sub, &to).unwrap();
+        if !link(&to, &sub) {
+            eprintln!("links can't be made here");
+            return;
+        }
+        moved.push(sub);
+    }
+    assert!(!moved.is_empty());
+    let before = files(&elsewhere);
+    assert!(!before.is_empty());
+    forget_when_saved(&path, 2, names);
+    let m = mb.message_mut(id).unwrap();
+    (m.body, m.attachments) = (mailcraft_model::Body { text: "The words of it.".into(), html: None }, Vec::new());
+    save(&path, &mb).unwrap();
+    // (A save writing into one makes it a folder of its own again; the rest stay links.)
+    forget_due(&path, 2);
+    assert_eq!(files(&elsewhere), before);
+}
+
+#[test]
+fn only_folders_of_its_own_lead_to_content() {
+    let tmp = Temp::new("own-folders");
+    let dir = tmp.0.join("x.blobs");
+    let sub = dir.join("ab");
+    fs::create_dir_all(&sub).unwrap();
+    let file = sub.join("ab00");
+    assert!(in_own_folders(&dir, &file));
+    assert!(in_own_folders(&dir, &dir.join("headers-1.pack")));
+    // Not below it, or nothing below it at all, or a step back up.
+    assert!(!in_own_folders(&dir, &tmp.0.join("ab00")));
+    assert!(!in_own_folders(&dir, &dir));
+    assert!(!in_own_folders(&dir, &sub.join("..").join("ab00")));
+    // A folder that isn't there.
+    assert!(!in_own_folders(&dir, &dir.join("cd").join("cd00")));
+    let elsewhere = tmp.0.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    if link(&elsewhere, &dir.join("cd")) {
+        assert!(!in_own_folders(&dir, &dir.join("cd").join("cd00")));
+        let linked = tmp.0.join("linked.blobs");
+        assert!(link(&dir, &linked));
+        assert!(!in_own_folders(&linked, &linked.join("ab").join("ab00")));
+    }
+}

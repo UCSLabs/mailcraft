@@ -1292,6 +1292,37 @@ fn make_dir(dir: &Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// Whether `dir` is a folder here, not a link (nor, on Windows, a junction) to one somewhere else.
+fn real_dir(dir: &Path) -> bool {
+    fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_dir())
+}
+
+/// Whether `file`, in the content folder `dir` or one of its two-digit folders, is reached through
+/// folders of this mailbox's own alone: the content folder and every folder below it down to the
+/// file's are real folders, never a link. A content folder reached through a link may be another
+/// mailbox's, and what this mailbox no longer names says nothing of what that one does: nothing is
+/// removed or written over there. Looked at right before anything goes.
+fn in_own_folders(dir: &Path, file: &Path) -> bool {
+    let Ok(below) = file.strip_prefix(dir) else { return false };
+    let mut at = dir.to_path_buf();
+    if !real_dir(&at) {
+        return false;
+    }
+    let mut steps = below.components().peekable();
+    while let Some(step) = steps.next() {
+        // (The last is the file itself, which its caller looks at.)
+        if steps.peek().is_none() {
+            return matches!(step, std::path::Component::Normal(_));
+        }
+        let std::path::Component::Normal(name) = step else { return false };
+        at.push(name);
+        if !real_dir(&at) {
+            return false;
+        }
+    }
+    false
+}
+
 /// Make sure `dir` is a folder of its own. Anything else by that name (a link to somewhere else, a
 /// file) is removed first, without being followed: content goes into this folder or nowhere.
 fn own_dir(dir: &Path) -> std::io::Result<()> {
@@ -4260,6 +4291,7 @@ fn compact_with(
     if let Some((names, _)) = &aside {
         for r in moved.iter().filter(|r| !live.contains_key(&r.hash) && !names.contains(&r.hash)) {
             if let Some((_, file)) = blob_path(&dir, &r.hash)
+                && in_own_folders(&dir, &file)
                 && fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_file())
             {
                 let _ = fs::remove_file(&file);
@@ -4551,6 +4583,10 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     named.extend(lock(&shared.held).kept_where(own));
     named.extend(lock(&shared.ahead).keys().copied());
     let dir = blob_dir(&file);
+    // A content folder that is a link may be another mailbox's: nothing in it is this one's to take.
+    if !real_dir(&dir) {
+        return swept;
+    }
     // A header block in a pack that nothing names any more has its bytes written over where they
     // are (#1376): the space comes back with the next fresh pack, the lines go now. Only when what
     // the file names is known here, every block it names in a pack among it.
@@ -4571,7 +4607,10 @@ pub fn forget_due(path: &Path, rev: u64) -> Swept {
     for hash in due.difference(&named) {
         let Some((_, stale)) = blob_path(&dir, hash) else { continue };
 
-        // Only a plain file of ours: a link is never followed.
+        // Only a plain file of ours, in folders of ours: a link is never followed.
+        if !in_own_folders(&dir, &stale) {
+            continue;
+        }
         let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
         if meta.file_type().is_file() && fs::remove_file(&stale).is_ok() {
             swept.removed += 1;
@@ -4636,8 +4675,15 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
             swept.bytes += meta.len();
         }
     };
+    // A content folder that is a link may be another mailbox's: what this one names says nothing
+    // of what is wanted there, so nothing in it is swept (the temporary files of the mailbox file
+    // itself still are).
+    let own = real_dir(&dir);
+    if !own && fs::symlink_metadata(&dir).is_ok() {
+        log::info!("{}: not sweeping its content folder: it isn't a folder of its own here (a link?)", path.display());
+    }
     let mut seen = 0usize;
-    'folders: for sub in fs::read_dir(&dir).into_iter().flatten().flatten() {
+    'folders: for sub in fs::read_dir(&dir).into_iter().flatten().flatten().filter(|_| own) {
         let folder = sub.file_name();
         let Some(folder) = folder.to_str().filter(|n| n.len() == 2 && is_hex(n)) else { continue };
         // Only real folders are walked: a link is never followed.
@@ -4659,7 +4705,10 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
                 None => name.get(..64).is_some_and(|stem| Digest::parse(stem).is_some() && is_temp_of(name, stem)),
             };
             if stale && old(&meta) {
-                remove(&entry.path(), &meta, &mut swept);
+                let stale = entry.path();
+                if in_own_folders(&dir, &stale) {
+                    remove(&stale, &meta, &mut swept);
+                }
             } else if !stale {
                 swept.kept += 1;
             }
@@ -4669,9 +4718,9 @@ pub fn sweep(path: &Path, grace: Duration) -> Result<Swept, String> {
     // short left. Not one a file kept aside names (after damage, another writer's changes, or for
     // an earlier MailCraft).
     packs.extend(aside_packs);
-    for (n, stale) in pack::on_disk(&dir) {
+    for (n, stale) in pack::on_disk(&dir).into_iter().filter(|_| own) {
         let Ok(meta) = fs::symlink_metadata(&stale) else { continue };
-        if !packs.contains(&n) && old(&meta) {
+        if !packs.contains(&n) && old(&meta) && in_own_folders(&dir, &stale) {
             remove(&stale, &meta, &mut swept);
         }
     }
