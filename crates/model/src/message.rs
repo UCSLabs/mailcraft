@@ -102,6 +102,18 @@ impl std::fmt::Debug for ContentRef {
     }
 }
 
+/// What a calendar part that came by mail is to its meeting: the mark its row wears in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MeetingMail {
+    /// A request, a counter-proposal, or an answer that says none of the below.
+    Request,
+    Cancelled,
+    Accepted,
+    Declined,
+    Tentative,
+}
+
 /// A file carried by a message.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -115,9 +127,10 @@ pub struct Attachment {
     /// Shown inside the body rather than in the attachment list.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inline: bool,
-    /// The saved classification of a calendar part while its bytes are kept outside memory.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub meeting_when_kept: bool,
+    /// What meeting mail a calendar part is, noted while its bytes are kept outside memory.
+    /// `None` when it is none, or nobody has noted it.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub kept_meeting: Option<MeetingMail>,
     /// The bytes, when they are in memory. Empty for a file that is kept outside (`kept`) until
     /// something asks for it.
     #[serde(with = "crate::b64")]
@@ -279,6 +292,38 @@ pub struct Body {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub html: Option<String>,
+}
+
+/// How much of a field of a message its server listed, when it stores the message encrypted (#1520).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Listed {
+    /// Nothing of it: what is here in its place, if anything, is from the header of the encrypted
+    /// message, which may say less or something else. It is shown, and no rule goes by it.
+    #[default]
+    Nothing,
+    /// Some of it: what is here is so, and there is more.
+    Part,
+    /// All of it: what is here is what it says, nobody or no words included.
+    Whole,
+}
+
+/// What a server that stores every message encrypted listed of one ([`Message::parts_sealed`], #1520). It
+/// stays as it is when the message is fetched, which says no more of these than was listed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SealedListing {
+    pub from: Listed,
+    pub to: Listed,
+    pub cc: Listed,
+    pub subject: Listed,
+}
+
+impl SealedListing {
+    /// Whether it lists nothing, as for the mail of any other server.
+    pub fn is_empty(&self) -> bool {
+        *self == SealedListing::default()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -495,6 +540,16 @@ pub struct Message {
     /// finds it; once it is fetched its own attachments say.
     #[serde(skip_serializing_if = "is_false")]
     pub attachments_on_server: bool,
+    /// Its server stores it encrypted to the owner and lists neither its text nor its files
+    /// (#1520): the parts it comes as are the encrypted message, not its own. So what its files and
+    /// text are is not known here, fetched or not: never taken for "none". Goes with the message
+    /// wherever it is moved or copied; a draft written here, or saved here again, says what it has.
+    #[serde(skip_serializing_if = "is_false")]
+    pub parts_sealed: bool,
+    /// What that server listed of who it is from and to and of its subject: what it didn't is not known
+    /// here either, fetched or not. Says nothing of a message that isn't sealed.
+    #[serde(skip_serializing_if = "SealedListing::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub sealed_listing: SealedListing,
     /// What a Microsoft account's server last said of whether it has attachments (Graph's
     /// `hasAttachments`), kept once it is fetched: a meeting invitation's own calendar part isn't
     /// one, a calendar file attached to it is, as the target's Arrange By Attachments has it
@@ -529,6 +584,11 @@ pub struct Message {
     /// taken for that copy. Empty for every other message.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub placed: String,
+    /// It went off its IMAP account while the copy of what was sent waited to go up only as the
+    /// Digitally signed bytes it went as ([`crate::sync::SENT_SIGNED_COPY_MARKER`]): back in that
+    /// account, the copy goes up so again, or not at all (#2657 review).
+    #[serde(skip_serializing_if = "is_false")]
+    pub sent_signed: bool,
     /// Waiting for its copy (`uid` 0 and `synced` set) without having been moved by the server: it
     /// was no longer where it was to be moved from (#1884). Another program may have moved it to
     /// the same folder; once that has been read whole without its copy, it is kept on this
@@ -840,8 +900,10 @@ impl Message {
 
     /// Whether the attachment list has something, or, for a message not fetched yet, the server
     /// said it will ([`Message::attachments_on_server`]).
+    /// `false` too for one whose server can't say ([`Message::parts_sealed`]): it shows no paperclip, but a
+    /// rule or a search must not take that for "has none".
     pub fn has_attachments(&self) -> bool {
-        (self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some()
+        !self.parts_sealed && ((self.unfetched && self.attachments_on_server) || self.listed_attachments().next().is_some())
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures

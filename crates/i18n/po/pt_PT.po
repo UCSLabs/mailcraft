@@ -227,7 +227,7 @@ msgid "(no recipients)"
 msgstr "(sem destinatários)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(sem assunto)"
@@ -2439,6 +2439,12 @@ msgid "Ask for permission to read and send from shared mailboxes and to read the
 msgstr "Pedir permissão para ler e enviar de caixas partilhadas e ler calendários partilhados consigo: a página da Microsoft abre no navegador. Sem isso, nada deles é lido ou enviado."
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Ask for permission to send this account's mail through Outlook.com's mail server: Microsoft's page opens in your browser. Without it, mail waits in the Outbox."
+msgstr "Pedir autorização para enviar o correio desta conta pelo servidor de correio do Outlook.com: a página da Microsoft abre no navegador. Sem ela, o correio espera na Caixa de Saída."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
@@ -2473,6 +2479,12 @@ msgstr "Pedir para ser avisado quando a mensagem for lida"
 #, fuzzy
 msgid "Ask to be told when the message reaches the recipient's mailbox. A JMAP account does not ask yet"
 msgstr "Pedir para ser avisado quando a mensagem chegar à caixa de correio do destinatário. Uma conta JMAP ainda não pede"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Ask to keep tasks, rules and settings in step with Outlook"
+msgstr "Perguntar se tarefas, regras e definições são mantidas em sincronia com o Outlook"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -3239,6 +3251,12 @@ msgstr "Calendários e Contactos"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts from another server: not set up"
+msgstr "Calendários e contactos de outro servidor: não configurados"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendários e contactos: não configurados"
 
@@ -3247,6 +3265,12 @@ msgstr "Calendários e contactos: não configurados"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "Calendários e contactos: {server}"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars from another server: not set up"
+msgstr "Calendários de outro servidor: não configurados"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4501,6 +4525,12 @@ msgid "Contacts"
 msgstr "Contactos"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Contacts at this address aren't read for this kind of account."
+msgstr "Os contactos neste endereço não são lidos para este tipo de conta."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Contacts don't go to Deleted Items."
@@ -4750,6 +4780,18 @@ msgstr "Não foi possível verificar"
 msgid "Couldn't check for new mail"
 msgstr "Não foi possível verificar se há e-mail novo"
 
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here."
+msgstr "Não foi possível confirmar que o servidor tem uma cópia de \"{subject}\", e não haverá nova tentativa: a mensagem fica aqui."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
+msgstr "Não foi possível confirmar que o servidor guardou uma cópia de '{subject}' em Itens Enviados; se guardou, ela aparecerá lá. Não será tentado de novo."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4781,7 +4823,7 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "Não foi possível saber se há uma nova versão: {why}."
 
 #. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "Não foi possível manter uma cópia de \"{subject}\" no servidor: {error}"
@@ -4941,6 +4983,12 @@ msgstr "Não foi possível enviar e-mail"
 #, fuzzy
 msgid "Couldn't send mail: the account has no outgoing server"
 msgstr "Não foi possível enviar e-mail: a conta não tem servidor de saída"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Couldn't send through Outlook.com's mail server"
+msgstr "Não foi possível enviar pelo servidor de correio do Outlook.com"
 
 #. interface
 #: crates/ui-egui/src/subscribed.rs
@@ -7351,8 +7399,8 @@ msgstr "Esquecer as imagens guardadas; elas são transferidas de novo quando ped
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
-msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão."
+msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are. This can't be undone, and nor can anything done before it."
+msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão. Isto não pode ser anulado, nem nada do que foi feito antes."
 
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -7756,6 +7804,12 @@ msgstr "Indique a palavra-passe dos calendários e contactos desta conta. Nada �
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Dê um título ao relatório, numa linha e com no máximo 200 caracteres."
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Giving an account other servers can't be undone, and nor can anything done before it."
+msgstr "Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8027,6 +8081,12 @@ msgstr "Entrada do Google precisa do servidor IMAP do Google"
 #, fuzzy
 msgid "Google sign-in was declined"
 msgstr "A entrada do Google foi recusada"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
+msgstr "Os calendários e contactos do Google não podem ser lidos desta forma. Escreva os endereços de outro servidor onde os tenha."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -9653,6 +9713,12 @@ msgid "Keeping a copy of what was sent"
 msgstr "Guardando uma cópia do que foi enviado"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Keeping in step"
+msgstr "Sincronização"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Kept Public key"
@@ -10372,6 +10438,36 @@ msgstr "E-mail a manter offline"
 msgid "Mail to keep offline:"
 msgstr "E-mail a manter offline:"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Mail waits in the Outbox for now: {error}"
+msgstr "Por agora, o correio espera na Caixa de Saída: {error}"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Mail waits in the Outbox: sending it needs your permission. File › Info › Ask again"
+msgstr "O correio espera na Caixa de Saída: enviá-lo precisa da sua autorização. Ficheiro › Informações › Perguntar de novo"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail waits to be sent: its draft on the server couldn't be found"
+msgstr "O correio espera para ser enviado: o rascunho no servidor não foi encontrado"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail.rs
+#, fuzzy
+msgid "Mail waits to be sent: there's no permission to send it through Outlook.com's mail server this run"
+msgstr "O correio espera para ser enviado: não há autorização para o enviar pelo servidor de correio do Outlook.com desta vez"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs
+#, fuzzy
+msgid "Mail went without a delivery receipt: Outlook.com's mail server doesn't offer them"
+msgstr "O correio foi enviado sem confirmação de entrega: o servidor de correio do Outlook.com não as oferece"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt
 #, fuzzy
@@ -10503,6 +10599,12 @@ msgstr "O MailCraft ainda não leu esta regra do servidor: altere-a depois do pr
 #, fuzzy
 msgid "MailCraft holds as much from the calendar server of {account} as it can: some calendars or events were left out."
 msgstr "O MailCraft guarda o que cabe do servidor de calendário de {account}: alguns calendários ou eventos ficaram de fora."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."
+msgstr "O MailCraft guarda o que cabe do servidor de contactos de {account}: alguns contactos ficaram de fora."
 
 #. interface
 #: crates/ui-egui/src/software.rs
@@ -11219,6 +11321,18 @@ msgstr "ID da aplicação Microsoft"
 #, fuzzy
 msgid "Microsoft did not return valid mail authorization for this account"
 msgstr "A Microsoft não devolveu uma autorização de correio válida para esta conta"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Microsoft didn't allow MailCraft to send this account's mail: it waits in the Outbox"
+msgstr "A Microsoft não autorizou o MailCraft a enviar o correio desta conta: espera na Caixa de Saída"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Microsoft doesn't let MailCraft keep this mailbox in step with Outlook"
+msgstr "A Microsoft não permite que o MailCraft mantenha esta caixa de correio sincronizada com o Outlook"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -12117,7 +12231,7 @@ msgid "New Mailbox"
 msgstr "Nova Caixa de Correio"
 
 #. command label, interface
-#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
+#: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "New Meeting"
 msgstr "Nova Reunião"
@@ -12427,6 +12541,18 @@ msgid "No calendar or contacts server was found for this address. Type the serve
 msgstr "Não foi encontrado nenhum servidor de calendários ou contactos para este endereço. Escreva o endereço do servidor."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "No calendars were found at the address kept for {account}. File › Info says what to do."
+msgstr "Não foram encontrados calendários no endereço guardado para {account}. Ficheiro › Informações diz o que fazer."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No calendars were found at this address: it may not be the calendars' folder. Find, in Change…, looks for the right one. If that finds nothing, clear the address and try Find again."
+msgstr "Não foram encontrados calendários neste endereço: pode não ser a pasta dos calendários. Localizar, em Alterar…, procura o endereço certo. Se nada for encontrado, limpe o endereço e tente Localizar de novo."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "No categories yet"
@@ -12497,6 +12623,18 @@ msgstr "Nenhuma tarefa concluída ainda."
 #, fuzzy
 msgid "No contacts from this account yet"
 msgstr "Ainda não há contactos desta conta"
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "No contacts were found at the address kept for {account}. File › Info says what to do."
+msgstr "Não foram encontrados contactos no endereço guardado para {account}. Ficheiro › Informações diz o que fazer."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change…."
+msgstr "Não foram encontrados contactos no endereço dos contactos: pode não ser a pasta dos livros de endereços. Verifique-o em Alterar…."
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -12823,6 +12961,12 @@ msgid "No window shows a message file"
 msgstr "Nenhuma janela mostra um ficheiro de mensagem"
 
 #. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "No, Don't Ask Again"
+msgstr "Não, não perguntar novamente"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "Nobody has proposed another time."
@@ -12929,6 +13073,12 @@ msgstr "Importância Normal"
 #, fuzzy
 msgid "Not Junk"
 msgstr "Não é lixo eletrônico"
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Not Now"
+msgstr "Agora não"
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
@@ -15001,6 +15151,12 @@ msgstr "Pré-visualizar ficheiros só quando confiar no remetente."
 #, fuzzy
 msgid "Preview lines in the message list"
 msgstr "Linhas de prévia na lista de mensagens"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Versão de pré-visualização: por agora os calendários e os contactos são só de leitura."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -17314,6 +17470,12 @@ msgstr "Enviar Depois…"
 msgid "Send Local Tasks to To Do"
 msgstr "Enviar Tarefas Locais para o To Do"
 
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "Send Mail"
+msgstr "Enviar Correio"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17691,6 +17853,18 @@ msgid "Sending in {n} s"
 msgstr "A enviar em {n} s"
 
 #. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: asking for your permission…"
+msgstr "A enviar correio: a pedir a sua autorização…"
+
+#. interface
+#: crates/ui-egui/src/smtp_permission.rs
+#, fuzzy
+msgid "Sending mail: waiting for your permission"
+msgstr "A enviar correio: à espera da sua autorização"
+
+#. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Sending the report…"
@@ -17767,8 +17941,8 @@ msgstr "Itens Enviados"
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
-msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
-msgstr "Enviado como escrito, sem nada que execute ou rastreie. Imagens vêm do endereço web, e os programas dos destinatários decidem se carregam. Uma mensagem que escreve mostra uma cópia mais simples desta assinatura; se editá-la lá, essa cópia é enviada."
+msgid "Sent as written, without anything that runs or tracks. Up to 32 embedded PNG, JPEG, GIF or WebP pictures are included; additional or unsupported pictures are omitted. Recipients' programs decide whether to load pictures from the web. Editing the signature as text sends a simpler copy instead."
+msgstr "Enviada tal como foi escrita, sem conteúdo executável ou de rastreio. São incluídas até 32 imagens PNG, JPEG, GIF ou WebP incorporadas; as imagens adicionais ou não suportadas são omitidas. Os programas dos destinatários decidem se carregam imagens da Web. Ao editar a assinatura como texto, é enviada uma cópia simplificada em seu lugar."
 
 #. name
 #: crates/ui-egui/src/forms.rs
@@ -20613,6 +20787,24 @@ msgid "The contacts folder \"{name}\" can only be read: this contact can't be ch
 msgstr "A pasta de contactos \"{name}\" só pode ser lida: este contacto não pode ser alterado nem eliminado aqui."
 
 #. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} answered with errors, so some contacts may be out of date. MailCraft will try again later."
+msgstr "O servidor de contactos de {account} respondeu com erros, pelo que alguns contactos podem estar desatualizados. O MailCraft tentará de novo mais tarde."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} has a certificate that isn't trusted, so nothing was sent to it."
+msgstr "O servidor de contactos de {account} tem um certificado em que não se confia, pelo que nada lhe foi enviado."
+
+#. interface
+#: crates/ui-egui/src/dav_contacts_job.rs
+#, fuzzy
+msgid "The contacts server of {account} wouldn't sign in. MailCraft will try again later, or when the password changes."
+msgstr "O servidor de contactos de {account} não aceitou a entrada. O MailCraft tentará de novo mais tarde, ou quando a palavra-passe mudar."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "The contacts you picked"
@@ -21131,6 +21323,12 @@ msgid "The message wasn't filed"
 msgstr "A mensagem não foi arquivada"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "The message you are answering names people only inside its encryption, in Cc or Reply-To. They were not added to your reply: add them yourself if it should go to them."
+msgstr "A mensagem a que está a responder indica pessoas apenas dentro da encriptação, em Cc ou Responder a. Não foram adicionadas à sua resposta: adicione-as se a resposta lhes deve chegar."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The message you are writing has changes that aren't saved."
@@ -21491,6 +21689,12 @@ msgstr "A mesma página pede para alterar seus contactos, para que os contactos 
 #, fuzzy
 msgid "The same page asks to read and send from the shared mailboxes you have access to and to read the calendars shared with you, so that MailCraft doesn't have to ask again."
 msgstr "A mesma página pede para ler e enviar das caixas partilhadas a que tem acesso e para ler os calendários partilhados consigo, para o MailCraft não ter que perguntar de novo."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid "The same page asks to send your mail through Outlook.com's mail server, which is the way Microsoft delivers it."
+msgstr "A mesma página pede para enviar o seu correio pelo servidor de correio do Outlook.com, que é a forma como a Microsoft o entrega."
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -22761,7 +22965,13 @@ msgid "This build doesn't check for new versions."
 msgstr "Esta compilação não verifica novas versões."
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This build shows pictures only in an account whose server downloads them: in others they stay placeholders."
+msgstr "Esta compilação só mostra imagens numa conta cujo servidor as transfere: nas outras, ficam como marcadores."
+
+#. interface
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This calendar can only be read: new items can't go to it"
 msgstr "Este calendário só pode ser lido: novos itens não podem ir para ele"
@@ -22945,8 +23155,8 @@ msgstr "Esta pasta"
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
-msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
-msgstr "Esta pasta só contém pastas de outras pessoas: o e-mail e as novas pastas vão para as pastas dentro dela"
+msgid "This folder only groups other folders. Put mail and new folders inside one of its subfolders."
+msgstr "Esta pasta serve apenas para agrupar outras pastas. Coloque o correio e as novas pastas numa das suas subpastas."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -23031,6 +23241,12 @@ msgstr "Isto não é reunião de outra pessoa: uma mensagem não pode cancelá-l
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Isto não é uma reunião online."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."
+msgstr "Isto não é para os calendários da própria conta. Escreva o endereço de outro servidor onde tenha calendários."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23795,6 +24011,18 @@ msgstr ""
 "Para ler e enviar das caixas compartilhadas que abre com {address}, e mostrar os calendários compartilhados consigo, o MailCraft precisa da sua permissão. A página da Microsoft abre no navegador para perguntar, uma vez, por tudo que o MailCraft usa e ainda não permitiu.\n"
 "\n"
 "Até permitir, nada dessas caixas e calendários é lido, email e respostas de reunião de caixa compartilhada esperam neste computador, e nada é enviado do seu próprio endereço no lugar delas."
+
+#. interface
+#: crates/ui-egui/src/server_sync.rs
+#, fuzzy
+msgid ""
+"To send the mail of {address}, MailCraft needs your permission to send it through Outlook.com's mail server, which is the way Microsoft delivers it. Microsoft's page opens in your browser to ask you, once.\n"
+"\n"
+"Until you allow it, your mail waits in the Outbox and nothing of it is sent."
+msgstr ""
+"Para enviar o correio de {address}, o MailCraft precisa da sua autorização para o enviar pelo servidor de correio do Outlook.com, que é a forma como a Microsoft o entrega. A página da Microsoft abre no navegador para lhe perguntar, uma vez.\n"
+"\n"
+"Até o autorizar, o seu correio espera na Caixa de Saída e nada dele é enviado."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -24896,6 +25124,12 @@ msgstr "Ao iniciar o MailCraft, mostrar"
 #, fuzzy
 msgid "When opened"
 msgstr "Ao abrir"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
+msgstr "Quando o início de sessão desta conta não tem a permissão, o MailCraft pede-a. Desative para deixar de ser questionado; Ficheiro › Informações › Perguntar de novo pergunta na mesma."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26088,6 +26322,12 @@ msgstr "uma caixa partilhada não tem pasta Adiados"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
+msgid "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead"
+msgstr "uma caixa partilhada é mantida em sincronia com o Outlook como a conta através da qual é aberta: altere, em vez disso, a definição “Perguntar se tarefas, regras e definições são mantidas em sincronia com o Outlook” dessa conta"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
 msgid "a shared mailbox keeps as much mail offline as the account it is opened through: change that account's"
 msgstr "uma caixa partilhada guarda tanto e-mail offline quanto a conta pela qual é aberta: altere o dessa conta"
 
@@ -26707,6 +26947,12 @@ msgstr "horas"
 msgid "iCloud"
 msgstr "iCloud"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "iCloud needs an app-specific password, not your Apple Account password."
+msgstr "O iCloud precisa de uma palavra-passe específica da aplicação, não da palavra-passe da sua conta Apple."
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26900,7 +27146,7 @@ msgid "it is damaged, or larger than can be shown"
 msgstr "está danificado ou é maior do que pode ser mostrado"
 
 #. interface
-#: crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
+#: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "it is too large to show"
 msgstr "é grande demais para mostrar"
@@ -27156,6 +27402,12 @@ msgstr "nenhuma conta tem servidor de calendário e contactos"
 #, fuzzy
 msgid "no account has a calendar server"
 msgstr "nenhuma conta tem um servidor de calendário"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "no account has a contacts server"
+msgstr "nenhuma conta tem um servidor de contactos"
 
 #. what a command says
 #: crates/engine/src/cmd/view.rs
@@ -27576,6 +27828,12 @@ msgstr "de cada"
 #, fuzzy
 msgid "on"
 msgstr "em"
+
+#. why a mail server couldn't be used
+#: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
+#, fuzzy
+msgid "only a Microsoft sign-in sends this way"
+msgstr "só um início de sessão da Microsoft envia desta forma"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -28187,17 +28445,53 @@ msgstr "a conta não tem nome de utilizador ou e-mail para entrar"
 msgid "the account is gone"
 msgstr "a conta não existe mais"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account isn't signed in: press Send/Receive, then try again"
+msgstr "a conta não tem sessão iniciada: pressione Enviar/Receber e tente novamente"
+
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "a conta da qual {name} é o arquivo online já não existe"
 
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't be reached"
+msgstr "não foi possível contactar o servidor da conta"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server couldn't download it"
+msgstr "o servidor da conta não conseguiu transferi-la"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server doesn't download pictures, and this build can't"
+msgstr "o servidor da conta não transfere imagens, e esta versão não o consegue fazer"
+
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
 #, fuzzy
 msgid "the account's server has no usable name"
 msgstr "o servidor da conta não tem nome utilizável"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server is being asked too often just now: try again later"
+msgstr "o servidor da conta está a receber demasiados pedidos neste momento: tente novamente mais tarde"
+
+#. interface
+#: crates/ui-egui/src/jmap_mail.rs
+#, fuzzy
+msgid "the account's server refused to download it: press Send/Receive, then try again"
+msgstr "o servidor da conta recusou-se a transferi-la: pressione Enviar/Receber e tente novamente"
 
 #. what a command says
 #: crates/mobile/src/error.rs
@@ -28840,6 +29134,12 @@ msgstr "o arquivo online tem alterações que ainda não chegaram ao servidor: u
 #, fuzzy
 msgid "the original is too large to edit as text"
 msgstr "o original é demasiado grande para ser editado como texto"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "the original signed bytes are missing"
+msgstr "faltam os bytes originais assinados"
 
 #. what a command says
 #: crates/model/src/mailbox.rs
@@ -29688,6 +29988,12 @@ msgid "this account has no calendar server"
 msgstr "esta conta não tem servidor de calendário"
 
 #. what a command says
+#: crates/engine/src/cmd/dav_contacts.rs
+#, fuzzy
+msgid "this account has no contacts server"
+msgstr "esta conta não tem servidor de contactos"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this account has no signature; add one in File › Options"
@@ -29916,7 +30222,7 @@ msgid "this series has too many cancelled days"
 msgstr "esta série tem dias cancelados demais"
 
 #. what a command says
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "esta série tem dias alterados demais"
@@ -31351,6 +31657,22 @@ msgid_plural "{n} folders"
 msgstr[0] "{n} pasta"
 msgstr[1] "{n} pastas"
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder is no longer on its mail server; it's kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgid_plural "{n} folders are no longer on their mail server; they're kept on this computer in \"{kept}\", with the mail only this computer has: {names}"
+msgstr[0] "{n} pasta já não está no servidor de correio; é mantida neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+msgstr[1] "{n} pastas já não estão no servidor de correio; são mantidas neste computador em \"{kept}\", com o correio que só este computador tem: {names}"
+
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} folder was removed because its mail server no longer has it: {names}"
+msgid_plural "{n} folders were removed because their mail server no longer has them: {names}"
+msgstr[0] "{n} pasta foi removida porque o servidor de correio já não a tem: {names}"
+msgstr[1] "{n} pastas foram removidas porque o servidor de correio já não as tem: {names}"
+
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
@@ -31989,6 +32311,14 @@ msgid_plural "{n} rules deleted here are still on the server until MailCraft may
 msgstr[0] "{n} regra eliminada aqui ainda está no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
 msgstr[1] "{n} regras eliminadas aqui ainda estão no servidor até o MailCraft poder alterar as regras do servidor (Ficheiro › Informações › Pedir de novo)."
 
+#. what a command says
+#: crates/engine/src/cmd/gone_folders.rs
+#, fuzzy
+msgid "{n} rule was turned off because the folder it files into is no longer on the mail server: {names}"
+msgid_plural "{n} rules were turned off because the folders they file into are no longer on the mail server: {names}"
+msgstr[0] "{n} regra foi desativada porque a pasta para onde move já não está no servidor de correio: {names}"
+msgstr[1] "{n} regras foram desativadas porque as pastas para onde movem já não estão no servidor de correio: {names}"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -32206,6 +32536,18 @@ msgstr "{phase} {time}"
 #, fuzzy
 msgid "{phase}: {detail}"
 msgstr "{phase}: {detail}"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem} It won't be tried again."
+msgstr "{problem} Não haverá nova tentativa."
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
+msgid "{problem}. It won't be tried again."
+msgstr "{problem}. Não haverá nova tentativa."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -32484,6 +32826,58 @@ msgid "−Lines"
 msgstr "−Linhas"
 
 #, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
+#~ msgstr "Guardar não envia nada por si. O MailCraft lê então os servidores por conta própria. Dar outros servidores a uma conta não pode ser anulado, nem nada do que foi feito antes."
+
+#, fuzzy
+#~ msgid "Calendars from Google can't be read this way. Type the address of another server that keeps calendars for you."
+#~ msgstr "Os calendários do Google não podem ser lidos desta forma. Escreva o endereço de outro servidor onde tenha calendários."
+
+#, fuzzy
+#~ msgid "Forget these addresses and what was read from them. The calendars and contacts on the servers stay as they are."
+#~ msgstr "Esquecer estes endereços e o que foi lido deles. Os calendários e contactos nos servidores ficam como estão."
+
+#, fuzzy
+#~ msgid "Saving sends nothing. Contacts aren't read yet: the address is kept for when they are."
+#~ msgstr "Guardar não envia nada. Os contactos ainda não são lidos: o endereço fica guardado para quando o forem."
+
+#, fuzzy
+#~ msgid "Find signs in to one server at a time: leave one of the two addresses empty."
+#~ msgstr "Procurar inicia sessão num servidor de cada vez: deixe um dos dois endereços vazio."
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now, and contacts aren't read yet."
+#~ msgstr "Versão de pré-visualização: por agora os calendários são só de leitura e os contactos ainda não são lidos."
+
+#, fuzzy
+#~ msgid "Saving sends nothing itself. MailCraft then reads the calendars on its own."
+#~ msgstr "Guardar não envia nada por si. O MailCraft lê então os calendários por conta própria."
+
+#, fuzzy
+#~ msgid "The contacts are on another server. Its password isn't needed yet."
+#~ msgstr "Os contactos estão noutro servidor. A sua palavra-passe ainda não é necessária."
+
+#, fuzzy
+#~ msgid "{n} calendar read"
+#~ msgid_plural "{n} calendars read"
+#~ msgstr[0] "{n} calendário lido"
+#~ msgstr[1] "{n} calendários lidos"
+
+#, fuzzy
+#~ msgid "a shared mailbox is kept in step as the account it is opened through is: change that account's"
+#~ msgstr "uma caixa partilhada é mantida em sincronia como a conta através da qual é aberta: altere a definição dessa conta"
+
+#, fuzzy
+#~ msgid "Outlook"
+#~ msgstr "Outlook"
+
+#~ msgid "Sent as written, without anything that runs or tracks. Pictures come from their web address, and recipients' programs decide whether to load them. A message you write shows a simpler copy of this signature; if you edit it there, that copy is sent instead."
+#~ msgstr "Enviado como escrito, sem nada que execute ou rastreie. Imagens vêm do endereço web, e os programas dos destinatários decidem se carregam. Uma mensagem que escreve mostra uma cópia mais simples desta assinatura; se editá-la lá, essa cópia é enviada."
+
+#~ msgid "This folder only holds other people's folders: mail and new folders go into the folders inside it"
+#~ msgstr "Esta pasta só contém pastas de outras pessoas: o e-mail e as novas pastas vão para as pastas dentro dela"
+
+#, fuzzy
 #~ msgid "Automatic replies are kept on the mail server, and MailCraft can set them only for accounts that sign in with Microsoft so far: IMAP has no standard way to set them (Sieve vacation replies may come later)"
 #~ msgstr "Respostas automáticas ficam no servidor de e-mail, e o MailCraft só as define por agora para contas que entram com a Microsoft: o IMAP não tem forma padrão (respostas Sieve vacation podem vir depois)"
 
@@ -32521,6 +32915,7 @@ msgstr "−Linhas"
 #~ msgstr[0] "A imprimir {n} página em {printer}. Só a primeira página é impressa: o resto fica de fora"
 #~ msgstr[1] "A imprimir {n} páginas em {printer}. Só as primeiras {n} páginas são impressas: o resto fica de fora"
 
+#, fuzzy
 #~ msgid "There was also text and files that weren't encrypted, and nobody signed them. They aren't shown here."
 #~ msgstr "Havia também texto e ficheiros que não estavam encriptados e que ninguém assinou. Não são mostrados aqui."
 

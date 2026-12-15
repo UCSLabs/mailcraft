@@ -330,6 +330,10 @@ pub(crate) struct ImapWorld {
     pub(crate) uidplus: bool,
     /// What separates the levels of a mailbox name; `/` when not set.
     pub(crate) delimiter: Option<char>,
+    /// Give the special-use flags (RFC 6154: `\Sent`, `\Trash`, `\Junk`…) only to a LIST that
+    /// asks for them (`RETURN (SPECIAL-USE)`), as the RFC lets a server do: a plain LIST shows
+    /// the mailboxes without them.
+    pub(crate) special_use_on_request: bool,
     /// Answer NO to the download of this UID.
     pub(crate) refuse_uid: Option<u32>,
     /// Hang up instead of answering the download of this UID.
@@ -341,6 +345,9 @@ pub(crate) struct ImapWorld {
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
     /// instead of saying so.
     pub(crate) hang_up_after: Option<String>,
+    /// Header fields (by name, any case) taken out of every message put in a mailbox by an
+    /// APPEND, as a server that rewrites what it keeps would.
+    pub(crate) strip_on_append: Vec<String>,
     /// Hang up half way through the download of any of these UIDs.
     pub(crate) cut_at_uids: Vec<u32>,
     /// Say nothing more, and keep the connection open, from a command whose line has this in it.
@@ -465,8 +472,9 @@ pub(crate) struct SmtpWorld {
     pub(crate) offer_starttls: bool,
     /// Say DSN is on offer (RFC 3461): the client may then ask for a delivery receipt.
     pub(crate) offer_dsn: bool,
-    /// Refuse any EHLO or HELO that names a host rather than an address literal (`550 Bad HELO`, #2632).
-    pub(crate) refuse_named_hello: bool,
+    /// What to answer any EHLO or HELO that names a host rather than an address literal, in place
+    /// of taking it (`550 Bad HELO`, #2632).
+    pub(crate) refuse_named_hello: String,
     /// A real TLS server for STARTTLS tests; none keeps the broken-handshake peer.
     pub(crate) starttls_upgrade: Option<StartTls>,
     /// A real TLS server from the first byte (implicit TLS, as on port 465); none speaks plain.
@@ -480,6 +488,12 @@ pub(crate) struct SmtpWorld {
     pub(crate) after_data: String,
     /// Answer every sign-in with a temporary failure ("454 4.7.0"), whatever it carries.
     pub(crate) busy_sign_in: bool,
+    /// What to answer an XOAUTH2 sign-in that isn't taken, in place of the usual `535 5.7.3`.
+    pub(crate) refused_sign_in: String,
+    /// Take a message in, and hang up without answering: the client can't know whether it went.
+    pub(crate) hang_up_after_data: bool,
+    /// Hang up on MAIL FROM, before any of the message is asked for.
+    pub(crate) hang_up_on_mail: bool,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -876,8 +890,15 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             _ if !signed_in => reply.extend(format!("{tag} BAD sign in first\r\n").bytes()),
             "LIST" => {
                 let delimiter = world.delimiter.unwrap_or('/');
+                let asked = args.to_ascii_uppercase().contains("RETURN (SPECIAL-USE)");
                 for mailbox in &world.mailboxes {
-                    reply.extend(format!("* LIST ({}) \"{delimiter}\" {}\r\n", mailbox.flags, quote(&mailbox.raw)).bytes());
+                    let flags = if world.special_use_on_request && !asked {
+                        let special = ["\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Trash"];
+                        mailbox.flags.split_whitespace().filter(|f| !special.iter().any(|s| f.eq_ignore_ascii_case(s))).collect::<Vec<_>>().join(" ")
+                    } else {
+                        mailbox.flags.clone()
+                    };
+                    reply.extend(format!("* LIST ({flags}) \"{delimiter}\" {}\r\n", quote(&mailbox.raw)).bytes());
                 }
                 reply.extend(format!("{tag} OK done\r\n").bytes());
             }
@@ -1024,6 +1045,9 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         return;
                     }
                     let mut world = shared.lock().unwrap();
+                    if !world.strip_on_append.is_empty() {
+                        body = strip_fields(&body, &world.strip_on_append);
+                    }
                     let mailbox = world.mailbox(&name);
                     let uid = mailbox.take_uid();
                     let code = if uidplus { format!("[APPENDUID {} {uid}] ", mailbox.uid_validity) } else { String::new() };
@@ -1284,8 +1308,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
         let mut world = shared.lock().unwrap();
         world.log.push(line.clone());
         let greeting = upper.strip_prefix("EHLO ").or_else(|| upper.strip_prefix("HELO "));
-        let reply = if world.refuse_named_hello && greeting.is_some_and(|name| !name.starts_with('[')) {
-            "550 Bad HELO - Host impersonating domain name".to_string()
+        let reply = if !world.refuse_named_hello.is_empty() && greeting.is_some_and(|name| !name.starts_with('[')) {
+            world.refuse_named_hello.clone()
         } else if upper.starts_with("EHLO") {
             let mut mechanisms: Vec<&str> = Vec::new();
             if world.auth {
@@ -1387,11 +1411,18 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
                     let _ = reader.get_mut().write_all(format!("334 {REASONS}\r\n").as_bytes());
                     let Some(line) = read_line(&mut reader) else { return };
                     shared.lock().unwrap().log.push(line);
-                    let _ = reader.get_mut().write_all(format!("535 5.7.3 no user with the token {given_token}\r\n").as_bytes());
+                    let verdict = match shared.lock().unwrap().refused_sign_in.clone() {
+                        said if said.is_empty() => format!("535 5.7.3 no user with the token {given_token}"),
+                        said => said,
+                    };
+                    let _ = reader.get_mut().write_all(format!("{verdict}\r\n").as_bytes());
                 }
                 continue;
             }
         } else if upper.starts_with("MAIL FROM:") {
+            if world.hang_up_on_mail {
+                return;
+            }
             if ((world.auth && !world.auth_optional) || !world.token.is_empty()) && !signed_in {
                 "530 5.7.0 sign in first".to_string()
             } else {
@@ -1418,6 +1449,10 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             let Some(data) = read_data(&mut reader) else { return };
             let delivery = Delivery { from: std::mem::take(&mut from), recipients: std::mem::take(&mut recipients), data };
             let mut world = shared.lock().unwrap();
+            if world.hang_up_after_data {
+                world.delivered.push(delivery);
+                return;
+            }
             if world.after_data.is_empty() {
                 world.delivered.push(delivery);
                 drop(world);
@@ -1443,4 +1478,22 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             return;
         }
     }
+}
+
+/// `message` without the header fields named in `names` (any case), folded lines and all.
+fn strip_fields(message: &[u8], names: &[String]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(message);
+    let (head, rest) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let mut kept = Vec::new();
+    let mut dropping = false;
+    for line in head.split("\r\n") {
+        if !line.starts_with([' ', '\t']) {
+            let name = line.split(':').next().unwrap_or_default();
+            dropping = names.iter().any(|n| n.eq_ignore_ascii_case(name));
+        }
+        if !dropping {
+            kept.push(line);
+        }
+    }
+    format!("{}\r\n\r\n{rest}", kept.join("\r\n")).into_bytes()
 }
