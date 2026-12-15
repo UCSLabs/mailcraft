@@ -807,6 +807,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // somebody moved up, even where the contacts alone stay in order — the raw ids don't
         // miss that (#1365 review).)
         let mut raw_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        // (Rows the walk saw that weren't contacts — distribution lists and the like, counted
+        // again where the step back re-listed one. A server may count its listing without them,
+        // so the walk subtracts this as a floor: low enough that no honest total falls under it.)
+        let mut extra_rows = 0u32;
         'pages: for _ in 0..MAX_PAGES {
             if room.spent() && !reconcile {
                 // (The run holds as many contacts as one run may: the rest of the list isn't asked
@@ -818,6 +822,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, 512);
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
+            extra_rows = extra_rows.saturating_add(u32::try_from(page.listed.saturating_sub(page.contacts)).unwrap_or(u32::MAX));
             junk |= page.contacts > page.ids.len();
             // (Against the raw first and last of each page: a distribution list ends one now
             // and then, and the step back re-lists it — the page after leads with it, not with
@@ -913,14 +918,23 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the walk, so this page says nothing of what the book holds — the folder
                 // walk's reason for the same page. The contacts stand, and nothing they were
                 // in is refunded (#1270 review).)
-                let promises_more = page.total.is_some_and(|total| total > offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX)));
-                listed = page.last && !promises_more;
+                let reached = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
+                let promises_more = page.total.is_some_and(|total| total > reached);
+                // (A terminal count smaller than the contact rows the walk reached contradicts
+                // it the same way a larger one does: the server counts entries out of a listing
+                // that in fact brought more — somebody moved, and this page says nothing of what
+                // the book holds. Groups and the like come off the reached count first: a server
+                // may count its listing without them, and one re-listed at the seam was seen
+                // twice, so the walk only ever measures a floor. The contacts stand, and nothing
+                // they were in is refunded (#1270 review).)
+                let counts_less = page.total.is_some_and(|total| total < reached.saturating_sub(extra_rows));
+                listed = page.last && !promises_more && !counts_less;
                 // (A clean end of the listing is a stop a later round might better; the
                 // contradictory one isn't: the next walk meets the same contradiction where
                 // this one stood, so it sends the book to no more rounds on its own account.
                 // A fetch that ran out of room still sends it, from the room's own say-so
                 // below (#1270 review).)
-                stopped_early = !promises_more;
+                stopped_early = !(promises_more || counts_less);
                 break;
             }
             // (One entry back: the next page leads with this one's last, which is how a shift

@@ -51,7 +51,10 @@ impl Route {
 /// A server's word as a header field may carry it: something like an address, and nothing else.
 pub(crate) fn header_value(text: &str) -> Option<String> {
     let text = text.trim();
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-+@".contains(c);
+    // (Everything an SMTP address may hold (RFC 5321 `atext` and the `@`): Exchange allows e.g.
+    // `!` in a public-folder mailbox alias, and a header refused here would send the run's
+    // requests unrouted after all (#1270 review).)
+    let plain = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~.@".contains(c);
     (!text.is_empty() && text.len() <= MAX_VALUE && text.contains('@') && text.chars().all(plain)).then(|| text.to_owned())
 }
 
@@ -70,7 +73,9 @@ fn settings_request(ews_url: &str, email: &str, authorization: &Secret) -> Resul
         setting("InternalRpcClientServer"),
     );
     let fields = [("Authorization", authorization.expose()), ("Content-Type", "text/xml; charset=utf-8"), ("Accept", "text/xml")];
-    Ok(HttpRequest::new(Method::Post, &url, &fields, body.into_bytes())?.with_response_limit(MAX_ANSWER))
+    // (Optional: a server without the routing service, or one that won't sign this request in,
+    // says nothing about the EWS sign-in of the run itself (#1270 review).)
+    Ok(HttpRequest::new(Method::Post, &url, &fields, body.into_bytes())?.with_response_limit(MAX_ANSWER).optional())
 }
 
 /// The value of the user setting `name`, wherever in `node` it stands.

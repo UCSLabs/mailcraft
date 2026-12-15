@@ -104,7 +104,10 @@ impl PartialRead {
 pub(crate) struct EwsCalendar {
     job: Option<Job>,
     read: HashMap<Id, Vec<(Timestamp, Timestamp, f64)>>,
-    failures: HashMap<Id, (u32, f64)>,
+    /// The failed reads, keyed by the public calendars the read covered: an error about one
+    /// pick's calendars waits for that selection alone, so closing the calendar that couldn't
+    /// be read leaves the rest to start again at once (#1270 review).
+    failures: HashMap<(Id, Vec<String>), (u32, f64)>,
     /// The reads of each account that came in part (at most [`MAX_READ`]): only their days wait
     /// before they are read again.
     partial: HashMap<Id, Vec<PartialRead>>,
@@ -177,17 +180,20 @@ impl MailApp {
             if self.ews_calendar_read_lately(account, window, now) {
                 continue;
             }
-            let (failures, at) = self.ews_calendar.failures.get(&account).copied().unwrap_or((0, 0.0));
-            let patience = (FIRST_RETRY_MS * f64::from(1u32 << failures.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS);
-            if failures > 0 && now - at < patience {
-                continue;
-            }
             // (The public calendars a read of this account would cover: a partial read only
             // holds the days back while the same ones are picked — closing the calendar that
             // came in part must not leave the account's own calendars waiting for its retry
             // (#1365 review). Taken from the mailbox, before the request is built: while a
             // read holds, nothing is built at all (#1365 review).)
             let picks = self.ews_calendar_picks(account);
+            // (The failure waits by the same selection: the error was about those calendars,
+            // and closing one takes its wait with it, while the unchanged selection keeps
+            // growing its backoff as before (#1270 review).)
+            let (failures, at) = self.ews_calendar.failures.get(&(account, picks.clone())).copied().unwrap_or((0, 0.0));
+            let patience = (FIRST_RETRY_MS * f64::from(1u32 << failures.saturating_sub(1).min(8))).min(LONGEST_RETRY_MS);
+            if failures > 0 && now - at < patience {
+                continue;
+            }
             if self.ews_calendar.partial.get(&account).is_some_and(|parts| parts.iter().any(|part| part.picks == picks && part.holds(window, now))) {
                 continue;
             }
@@ -276,7 +282,7 @@ impl MailApp {
             Err(TryRecvError::Disconnected) => {
                 log::warn!("ews calendar: the read stopped without an answer (its thread ended early)");
                 if let Some(job) = self.ews_calendar.job.take() {
-                    self.ews_calendar_failed(job.account, now);
+                    self.ews_calendar_failed(job.account, job.picks, now);
                 }
                 return;
             }
@@ -290,7 +296,7 @@ impl MailApp {
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.
         if !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
-            self.ews_calendar_failed(job.account, now);
+            self.ews_calendar_failed(job.account, job.picks, now);
             return;
         }
         let account = job.account;
@@ -325,12 +331,12 @@ impl MailApp {
             }
             Err(e) => {
                 self.status(e.to_string());
-                self.ews_calendar_failed(account, now);
+                self.ews_calendar_failed(account, job.picks.clone(), now);
                 return;
             }
         }
         if came_whole && part {
-            self.ews_calendar.failures.remove(&account);
+            self.ews_calendar.failures.remove(&(account, job.picks.clone()));
             let parts = self.ews_calendar.partial.entry(account).or_default();
             // (The wait of the same read: the same stretch with other public calendars picked
             // is a different read and starts its own wait (#1365 review).)
@@ -341,16 +347,19 @@ impl MailApp {
                 parts.remove(0);
             }
         } else if came_whole {
-            self.ews_calendar.failures.remove(&account);
+            self.ews_calendar.failures.remove(&(account, job.picks.clone()));
             self.ews_calendar_was_read(account, job.stretch.0, job.stretch.1, now);
         } else {
-            self.ews_calendar_failed(account, now);
+            self.ews_calendar_failed(account, job.picks.clone(), now);
         }
     }
 
-    fn ews_calendar_failed(&mut self, account: Id, now: f64) {
-        let failures = self.ews_calendar.failures.get(&account).map_or(0, |(n, _)| *n);
-        self.ews_calendar.failures.insert(account, (failures.saturating_add(1), now));
+    fn ews_calendar_failed(&mut self, account: Id, picks: Vec<String>, now: f64) {
+        // (A wait older than the longest patience blocks nothing: let those go, so opening and
+        // closing selections can't pile up failure keys without end.)
+        self.ews_calendar.failures.retain(|_, (_, at)| now - *at <= LONGEST_RETRY_MS);
+        let failures = self.ews_calendar.failures.get(&(account, picks.clone())).map_or(0, |(n, _)| *n);
+        self.ews_calendar.failures.insert((account, picks), (failures.saturating_add(1), now));
     }
 }
 

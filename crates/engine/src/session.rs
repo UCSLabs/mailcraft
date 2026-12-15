@@ -4512,20 +4512,23 @@ impl Session {
         }
         // (The same path is the same mailbox only while its accounts still connect where the
         // public listing was read: a file from elsewhere saved under the old name would keep a
-        // listing of another server's folders under these accounts' ids (#1270 review).)
-        let same_accounts = from.is_some() && from == self.path && {
-            let ident = |mb: &Mailbox| -> Vec<(Id, String, String)> {
-                mb.accounts
-                    .iter()
-                    .map(|a| {
-                        let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
-                        let eligible = crate::cmd::public_folders::eligible(a);
-                        (a.id, a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind))
-                    })
-                    .collect()
-            };
-            ident(&self.mailbox) == ident(&mailbox)
+        // listing of another server's folders under these accounts' ids. The map is per account:
+        // a reload that changes one account needn't leave the others' listings behind (#1270
+        // review).)
+        let same_path = from.is_some() && from == self.path;
+        let idents = |mb: &Mailbox| -> std::collections::HashMap<Id, (String, String)> {
+            mb.accounts
+                .iter()
+                .map(|a| {
+                    let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
+                    let eligible = crate::cmd::public_folders::eligible(a);
+                    (a.id, (a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind)))
+                })
+                .collect()
         };
+        let old_idents = idents(&self.mailbox);
+        let new_idents = idents(&mailbox);
+        let same_accounts = same_path && old_idents == new_idents;
         self.mailbox = mailbox;
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
@@ -4566,7 +4569,28 @@ impl Session {
         // is not another mailbox, and the owner's listing question must not go silent there
         // (#1270 review).)
         if !same_accounts {
-            self.public_folders.clear();
+            // (The listings ride aside for this run: a command that fails after this swap — a
+            // file.open the owner's guard refuses — brings them back with the mailbox, as it
+            // does the mailbox its snapshot took; a successful one leaves the aside for the
+            // next run to drop. Of a same-file reload the listings of the accounts that still
+            // connect where they were read stand; a changed or vanished account loses its own
+            // listing and with it the answer of a server the reload no longer connects to
+            // (#1270 review).)
+            self.public_aside = Some(std::mem::take(&mut self.public_folders));
+            if same_path {
+                let kept: std::collections::HashMap<Id, crate::cmd::public_folders::Listing> = self
+                    .public_aside
+                    .as_ref()
+                    .map(|aside| {
+                        aside
+                            .iter()
+                            .filter(|(account, _)| old_idents.get(account).is_some_and(|was| new_idents.get(account) == Some(was)))
+                            .map(|(account, listing)| (*account, listing.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.public_folders = kept;
+            }
         }
         self.openings = self.openings.wrapping_add(1);
         // What the sync driver remembered is the old mailbox's: its accounts' ids may name others.

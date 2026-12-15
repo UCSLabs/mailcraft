@@ -2143,3 +2143,189 @@ fn an_idless_appointment_follows_the_mirror_not_the_calendar_the_mirror_replaced
     let change = mb.event_changes.iter().find(|c| c.event == held).expect("the queued edit stands");
     assert_eq!(change.base.as_deref().expect("with its saved copy").calendar, mirror.id, "and the saved copy with it");
 }
+
+/// A contact naming an account the stale public book doesn't belong to is not that book's cached
+/// row: a damaged folder link says where it was saved, not whose it is — it stands while the
+/// book's own contacts and its unmarked ones go (#1270, #1365 reviews).
+#[test]
+fn a_contact_naming_another_account_survives_a_stale_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (A public book of account 1 nobody has picked: its row and cached rows go.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let own = mb.add_contact(Contact { folder: 50, origin: Origin { account: 1, id: "c-ada".into(), ..Default::default() }, ..Default::default() });
+    let foreign =
+        mb.add_contact(Contact { folder: 50, origin: Origin { account: 2, id: "c-bob".into(), ..Default::default() }, ..Default::default() });
+    let unmarked = mb.add_contact(Contact { folder: 50, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(own).is_none(), "the book's own cached contact goes");
+    assert!(mb.contact(unmarked).is_none(), "and one naming no account, which no other evidence can claim");
+    assert!(mb.contact(foreign).is_some(), "Bob's contact is nobody's copy of Ada's book and stands");
+}
+
+/// An appointment naming another account is evidence it belongs to neither the removed mirror nor
+/// any survivor: it stays for orphan recovery, while the mirror's own cached appointments and the
+/// unmarked ones leave — as does a queued response whose saved copy names the mirror without an
+/// owner, while one naming another account stays queued (#1270, #1365 reviews).
+#[test]
+fn an_appointment_naming_another_account_survives_a_stale_mirror() {
+    use crate::remote::EventChange;
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 1, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let own =
+        mb.add_event(Event { calendar: 46, origin: Origin { account: 1, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let foreign =
+        mb.add_event(Event { calendar: 46, origin: Origin { account: 2, id: "ev-2".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let unmarked = mb.add_event(Event { calendar: 46, ..Default::default() }).unwrap();
+    mb.event_changes.push(EventChange {
+        account: 1,
+        event: 900,
+        base: Some(Box::new(Event { id: 900, calendar: 46, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange {
+        account: 1,
+        event: 901,
+        base: Some(Box::new(Event {
+            id: 901,
+            calendar: 46,
+            origin: Origin { account: 2, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.event(own).is_none(), "the mirror's cached appointment goes");
+    assert!(mb.event(unmarked).is_none(), "and the unmarked one, which no other evidence can claim");
+    assert!(mb.event(foreign).is_some(), "Bob's appointment on Ada's damaged number is nobody's mirror row");
+    assert!(mb.event_changes.iter().all(|c| c.event != 900), "Ada's own queued response goes with the mirror, ownerless base notwithstanding");
+    assert!(mb.event_changes.iter().any(|c| c.event == 901), "a saved copy naming Bob's account stays somebody else's");
+}
+
+/// Two stale mirrors sharing a broken number still take their own cached appointments, but an
+/// appointment naming a third account is evidence it belongs to neither — it stays for orphan
+/// recovery (#1270 review).
+#[test]
+fn an_appointment_naming_a_third_account_survives_the_shared_bad_number_purge() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for (account, remote) in [(1u64, "pf-a"), (2u64, "pf-b")] {
+        mb.calendars.push(Calendar {
+            id: ALSO_OUT_OF_RANGE,
+            name: "Shared".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account, id: remote.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let ada = mb
+        .add_event(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 1, id: "ev-a".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let third = mb
+        .add_event(Event {
+            calendar: ALSO_OUT_OF_RANGE,
+            origin: Origin { account: 3, id: "ev-c".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    let unmarked = mb.add_event(Event { calendar: ALSO_OUT_OF_RANGE, ..Default::default() }).unwrap();
+    mb.repair();
+    assert!(mb.event(ada).is_none(), "a stale mirror's own cached appointment still goes");
+    assert!(mb.event(unmarked).is_none(), "and the unmarked one");
+    assert!(mb.event(third).is_some(), "an appointment naming a third account belongs to neither gone mirror");
+}
+
+/// A picked public book dropped for a damaged id takes its own cached contacts — but a contact
+/// naming another account stands and is rehomed, not deleted (#1270, #1365 reviews).
+#[test]
+fn a_contact_naming_another_account_survives_a_dropped_picked_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: ALSO_OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let own = mb.add_contact(Contact {
+        folder: ALSO_OUT_OF_RANGE,
+        origin: Origin { account: 1, id: "c-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let foreign = mb.add_contact(Contact {
+        folder: ALSO_OUT_OF_RANGE,
+        origin: Origin { account: 2, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.contact(own).is_none(), "the mirror's cached contact goes with the book");
+    assert!(mb.contact(foreign).is_some(), "Bob's contact was only saved under Ada's damaged number");
+}
+
+/// The zero-number purge takes the account's queued responses whose saved copy names 0 without
+/// an owner: with every zero-number mirror of the account gone, the rights check at send time
+/// would find no read-only calendar to hold them back. A saved copy naming an account of its own
+/// stays (#1365 review).
+#[test]
+fn an_ownerless_saved_base_goes_with_the_zero_mirror() {
+    use crate::remote::{EventChange, EventCheck};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 1, id: "pf-zero".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 1, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(EventChange {
+        account: 1,
+        event: 777,
+        base: Some(Box::new(Event { id: 777, calendar: 0, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.event_changes.push(EventChange {
+        account: 1,
+        event: 778,
+        base: Some(Box::new(Event {
+            id: 778,
+            calendar: 0,
+            origin: Origin { account: 2, id: "ev-x".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.event_checks.push(EventCheck {
+        account: 1,
+        event: 779,
+        base: Some(Box::new(Event { id: 779, calendar: 0, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.event(event).is_none(), "the account's cached zero-number appointment goes");
+    assert!(mb.event_changes.iter().all(|c| c.event != 777), "and its ownerless queued response with it");
+    assert!(mb.event_changes.iter().any(|c| c.event == 778), "a saved copy naming another account stays");
+    assert!(mb.event_checks.iter().all(|c| c.event != 779), "the check is held to the same rule");
+}
