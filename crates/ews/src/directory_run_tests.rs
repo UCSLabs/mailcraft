@@ -2106,7 +2106,7 @@ fn a_run_without_public_books_keeps_no_listings_for_a_continuation_it_cannot_mak
             mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
         let mut room = ContactsRoom::new(0);
-        let Some(Ok((_, listed))) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, keep_listings)) else {
+        let Some(Ok((_, listed))) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, keep_listings, 0)) else {
             panic!("the book didn't answer")
         };
         assert!(out.contacts.iter().any(|d| !d.complete), "the book stays half-read: {:?}", out.contacts);

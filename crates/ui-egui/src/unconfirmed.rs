@@ -320,7 +320,9 @@ impl MailApp {
             // (Something else is on the screen and the question can't take its place: say so
             // rather than answering "pending" having opened nothing — a caller waiting on that
             // answer would hang without a word (#1270 review).)
-            return Err(tl!("This mailbox was opened from a file: confirm its servers first").to_string());
+            // (Not "opened from a file": two accounts sharing one address hold the owner's own
+            // mailbox back too, and that is not the reason here (#1270 review).)
+            return Err(tl!("Confirm this mailbox's servers first").to_string());
         }
         let ask = self.confirm_servers_question();
         self.set_dialog(Some(crate::dialogs::Dialog::Confirm { command: "ui.confirmServers".into(), params: json!({}), ask: Box::new(ask) }));

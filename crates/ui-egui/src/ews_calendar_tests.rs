@@ -271,6 +271,20 @@ fn an_unconfirmed_mailbox_reads_nothing() {
     assert!(a.ews_calendar_tick_at(0.0));
 }
 
+/// The selection that keeps failing keeps its count: when the next failure comes after the
+/// longest wait (ten minutes), the entry is not pruned for being old and the backoff does not
+/// start over at a minute — while an inactive selection's old entry is still let go (#1270
+/// review).
+#[test]
+fn a_selection_that_keeps_failing_keeps_its_failure_count() {
+    let (mut a, account, _) = app(found);
+    a.ews_calendar.failures.insert((account, Vec::new()), (5, 0.0));
+    a.ews_calendar.failures.insert((account, vec!["pf-other".to_owned()]), (2, 0.0));
+    a.ews_calendar_failed(account, Vec::new(), 700_000.0);
+    assert_eq!(a.ews_calendar.failures.get(&(account, Vec::new())).map(|(n, _)| *n), Some(6), "the count goes on");
+    assert!(!a.ews_calendar.failures.contains_key(&(account, vec!["pf-other".to_owned()])), "an inactive selection's old wait is let go");
+}
+
 /// Another mailbox takes the place of the open one: a read in flight is called off, and what was
 /// read and failed is forgotten, since its account ids may name others there (#2418).
 #[test]

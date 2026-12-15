@@ -661,6 +661,104 @@ fn a_calendar_left_out_at_the_cap_is_not_taken() {
     assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
 }
 
+/// A host result that names a late public descriptor and, beside it, an ordinary download for
+/// the same server id: the descriptor holds the list back, but the ordinary download is taken in
+/// for the ordinary row that is stored — only public downloads wait for a closed folder
+/// (#1270 review).
+#[test]
+fn an_ordinary_download_survives_a_closed_public_descriptor_of_its_id() {
+    let (mut s, account) = session();
+    let main = || RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() };
+    let team = RemoteCalendar { id: "pf-team".into(), name: "Team".into(), group: "Work".into(), rights: Rights::Edit, ..Default::default() };
+    let first = CalendarsDownload { account, email: ME.into(), complete: true, calendars: vec![main(), team], ..Default::default() };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(first), ..Default::default() }).unwrap();
+    let start = 1_791_795_600;
+    let late = RemoteCalendar { id: "pf-team".into(), name: "Team".into(), group: mailcraft_model::PUBLIC_GROUP.into(), ..Default::default() };
+    let second = CalendarsDownload { account, email: ME.into(), complete: true, calendars: vec![main(), late], ..Default::default() };
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-team".into(),
+        from: start - DAY,
+        to: start + DAY,
+        complete: false,
+        events: vec![RemoteEvent {
+            id: "ev-t".into(),
+            change_key: "k1".into(),
+            title: "Planning".into(),
+            start,
+            end: start + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), calendars: Some(second), events: vec![events], ..Default::default() },
+    )
+    .unwrap();
+    let team = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-team").expect("the ordinary calendar stands").id;
+    assert!(
+        s.mailbox.events.values().any(|e| e.calendar == team && e.title == "Planning"),
+        "its ordinary download was taken in: the closed folder's id isn't its word"
+    );
+    assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-team" || c.group != mailcraft_model::PUBLIC_GROUP), "and no public row was made");
+}
+
+/// An ordinary calendar that shares the picked folder's server id is read for the days asked for:
+/// its series are asked about against that stretch, not the folder's wider one — a far-off
+/// one-occurrence series would drop out of the ask otherwise (#1270 review).
+#[test]
+fn an_ordinary_calendar_sharing_a_pick_s_id_asks_for_its_own_stretch() {
+    let (mut s, account) = session();
+    let start = 1_791_795_600;
+    s.clock.now = Some(start);
+    let series = RemoteEvent {
+        id: "series-far".into(),
+        change_key: "sk".into(),
+        uid: "uid-far".into(),
+        title: "Far".into(),
+        // (A daily series that begins twenty months out: the days asked for reach it, and the
+        // public stretch — a year ahead of today — doesn't.)
+        start: start + 600 * DAY,
+        end: start + 600 * DAY + 900,
+        kind: RemoteEventKind::SeriesMaster,
+        recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+        ..Default::default()
+    };
+    let list = CalendarsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        calendars: vec![RemoteCalendar { id: "cal-x".into(), rights: Rights::Edit, ..Default::default() }],
+        ..Default::default()
+    };
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "cal-x".into(),
+        from: start - DAY,
+        to: start + 700 * DAY,
+        complete: true,
+        events: vec![series],
+        ..Default::default()
+    };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), events: vec![download], ..Default::default() },
+    )
+    .unwrap();
+    // (A pick of the same id as the ordinary calendar's server id — the ordinary row must not take the public stretch.)
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "cal-x".into(), name: "Same id".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let request = ews_directory_request(&s, account, Some(start - DAY), Some(start + 700 * DAY), Part::Whole, true).unwrap();
+    assert!(
+        request.series.iter().any(|ask| ask.calendar == "cal-x" && ask.series.contains(&"series-far".to_owned())),
+        "the ordinary calendar's series is asked about against the days asked for: {:?}",
+        request.series
+    );
+}
+
 /// The picked public calendars ask about their series first: the cache can hold more calendars
 /// than one run asks about — own calendars a read left out of its list keep their place there —
 /// and such an own calendar must not use up the room a picked one asks with (#1270 review).
@@ -668,6 +766,9 @@ fn a_calendar_left_out_at_the_cap_is_not_taken() {
 fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
     let (mut s, account) = session();
     let start = 1_791_795_600; // Daily from Monday 2026-10-12 09:00 UTC.
+    // (The public stretch is worked out from the clock: pinned, the request below doesn't depend
+    // on the day the test runs (#1270 review).)
+    s.clock.now = Some(start);
     let series = |n: usize| RemoteEvent {
         id: format!("series-{n}"),
         change_key: format!("sk-{n}"),

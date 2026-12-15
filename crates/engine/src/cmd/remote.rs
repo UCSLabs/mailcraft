@@ -3216,8 +3216,29 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     {
         return Err(bad("the download names a public folder the owner doesn't have shown"));
     }
+    // (A public folder's row that shares its local number with another calendar: the appointments
+    // the merge would add under it are told by the number alone from there on — the rights check
+    // and the edits find the first row of that number, and an editable calendar of the file's
+    // would hand its rights to the folder's appointments. Nothing is merged; closing the pick and
+    // opening it again gives the folder a number of its own (#1270 review).)
+    if exchange_account
+        && mailbox
+            .calendars
+            .iter()
+            .find(|c| c.origin.account == account && c.origin.id == remote_calendar)
+            .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP && mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1)
+    {
+        return Err(bad("the public folder's calendar shares its number with another calendar; close the folder and open it again to read it"));
+    }
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
+    // (Whether the row this download resolved to is a public folder's, found by its identity: a
+    // number another calendar shares says nothing of which of the two this is (#1270 review).)
+    let public_row = exchange_account
+        && mailbox
+            .calendars
+            .iter()
+            .any(|c| c.id == calendar && c.origin.account == account && c.origin.id == remote_calendar && c.group == mailcraft_model::PUBLIC_GROUP);
     // (The row the resolution settled on, found by its identity: a damaged file can leave another
     // calendar sharing the local number, and the first row by number alone could be that one —
     // the read-only promise would then fall on an own calendar while the mirror kept its
@@ -3432,7 +3453,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 if !download.has_options {
                     keep_options(&old, &mut fresh);
                 }
-                replace(mailbox, account, &old, fresh, download.has_categories, &mut merged);
+                replace(mailbox, account, &old, fresh, download.has_categories, public_row, &mut merged);
             }
             None => {
                 // One that was made here: the server has it, though its answer never came (or is
@@ -3481,7 +3502,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 if !download.has_options {
                     keep_options(&old, &mut fresh);
                 }
-                replace(mailbox, account, &old, fresh, download.has_categories, &mut merged);
+                replace(mailbox, account, &old, fresh, download.has_categories, public_row, &mut merged);
             }
             None => {
                 // A series that was made here, and is on the server before its answer came.
@@ -3531,7 +3552,11 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // What the server no longer has: of this calendar, in the stretch that was asked about. A
     // download that isn't all there is says nothing about that. (A series is not in a stretch as
     // its occurrences are: it goes when the server says it is gone.)
-    if download.complete && download.events.len() <= MAX_EVENTS && download.from < download.to {
+    // (Not under a number another calendar shares: an event of the number may be that calendar's,
+    // and a download of the other one says nothing of it — nothing is inferred gone there
+    // (#1270 review).)
+    let exclusive = mailbox.calendars.iter().filter(|c| c.id == calendar).count() <= 1;
+    if download.complete && exclusive && download.events.len() <= MAX_EVENTS && download.from < download.to {
         let within = |event: &Event| event.calendar == calendar && (download.from..download.to).contains(&server_start(event, offset_at));
         // (Not one that a change waits for, or that was just sent and isn't seen there yet: it
         // may be elsewhere on the server than it is here, outside what was asked for. The
@@ -3563,7 +3588,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
     // (A public folder's events say nothing of the mailbox's own calendars, whether or not the
     // download names the group.)
-    if !super::public_folders::is_mirror(mailbox, calendar) {
+    if !public_row {
         settle_calendars(mailbox);
     }
     merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);
@@ -3581,7 +3606,7 @@ const MAX_STRETCH_DAYS: i64 = 1_200;
 /// given here while they were kept here only, on an event the server hasn't changed since (its
 /// mark of the version is the same, and it has none): the server never heard of them. They stay,
 /// and are noted to go up.
-fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, has_categories: bool, merged: &mut Merged) {
+fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, has_categories: bool, mirror: bool, merged: &mut Merged) {
     if !has_categories {
         fresh.categories = old.categories.clone();
     } else if fresh.categories.is_empty() && !old.categories.is_empty() && old.origin.change_key == fresh.origin.change_key {
@@ -3590,8 +3615,9 @@ fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, ha
         // (Not by itself for a meeting the owner called: nothing is written to the server about
         // one of those that the owner didn't just do. The category stays here.)
         let own_meeting = !fresh.origin.guest && !fresh.attendees.is_empty();
-        // (Nor in a public folder's calendar, which is only read: the change would wait for good.)
-        let mirror = super::public_folders::is_mirror(mailbox, fresh.calendar);
+        // (Nor in a public folder's calendar, which is only read: the change would wait for good.
+        // Whether this download's calendar is one is the caller's word, told by the row's
+        // identity: another calendar sharing the number is not the folder (#1270 review).)
         if !own_meeting && !mirror && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
             mailbox.event_changes.push(EventChange {
                 account,

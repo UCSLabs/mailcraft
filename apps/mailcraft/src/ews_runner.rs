@@ -463,7 +463,15 @@ impl Transport {
         // (Not reached the server, or not past the handshake: nothing of the request went out.)
         let after_write = !request.is_repeatable()
             && !matches!(error, NetError::Connect { .. } | NetError::Certificate(_) | NetError::Tls { .. } | NetError::Config(_));
-        let judged = self.judged(error);
+        let judged = match error {
+            // (A certificate nobody accepted on an optional request — a routing lookup that may
+            // reach another backend than the EWS one — is that lookup's failure, and the run
+            // goes on without its answer: the connection is still refused, but the problem isn't
+            // kept for the run's result, where a later successful EWS sign-in would never clear
+            // it (#1270 review).)
+            NetError::Certificate(_) if request.is_optional() => TransportError::Tls,
+            other => self.judged(other),
+        };
         if after_write { TransportError::Lost } else { judged }
     }
 

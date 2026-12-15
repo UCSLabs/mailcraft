@@ -188,7 +188,11 @@ pub fn ews_directory_request(
             // (A picked public calendar is read for its own, wider stretch — a series only that
             // stretch expects must be asked about against it too, or a deleted one of its far
             // days would go unmissed (#1365 review).)
-            let (cfrom, cto) = if is_pick(&calendar.origin.id) { (public_from, public_to) } else { (from, to) };
+            // (Only for the row that is the public folder: an ordinary calendar that shares the
+            // pick's server id is read for the days asked for, and its series are asked about
+            // against those (#1270 review).)
+            let public_row = calendar.group == mailcraft_model::PUBLIC_GROUP && is_pick(&calendar.origin.id);
+            let (cfrom, cto) = if public_row { (public_from, public_to) } else { (from, to) };
             mailcraft_model::remote::CalendarAsk {
                 calendar: calendar.origin.id.clone(),
                 series: super::remote::expected_series(s, account, &calendar.origin.id, cfrom, cto),
@@ -334,7 +338,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (A public folder's events come only for a folder that is still shown, whether or not
         // this result lists calendars: a late one would make the removed calendar again (#1365
         // review).)
-        if closed_public.contains(&download.calendar) || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar)) {
+        // (A download is classified on its own: one that names the public group, or whose
+        // folder has no ordinary row here, is a closed folder's and waits; an ordinary download
+        // for the stored ordinary row of the same id stands — the late descriptor's id is not
+        // its word (#1270 review).)
+        let stored_ordinary = s
+            .mailbox
+            .calendars
+            .iter()
+            .any(|c| c.origin.account == account && c.origin.id == download.calendar && c.group != mailcraft_model::PUBLIC_GROUP);
+        if (closed_public.contains(&download.calendar) && (download.group == mailcraft_model::PUBLIC_GROUP || !stored_ordinary))
+            || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar))
+        {
             continue;
         }
         // (A public folder's events come into its calendar only once its read-only descriptor was

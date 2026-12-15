@@ -502,7 +502,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut main_remote: Option<String> = None;
         let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         if request.contacts {
-            match self.read_contacts(request, mailbox, out, &mut room, public_books > 0).await {
+            match self.read_contacts(request, mailbox, out, &mut room, public_books > 0, public_books).await {
                 Ok((main, listed)) => {
                     main_remote = main;
                     first_listed = listed;
@@ -775,6 +775,11 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         room: &mut ContactsRoom,
         keep_listings: bool,
+        // How many places of the account's lists of folders the picked public books keep back:
+        // the own books are read first and would otherwise fill every one of them, and a picked
+        // book would be skipped on every run for as long as the own books still fit — the same
+        // reserve the calendar pass makes (#1270 review).
+        reserved: usize,
     ) -> Result<(Option<String>, std::collections::HashMap<String, Option<Vec<(String, String)>>>), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (Which folder physically stood under the Contacts name in this lookup: the one the
@@ -782,7 +787,8 @@ impl<E: HttpExchange> Run<'_, E> {
         let main_remote = default.as_ref().map(|f| f.id.as_str().to_owned());
         // (More folders than one read keeps: which are missing is not known, so no folder's list
         // may remove contacts here.)
-        let whole_books = listed && folders.len() <= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS;
+        let own_places = mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS.saturating_sub(reserved);
+        let whole_books = listed && folders.len() <= own_places;
         let mut listed_books: Vec<String> = Vec::new();
         // (What the continuation pass may check books against: `Some` is a walked listing, `None`
         // a book whose listing the run couldn't retain. A hostile server names tens of thousands
@@ -790,7 +796,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // listing it walked while keeping no contact at all (#1270 review).)
         let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         let mut retain = MAX_LISTING_RETAIN;
-        for folder in folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS) {
+        for folder in folders.iter().take(own_places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main folder is named by nothing of its own, as a Microsoft account's contacts
             // are; the list still carries the name the server gives it.)
@@ -873,7 +879,11 @@ impl<E: HttpExchange> Run<'_, E> {
             let known: &[String] =
                 request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
-            let read = self.read_events(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again).await;
+            // (What the retry's answers said exists, the copy kept or not: a newer word than the
+            // first read's removal of the same series.)
+            let mut newer: Vec<String> = Vec::new();
+            let read =
+                self.read_events_answered(&short.folder, &short.calendar, short.from, short.to, short.plain, known, &mut again, &mut newer).await;
             self.route = None;
             let mut download = match read {
                 Ok(download) => download,
@@ -903,18 +913,27 @@ impl<E: HttpExchange> Run<'_, E> {
                         // away with the rejected retry, and the shared room still carries the
                         // cut read's charges (#1270 review).)
                         for said in &download.gone {
-                            // (The refund is only for a copy actually taken out; the confirmation
-                            // stands either way — a series the by-name probe found gone is gone
-                            // whether or not the first pass kept a copy of it here, and the
-                            // engine removes it by the `gone` entry alone (#1270 review).)
-                            if let Some(held) = old.events.iter().find(|held| held.id == *said).cloned() {
-                                old.events.retain(|held| held.id != *said);
-                                room.give_back(std::slice::from_ref(&held));
+                            // (The refund is only for the copies actually taken out; the
+                            // confirmation stands either way — a series the by-name probe found
+                            // gone is gone whether or not the first pass kept a copy of it here,
+                            // and the engine removes it by the `gone` entry alone. The
+                            // occurrences the first pass linked to the series go with it: left
+                            // linked, the merge would recover the series from one of them and
+                            // skip the removal (#1270 review).)
+                            let leaving: Vec<RemoteEvent> =
+                                old.events.iter().filter(|held| held.id == *said || held.series == *said).cloned().collect();
+                            if !leaving.is_empty() {
+                                old.events.retain(|held| held.id != *said && held.series != *said);
+                                room.give_back(&leaving);
                             }
                             if !old.gone.iter().any(|kept| kept == said) {
                                 old.gone.push(said.clone());
                             }
                         }
+                        // (A removal the first read made of a series the retry has found since
+                        // — whether or not its copy fitted — is superseded: the cached series
+                        // stands while the newer lookup says the server has it.)
+                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.iter().any(|found| found == kept));
                         continue;
                     }
                     // (A confirmed removal the retry says nothing about stands: the retry ran
@@ -923,7 +942,12 @@ impl<E: HttpExchange> Run<'_, E> {
                     // series, or as a kind the merge hears of through its own removal — or
                     // confirmed gone again supersedes it (#1270 review).)
                     for confirmed in &old.gone {
-                        if !fresh.contains(confirmed.as_str()) && !download.gone.iter().any(|said| said == confirmed) {
+                        // (The retry's answers count even where its room kept no copy: the
+                        // series it read as an item and could not retain is no longer gone.)
+                        if !fresh.contains(confirmed.as_str())
+                            && !newer.iter().any(|found| found == confirmed)
+                            && !download.gone.iter().any(|said| said == confirmed)
+                        {
                             download.gone.push(confirmed.clone());
                         }
                     }
@@ -1373,6 +1397,24 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
+        self.read_events_answered(folder, remote_id, from, to, plain, known, room, &mut Vec::new()).await
+    }
+
+    /// As [`Run::read_events`], and `answered` gets the id of every series or appointment the
+    /// server returned for the read, whether or not the room had a place for its copy: the
+    /// server's word that the item exists, which a retry sets against an older read's removal of
+    /// it (#1270 review).
+    pub(crate) async fn read_events_answered(
+        &mut self,
+        folder: &FolderInfo,
+        remote_id: &str,
+        from: i64,
+        to: i64,
+        plain: bool,
+        known: &[String],
+        room: &mut EventsRoom,
+        answered_out: &mut Vec<String>,
+    ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
         // and their occurrences are the `CalendarView` below. A list says only which they are;
         // each is then read whole ([`Run::read_whole`]).
@@ -1419,7 +1461,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // stretch doesn't want — is accounted for; the listed ids keep the older reading.)
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let mut changed_kind = Vec::new();
-        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut Vec::new()).await?;
+        let mut series_answered: Vec<String> = Vec::new();
+        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut series_answered).await?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1679,6 +1722,8 @@ impl<E: HttpExchange> Run<'_, E> {
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
+        answered_out.extend(series_answered);
+        answered_out.extend(answered);
         Ok(download)
     }
 

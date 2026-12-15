@@ -186,6 +186,29 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
 /// calendar and events, or its address book and contacts. How many events and contacts, and its name.
 pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
+    // (A contact of another account in this book is moved to that account's main contacts folder
+    // — which the account may be unable to have: at its folder limit with none yet. Closing then
+    // would leave the contact on a folder number that is gone, and the next load would cut it
+    // loose from its server. The close is refused before anything changes (#1270 review).)
+    let this_book =
+        |f: &mailcraft_model::contact_sync::ContactFolder| f.account == account && f.owner == FolderOwner::Public && f.remote == id && f.id != 0;
+    let book_ids: std::collections::HashSet<Id> = mb.contact_folders.iter().filter(|f| this_book(f)).map(|f| f.id).collect();
+    let stranded: std::collections::HashSet<Id> = mb
+        .contacts
+        .values()
+        .filter(|c| book_ids.contains(&c.folder) && c.origin.account != 0 && c.origin.account != account)
+        .map(|c| c.origin.account)
+        .filter(|owner| mb.account(*owner).is_some())
+        .filter(|owner| {
+            mb.main_contact_folder(*owner).is_none()
+                && mb.contact_folders.iter().filter(|f| f.account == *owner).count() >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS
+        })
+        .collect();
+    if !stranded.is_empty() {
+        return Err(fail(
+            "This address book holds contacts of another account that has no room for a main contacts folder: remove an address book of that account first.",
+        ));
+    }
     let owner = mb.account_mut(account).map_err(|e| fail(e.to_string()))?;
     let name = owner.opened_public.iter().find(|o| o.id == id).map(|o| o.name.clone()).unwrap_or_default();
     owner.opened_public.retain(|o| o.id != id);
@@ -297,6 +320,13 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
             .find_map(|a| under.is_none_or(|u| a.id == u).then(|| a.opened_public.iter().find(|o| o.id == id)).flatten().map(|o| (a.id, o.clone())))
     } else {
         let account = account_of(s, v).ok()?;
+        // (What `open` refuses before it changes anything is refused here too: a folder that is
+        // shown already, or an account at its limit, would only reach the owner as a question
+        // the command then turns down (#1270 review).)
+        let owner = s.mailbox.account(account)?;
+        if owner.opened_public.iter().any(|o| o.id == id) || owner.opened_public.len() >= MAX_PUBLIC_FOLDERS {
+            return None;
+        }
         let folder = s.public_folders.get(&account)?.folders.as_ref()?.iter().find(|f| f.id == id).cloned()?;
         Some((account, folder))
     }
@@ -394,7 +424,10 @@ fn shown_name(text: &str) -> String {
 /// account that were here before the run's were taken in.
 pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDirectoryResult, before: &[Id]) {
     let account = result.account;
-    if result.public_browsed {
+    // (A browse completion settles a browse this opening asked for and is waiting on: a result
+    // that comes after another mailbox file was opened — same account number, address and
+    // server, but no browse asked for there — makes no listing in it (#1270 review).)
+    if result.public_browsed && s.public_folders.get(&account).is_some_and(|listing| listing.asked) {
         let listing = s.public_folders.entry(account).or_default();
         listing.asked = false;
         listing.failed = result.public_listing.is_none();
@@ -540,7 +573,11 @@ fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched, c: 
 /// removed or whose events it touched, which the undo is restoring — and without one the public
 /// calendar waits for the next run. The undo and its preview both go by this.
 pub(crate) fn staying_calendars<'a>(then: &Mailbox, now: &'a Mailbox, touched: &crate::undo::Touched) -> Vec<&'a Calendar> {
-    let freed = then.calendars.iter().filter(|c| place_free(then, now, touched, c)).count();
+    // (Only a place the merge can really free counts: the eviction below takes a row whose number
+    // no other row shares and nothing else, so one under a shared number frees none — counting it
+    // would promise a downloaded calendar's appointments a slot they don't get (#1270 review).)
+    let exclusive = |c: &Calendar| then.calendars.iter().filter(|o| o.id == c.id).count() == 1;
+    let freed = then.calendars.iter().filter(|c| place_free(then, now, touched, c) && exclusive(c)).count();
     let room = super::remote::MAX_CALENDARS.saturating_add(freed).saturating_sub(settled_count(then, now));
     let shown = then.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.as_str())));
     shown
@@ -571,8 +608,19 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         .iter()
         .flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.clone())))
         .filter(|(account, folder)| {
-            folder.kind == mailcraft_model::PublicFolderKind::Calendar
-                && now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP)
+            // (Evidence of a transition, not only an ordinary row with the folder's id: the pick
+            // is gone from `now` — a pick still shown there was saved beside the ordinary row,
+            // not closed by the sync — the mailbox going back still has the folder's mirror,
+            // and the account is on the same server in both, so the ordinary row can be that
+            // very folder: another server's calendar of that id is no flip of this one's
+            // (#1270 review).)
+            let ordinary =
+                now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
+            let still_shown = now.account(*account).is_none_or(|n| n.opened_public.iter().any(|o| o.kind == folder.kind && o.id == folder.id));
+            let had_mirror =
+                out.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group == mailcraft_model::PUBLIC_GROUP);
+            let url = |mb: &Mailbox| mb.account(*account).and_then(|a| a.ews.as_ref()).map(|e| e.url.clone());
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !still_shown && had_mirror && url(out) == url(now)
         })
         .map(|(account, folder)| (account, folder.id))
         .collect();

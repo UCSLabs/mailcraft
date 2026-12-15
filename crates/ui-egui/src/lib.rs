@@ -5229,6 +5229,8 @@ impl MailApp {
                         // Senders' ids and rows, and the folders listed, are the old mailbox's.
                         | dialogs::Dialog::MoveItems(_)
                         | dialogs::Dialog::Senders(_)
+                        // The account it lists for, and the error it shows, are the old mailbox's.
+                        | dialogs::Dialog::PublicFolders { .. }
                 )
             ) {
                 self.set_dialog(None);

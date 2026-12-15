@@ -104,6 +104,22 @@ fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
     assert!(matches!(transport.problem(), Some(CertificateProblem::Changed(_))));
 }
 
+/// A certificate nobody accepts on an optional request (a routing lookup) is refused as ever, but
+/// it is not the run's certificate question: the run goes on without that lookup's answer. The
+/// same fault on a required request still ends the run with the question (#1270 review).
+#[test]
+fn an_optional_request_s_certificate_fault_is_not_the_runs() {
+    let transport = Transport::new(" ");
+    let url = "https://mail.example.org/autodiscover/autodiscover.xml";
+    let optional = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap().optional();
+    let required = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap();
+    let fault = || NetError::Certificate(Box::new(CertificateProblem::NotTrusted(info())));
+    assert_eq!(transport.judged_for(fault(), &optional), TransportError::Tls, "the connection is still turned away");
+    assert_eq!(transport.problem(), None, "but the run is not stopped at it");
+    assert_eq!(transport.judged_for(fault(), &required), TransportError::Tls);
+    assert!(matches!(transport.problem(), Some(CertificateProblem::NotTrusted(_))), "a required request's fault is the run's");
+}
+
 /// An answer past the size limit of its request is that request's own trouble, not a server out of
 /// reach; any other garbled answer is still told no more than it was.
 #[test]

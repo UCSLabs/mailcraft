@@ -156,6 +156,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
+            // (The folders this parent's pages named: one named twice says the order moved
+            // between the requests and whoever moved up was stepped over — the listing keeps the
+            // one row and says it isn't the whole tree (#1270 review).)
+            let mut named: std::collections::HashSet<String> = std::collections::HashSet::new();
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
@@ -196,7 +200,17 @@ impl<E: HttpExchange> Run<'_, E> {
                 if page.folders.len() < moved {
                     cut = true;
                 }
+                // (A total the server said but that isn't a count: the page is no trustworthy
+                // view of nothing, whatever it brought — an empty tree is told by a count of
+                // zero, not by an unreadable one (#1270 review).)
+                if page.total_invalid {
+                    cut = true;
+                }
                 for folder in page.folders {
+                    if !named.insert(folder.id.as_str().to_owned()) {
+                        cut = true;
+                        continue;
+                    }
                     if looked_at >= MAX_LOOKED_AT {
                         // (The page held more entries than the budget took: what they were stays
                         // unseen, so this listing says it is not the whole tree.)
@@ -864,14 +878,16 @@ impl<E: HttpExchange> Run<'_, E> {
                 // in is refunded (#1270 review).)
                 let reached = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
                 let promises_more = page.total.is_some_and(|total| total > reached);
-                // (A terminal count smaller than the distinct contacts the walk holds contradicts
-                // it the same way a larger one does: the server counts entries out of a listing
-                // that in fact brought more — somebody moved, and this page says nothing of what
-                // the book holds. The floor counts the contacts, not the raw rows: a server may
-                // count its listing without groups, and one re-listed at the seam was seen
-                // twice, so rows would mislead. The contacts stand, and nothing they were in is
-                // refunded (#1270 review).)
-                let counts_less = page.total.is_some_and(|total| total < u32::try_from(at.len()).unwrap_or(u32::MAX));
+                // (A terminal count smaller than the distinct contacts the walk was told of
+                // contradicts it the same way a larger one does: the server counts entries out of
+                // a listing that in fact brought more — somebody moved, and this page says
+                // nothing of what the book holds. The floor counts the contacts, not the raw
+                // rows: a server may count its listing without groups, and one re-listed at the
+                // seam was seen twice, so rows would mislead. It counts every listed contact —
+                // `at` only holds the ones to fetch, which leaves out the held ones of a retry
+                // and is empty in a reconciliation. The contacts stand, and nothing they were in
+                // is refunded (#1270 review).)
+                let counts_less = page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
                 listed = page.last && !promises_more && !counts_less;
                 // (A clean end of the listing is a stop a later round might better; the
                 // contradictory one isn't: the next walk meets the same contradiction where

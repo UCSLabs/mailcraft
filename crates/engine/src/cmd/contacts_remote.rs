@@ -211,8 +211,9 @@ fn put_note(mailbox: &mut Mailbox, at: Option<usize>, change: Option<ContactChan
 /// A contact whose change can't be noted for want of room, or that is (or was) in a folder that
 /// may only be read now with nothing waiting for it, isn't undone: it stays as `now` has it, so
 /// nothing is undone here that its server isn't told of (a deletion included). How many weren't,
-/// for want of room and for a folder that may only be read.
-pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> (usize, usize) {
+/// for want of room and for a folder that may only be read, and the names of the public books
+/// whose pick came back without them — the account's folders are full (#1270 review).
+pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> (usize, usize, Vec<String>) {
     // (A public book whose pick this mailbox shows while `now` doesn't: the undo brought the
     // pick back, and the folder a run made of the book stands with it — a shown public book is
     // nobody's change to lose, and its contacts keep their link to the server through the table
@@ -259,10 +260,12 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
     // again once a slot frees (#1270 review).)
     let mut restored: Vec<(Id, String)> = Vec::new();
     let mut roomless: Vec<Id> = Vec::new();
+    let mut omitted: Vec<String> = Vec::new();
     for book in books {
         let held = mailbox.contact_folders.iter().filter(|f| f.account == book.account).count();
         if held >= mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS {
             roomless.push(book.id);
+            omitted.push(book.name.clone());
             continue;
         }
         restored.push((book.account, book.remote.clone()));
@@ -358,7 +361,7 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
             c.moved_from = *id;
         }
     }
-    (no_room, read_only_kept)
+    (no_room, read_only_kept, omitted)
 }
 
 /// The folder a new contact goes into when the command doesn't say (C8), without making

@@ -355,11 +355,15 @@ impl MailApp {
     }
 
     fn ews_calendar_failed(&mut self, account: Id, picks: Vec<String>, now: f64) {
+        // (The counter of the selection that is failing is read first, and kept: pruning it for
+        // being older than the longest patience would start its backoff over at one minute each
+        // time the ten-minute wait is up.)
+        let key = (account, picks);
+        let failures = self.ews_calendar.failures.get(&key).map_or(0, |(n, _)| *n);
         // (A wait older than the longest patience blocks nothing: let those go, so opening and
         // closing selections can't pile up failure keys without end.)
-        self.ews_calendar.failures.retain(|_, (_, at)| now - *at <= LONGEST_RETRY_MS);
-        let failures = self.ews_calendar.failures.get(&(account, picks.clone())).map_or(0, |(n, _)| *n);
-        self.ews_calendar.failures.insert((account, picks), (failures.saturating_add(1), now));
+        self.ews_calendar.failures.retain(|k, (_, at)| *k == key || now - *at <= LONGEST_RETRY_MS);
+        self.ews_calendar.failures.insert(key, (failures.saturating_add(1), now));
     }
 }
 

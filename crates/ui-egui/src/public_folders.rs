@@ -161,7 +161,10 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
                     app.status(tl!("It is read at the next Send/Receive."));
                 }
             }
-            Err(e) => *error = e,
+            // (The command's refusal in the window's language, as its parameterised words have
+            // it — the plain English string would show the twenty-first folder's limit in English
+            // in every language (#1270 review).)
+            Err(e) => *error = app.refusal_said(&e),
         }
     }
     if list {
@@ -171,7 +174,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
             // dialog's frame is over ([`crate::dialogs::after_show`]), so that a password
             // question it opens isn't restored over by this dialog (#1263 review).
             Ok(_) => app.public_folders_sync = Some(*account),
-            Err(e) => *error = e,
+            Err(e) => *error = app.refusal_said(&e),
         }
     }
     close

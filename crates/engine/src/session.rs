@@ -4893,7 +4893,7 @@ impl Session {
         self.tell_events_again(&now, &u.touched);
         // The contacts it puts back go to their servers as such (#1917): undone after a change
         // went up, the server is told the opposite.
-        let (no_room, read_only) = crate::cmd::contacts_remote::after_undo(&mut self.mailbox, &now, &u.touched);
+        let (no_room, read_only, omitted_books) = crate::cmd::contacts_remote::after_undo(&mut self.mailbox, &now, &u.touched);
         if no_room > 0 {
             let line = self.interface_language.tn(
                 no_room as u64,
@@ -4909,6 +4909,14 @@ impl Session {
                 "{n} contacts aren't undone: their contacts folders can only be read now.",
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
+        }
+        if !omitted_books.is_empty() {
+            let line = self.interface_language.tn(
+                omitted_books.len() as u64,
+                "{n} public address book is waiting: the account's contacts folders are full, so it came back without its contacts. Remove an address book to free a slot; the next send and receive then reads it again.",
+                "{n} public address books are waiting: the account's contacts folders are full, so they came back without their contacts. Remove address books to free slots; the next send and receive then reads them again.",
+            );
+            self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &omitted_books.len().to_string())]));
         }
         // (A public folder's id belongs to the Exchange server that listed it: a step taken back
         // or redone over an account whose server or sign-in changed leaves no listing or data of

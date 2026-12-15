@@ -328,6 +328,10 @@ pub struct FoldersPage {
     /// that names a view fuller than what it reached and claims to end it without bringing the
     /// rest is not a trustworthy empty listing (#1270 review).
     pub total: Option<u32>,
+    /// The server gave a `TotalItemsInView` that isn't a count: said, but unreadable — not the
+    /// same as leaving it out, and no ground for reading the page as a view of nothing (#1270
+    /// review).
+    pub total_invalid: bool,
 }
 
 impl std::fmt::Debug for FoldersPage {
@@ -404,7 +408,9 @@ impl FindFolder {
                 }
             }
         }
-        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
+        let said = root.attribute("TotalItemsInView");
+        page.total = said.and_then(|total| total.trim().parse().ok());
+        page.total_invalid = said.is_some() && page.total.is_none();
         // (An `xs:boolean`: "0" says there is more, as "false" does.)
         page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
             let last = last.trim();

@@ -189,7 +189,11 @@ impl<E: HttpExchange> Run<'_, E> {
         for (folder, replica) in folders.iter().zip(replicas) {
             let Some(guid) = replica else { continue };
             if !asked.contains_key(&guid) {
-                let ask = crate::oab::autodiscover_request(self.client.endpoint(), &format!("{guid}@{domain}"), self.client.authorization());
+                // (Optional, as the settings request is: a replica mailbox's Autodiscover that
+                // won't sign this request in or whose certificate is turned down is no verdict on
+                // the run's own EWS sign-in; the route is simply not used (#1270 review).)
+                let ask = crate::oab::autodiscover_request(self.client.endpoint(), &format!("{guid}@{domain}"), self.client.authorization())
+                    .map(HttpRequest::optional);
                 let route = self.autodiscover(ask).await?.as_deref().and_then(content_address).map(|a| Route { anchor: a.clone(), mailbox: a });
                 asked.insert(guid.clone(), route);
             }

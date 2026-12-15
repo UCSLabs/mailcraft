@@ -311,19 +311,23 @@ impl GetCalendarItems {
     }
 }
 
-/// Whether a `GetItem` answer stands out of order: any success naming an item other than the
-/// one asked at its place. A success that can't be read names nothing and says nothing of the
-/// order; an error carries no id to misplace.
+/// Whether a `GetItem` answer can't be paired with the ids asked, place by place: a success
+/// naming an item other than the one asked at its place, or an answer for another number of
+/// items than were asked. The id a success names is read on its own — a body the calendar
+/// reader won't take still says whose it is, and an unreadable event may not stand in for the
+/// order. An error carries no id to misplace, but the places it stands in count as nobody's when
+/// the answer is shorter or longer than the request (#1270 review).
 fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
-    messages.iter().enumerate().any(|(place, message)| {
-        message
-            .ok()
-            .ok()
-            .and_then(|node| node.child_in(MESSAGES, "Items"))
-            .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
-            .and_then(read_calendar)
-            .is_some_and(|event| ids.get(place).is_some_and(|asked| *asked != event.id))
-    })
+    messages.len() != ids.len()
+        || messages.iter().enumerate().any(|(place, message)| {
+            message
+                .ok()
+                .ok()
+                .and_then(|node| node.child_in(MESSAGES, "Items"))
+                .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
+                .and_then(item_id)
+                .is_some_and(|(named, _)| ids.get(place).is_some_and(|asked| *asked != named))
+        })
 }
 
 /// A page of a contacts folder: the ids the list gave, the contacts themselves coming with

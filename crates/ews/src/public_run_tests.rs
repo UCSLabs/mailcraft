@@ -178,6 +178,8 @@ struct PublicServer {
     routing: bool,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
     sent: Mutex<Vec<(String, String, String, String)>>,
+    /// Whether each request sent was one the run treats as optional, in the order of `sent`.
+    optional: Mutex<Vec<bool>>,
     /// How often the picked books have been listed — the reorder and gone flags answer the
     /// second time differently.
     listings: Mutex<usize>,
@@ -245,6 +247,7 @@ impl PublicServer {
             keyless: false,
             routing: false,
             sent: Mutex::new(Vec::new()),
+            optional: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
         }
     }
@@ -338,6 +341,7 @@ impl HttpExchange for PublicServer {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         self.asked.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(body.clone());
         let field = |name: &str| request.field(name).unwrap_or_default().to_owned();
+        self.optional.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(request.is_optional());
         self.sent.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((
             request.url().to_owned(),
             body.clone(),
@@ -1844,7 +1848,7 @@ fn a_view_read_that_finds_a_listed_master_turned_single_retires_it() {
                      <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/><t:Subject>Stand-up</t:Subject>\
                      <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
                      <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
-                     <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                     <t:EndDateRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:EndDateRecurrence></t:Recurrence>\
                      <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
                 return Ok(HttpResponse::new(200, response("GetItem", &(event_whole() + master)).into_bytes()));
             }
@@ -1943,7 +1947,7 @@ fn an_occurrence_of_a_master_the_same_read_retired_is_no_longer_linked_to_it() {
                          <m:Items><t:CalendarItem><t:ItemId Id=\"ev-t\" ChangeKey=\"AQ==\"/><t:Subject>Stand</t:Subject>\
                          <t:Start>2026-06-01T08:00:00Z</t:Start><t:End>2026-06-01T09:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
                          <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
-                         <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                         <t:EndDateRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:EndDateRecurrence></t:Recurrence>\
                          <t:UID>uid-t</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
                     )
                     .into_bytes(),
@@ -2009,7 +2013,7 @@ fn a_view_read_bringing_a_held_master_at_a_newer_version_keeps_it() {
                      <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K1\"/><t:Subject>Stand-up</t:Subject>\
                      <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
                      <t:Recurrence><t:DailyRecurrence><t:Interval>1</t:Interval></t:DailyRecurrence>\
-                     <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                     <t:EndDateRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:EndDateRecurrence></t:Recurrence>\
                      <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>";
                 return Ok(HttpResponse::new(200, response("GetItem", &(event_whole() + master)).into_bytes()));
             }
@@ -2024,7 +2028,7 @@ fn a_view_read_bringing_a_held_master_at_a_newer_version_keeps_it() {
                          <m:Items><t:CalendarItem><t:ItemId Id=\"s-flip\" ChangeKey=\"K2\"/><t:Subject>Stand-up v2</t:Subject>\
                          <t:Start>2026-07-01T10:00:00Z</t:Start><t:End>2026-07-01T11:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType>\
                          <t:Recurrence><t:WeeklyRecurrence><t:Interval>1</t:Interval><t:DaysOfWeek>Monday</t:DaysOfWeek></t:WeeklyRecurrence>\
-                         <t:DateEndRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:DateEndRecurrence></t:Recurrence>\
+                         <t:EndDateRecurrence><t:StartDate>2026-07-01</t:StartDate><t:EndDate>2026-07-10</t:EndDate></t:EndDateRecurrence></t:Recurrence>\
                          <t:UID>uid-f</t:UID></t:CalendarItem></m:Items></m:GetItemResponseMessage>",
                     )
                     .into_bytes(),
@@ -2046,6 +2050,11 @@ fn a_view_read_bringing_a_held_master_at_a_newer_version_keeps_it() {
     assert_eq!(kept.iter().filter(|id| **id == "s-flip").count(), 1, "the master stands once, at the version the view brought: {kept:?}");
     let master = download.events.iter().find(|e| e.id == "s-flip").expect("the master is kept");
     assert_eq!(master.change_key, "K2", "the newer version of the series stands, not the old one");
+    // (The rule too: a master that arrived without one would carry the new key but not the change
+    // the test is about — the range element must be one the reader takes.)
+    let rule = master.recurrence.as_ref().expect("the newer master carries its rule");
+    assert_eq!(rule.freq, mailcraft_model::Freq::Weekly, "the changed rule, not the daily one it replaced");
+    assert!(rule.until.is_some(), "and its end date: {rule:?}");
     assert!(download.events.iter().any(|e| e.id == "ev-1"), "and the read's other copies stand: {kept:?}");
     assert!(download.gone.is_empty(), "nothing was disowned here: {:?}", download.gone);
     assert!(download.complete, "the read is whole: {:?}", download);
@@ -2660,19 +2669,28 @@ fn a_page_that_lists_nothing_without_an_end_leaves_the_tree_partial() {
 }
 
 #[test]
-fn a_book_the_folder_cap_left_out_is_said() {
+fn a_picked_book_keeps_its_place_when_the_own_books_would_fill_the_folder_cap() {
     let server = PublicServer { own_books: true, shares: true, ..PublicServer::new() };
     let mut request = request();
     request.public = vec![picked("pf-phones", "Phone list", PublicFolderKind::Contacts)];
     let result = run(&server, &request);
-    // (The account's own books fill the run's whole list of folders: the picked public book
-    // waits for a later run — and the owner, who picked it and sees nothing of it, is told so,
-    // as the calendar-list cap tells its own skip (#1270 review).)
+    // (The account's own books are read first and would fill the run's whole list of folders: the
+    // picked public book keeps one place back, so it is read on every run and not skipped for as
+    // long as the own books fit — the calendar pass reserves its own the same way. The own list
+    // that this leaves one book short says it isn't whole: nothing is taken for gone from it
+    // (#1270 review).)
     assert!(
-        result.contacts.iter().all(|d| d.folder.as_ref().is_none_or(|f| f.owner != mailcraft_model::contact_sync::FolderOwner::Public)),
-        "the picked book got no place"
+        result.contacts.iter().any(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public)),
+        "the picked book got its place"
     );
-    assert!(result.errors.iter().any(|e| e.contains("as many folders as one run reads")), "{:?}", result.errors);
+    let own =
+        result.contacts.iter().filter(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own)).count();
+    assert_eq!(own, mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS - 1, "the own books fill all the others");
+    assert!(
+        result.contact_listed.iter().all(|p| p.owner != mailcraft_model::contact_sync::FolderOwner::Own),
+        "the own listing left a book unread and so says nothing of what is gone"
+    );
+    assert!(result.errors.iter().all(|e| !e.contains("as many folders as one run reads")), "nothing was skipped: {:?}", result.errors);
     nothing_written(&server);
 }
 
@@ -2859,6 +2877,143 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     assert!(complete, "the listing walked to its end and nothing was left unreadable");
     assert!(contacts.is_empty(), "both contacts are held already: this read brings nothing new");
     assert_eq!(changed, vec![("c-h-2".to_owned(), "K2".to_owned())], "the overlap renews the held version, and the stale one is gone from the list");
+}
+
+/// A folder listing answered by offset: `(offset, folder ids, TotalItemsInView as the server
+/// says it, last page)` — the pages of a root without anything below it.
+struct FolderPager {
+    pages: &'static [(u32, &'static [&'static str], &'static str, bool)],
+}
+
+impl HttpExchange for FolderPager {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        assert!(body.contains("<m:FindFolder"), "only the folder listing is asked for here: {body}");
+        let off: u32 = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+        let (ids, total, last) = self.pages.iter().find(|p| p.0 == off).map(|p| (p.1, p.2, p.3)).unwrap_or((&[], "0", true));
+        let xml: String = ids.iter().map(|id| folder(id, id, "IPF.Contact", 0)).collect();
+        let answer = response(
+            "FindFolder",
+            &format!(
+                "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                 <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+                 </m:FindFolderResponseMessage>"
+            ),
+        );
+        std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+    }
+}
+
+fn walk_folders(pager: &FolderPager) -> (Vec<String>, bool) {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, pager);
+    let Some(Ok((found, cut))) = crate::standin::block_on(run.list_public()) else { panic!("the folders weren't listed") };
+    (found.into_iter().map(|f| f.id).collect(), cut)
+}
+
+/// A folder named twice by the pages of one parent says the order moved between the requests and
+/// C was stepped over: the one row stays, and the listing says it isn't the whole tree. Pages
+/// that hold still end the listing whole (#1270 review).
+#[test]
+fn a_folder_repeated_across_pages_makes_the_listing_partial() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-b", "pf-d"], "4", true)] });
+    assert_eq!(found, ["pf-a", "pf-b", "pf-d"], "each folder once");
+    assert!(cut, "the repeat shows the listing moved: C may never have been seen");
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-c", "pf-d"], "4", true)] });
+    assert_eq!(found, ["pf-a", "pf-b", "pf-c", "pf-d"]);
+    assert!(!cut, "a stable second page leaves the listing whole");
+}
+
+/// A terminal page that says `TotalItemsInView="bad"` and brings no folder is not an empty tree:
+/// the count is unreadable, not zero. An explicit zero stays a valid empty listing (#1270
+/// review).
+#[test]
+fn an_unreadable_total_is_not_an_empty_tree() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &[], "bad", true)] });
+    assert!(found.is_empty());
+    assert!(cut, "the count is unreadable: the listing can't say the tree is empty");
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &[], "0", true)] });
+    assert!(found.is_empty());
+    assert!(!cut, "an explicit zero is an empty tree");
+}
+
+/// One terminal page naming `ids` (each at key `K1`) and counting the book at `total`.
+struct ShortTotal {
+    ids: &'static [&'static str],
+    total: u32,
+}
+
+impl HttpExchange for ShortTotal {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let answer = if body.contains("<m:FindItem") {
+            let page: String = self.ids.iter().map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/></t:Contact>")).collect();
+            items_raw(&page, self.total, true)
+        } else if body.contains("<m:GetItem") {
+            let xml: Vec<String> = self
+                .ids
+                .iter()
+                .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                .collect();
+            contacts_whole(&xml)
+        } else {
+            panic!("only a folder listing or an item read is asked for here")
+        };
+        std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+    }
+}
+
+fn short_total_folder(id: &str) -> crate::folder::FolderInfo {
+    crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new(id).unwrap(),
+        change_key: None,
+        display_name: "Counted book".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    }
+}
+
+/// A retry lists a held contact (unchanged, so nothing to fetch for it) and a new one, and counts
+/// the book at one: the floor is the contacts the listing named, not only the ones fetched, so
+/// the count contradicts the listing — the book isn't whole and the listing proves nothing of
+/// what the book no longer holds (#1270 review).
+#[test]
+fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = ShortTotal { ids: &["c-held", "c-new"], total: 1 };
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let seen = std::collections::HashMap::from([("c-held".to_owned(), "K1".to_owned())]);
+    let Some(Ok((contacts, complete, _retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-retry"), &mut room, 1, &seen, false))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 1, "the new contact is fetched: {contacts:?}");
+    assert!(!complete, "a count under the contacts listed finishes nothing");
+    assert!(listing.is_none(), "and its listing is no evidence of what the book holds");
+}
+
+/// The listing-only reconciliation counts the same way: nothing is fetched, so the floor can
+/// only come from what the listing named — a short count must not hand the room of the contacts
+/// it left out back (#1270 review).
+#[test]
+fn a_short_count_finishes_no_reconciliation() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = ShortTotal { ids: &["c-a", "c-b"], total: 1 };
+    let mut run = public_run(&client, &server);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
+    let Some(Ok((_contacts, _complete, _retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-reconcile"), &mut room, 1, &seen, true))
+    else {
+        panic!("the book wasn't listed");
+    };
+    assert!(listing.is_none(), "a count under the contacts listed is no whole listing, so no deletion credit follows from it");
 }
 
 /// A stable listing longer than one walk may read: the walk ran out of pages, not room — every
@@ -3651,6 +3806,29 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     assert!(settings.iter().all(|url| url.as_str() == "http://127.0.0.1/autodiscover/autodiscover.svc"), "{settings:?}");
     assert!(replica.iter().all(|url| url.as_str() == "http://127.0.0.1/autodiscover/autodiscover.xml"), "{replica:?}");
     nothing_written(&server);
+}
+
+/// Both Autodiscover lookups are optional requests: a POX endpoint that rejects its own
+/// handshake or a backend with a certificate nobody accepts must not count as the run's sign-in
+/// trouble, while the EWS requests themselves stay required (#1270 review).
+#[test]
+fn both_autodiscover_lookups_are_optional_and_the_ews_requests_are_not() {
+    let server = PublicServer { routing: true, ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    run(&server, &request);
+    let sent = server.sent.lock().unwrap().clone();
+    let optional = server.optional.lock().unwrap().clone();
+    assert_eq!(sent.len(), optional.len());
+    let flags =
+        |pick: &dyn Fn(&str) -> bool| -> Vec<bool> { sent.iter().zip(&optional).filter(|((_, body, ..), _)| pick(body)).map(|(_, o)| *o).collect() };
+    let settings = flags(&|b| b.contains("GetUserSettingsRequestMessage"));
+    let replica = flags(&|b| b.contains("<EMailAddress>"));
+    assert!(!settings.is_empty() && settings.iter().all(|o| *o), "the settings lookup is optional: {settings:?}");
+    assert!(!replica.is_empty() && replica.iter().all(|o| *o), "the replica mailbox's lookup is optional too: {replica:?}");
+    let ews = flags(&|b| b.contains("<m:FindFolder") || b.contains("<m:FindItem"));
+    assert!(!ews.is_empty() && ews.iter().all(|o| !*o), "the EWS requests stay required: {ews:?}");
 }
 
 #[test]
