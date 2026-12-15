@@ -467,3 +467,48 @@ fn fades_of_what_comes_and_goes_are_kept_only_while_drawn() {
     });
     assert_eq!(ctx.data(|d| d.len()), before, "nothing kept with animations off");
 }
+
+/// Turned round after its very first frame (the pointer only crosses a button), a fade goes back
+/// from what that frame painted: it is never stronger after the pointer has left.
+#[test]
+fn a_fade_turned_round_after_one_frame_never_grows() {
+    const STEP: f64 = 1.0 / 60.0;
+    let ctx = egui::Context::default();
+    let (id, scope) = (egui::Id::unique("crossed"), egui::Id::unique("crossed_pieces"));
+    let both = |time: f64, on: bool| {
+        frame(&ctx, time, true, |ui| (motion::toward(ui, id, on, motion::HOVER), motion::toward_drawn(ui, scope, id, on, motion::HOVER)))
+    };
+    both(0.0, false);
+    let shown = both(1.0, true);
+    assert!(shown.0 > 0.0 && shown.0 < 1.0 && shown.0 == shown.1, "its first frame: {shown:?}");
+    let after = both(1.0 + STEP, false);
+    assert!(after.0 < shown.0 && after.1 < shown.1, "{shown:?}, then {after:?}");
+}
+
+/// What changes while it isn't drawn (a dialog closed on its fifth row and opened again on the
+/// first, a button greyed under the pointer, a module changed under File) is where it ends when it
+/// is drawn again: a change nobody saw isn't played afterwards. The next one in sight is.
+#[test]
+fn what_changes_out_of_sight_is_not_played_when_it_comes_back() {
+    let ctx = egui::Context::default();
+    let (fade, marker, pane) = (egui::Id::unique("fade_away"), egui::Id::unique("glide_away"), egui::Id::unique("pane_away"));
+    let draw = |time: f64, on: bool, target: f32, key: u32| {
+        frame(&ctx, time, true, |ui| {
+            (
+                motion::toward(ui, fade, on, motion::HOVER),
+                motion::glide(ui, marker, target, motion::GLIDE),
+                motion::appear(ui, pane, key, motion::APPEAR),
+            )
+        })
+    };
+    draw(0.0, false, 0.0, 1);
+    assert_eq!(draw(0.1, false, 0.0, 1), (0.0, 0.0, 1.0));
+    frame(&ctx, 0.2, true, |_| ());
+    assert_eq!(draw(0.3, true, 100.0, 2), (1.0, 100.0, 1.0), "where it ends");
+    assert_eq!(draw(0.32, true, 100.0, 2), (1.0, 100.0, 1.0), "and it stays there");
+    let (faded, at, shown) = draw(1.0, false, 0.0, 3);
+    assert!(faded > 0.0 && faded < 1.0 && at > 0.0 && at < 100.0 && shown < 1.0, "in sight it plays: {faded} {at} {shown}");
+    // Out of sight on its way: where it ends as well.
+    frame(&ctx, 1.02, true, |_| ());
+    assert_eq!(draw(1.04, false, 0.0, 3), (0.0, 0.0, 1.0));
+}

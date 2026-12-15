@@ -173,8 +173,9 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     // nothing, and the pane asks for an item to read, as it does with nothing selected at all.)
     let showing = app.session.reading();
     let picked = app.session.sel.messages.len();
-    // What the pane shows comes in when that changes: another message, several, or none.
-    come_in(ui, Place::Pane, if picked > 1 { None } else { Some(app.session.sel.focus()) });
+    // What the pane shows comes in when that changes: another message, several, or none (the
+    // focus alone doesn't say: it stays on a message whose group is collapsed, which shows none).
+    come_in(ui, Place::Pane, if picked > 1 { None } else { Some(showing) });
     // What showing it needs (its body, the pictures in it, a calendar part) is brought into
     // memory first, when the mailbox keeps it on disk; the message then shows whole in this
     // very frame. (One that can't be read says so in its text, once.)

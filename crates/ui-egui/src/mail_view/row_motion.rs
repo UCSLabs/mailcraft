@@ -15,6 +15,9 @@ struct Track {
     from: f32,
     to: f32,
     started: f64,
+    /// Where it was painted last: a change sets out from there, never from where the one before
+    /// would have come to by now.
+    painted: f32,
     visible: bool,
 }
 
@@ -55,16 +58,18 @@ impl RowMotion {
         let (now, dt) = self.ctx.input(|input| (input.time, input.predicted_dt));
         let (value, moving) = self.ctx.data_mut(|data| {
             let tracks = &mut data.get_temp_mut_or_default::<VisibleAnimations>(cache_id()).0;
-            let track = tracks.entry(row.with(key)).or_insert(Track { from: target, to: target, started: f64::NEG_INFINITY, visible: true });
+            let track =
+                tracks.entry(row.with(key)).or_insert(Track { from: target, to: target, started: f64::NEG_INFINITY, painted: target, visible: true });
             track.visible = true;
             let progress = |start| crate::motion::progress(start, now, seconds, dt);
             if track.to != target {
-                track.from = egui::lerp(track.from..=track.to, ease(progress(track.started)));
+                track.from = track.painted;
                 track.to = target;
                 track.started = now;
             }
             let t = progress(track.started);
-            (egui::lerp(track.from..=track.to, ease(t)), t < 1.0 && track.from != track.to)
+            track.painted = egui::lerp(track.from..=track.to, ease(t));
+            (track.painted, t < 1.0 && track.from != track.to)
         });
         if moving {
             self.ctx.request_repaint();

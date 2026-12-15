@@ -130,6 +130,28 @@ fn a_mark_glides_only_when_what_it_marks_changes() {
     assert!(between(mark(3.5, true, 6, Pos2::ZERO, row(0.0)).min.y, 0.0, 220.0));
 }
 
+/// A mark still on its way when its row moves (a folder folded above it) moves with it, all of the
+/// way at once: what is left of the glide is the same as if the row had been there all along.
+#[test]
+fn a_mark_on_its_way_moves_with_its_row() {
+    let row = |y: f32| Rect::from_min_size(pos2(6.0, y), vec2(200.0, 22.0));
+    let halfway = |target: Rect| {
+        let screen = Screen::new(egui::vec2(400.0, 400.0));
+        let mark = |time: f64, key: u32, target: Rect| {
+            screen.frame(time, true, Vec::new(), |ui| marks::follow(ui, egui::Id::unique("moved mark"), key, Pos2::ZERO, target)).0
+        };
+        mark(0.0, 1, row(0.0));
+        mark(0.5, 2, row(100.0));
+        let on_its_way = mark(0.53, 2, target);
+        assert_eq!(mark(0.9, 2, target), target, "and it gets there");
+        on_its_way
+    };
+    let (still, moved) = (halfway(row(100.0)), halfway(row(124.0)));
+    assert!(between(still.min.y, 0.0, 100.0), "{still:?}");
+    assert!((moved.min.y - still.min.y - 24.0).abs() < 0.01, "{still:?} {moved:?}");
+    assert!((moved.height() - 22.0).abs() < 0.01, "{moved:?}");
+}
+
 /// A page fades in, where it is, when what it shows changes; it is in at once the first time,
 /// when it comes back after a frame out of sight (on another page or not), and when animations
 /// are off.

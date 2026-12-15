@@ -225,3 +225,71 @@ fn the_chosen_command_glides_to_the_next_one() {
     h.step();
     assert!(!repaints_at_once(&h), "settled, it asks for no more frames");
 }
+
+/// Where the chosen row's fill of Command Search is, `width` wide when that is known: while
+/// egui fades the dialog in, the fill hasn't its colour yet.
+fn chosen_command(h: &Window, width: Option<f32>) -> Option<egui::Rect> {
+    let fill = Tokens::get(&h.ctx).selection;
+    let mut found = None;
+    each(&drawn(h), &mut |s| {
+        if let Shape::Rect(r) = s
+            && width.map_or(r.fill == fill, |w| (r.rect.width() - w).abs() < 0.01 && r.fill.a() > 0)
+            && (r.rect.height() - 30.0).abs() < 0.01
+        {
+            found = Some(r.rect);
+        }
+    });
+    found
+}
+
+/// Closed on a row further down and opened again, Command Search has its first row chosen from
+/// the first frame: the choice of the time before doesn't glide back.
+#[test]
+fn a_list_opened_again_starts_on_its_first_row() {
+    let mut h = window();
+    open(&mut h, "commands");
+    h.run_steps(30);
+    let first = chosen_command(&h, None).expect("the first command is chosen");
+    if let Some(crate::dialogs::Dialog::Commands { selected, .. }) = h.state_mut().dialog.as_mut() {
+        *selected = 5;
+    }
+    h.run_steps(30);
+    assert!(chosen_command(&h, None).expect("drawn").min.y > first.min.y + 100.0, "further down");
+    h.state_mut().set_dialog(None);
+    h.run_steps(5);
+    open(&mut h, "commands");
+    let opened = (0..5).find_map(|_| {
+        h.step();
+        chosen_command(&h, Some(first.width()))
+    });
+    assert_eq!(opened, Some(first));
+}
+
+/// Closed on Contributors and opened again, About shows its first tab as a dialog opened for the
+/// first time does: it isn't a tab picked.
+#[test]
+fn about_opened_again_does_not_bring_its_tab_in() {
+    use crate::dialogs::{AboutTab, Dialog};
+    const SAID: &str = "Made by UCS Labs";
+    let mut h = window();
+    let opened_after = |h: &mut Window, tab: AboutTab| {
+        h.state_mut().set_dialog(Some(Dialog::About(tab)));
+        h.run_steps(30);
+        h.state_mut().set_dialog(None);
+        h.run_steps(30);
+        h.state_mut().set_dialog(Some(Dialog::About(AboutTab::About)));
+        h.run_steps(3);
+        let shown = text_alpha(&drawn(h), SAID).expect("the first tab");
+        h.state_mut().set_dialog(None);
+        h.run_steps(30);
+        shown
+    };
+    let as_usual = opened_after(&mut h, AboutTab::About);
+    assert_eq!(opened_after(&mut h, AboutTab::Contributors), as_usual);
+    // Picked while it is open, a tab does come in.
+    h.state_mut().set_dialog(Some(Dialog::About(AboutTab::Contributors)));
+    h.run_steps(30);
+    h.state_mut().dialog = Some(Dialog::About(AboutTab::About));
+    h.step();
+    assert!(text_alpha(&drawn(&h), SAID).expect("the first tab") < 255);
+}

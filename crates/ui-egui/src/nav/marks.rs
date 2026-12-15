@@ -18,26 +18,28 @@ use egui::{Id, Pos2, Rect, Ui};
 use crate::motion;
 
 /// What a mark keeps between frames, relative to its container: what it marks, where it set out
-/// from when that last changed, where it was painted last, and in which pass.
+/// from when that last changed and where that is, where it was painted last, and in which pass.
 #[derive(Clone, Copy, Debug)]
 struct Mark {
     key: Id,
     from: Rect,
+    to: Rect,
     last: Rect,
     pass: u64,
 }
 
 /// Where to paint the mark `id` of `key` (the tab, row or module it marks) whose place is `target`
 /// now, in a container whose top left is `origin` (a scrolled list's content, a panel): when `key`
-/// changes it glides there from where it was ([`motion::GLIDE`]), else it is at `target`. In
-/// place at once the first time, after a frame out of sight, and with animations off.
+/// changes it glides there from where it was ([`motion::GLIDE`]), else it is at `target`; one
+/// still on its way when its place moves goes along with it, all of the glide at once. In place
+/// at once the first time, after a frame out of sight, and with animations off.
 pub(crate) fn follow(ui: &Ui, id: Id, key: impl Hash + Debug, origin: Pos2, target: Rect) -> Rect {
     let key = Id::unique(key);
     let shown = motion::appear(ui, id, key, motion::GLIDE);
     let pass = ui.ctx().cumulative_pass_nr();
     let to = target.translate(-origin.to_vec2());
     let here = ui.ctx().data_mut(|d| {
-        let fresh = Mark { key, from: to, last: to, pass };
+        let fresh = Mark { key, from: to, to, last: to, pass };
         let mark = d.get_temp_mut_or_insert_with(id.with("marks.follow"), || fresh);
         // (Out of sight in the last frame: where it ends, as the first time.)
         if mark.pass.saturating_add(1) < pass {
@@ -46,7 +48,12 @@ pub(crate) fn follow(ui: &Ui, id: Id, key: impl Hash + Debug, origin: Pos2, targ
         if mark.key != key {
             mark.from = mark.last;
             mark.key = key;
+        } else if mark.to != to {
+            // The same one, moved: where it set out from moves as far. (A size that changes is
+            // glided to: a bar in a track made narrower never starts from less than nothing.)
+            mark.from = mark.from.translate(to.min - mark.to.min);
         }
+        mark.to = to;
         // (Once there it stays there, whatever comes after: animations turned on, say.)
         if shown >= 1.0 || !mark.from.is_finite() {
             mark.from = to;

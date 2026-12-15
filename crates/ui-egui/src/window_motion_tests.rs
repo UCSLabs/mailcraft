@@ -140,3 +140,41 @@ fn a_reply_rises_into_the_reading_pane() {
     app.run("mail.reply", json!({})).unwrap();
     assert_eq!(texts_in(&frame(&ctx, &mut app, 3.0, false), READING).0, 255);
 }
+
+/// A module changed under File with animations off is there when File closes, though they were
+/// turned on again in between: the window comes back as it does on a module that was there all
+/// along. One that changes in sight comes in.
+#[test]
+fn a_module_changed_under_file_is_not_played_when_it_closes() {
+    // (Well under the ribbon, whose commands come in by themselves.)
+    const MODULE: Rect = Rect { min: egui::pos2(60.0, 220.0), max: egui::pos2(1280.0, 740.0) };
+    let comes_back = |under_file: bool| {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        if !under_file {
+            app.execute("view.calendar", json!({})).unwrap();
+        }
+        // (The first two frames only bring the fonts in.)
+        for time in [0.0, 0.1, 0.2, 0.5] {
+            frame(&ctx, &mut app, time, true);
+        }
+        app.run("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+        frame(&ctx, &mut app, 1.0, true);
+        app.execute("view.calendar", json!({})).unwrap();
+        assert!(app.ui.backstage, "File stays open");
+        frame(&ctx, &mut app, 1.5, false);
+        // (On again while File is still open: the styles have it from the second frame on.)
+        frame(&ctx, &mut app, 1.6, true);
+        frame(&ctx, &mut app, 1.7, true);
+        app.run("ui.backstage", json!({"value": false})).unwrap();
+        let _ = app.execute("ui.dismissReminder", json!({"all": true}));
+        let (back, _) = texts_in(&frame(&ctx, &mut app, 2.0, true), MODULE);
+        assert_eq!(texts_in(&frame(&ctx, &mut app, 2.5, true), MODULE).0, 255, "settled");
+        app.execute("view.people", json!({})).unwrap();
+        assert!(texts_in(&frame(&ctx, &mut app, 3.0, true), MODULE).0 < 255, "another module comes in");
+        back
+    };
+    let as_usual = comes_back(false);
+    assert!(as_usual > 0 && as_usual < 255, "the window comes back in: {as_usual}");
+    assert_eq!(comes_back(true), as_usual);
+}

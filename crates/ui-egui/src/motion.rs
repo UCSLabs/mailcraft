@@ -139,7 +139,10 @@ pub fn fade(ui: &egui::Ui, seconds: f32) -> f32 {
 // The window's own small animations. Each is short, so the window answers at once and the change
 // only shows how it happened; each settles within a quarter of a second and asks for no frames
 // after that; and with animations off each is where it ends at once. None of them moves what can
-// be clicked: they change colours, opacity and what is painted, never the layout.
+// be clicked: they change colours, opacity and what is painted, never the layout. And each is a
+// change that is seen happening: what wasn't drawn in the last pass (a dialog closed, a module
+// behind File, a row out of view, the hover of a button that was greyed) is where it ends when it
+// is drawn again, as the first time.
 
 /// How long the pointer's coming and going over a button takes to show, in seconds.
 pub const HOVER: f32 = 0.10;
@@ -155,7 +158,7 @@ pub const RISE: f32 = 6.0;
 /// 0 → 1, eased, as `on` turns true; back to 0 as it turns false. Turned round on its way (the
 /// pointer leaves a button before its fade is over), it goes back from where it was painted, never
 /// from where the same point on the other way's curve would be. Jumps when animations are off.
-/// The first time `id` is seen it is where `on` says.
+/// The first time `id` is seen, and after a pass without it, it is where `on` says.
 pub fn toward(ui: &egui::Ui, id: egui::Id, on: bool, seconds: f32) -> f32 {
     glide(ui, id.with("motion.toward"), if on { 1.0 } else { 0.0 }, seconds)
 }
@@ -181,7 +184,7 @@ pub fn toward_drawn(ui: &egui::Ui, scope: egui::Id, id: egui::Id, on: bool, seco
     }
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
     let pass = ctx.cumulative_pass_nr();
-    let track = ctx.data_mut(|d| {
+    let (value, moving) = ctx.data_mut(|d| {
         let kept = d.get_temp_mut_or_default::<Drawn>(scope);
         if kept.pass != pass {
             // A new pass: what the one before drew can be taken up; anything older is gone.
@@ -189,12 +192,15 @@ pub fn toward_drawn(ui: &egui::Ui, scope: egui::Id, id: egui::Id, on: bool, seco
             kept.last = if kept.pass.checked_add(1) == Some(pass) { drawn } else { egui::IdMap::default() };
             kept.pass = pass;
         }
-        let mut track = kept.now.get(&id).or_else(|| kept.last.get(&id)).copied().unwrap_or(Track::at_rest(target));
-        track.head(target, now, seconds, dt);
+        let mut track = kept.now.get(&id).or_else(|| kept.last.get(&id)).copied().unwrap_or(Track::at_rest(target, pass));
+        let shown = track.step(target, pass, now, seconds, dt);
         kept.now.insert(id, track);
-        track
+        shown
     });
-    track.shown(ctx, now, seconds, dt)
+    if moving {
+        ctx.request_repaint();
+    }
+    value
 }
 
 /// What [`toward_drawn`] keeps under a scope: the fades of the pass `pass`, and of the one before.
@@ -237,41 +243,42 @@ pub fn pushed(r: egui::Rect, pressed: f32) -> egui::Rect {
     r.shrink(by)
 }
 
-/// Where a glide is going, from where and since when.
+/// Where a glide is going, from where and since when; where it was painted last, and in which pass.
 #[derive(Clone, Copy, Debug)]
 struct Track {
     from: f32,
     to: f32,
     at: f64,
+    painted: f32,
+    pass: u64,
 }
 
 impl Track {
     /// Still at `target`.
-    fn at_rest(target: f32) -> Track {
-        Track { from: target, to: target, at: f64::NEG_INFINITY }
+    fn at_rest(target: f32, pass: u64) -> Track {
+        Track { from: target, to: target, at: f64::NEG_INFINITY, painted: target, pass }
     }
 
-    /// Where it is painted at `now`, eased.
-    fn value(&self, now: f64, seconds: f32, dt: f32) -> f32 {
+    /// Where it is painted in `pass`, at `now`, on its way to `target`, eased, and whether it is
+    /// still on its way. When `target` is somewhere else than before, it sets out from where it
+    /// was painted last: what the eye saw, not where it would have come to by now. Not painted
+    /// in the last pass, it is at `target`.
+    fn step(&mut self, target: f32, pass: u64, now: f64, seconds: f32, dt: f32) -> (f32, bool) {
+        if unseen(self.pass, pass) {
+            *self = Track::at_rest(target, pass);
+        } else if (self.to - target).abs() > 0.01 {
+            *self = Track { from: if self.painted.is_finite() { self.painted } else { target }, to: target, at: now, ..*self };
+        }
+        self.pass = pass;
         let t = progress(self.at, now, seconds, dt);
-        if t >= 1.0 { self.to } else { self.from + (self.to - self.from) * egui::emath::easing::cubic_out(t) }
+        self.painted = if t >= 1.0 { self.to } else { self.from + (self.to - self.from) * egui::emath::easing::cubic_out(t) };
+        (self.painted, t < 1.0)
     }
+}
 
-    /// Heads for `target` from where it is painted at `now`, when that is somewhere else.
-    fn head(&mut self, target: f32, now: f64, seconds: f32, dt: f32) {
-        if (self.to - target).abs() > 0.01 {
-            let here = self.value(now, seconds, dt);
-            *self = Track { from: if here.is_finite() { here } else { target }, to: target, at: now };
-        }
-    }
-
-    /// [`Track::value`], asking for the next frame while it is on its way.
-    fn shown(&self, ctx: &egui::Context, now: f64, seconds: f32, dt: f32) -> f32 {
-        if progress(self.at, now, seconds, dt) < 1.0 {
-            ctx.request_repaint();
-        }
-        self.value(now, seconds, dt)
-    }
+/// Whether what was last drawn in the pass `last` was out of sight in the one before `pass`.
+fn unseen(last: u64, pass: u64) -> bool {
+    last.saturating_add(1) < pass
 }
 
 /// How far (0 → 1, linear) a change made at `at` has come by `now`, taking `seconds`. A frame
@@ -286,7 +293,8 @@ pub(crate) fn progress(at: f64, now: f64, seconds: f32, dt: f32) -> f32 {
 }
 
 /// A value (a marker's place or width) that glides, eased, to `target` whenever that changes;
-/// the first time `id` is seen it is at `target` already. Jumps when animations are off.
+/// the first time `id` is seen, and after a pass without it, it is at `target` already. Jumps when
+/// animations are off.
 pub fn glide(ui: &egui::Ui, id: egui::Id, target: f32, seconds: f32) -> f32 {
     glide_in(ui.ctx(), id.with("motion.glide"), target, fade(ui, seconds))
 }
@@ -303,12 +311,12 @@ fn glide_in(ctx: &egui::Context, id: egui::Id, target: f32, seconds: f32) -> f32
         return target;
     }
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
-    let track = ctx.data_mut(|d| {
-        let track = d.get_temp_mut_or_insert_with(id, || Track::at_rest(target));
-        track.head(target, now, seconds, dt);
-        *track
-    });
-    track.shown(ctx, now, seconds, dt)
+    let pass = ctx.cumulative_pass_nr();
+    let (value, moving) = ctx.data_mut(|d| d.get_temp_mut_or_insert_with(id, || Track::at_rest(target, pass)).step(target, pass, now, seconds, dt));
+    if moving {
+        ctx.request_repaint();
+    }
+    value
 }
 
 /// A rectangle (a selection's highlight, a tab's underline) that glides to `target` whenever it
@@ -320,31 +328,36 @@ pub fn glide_rect(ui: &egui::Ui, id: egui::Id, target: egui::Rect, seconds: f32)
     )
 }
 
-/// What [`appear`] keeps: what was shown, and since when.
+/// What [`appear`] keeps: what was shown, since when, and in which pass it was last drawn.
 #[derive(Clone, Copy, Debug)]
 struct Shown {
     key: u64,
     at: f64,
+    pass: u64,
 }
 
 /// How far (0 → 1, eased) what `id` shows has come in since `key` (what it shows: a message's id,
-/// the module) last changed. The first time `id` is seen it is in already: a window that opens
-/// doesn't fade in what it shows, only a change does. 1 at once when animations are off.
+/// the module) last changed. The first time `id` is seen, and after a pass without it, it is in
+/// already: a window that opens doesn't fade in what it shows, only a change does. 1 at once when
+/// animations are off.
 pub fn appear(ui: &egui::Ui, id: egui::Id, key: impl std::hash::Hash + std::fmt::Debug, seconds: f32) -> f32 {
     let key = egui::Id::unique(key).value();
     let seconds = fade(ui, seconds);
     let ctx = ui.ctx();
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
+    let pass = ctx.cumulative_pass_nr();
     let id = id.with("motion.appear");
     let shown = ctx.data_mut(|d| {
-        let shown = d.get_temp_mut_or_insert_with(id, || Shown { key, at: f64::NEG_INFINITY });
+        let there = Shown { key, at: f64::NEG_INFINITY, pass };
+        let shown = d.get_temp_mut_or_insert_with(id, || there);
         // (Off, what it shows is in at once, changed or not, and stays in when animations are
         // turned on just after: a change they stopped halfway isn't taken up again.)
-        if seconds <= 0.0 {
-            *shown = Shown { key, at: f64::NEG_INFINITY };
+        if seconds <= 0.0 || unseen(shown.pass, pass) {
+            *shown = there;
         } else if shown.key != key {
-            *shown = Shown { key, at: now };
+            *shown = Shown { key, at: now, pass };
         }
+        shown.pass = pass;
         *shown
     });
     let t = progress(shown.at, now, seconds, dt);

@@ -181,6 +181,46 @@ fn the_reading_pane_shows_another_message_coming_in() {
     assert!(!moving(&harness), "settled, nothing asks for frames");
 }
 
+/// The group of the message read is collapsed: its row stands for no message, and what the
+/// reading pane says instead comes in as another message would, though the focus is where it was.
+#[test]
+fn the_reading_pane_asks_for_an_item_coming_in_when_a_group_is_collapsed() {
+    const ASKS: &str = "Select an item to read";
+    let mut harness = window(0, false);
+    let (id, group) = harness.state_mut().session.rows().iter().find_map(|r| r.group.clone().map(|g| (r.id, g))).unwrap();
+    select(&mut harness, id);
+    harness.run_steps(30);
+    let asks = |harness: &Window| {
+        shapes(harness).iter().find_map(|s| if let Shape::Text(t) = s { (t.galley.text() == ASKS).then_some(t.fallback_color.a()) } else { None })
+    };
+    assert_eq!(asks(&harness), None, "a message is read");
+    harness.state_mut().execute("view.collapseGroup", json!({"group": group})).unwrap();
+    harness.step();
+    assert_eq!(harness.state().session.sel.focus(), Some(id), "the focus stays");
+    let alpha = asks(&harness).expect("nothing is read");
+    assert!(alpha < 250, "it comes in: {alpha}");
+    harness.run_steps(15);
+    assert_eq!(asks(&harness), Some(255));
+}
+
+/// The pointer crosses a row for one frame: its shade is never stronger after it has left.
+#[test]
+fn a_rows_fade_turned_round_after_one_frame_never_grows() {
+    let ctx = egui::Context::default();
+    let scope = crate::swipe::Scope { opening: 1, folder: 1, list: egui::Id::unique("crossed list") };
+    let shade = |time: f64, on: bool| {
+        frame(&ctx, time, true, |ui| {
+            let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 20.0));
+            row_motion::RowMotion::new(ui, rect, scope, (1, 0)).toward("pointer", on, crate::motion::HOVER)
+        })
+    };
+    assert_eq!(shade(0.0, false), 0.0);
+    let shown = shade(1.0, true);
+    assert!(shown > 0.0 && shown < 1.0, "{shown}");
+    let after = shade(1.0 + 1.0 / 60.0, false);
+    assert!(after < shown, "{shown}, then {after}");
+}
+
 /// A row picked further away: its card comes in where it is, and is whole within a quarter of a
 /// second. One step down to the next row: the card glides there, between the two rows at first.
 #[test]

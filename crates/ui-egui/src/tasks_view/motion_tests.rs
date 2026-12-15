@@ -127,3 +127,57 @@ fn the_to_do_list_and_tasks_highlight_glides_too() {
     assert!(to_do < y && y < tasks, "{to_do} < {y} < {tasks}");
     w.run();
 }
+
+/// A task ticked off out of sight with animations off is done when Tasks is shown again, though
+/// they were turned on in between: the tick isn't played afterwards.
+#[test]
+fn a_task_ticked_off_out_of_sight_is_not_ticked_again() {
+    let mut w = window();
+    let ids = tasks::sorted(&w.state().session, TaskFilter::All);
+    let id = *ids.iter().find(|id| w.state().session.mailbox.task(**id).is_some_and(|t| !t.is_complete())).unwrap();
+    w.state_mut().execute("view.calendar", json!({})).unwrap();
+    w.run_steps(3);
+    w.state_mut().execute("ui.animations", json!({"value": "off"})).unwrap();
+    w.run_steps(3);
+    w.state_mut().execute("tasks.complete", json!({"id": id})).unwrap();
+    w.run_steps(3);
+    w.state_mut().execute("ui.animations", json!({"value": "on"})).unwrap();
+    w.run_steps(3);
+    w.state_mut().execute("view.tasks", json!({})).unwrap();
+    w.step();
+    let center = check_rect(w.state().hit.rect("task", id).unwrap()).center();
+    assert_eq!(circles(&w, center), [(8.5, true)]);
+}
+
+/// The task above the selected one is done and leaves the list: the highlight goes up with the
+/// selected one's row at once. Another task picked, it glides.
+#[test]
+fn the_highlight_stays_on_a_task_whose_row_moves() {
+    let mut w = window();
+    w.state_mut().execute("view.taskFilter", json!({"value": "active"})).unwrap();
+    w.run_steps(3);
+    let t = Tokens::get(&w.ctx);
+    let row = |w: &testing::Window, id: Id| w.state().hit.rect("task", id).unwrap();
+    let ids: Vec<Id> =
+        tasks::sorted(&w.state().session, TaskFilter::Active).into_iter().filter(|id| w.state().hit.rect("task", *id).is_some()).collect();
+    let (first, chosen, other) = (ids[0], ids[1], ids[2]);
+    let highlight = |w: &testing::Window| {
+        let list = row(w, chosen);
+        let filled = testing::painted(w).into_iter().filter_map(|s| if let Shape::Rect(r) = s { Some(r) } else { None });
+        filled.filter(|r| r.fill == t.selection && (r.rect.size() - list.size()).length() < 0.5).map(|r| r.rect.min.y).next().unwrap()
+    };
+    w.state_mut().execute("tasks.select", json!({"id": chosen})).unwrap();
+    w.run_steps(30);
+    let before = row(&w, chosen).min.y;
+    assert_eq!(highlight(&w), before);
+    w.state_mut().execute("tasks.complete", json!({"id": first})).unwrap();
+    w.step();
+    let after = row(&w, chosen).min.y;
+    assert!(after < before, "its row went up: {before} {after}");
+    assert_eq!(highlight(&w), after);
+    w.run_steps(20);
+    w.state_mut().execute("tasks.select", json!({"id": other})).unwrap();
+    w.step();
+    let (from, y, to) = (row(&w, chosen).min.y, highlight(&w), row(&w, other).min.y);
+    assert!(from < y && y < to, "{from} < {y} < {to}");
+}

@@ -250,8 +250,8 @@ pub(crate) fn selection_changed(ui: &Ui, slot: &'static str, selected: Option<(I
 
 /// A scrolling list that paints its headings and only the rows in view. `reveal` is a row to
 /// scroll to (`(id, copy)`); `selected` is the row with the selection, whose highlight the list
-/// paints under it, gliding from row to row; `row` paints one row (its item and copy) in the
-/// rectangle it is given.
+/// paints under it, gliding from row to row when another is selected and staying on its row when
+/// that moves; `row` paints one row (its item and copy) in the rectangle it is given.
 pub(crate) fn show_rows<G: Copy + PartialEq>(
     ui: &mut Ui,
     layout: &Layout<G>,
@@ -278,7 +278,12 @@ pub(crate) fn show_rows<G: Copy + PartialEq>(
         // list (not on the screen, so a scroll never leaves it behind), gliding from the row it
         // was on when both are in view.
         if let Some(r) = selected.and_then(|row| layout.position(row)).and_then(|i| layout.rows.get(i)) {
-            let at = glide_to(ui, highlight, Rect::from_min_size(pos2(0.0, r.top), vec2(1.0, layout.row_h)), Some(viewport));
+            let place = Rect::from_min_size(pos2(0.0, r.top), vec2(1.0, layout.row_h));
+            // (The same row somewhere else, as one above it left the list: there at once.)
+            let on = ((r.id, r.copy), place);
+            let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_insert_with(highlight.with("row"), || on), on));
+            let moved = before.0 == on.0 && before.1 != place;
+            let at = glide_to(ui, highlight, place, (!moved).then_some(viewport));
             ui.painter().rect_filled(Rect::from_min_size(pos2(origin.x, origin.y + at.min.y), vec2(width, layout.row_h)), 0.0, t.selection);
         }
         for r in layout.visible(viewport.min.y, viewport.max.y) {
@@ -334,13 +339,14 @@ pub(crate) fn fade_in(ui: &mut Ui, id: egui::Id, key: impl std::hash::Hash + std
     }
 }
 
-/// What [`glide_to`] keeps: where the highlight is going, from where, since when, and the frame
-/// it was last drawn in.
+/// What [`glide_to`] keeps: where the highlight is going, from where, since when, where it was
+/// drawn last, and in which frame.
 #[derive(Clone, Copy, Debug)]
 struct Gliding {
     from: Rect,
     to: Rect,
     at: f64,
+    drawn: Rect,
     frame: u64,
 }
 
@@ -369,7 +375,8 @@ pub(crate) fn glide_to(ui: &Ui, id: egui::Id, target: Rect, within: Option<Rect>
     let ctx = ui.ctx();
     let (now, dt) = ctx.input(|i| (i.time, i.predicted_dt));
     let frame = ctx.cumulative_frame_nr();
-    let settled = Gliding { from: target, to: target, at: f64::NEG_INFINITY, frame };
+    let settled = Gliding { from: target, to: target, at: f64::NEG_INFINITY, drawn: target, frame };
+    let eased = |g: &Gliding| g.from.lerp_towards(&g.to, egui::emath::easing::cubic_out(glided(g.at, now, seconds, dt)));
     let seen = |r: Rect| within.is_some_and(|w| w.intersects(r));
     let gliding = ctx.data_mut(|d| {
         let g = d.get_temp_mut_or_insert_with(id, || settled);
@@ -377,28 +384,28 @@ pub(crate) fn glide_to(ui: &Ui, id: egui::Id, target: Rect, within: Option<Rect>
         if !drawn || seconds <= 0.0 {
             *g = settled;
         } else if g.to != target {
-            let here = g.from.lerp_towards(&g.to, egui::emath::easing::cubic_out(glided(g.at, now, seconds, dt)));
-            *g = if here.is_finite() && seen(here) && seen(target) { Gliding { from: here, to: target, at: now, frame } } else { settled };
+            // (From where it was drawn, not from where it would have come to by now.)
+            let here = g.drawn;
+            *g = if here.is_finite() && seen(here) && seen(target) { Gliding { from: here, to: target, at: now, ..*g } } else { settled };
         } else if let Some(view) = within
             && glided(g.at, now, seconds, dt) < 1.0
         {
             // Still on its way, and scrolled meanwhile: where it is or where it goes is out of
             // what is in view, so it is there at once rather than missing. (Without a view this
             // frame, the glide that began goes on.)
-            let here = g.from.lerp_towards(&g.to, egui::emath::easing::cubic_out(glided(g.at, now, seconds, dt)));
+            let here = eased(g);
             if !(here.is_finite() && view.intersects(here) && view.intersects(target)) {
                 *g = settled;
             }
         }
         g.frame = frame;
+        g.drawn = if glided(g.at, now, seconds, dt) >= 1.0 { target } else { eased(g) };
         *g
     });
-    let t = glided(gliding.at, now, seconds, dt);
-    if t >= 1.0 {
-        return target;
+    if glided(gliding.at, now, seconds, dt) < 1.0 {
+        ctx.request_repaint();
     }
-    ctx.request_repaint();
-    gliding.from.lerp_towards(&gliding.to, egui::emath::easing::cubic_out(t))
+    gliding.drawn
 }
 
 /// The contact list as laid out, with the names of the categories its headings stand for when it

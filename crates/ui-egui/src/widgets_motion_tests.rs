@@ -242,3 +242,32 @@ fn a_button_at_rest_paints_nothing() {
     assert!(painted(&rects, AT).is_none(), "{rects:?}");
     assert_eq!(motion::mix(Color32::TRANSPARENT, t.hover, 0.0), Color32::TRANSPARENT);
 }
+
+/// A button greyed under the pointer, which then goes away, shows no hover when it can be used
+/// again; one the pointer is still over has it at once.
+#[test]
+fn a_button_greyed_under_the_pointer_forgets_it() {
+    let ctx = egui::Context::default();
+    let draw = |time: f64, at: Pos2, enabled: bool| {
+        frame(&ctx, time, true, moved(at), |ui| {
+            let icon = super::icon_button(ui, "delete", "Delete", 16.0, enabled).rect;
+            (icon, super::icon_text_button(ui, "delete", "Delete", enabled).rect)
+        })
+    };
+    let ((icon, text), _) = draw(0.0, AWAY, true);
+    let hover = Tokens::get(&ctx).hover;
+    let mut time = 0.5;
+    for r in [icon, text] {
+        draw(time, r.center(), true);
+        let (_, lit) = draw(time + SETTLED, r.center(), true);
+        assert!(lit.iter().any(|s| s.rect == r && s.fill == hover), "under the pointer");
+        draw(time + 0.5, r.center(), false);
+        draw(time + 0.5 + DT, AWAY, false);
+        let (_, back) = draw(time + 0.5 + 2.0 * DT, AWAY, true);
+        assert!(
+            !back.iter().any(|s| r.expand(0.5).contains_rect(s.rect) && s.fill.a() > 0 && s.rect.width() > 20.0),
+            "nothing of it is left: {back:?}"
+        );
+        time += 1.0;
+    }
+}
