@@ -474,3 +474,13 @@ fn grammar_checking_is_the_owners_to_turn_on() {
     assert_eq!(classify(&s, "ui.grammar", &json!({"enabled": false})), Access::Owner(Class::Settings));
     assert_eq!(classify(&s, "ui.grammar", &json!({"enabled": null})), Access::Owner(Class::Settings));
 }
+
+/// The owner is told, in the question, that grammar checking sends what they write to LanguageTool.
+#[test]
+fn turning_grammar_checking_on_says_where_the_text_goes() {
+    let s = sample();
+    let on = describe(&s, "ui.grammar", &json!({"enabled": true}));
+    assert!(on.contains("turn on grammar checking") && on.contains("sent to the LanguageTool server on this computer"), "{on}");
+    let off = describe(&s, "ui.grammar", &json!({"enabled": false}));
+    assert!(off.contains("turn off grammar checking"), "{off}");
+}

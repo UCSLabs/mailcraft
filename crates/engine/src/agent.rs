@@ -4042,6 +4042,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 clip(account.email.trim(), 80)
             )
         }
+        // Turning grammar checking on sends what the owner writes to LanguageTool (#954): the
+        // question says so, not only the params.
+        "ui.grammar" => match params.get("enabled").and_then(Value::as_bool) {
+            Some(true) => {
+                "turn on grammar checking: the messages the owner writes are then sent to the LanguageTool server on this computer to be checked"
+                    .to_string()
+            }
+            Some(false) => "turn off grammar checking: nothing more is sent to the LanguageTool server".to_string(),
+            None => run_text(label, id, params),
+        },
         _ => run_text(label, id, params),
     }
 }
