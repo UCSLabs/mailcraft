@@ -229,6 +229,12 @@ fn find(headers: &mime::Headers, body: &[u8], path: &mut Vec<usize>, cx: &check:
             // RFC 1847 §2.1: exactly two parts, what was signed and the signature.
             let [signed, signature] = parts.as_slice() else { return Some(Checked { outcome: Outcome::cant(CantCheck::Unreadable), coverage }) };
             let (sig_headers, sig_body) = mime::split(signature);
+            // The second part is the signature only when it is of the type `protocol` names (RFC
+            // 1847 §2.1), as `mailcraft_mime::signed_parts` has it: any other is a part of the
+            // message, shown as one, and nobody's signature.
+            if sig_headers.content_type().value != "application/pgp-signature" {
+                return None;
+            }
             let sig_bytes = mime::decode(&sig_headers.encoding(), sig_body);
             let packets = signature_packets(&sig_bytes);
             // RFC 3156 §5: the signed part with its header, in canonical form (CR LF).

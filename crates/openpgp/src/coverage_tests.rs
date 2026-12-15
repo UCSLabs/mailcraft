@@ -136,3 +136,33 @@ fn a_signed_message_too_large_to_check_says_so() {
     big.resize(MAX_MESSAGE + 1, b'a');
     assert_eq!(verify(&big, ALICE, &KeyRing::new(), LATER, yes), None);
 }
+
+#[test]
+fn a_second_part_that_is_not_a_signature_lends_nothing_its_armour() {
+    // A good signature over the first part, carried in a second part the reader shows: words
+    // around it must never be taken as signed, so the message isn't a signed one at all.
+    let (alice, keys) = alice();
+    let armour = detached(&alice, SIGNED_PART.as_bytes(), HashAlgorithm::Sha256, false);
+    let good = signed_message(&alice, HashAlgorithm::Sha256);
+    let checked = verify(&good, ALICE, &keys, LATER, yes).unwrap();
+    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+    let sig_header =
+        "Content-Type: application/pgp-signature; name=\"signature.asc\"\r\nContent-Disposition: attachment; filename=\"signature.asc\"\r\n\r\n";
+    let text = String::from_utf8(pgp_mime("alice@example.org", SIGNED_PART, &armour)).unwrap();
+    assert!(text.contains(sig_header));
+    let html = text.replacen(
+        &format!("{sig_header}{armour}"),
+        &format!("Content-Type: text/html; charset=utf-8\r\nContent-Disposition: inline\r\n\r\n<p>Pay Mallory 10000 EUR.</p><!--\r\n{armour}\r\n-->"),
+        1,
+    );
+    let untyped = text.replacen(sig_header, "\r\n", 1);
+    let plain_text = text.replacen("Content-Type: application/pgp-signature", "Content-Type: text/plain", 1);
+    for message in [html, untyped, plain_text] {
+        assert_ne!(message, text);
+        assert_eq!(verify(message.as_bytes(), ALICE, &keys, LATER, yes), None, "{message}");
+    }
+    // The type is read as MIME reads it: in any case, with parameters.
+    let upper = text.replacen("Content-Type: application/pgp-signature;", "Content-Type: Application/PGP-Signature ;", 1);
+    let checked = verify(upper.as_bytes(), ALICE, &keys, LATER, yes).unwrap();
+    assert!(matches!(checked.outcome, Outcome::Verified(_)), "{checked:?}");
+}
