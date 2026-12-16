@@ -1046,3 +1046,73 @@ fn events_of_the_accounts_other_server_take_no_room() {
     let said = apply(&mut s, id, Some(listing()), vec![read(vec![change("a.ics", "\"1\"", &self::event("a", 2, "A"))], true, true, "")]);
     assert_eq!((said["added"].clone(), said["problem"].clone()), (json!(1), json!("none")), "{said}");
 }
+
+#[test]
+fn calendar_new_prefers_default_calendar_id_over_current_calendar() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    let cal_a = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: cal_a, name: "Cal A".into(), visible: true, ..Default::default() });
+    let cal_b = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: cal_b, name: "Cal B".into(), visible: true, ..Default::default() });
+    s.run("calendar.setCurrent", &json!({"id": cal_a})).unwrap();
+    s.run("calendar.setDefault", &json!({"calendar": cal_b})).unwrap();
+
+    let ev_default = s.run("calendar.new", &json!({"title": "Defaulted"})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(ev_default).unwrap().calendar, cal_b);
+
+    let ev_explicit = s.run("calendar.new", &json!({"title": "Explicit", "calendar": cal_a})).unwrap()["id"].as_u64().unwrap();
+    assert_eq!(s.mailbox.event(ev_explicit).unwrap().calendar, cal_a);
+}
+
+#[test]
+fn people_keeps_contacts_requires_discovered_carddav_collection() {
+    let mut s = Session::new(mailcraft_model::Mailbox::default());
+    s.dav_enabled = true;
+    let dav_id = s.run("account.davAdd", &json!({"name": "DAV", "calendarHomes": ["https://dav.example.org/cal/"]})).unwrap()["id"].as_u64().unwrap();
+    assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
+
+    let cal_listing = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar { href: "https://dav.example.org/cal/work/".into(), name: "Work".into(), ..Default::default() }],
+        complete: true,
+        ..Default::default()
+    };
+    let download = DavDownload {
+        account: dav_id,
+        email: String::new(),
+        server: server_of(&s, dav_id),
+        listing: Some(cal_listing),
+        collections: vec![],
+        ..Default::default()
+    };
+    s.run("sync.applyDav", &json!({"result": download})).unwrap();
+    assert!(!crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
+
+    s.mailbox.account_mut(dav_id).unwrap().dav.as_mut().unwrap().collections.push(mailcraft_model::DavCollectionState {
+        href: "https://dav.example.org/card/book/".into(),
+        name: "Book".into(),
+        contacts: true,
+        ..Default::default()
+    });
+    assert!(crate::cmd::people::keeps_contacts(&s.mailbox, dav_id));
+}
+
+#[test]
+fn default_contact_folder_respects_explicit_local_zero() {
+    let (mut s, id) = session();
+    s.run(
+        "account.davSet",
+        &json!({"id": id, "calendarHomes": ["https://dav.example.org/cal/ada/"], "contactHomes": ["https://dav.example.org/card/"]}),
+    )
+    .unwrap();
+    let remote_folder = s.mailbox.alloc_id();
+    s.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+        id: remote_folder,
+        account: id,
+        name: "Book".into(),
+        writable: true,
+        ..Default::default()
+    });
+    assert_eq!(crate::cmd::contacts_remote::default_contact_folder(&s), Ok(remote_folder));
+    s.run("contacts.setDefault", &json!({"folder": 0})).unwrap();
+    assert_eq!(crate::cmd::contacts_remote::default_contact_folder(&s), Ok(0));
+}

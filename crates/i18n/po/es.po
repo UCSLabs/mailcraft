@@ -1108,7 +1108,7 @@ msgid "Account Settings"
 msgstr "Configuración de la cuenta"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Account name"
 msgstr "Nombre de la cuenta"
@@ -1165,11 +1165,21 @@ msgstr ""
 msgid "Add Account"
 msgstr "Agregar cuenta"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Add CalDAV / CardDAV Account"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Add Calendar"
 msgstr "Agregar calendario"
+
+#. command label
+#: crates/engine/src/cmd/dav_account.rs
+msgid "Add Calendar and Contacts Account"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -3174,8 +3184,13 @@ msgstr "Por asunto"
 msgid "By mail"
 msgstr "Por correo"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs
+msgid "CalDAV / CardDAV"
+msgstr ""
+
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Calendario"
@@ -3239,6 +3254,11 @@ msgstr "El calendario y los contactos necesitan su permiso: Archivo › Informac
 #, fuzzy
 msgid "Calendars"
 msgstr "Calendarios"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3623,7 +3643,7 @@ msgid "Certificates"
 msgstr "Certificados"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Reemplazar"
@@ -4450,10 +4470,20 @@ msgid "Connect Calendar and Contacts"
 msgstr "Conectar calendario y contactos"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Conectar los Favoritos de Outlook"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5276,11 +5306,31 @@ msgstr "Descifrar de nuevo"
 msgid "Default"
 msgstr "Predeterminado"
 
+#. command label
+#: crates/engine/src/cmd/calendar.rs
+msgid "Default Calendar"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "Default Contacts Folder"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default account"
 msgstr "Cuenta predeterminada"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Default calendar"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Default contacts"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -13709,7 +13759,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "En el servidor: aquí se puede activar o desactivar, mover o eliminar"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "En este equipo"
@@ -14807,7 +14857,7 @@ msgid "Pending development"
 msgstr "Pendiente de desarrollo"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Personas"
@@ -15937,8 +15987,8 @@ msgstr "Quitar su clave importada"
 msgid "Remove Your Key"
 msgstr "Quitar su clave"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove account"
 msgstr "Quitar cuenta"
@@ -16024,6 +16074,16 @@ msgstr "Quitar el retraso"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "Quítelos, o envíe el mensaje sin cifrado: cualquiera en el camino puede leerlo."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20373,6 +20433,11 @@ msgid "The browser opens no files from the system"
 msgstr "El navegador no abre archivos del sistema"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "The calendar \"{name}\" can only be read."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
@@ -20735,6 +20800,11 @@ msgstr "Los contactos están en otro servidor: Archivo › Información pide su 
 #, fuzzy
 msgid "The contacts couldn't be taken in: {error}"
 msgstr "No se pudieron incorporar los contactos: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "The contacts folder \"{name}\" can only be read."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22696,6 +22766,11 @@ msgstr "Esta cuenta no inicia sesión con Microsoft"
 #, fuzzy
 msgid "This account has no mail server to send the answer through."
 msgstr "Esta cuenta no tiene ningún servidor de correo por el que enviar la respuesta."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This account has no mail sign-in: these servers need a password of their own."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs

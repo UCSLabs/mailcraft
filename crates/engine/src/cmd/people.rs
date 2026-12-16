@@ -86,6 +86,7 @@ pub fn keeps_contacts(mailbox: &Mailbox, account: Id) -> bool {
 fn kept(mailbox: &Mailbox, a: &mailcraft_model::Account) -> bool {
     a.keeps_contacts()
         || ((a.kind == mailcraft_model::AccountKind::Jmap || a.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == a.id))
+        || (a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| c.contacts)))
 }
 
 /// The Exchange server accounts whose organisation's address list can be searched (#1262).

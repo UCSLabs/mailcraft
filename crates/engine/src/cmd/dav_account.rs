@@ -13,7 +13,7 @@
 //! A preview ([`Session::dav_enabled`]): on in the desktop app unless it is started with
 //! `MAILCRAFT_DAV=0`, off everywhere else. Calendars are only read ([`Session::dav_writes_on`]).
 
-use mailcraft_model::{Account, DavServer};
+use mailcraft_model::{Account, AccountKind, DavServer, origin_of};
 use serde_json::{Value, json};
 
 use super::{bad, fail};
@@ -21,6 +21,9 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        CommandSpec::new("account.davAdd", "Add Calendar and Contacts Account", "File › Info", add)
+            .params(r#"{"name"?: string, "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's)} — adds a standalone CalDAV / CardDAV account with no mail folders or mail server. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. Answers {"id", "origins": number}"#)
+            .when(switched_on),
         CommandSpec::new("account.davSet", "Calendar and Contacts Server", "File › Info", set)
             .params(r#"{"id": number (an account), "calendarHomes"?: [string] (the https:// addresses of its CalDAV homes, at most 8), "contactHomes"?: [string] (its CardDAV homes), "username"?: string (the name that signs in; empty: the account's address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for these servers besides the system's), "separatePassword"?: bool (the password for them is not the account's own)} — keeps where the account's calendars and contacts are. Checked as text only: https, no user name in an address, not Microsoft's or Google's; nothing is sent. The password is never a setting: it is held per origin, and never borrowed from another. Another user name or certificate, or a home taken away, is another server: what was read from the old one is forgotten (of a home taken away, only what was in it). Can't be undone, and nothing before it can. Answers {"id", "origins": number, "changedServer": bool}"#)
             .when(switched_on),
@@ -62,6 +65,58 @@ fn homes(v: &Value, key: &str, before: &[String]) -> Result<Vec<String>, CmdErro
     }
 }
 
+fn read_server_strings(v: &Value, server: &mut DavServer) -> Result<(), CmdError> {
+    for (key, field) in [("username", &mut server.username), ("trusted", &mut server.trusted)] {
+        match v.get(key) {
+            None => {}
+            Some(Value::String(text)) => *field = text.trim().to_string(),
+            Some(_) => return Err(bad(format!("`{key}` is a string"))),
+        }
+    }
+    Ok(())
+}
+
+fn check_server(server: &DavServer) -> Result<(), CmdError> {
+    if let Some((setting, why)) = server.problem() {
+        let name = match setting {
+            "homes" => "`calendarHomes` and `contactHomes`",
+            "username" => "`username`",
+            _ => "`trusted`",
+        };
+        return Err(bad(format!("{name} {why}")));
+    }
+    Ok(())
+}
+
+fn add(s: &mut Session, v: &Value) -> CmdResult {
+    let mut name = match v.get("name") {
+        None => String::new(),
+        Some(Value::String(text)) => text.trim().to_string(),
+        Some(_) => return Err(bad("`name` is a string")),
+    };
+    let mut server = DavServer { separate_password: true, ..Default::default() };
+    server.calendar_homes = homes(v, "calendarHomes", &[])?;
+    server.contact_homes = homes(v, "contactHomes", &[])?;
+    read_server_strings(v, &mut server)?;
+    if server.calendar_homes.is_empty() && server.contact_homes.is_empty() {
+        return Err(bad("`calendarHomes` and `contactHomes` need a calendar or contacts address"));
+    }
+    check_server(&server)?;
+    if name.is_empty() {
+        name = if !server.username.is_empty() {
+            server.username.clone()
+        } else if let Some(origin) = server.calendar_homes.iter().chain(&server.contact_homes).find_map(|h| origin_of(h)) {
+            origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or(&origin).to_string()
+        } else {
+            "CalDAV / CardDAV".to_string()
+        };
+    }
+    let origins = server.origins().len();
+    let id = s.mailbox.add_account(Account { kind: AccountKind::Dav, name, email: String::new(), dav: Some(server), ..Default::default() });
+    s.dirty = true;
+    Ok(json!({"id": id, "origins": origins}))
+}
+
 fn set(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::req_id(v, "id")?;
     let account = s.mailbox.account(id).ok_or_else(|| failed!("no account with id {id}", id))?;
@@ -74,13 +129,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     let mut server = before.clone().unwrap_or_default();
     server.calendar_homes = homes(v, "calendarHomes", &server.calendar_homes)?;
     server.contact_homes = homes(v, "contactHomes", &server.contact_homes)?;
-    for (key, field) in [("username", &mut server.username), ("trusted", &mut server.trusted)] {
-        match v.get(key) {
-            None => {}
-            Some(Value::String(text)) => *field = text.trim().to_string(),
-            Some(_) => return Err(bad(format!("`{key}` is a string"))),
-        }
-    }
+    read_server_strings(v, &mut server)?;
     match v.get("separatePassword") {
         None => {}
         Some(Value::Bool(separate)) => server.separate_password = *separate,
@@ -92,14 +141,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     if account.mail_secret_never_to_dav() {
         server.separate_password = true;
     }
-    if let Some((setting, why)) = server.problem() {
-        let name = match setting {
-            "homes" => "`calendarHomes` and `contactHomes`",
-            "username" => "`username`",
-            _ => "`trusted`",
-        };
-        return Err(bad(format!("{name} {why}")));
-    }
+    check_server(&server)?;
     // Another server is another place: what the old one said of its collections is not the new
     // one's. (A change of the password flag alone is no other server.)
     let changed = before.as_ref().is_some_and(|was| was.is_another_server(&server));
@@ -125,6 +167,7 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let books = super::dav_contacts::books_here(&s.mailbox, id);
     let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
+    let is_dav = account.kind == AccountKind::Dav;
     let old = account.dav.take();
     let had = old.is_some();
     if let Some(old) = old {
@@ -132,5 +175,9 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
         super::dav_sync::forget_account(s, id, &collections);
         s.dirty = true;
     }
-    Ok(json!({"id": id, "off": had}))
+    if is_dav {
+        s.mailbox.remove_account(id)?;
+        s.dirty = true;
+    }
+    Ok(json!({"id": id, "off": had || is_dav}))
 }

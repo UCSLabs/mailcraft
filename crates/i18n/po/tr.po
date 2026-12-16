@@ -1111,7 +1111,7 @@ msgid "Account Settings"
 msgstr "Hesap Ayarları"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Account name"
 msgstr "Hesap adı"
@@ -1168,11 +1168,21 @@ msgstr ""
 msgid "Add Account"
 msgstr "Hesap Ekle"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Add CalDAV / CardDAV Account"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Add Calendar"
 msgstr "Takvim Ekle"
+
+#. command label
+#: crates/engine/src/cmd/dav_account.rs
+msgid "Add Calendar and Contacts Account"
+msgstr ""
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -3178,8 +3188,13 @@ msgstr "Konuya Göre"
 msgid "By mail"
 msgstr "E-postayla"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_settings.rs
+msgid "CalDAV / CardDAV"
+msgstr ""
+
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Takvim"
@@ -3243,6 +3258,11 @@ msgstr "Takvim ve kişiler izninizi gerektiriyor: Dosya › Bilgi › Takvim ve 
 #, fuzzy
 msgid "Calendars"
 msgstr "Takvimler"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3627,7 +3647,7 @@ msgid "Certificates"
 msgstr "Sertifikalar"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Değiştir"
@@ -4457,10 +4477,20 @@ msgid "Connect Calendar and Contacts"
 msgstr "Takvim ve Kişileri Bağla"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Outlook Sık Kullanılanlarını Bağla"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -5284,11 +5314,31 @@ msgstr "Şifreyi Yeniden Çöz"
 msgid "Default"
 msgstr "Varsayılan"
 
+#. command label
+#: crates/engine/src/cmd/calendar.rs
+msgid "Default Calendar"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "Default Contacts Folder"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default account"
 msgstr "Varsayılan hesap"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Default calendar"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Default contacts"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -13727,7 +13777,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Sunucuda: burada açılıp kapatılabilir, taşınabilir veya silinebilir"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Bu bilgisayarda"
@@ -14825,7 +14875,7 @@ msgid "Pending development"
 msgstr "Geliştirilme aşamasında"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Kişiler"
@@ -15958,8 +16008,8 @@ msgstr "İçe Aktarılan Anahtarınızı Kaldır"
 msgid "Remove Your Key"
 msgstr "Anahtarınızı Kaldır"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove account"
 msgstr "Hesabı kaldır"
@@ -16045,6 +16095,16 @@ msgstr "Gecikmeyi kaldır"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "Onları kaldırın ya da iletiyi şifrelemeden gönderin: yoldaki herkes okuyabilir."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -20403,6 +20463,11 @@ msgid "The browser opens no files from the system"
 msgstr "Tarayıcı sistemden dosya açamıyor"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+msgid "The calendar \"{name}\" can only be read."
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
@@ -20765,6 +20830,11 @@ msgstr "Kişiler başka bir sunucuda: Dosya › Bilgi onun parolasını sorar."
 #, fuzzy
 msgid "The contacts couldn't be taken in: {error}"
 msgstr "Kişiler alınamadı: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+msgid "The contacts folder \"{name}\" can only be read."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -22727,6 +22797,11 @@ msgstr "Bu hesap Microsoft ile oturum açmıyor"
 #, fuzzy
 msgid "This account has no mail server to send the answer through."
 msgstr "Bu hesabın yanıtı göndereceği bir posta sunucusu yok."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This account has no mail sign-in: these servers need a password of their own."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
