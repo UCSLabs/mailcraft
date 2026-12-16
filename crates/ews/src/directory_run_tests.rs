@@ -2276,6 +2276,135 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
     assert!(!refused.complete, "and the book stays not whole: {refused:?}");
 }
 
+/// A listing of one page can't have shifted between its own requests — but it can still leave
+/// out a contact the first listing named. The same bounded confirmation asks about it: the
+/// server having none of it, the download stands whole and carries no copy of its own; a lookup
+/// that can't answer keeps the doubt, and the book stays not whole (#1270 review, round 19).
+#[test]
+fn a_single_page_continuation_confirms_the_contact_its_listing_left_out() {
+    let client = calendar_client();
+    let run_with = |server: &SlippedBetweenPages, first: &[&str], held: &[&str]| -> mailcraft_model::remote::ContactsDownload {
+        let mut run = directory_run(&client, server);
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held.iter().map(|id| id.to_string()).collect() }]),
+            ..Default::default()
+        };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        out.contacts.push(mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        let mut room = ContactsRoom::new(0);
+        let mut listed = std::collections::HashMap::new();
+        listed.insert(String::new(), Some(first.iter().map(|id| (id.to_string(), "k".to_owned())).collect::<Vec<_>>()));
+        let short = vec![String::new()];
+        let Some(Ok(())) =
+            crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+        else {
+            panic!("the continuation didn't answer")
+        };
+        out.contacts.into_iter().next().expect("the own book is told")
+    };
+    let gone = run_with(&SlippedBetweenPages { single: true, gone: "c-8", deny: "" }, &["c-8", "c-1", "c-2", "c-3"], &["c-8"]);
+    assert!(gone.contacts.iter().all(|c| c.id != "c-8"), "the confirmed gone is not carried: {:?}", gone.contacts);
+    assert!(gone.contacts.iter().any(|c| c.id == "c-3"), "the rest of the book was read: {:?}", gone.contacts);
+    assert!(gone.complete, "a single page whose one omission the server disowned stands whole: {gone:?}");
+    let denied = run_with(&SlippedBetweenPages { single: true, gone: "", deny: "c-8" }, &["c-8", "c-1", "c-2", "c-3"], &["c-8"]);
+    assert!(denied.contacts.iter().all(|c| c.id != "c-8"), "a refused confirmation reads nothing in: {:?}", denied.contacts);
+    assert!(!denied.complete, "what the confirmation can't answer keeps the book not whole: {denied:?}");
+}
+
+/// [`SlippedBetweenPages`] with the Deleted Items lookup denied: the run names the books it
+/// stands on but can't say the mailbox holds no others (#1270 review, round 19).
+struct InventoryBlind;
+
+impl crate::http::HttpExchange for InventoryBlind {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:FindFolder") && body.contains(r#"Id="deleteditems""#) {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        SlippedBetweenPages { single: true, gone: "", deny: "" }.exchange(request).await
+    }
+}
+
+/// A denied Deleted Items lookup withholds the inventory of books — but says nothing about the
+/// book that was read to its end with its listings agreeing: its download stands whole. Which
+/// books there are and what became of the contacts of one that was read are two questions
+/// answered apart (#1270 review, round 19).
+#[test]
+fn a_denied_inventory_lookup_withholds_the_books_not_the_read_book() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &InventoryBlind);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult {
+        contact_listed: vec![mailcraft_model::sync::JmapContactPlace {
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            state: String::new(),
+            books: vec!["somewhere-else".into()],
+        }],
+        contacts: vec![mailcraft_model::remote::ContactsDownload {
+            account: 1,
+            email: "ada@example.org".into(),
+            folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut room = ContactsRoom::new(0);
+    let mut listed = std::collections::HashMap::new();
+    listed.insert(String::new(), Some(["c-1", "c-2", "c-3"].iter().map(|id| (id.to_string(), "k".to_owned())).collect::<Vec<_>>()));
+    let short = vec![String::new()];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+    else {
+        panic!("the continuation didn't answer")
+    };
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    assert!(book.contacts.iter().any(|c| c.id == "c-3"), "the book was read: {:?}", book.contacts);
+    assert!(book.complete, "a book read whole stands whole though the inventory is blind: {book:?}");
+    assert!(out.contact_listed.is_empty(), "the withheld inventory says nothing of which books there are: {:?}", out.contact_listed);
+}
+
+/// A stable own book can fill the run's room exactly and leave no slot for the confirmation of a
+/// deleted contact — yet a confirmed Gone needs no slot: the confirmation asks on, and only a
+/// live answer that can't be kept marks the read cut, never authorizing a removal (#1270
+/// review, round 19).
+#[test]
+fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
+    let client = calendar_client();
+    let server = SlippedBetweenPages { single: true, gone: "c-9", deny: "" };
+    let mut run = directory_run(&client, &server);
+    let mut room = ContactsRoom::sized(0, 0);
+    // (An ordinary read against the spent room: not asked for, and the read says it was cut.)
+    let Some(Ok((found, whole, out_of_room, _hole))) =
+        crate::standin::block_on(run.read_contacts_whole(&[("c-1".into(), "k".into())], &mut room, true, false, usize::MAX, usize::MAX))
+    else {
+        panic!("the read didn't answer")
+    };
+    assert!(found.is_empty() && !whole && out_of_room, "an ordinary read stops at the spent room: {found:?}");
+    // (The same room before a confirmation: the gone answer needs no slot.)
+    let Some(Ok((found, whole, out_of_room, _hole))) =
+        crate::standin::block_on(run.read_contacts_whole(&[("c-9".into(), "k".into())], &mut room, true, true, usize::MAX, usize::MAX))
+    else {
+        panic!("the confirmation didn't answer")
+    };
+    assert!(found.is_empty() && whole && !out_of_room, "the confirmed Gone costs no slot: {found:?} whole {whole} cut {out_of_room}");
+    // (A live answer that can't be kept is no authorized removal: nothing comes in, and the
+    // read says the room cut it.)
+    let Some(Ok((found, _whole, out_of_room, _hole))) =
+        crate::standin::block_on(run.read_contacts_whole(&[("c-1".into(), "k".into())], &mut room, true, true, usize::MAX, usize::MAX))
+    else {
+        panic!("the confirmation didn't answer")
+    };
+    assert!(found.is_empty() && out_of_room, "a live contact that doesn't fit is not kept: {found:?}");
+}
+
 /// A contact the first pass brought that the continuation's listings then step over is asked for
 /// before the download speaks of it: the server having none of it, the run's copy goes with the
 /// room it used — the merge sees no stale copy, and the room is there for the books after (#1270

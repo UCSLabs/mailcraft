@@ -568,6 +568,14 @@ pub(crate) fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::T
         && !then.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id))
 }
 
+/// A calendar whose place the undo may take for a restored one: a row the sync removed since
+/// the snapshot, the step being undone left alone, and whose number no other row shares
+/// (#1270 review, round 19).
+fn free_place(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched) -> Option<Id> {
+    let exclusive = |c: &Calendar| then.calendars.iter().filter(|o| o.id == c.id).count() == 1;
+    then.calendars.iter().find(|c| place_free(then, now, touched, c) && exclusive(c)).map(|c| c.id)
+}
+
 /// The shown public folders' calendars of `now` that going back to `then` keeps, as far as the
 /// calendar table has room: one removed since gives up its place — never one the step itself
 /// removed or whose events it touched, which the undo is restoring — and without one the public
@@ -622,21 +630,15 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // signs in with: an undo of a sign-in change would otherwise carry the new sign-in's
             // ordinary calendar across and drop the old one's pick (#1270 review).)
             let url = |mb: &Mailbox| mb.account(*account).and_then(server_of);
-            // (An ordinary calendar the mailbox going back already holds under the folder's id
-            // is no sync's conversion when the step being undone closed the pick itself: an
-            // explicit Close takes it back with the undo, whatever calendar that leaves
-            // standing. Without the step's own mark the ordinary row stood beside a pick the
-            // sync retired outside any step — the next Send/Receive asked for the folder as an
-            // ordinary calendar and got its way — and undoing an unrelated step must not raise
-            // that pick again (#1270 review).)
-            let stood =
-                out.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
+            // (The step's own mark is the whole question. An explicit Close takes its pick back
+            // with the undo, whatever ordinary row stands in the snapshot or arrived after the
+            // Close: a row that came after the Close didn't retire the pick, the Close did
+            // (#1270 review, round 19). Without the step's own mark the pick stood beside the
+            // ordinary row until the sync retired it outside any step — the next Send/Receive
+            // asked for the folder as an ordinary calendar and got its way — and undoing an
+            // unrelated step must not raise that pick again.)
             let closed_by_step = touched.holds_pick(*account, &folder.id);
-            folder.kind == mailcraft_model::PublicFolderKind::Calendar
-                && ordinary
-                && !still_shown
-                && url(out) == url(now)
-                && (!stood || !closed_by_step)
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !still_shown && url(out) == url(now) && !closed_by_step
         })
         .map(|(account, folder)| (account, folder.id))
         .collect();
@@ -660,9 +662,40 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         // through the merge of the events. As far as the table has room and no row holds its
         // number (#1270 review).)
         for made in now.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == id && c.group != mailcraft_model::PUBLIC_GROUP) {
-            // (The table counts as the merge will leave it — the subscriptions of `now` in place of
-            // the snapshot's — so a place the merge frees is a place for the conversion too, as
-            // it is for the mirror below (#1270 review).)
+            // (One ordinary row per server identity: when the snapshot holds an ordinary row for
+            // this very folder under another local number — an inventory took that row and a
+            // later one remade the folder under a new number — the current row wins and the
+            // appointments standing in the snapshot follow its number. Appending beside the old
+            // one would leave two ordinary calendars for one account and server id, the newer
+            // downloads on one and the snapshot's appointments on the other (#1270 review,
+            // round 19).)
+            let older: Vec<Id> = out
+                .calendars
+                .iter()
+                .filter(|c| {
+                    c.origin.account == account && c.origin.id == made.origin.id && c.group != mailcraft_model::PUBLIC_GROUP && c.id != made.id
+                })
+                .map(|c| c.id)
+                .collect();
+            if !older.is_empty() {
+                out.calendars.retain(|c| !older.contains(&c.id));
+                for event in out.events.values_mut() {
+                    if older.contains(&event.calendar) {
+                        std::sync::Arc::make_mut(event).calendar = made.id;
+                    }
+                }
+            }
+            // (The table counts as the merge will leave it — the subscriptions of `now` in place
+            // of the snapshot's — so a place the merge frees is a place for the conversion too,
+            // as it is for the mirror below (#1270 review). A full table first asks a row the
+            // sync removed since the snapshot and the step left alone for its place — only one
+            // whose number no other row shares, and the pick stays retired either way
+            // (#1270 review, round 19).)
+            if settled_count(out, now) >= super::remote::MAX_CALENDARS
+                && let Some(gone) = free_place(out, now, touched)
+            {
+                super::remote::forget_calendars(out, &[gone]);
+            }
             if settled_count(out, now) < super::remote::MAX_CALENDARS && out.calendars.iter().all(|c| c.id != made.id) {
                 out.calendars.push(made.clone());
             }
@@ -680,8 +713,7 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // the number alone would take the sharer's row and events with it, and the public
             // calendar waits for a later run rather than trade one loss for another (#1270
             // review).)
-            let exclusive = |c: &Calendar| out.calendars.iter().filter(|o| o.id == c.id).count() == 1;
-            let Some(gone) = out.calendars.iter().find(|c| place_free(out, now, touched, c) && exclusive(c)).map(|c| c.id) else { continue };
+            let Some(gone) = free_place(out, now, touched) else { continue };
             super::remote::forget_calendars(out, &[gone]);
         }
         out.calendars.push(calendar);

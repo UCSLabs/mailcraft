@@ -1451,6 +1451,143 @@ fn a_failed_retry_keeps_the_series_its_lookup_found() {
     assert_eq!(room.events, 1, "the place the failed retry spent isn't taken from the run: {:?}", room.events);
 }
 
+/// [`Script`], answering HTTP 401 once its written-down answers run out: the run stops on
+/// authentication.
+struct AfterAnswers401 {
+    answers: Mutex<VecDeque<String>>,
+}
+
+impl crate::http::HttpExchange for AfterAnswers401 {
+    fn exchange(&self, _request: &crate::http::HttpRequest) -> impl Future<Output = Result<crate::http::HttpResponse, crate::http::TransportError>> {
+        let body = self.answers.lock().unwrap().pop_front();
+        ready(match body {
+            Some(body) => Ok(crate::http::HttpResponse::new(200, body.into_bytes())),
+            None => Ok(crate::http::HttpResponse::new(401, Vec::new())),
+        })
+    }
+}
+
+/// A cut public calendar's known series stand in the public group's ask: the retry of a public
+/// row must pick its ask by the group it cut — an ordinary ask under the same server id answers
+/// for the ordinary calendar only, and confirming against it would let the retry finish
+/// complete while the public series it never checked stays stale (#1270 review, round 19).
+#[test]
+fn a_cut_public_calendar_retry_confirms_against_the_public_ask() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("a"), named("z"))), whole(&[Some(single("a")), None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![
+            mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s-ordinary".to_owned()], ..Default::default() },
+            mailcraft_model::remote::CalendarAsk {
+                calendar: String::new(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                series: vec!["s".to_owned()],
+            },
+        ],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    // (The cut row carries the public group: it came from the mirror read.)
+    let had = mailcraft_model::remote::EventsDownload {
+        events: vec![held("a"), held("s")],
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the public ask's series is the one confirmed gone: {:?}", out.events[0].gone);
+    assert!(!out.events[0].gone.iter().any(|said| said == "s-ordinary"), "the ordinary ask's series is nobody's gone here: {:?}", out.events[0].gone);
+    assert_eq!(out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the public series leaves the download");
+}
+
+/// A retry whose by-name probe found the series, and whose next request then answered HTTP 401:
+/// the stop ends the run, the trial room stays uncommitted and the download isn't complete —
+/// but the probe's word is the server's newer word just as it is after a failed retry, so the
+/// first read's removal of that series doesn't travel home with it (#1270 review, round 19).
+#[test]
+fn a_stopped_retry_clears_the_removal_its_probe_had_answered() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names nothing, so the probe asks for s by name — and gets it. The request
+    // after that meets a 401: the run stops.)
+    let answers = vec![view(""), whole(&[Some(master.to_owned())])];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a")], gone: vec!["s".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the probe found the series: the older removal doesn't travel home with the stop: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the cut read stands as it was: {ids:?}");
+    assert!(!out.events[0].complete, "and the stop isn't taken for completion");
+    assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
+}
+
 /// A batch asked for two by-name series answered out of order: the "not found" stands at the
 /// living one's place and a success names it at the other's. No row of such an answer is any
 /// one item's word — least of all the "not found", which would take a living series away on

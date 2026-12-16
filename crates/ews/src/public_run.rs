@@ -129,8 +129,8 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
 /// result validator accepts: a longer label would have the whole listing thrown away. A path
 /// past it keeps its beginning and its end around an ellipsis — a shortened label collides only
 /// where the cut dropped what differs, and what [`path_label`] drops lies toward the path's
-/// start, which this keeps. Rows even that can't tell apart are ones no label of the allowed
-/// length could show apart, and they keep the one they have (#1270 review).
+/// start, which this keeps. A difference in the middle this cap drops is what [`distinct_labels`]
+/// puts back (#1270 review).
 fn whole_path_label(path: &[String], name: &str) -> String {
     let whole = if path.is_empty() { name.to_owned() } else { format!("{} / {name}", path.join(" / ")) };
     if whole.chars().count() <= MAX_PUBLIC_NAME {
@@ -163,6 +163,59 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     for (row, (path, name)) in found.iter_mut().zip(paths.iter()) {
         if counts.get(row.name.as_str()).is_some_and(|n| *n > 1) {
             row.name = whole_path_label(path, name);
+        }
+    }
+    // (The whole path's cap drops its middle — and two parents can differ only there, so the
+    // fallback still gives them one label. Put the difference back: a row's label keeps its
+    // path up to the character where it first parts from every other row sharing the label,
+    // an ellipsis, and as much of the end as the bound leaves. The differing character then
+    // stands inside every label of the group, so no two of them read alike. Rows whose whole
+    // paths are identical — a server that named a folder twice under one parent — keep the
+    // one label no label could tell apart (#1270 review round 19).)
+    let wholes: Vec<Vec<char>> = paths
+        .iter()
+        .map(|(path, name)| {
+            let whole = if path.is_empty() { name.clone() } else { format!("{} / {name}", path.join(" / ")) };
+            whole.chars().collect()
+        })
+        .collect();
+    let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
+    for (i, row) in found.iter().enumerate() {
+        groups.entry(row.name.clone()).or_default().push(i);
+    }
+    for rows in groups.values() {
+        if rows.len() < 2 {
+            continue;
+        }
+        for (k, &i) in rows.iter().enumerate() {
+            let own: &[char] = wholes.get(i).map(Vec::as_slice).unwrap_or(&[]);
+            // (Only a path the cap had to cut can lose its difference in the middle.)
+            if own.len() <= MAX_PUBLIC_NAME {
+                continue;
+            }
+            let mut keep = 0usize;
+            for (j, &o) in rows.iter().enumerate() {
+                if j == k {
+                    continue;
+                }
+                let other: &[char] = wholes.get(o).map(Vec::as_slice).unwrap_or(&[]);
+                if let Some(d) = own.iter().zip(other.iter()).position(|(a, b)| a != b) {
+                    keep = keep.max(d.saturating_add(1));
+                }
+            }
+            if keep == 0 || keep >= MAX_PUBLIC_NAME {
+                continue;
+            }
+            let head = keep.max(MAX_PUBLIC_NAME / 2).min(MAX_PUBLIC_NAME.saturating_sub(1));
+            let tail = own.len().saturating_sub(MAX_PUBLIC_NAME.saturating_sub(head).saturating_sub(1));
+            let mut label: String = own.get(..head).unwrap_or(own).iter().collect();
+            label.push('…');
+            if let Some(rest) = own.get(tail..) {
+                label.extend(rest.iter());
+            }
+            if let Some(row) = found.get_mut(i) {
+                row.name = label;
+            }
         }
     }
 }
@@ -1051,7 +1104,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // deleted since, and the book's own contacts stand as they were (#1270 review).)
             (Vec::new(), false, false, false)
         } else {
-            self.read_contacts_whole(&ids, room, false, cap_contacts, cap_bytes).await?
+            self.read_contacts_whole(&ids, room, false, false, cap_contacts, cap_bytes).await?
         };
         let complete = listed && whole && !junk;
         // (Anything short of whole that the server didn't leave a hole in was the room cutting

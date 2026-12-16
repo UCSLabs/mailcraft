@@ -187,16 +187,18 @@ impl<E: HttpExchange> Run<'_, E> {
         let replicas = match replicas {
             Ok(replicas) => replicas,
             // (The replica lookup only ever supplies routing metadata: a lookup sent to the
-            // hierarchy anchor that won't take this sign-in says nothing about the run's own
-            // EWS reads, which may be going through fine. The route is discarded and the picked
-            // folders are read without the routing fields — the selected folders still get
-            // their content request. A cancellation stops here, and an authentication failure
-            // of the read itself remains a stop (#1270 review).)
-            Err(Asked::Stop(Stop::Auth)) => {
-                log::info!("ews public folders: the replica lookup didn't take this sign-in; asking without routing fields");
+            // hierarchy anchor that won't take this sign-in, turns the request down outright,
+            // or finds a certificate it won't sign says nothing about the run's own EWS reads,
+            // which may be going through fine. The route is discarded and the picked folders
+            // are read without the routing fields — the selected folders still get their
+            // content request, and that request carries its own sign-in and certificate
+            // checks. Only a cancellation and a busy server, which speak about the run itself,
+            // stop here (#1270 review, round 19).)
+            Err(Asked::Stop(stop @ (Stop::Cancelled | Stop::Busy(_)))) => return Err(Asked::Stop(stop)),
+            Err(Asked::Stop(_)) => {
+                log::info!("ews public folders: the replica lookup was turned down; asking without routing fields");
                 return Ok(());
             }
-            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
             Err(_) => return Ok(()),
         };
         let mut asked: std::collections::HashMap<String, Option<Route>> = Default::default();

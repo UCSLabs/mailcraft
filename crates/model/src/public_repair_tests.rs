@@ -391,6 +391,32 @@ fn a_dropped_id_shared_with_an_ordinary_book_lets_its_contacts_stand() {
     assert_eq!(kept.folder, 0, "an id two dropped rows share names no mirror: the contact is kept on this computer");
 }
 
+/// The dropped public book shares its number with another account's book that stands: the
+/// standing book is Bob's own, so it can hold Bob's contacts — Ada's cached mirror rows are not
+/// its residents and go with their book, while a contact that names no account stays as long as
+/// any book stands under the number (#1270 round 19).
+#[test]
+fn a_dropped_public_book_loses_its_rows_even_when_another_accounts_book_keeps_the_number() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Bob's own book first: it keeps number 60, and Ada's mirror of the same number is dropped.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 2, remote: "books/bob".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let bobs = mb.add_contact(Contact { folder: 60, origin: Origin { account: 2, id: "b-1".into(), ..Default::default() }, ..Default::default() });
+    let adas = mb.add_contact(Contact { folder: 60, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    let ownerless = mb.add_contact(Contact { folder: 60, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(adas).is_none(), "Ada's cached mirror row goes with Ada's dropped book, not into Bob's");
+    let kept = mb.contact(bobs).cloned().expect("Bob's own contact stands");
+    assert_eq!((kept.folder, kept.origin.account), (60, 2), "in Bob's book, which kept the number");
+    assert_eq!(mb.contact(ownerless).map(|c| c.folder), Some(60), "an ownerless contact stays while any book stands under the number");
+}
+
 /// A calendar the file saved as a mirror of a still-shown public folder is read from the load:
 /// a file that saved no rights must not let it edit until a download says otherwise. A calendar
 /// of another account kind that only shares the group name keeps its saved rights (#1270
@@ -422,6 +448,41 @@ fn a_saved_public_mirror_loads_read_while_a_same_named_other_calendar_stays() {
     mb.repair();
     assert_eq!(mb.calendar(10).map(|c| c.rights), Some(Rights::Read), "the mirror reads until the server says more");
     assert_eq!(mb.calendar(11).map(|c| c.rights), Some(Rights::Edit), "a calendar of another kind is nobody's mirror");
+}
+
+/// Two calendars share a valid number and both carry the `Public Folders` group name — the
+/// other server may call its own group that. The ordinary row keeps the number even though the
+/// Exchange mirror was saved first: an appointment the split can't settle stays under the number
+/// it was saved, and only the ordinary calendar's number outlives the closing of a pick. Which
+/// row is the mirror is the account-qualified question, not the group name (#1270 round 19).
+#[test]
+fn a_shared_number_stands_with_the_ordinary_calendar_though_the_mirror_was_saved_first() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 60,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 1, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 60,
+        name: "Server group".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 2, id: "g-1".into(), ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    });
+    mb.repair();
+    let holder = mb.calendar(60).expect("the number stands with one of them");
+    assert_eq!((holder.origin.account, holder.origin.id.as_str()), (2, "g-1"), "the ordinary calendar of the same-named group keeps the number");
+    let mirror = mb.calendars.iter().find(|c| c.origin.id == "pf-holidays").expect("the mirror stands, its pick was not closed");
+    assert_ne!(mirror.id, 60, "the mirror moved to a number of its own: {mirror:?}",);
 }
 
 /// Two accounts share a valid number: it stands with the first of them, and only that one's

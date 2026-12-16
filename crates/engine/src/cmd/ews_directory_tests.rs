@@ -945,6 +945,41 @@ fn an_explicitly_ordinary_download_stands_beside_a_late_public_descriptor() {
     assert!(s.mailbox.calendars.iter().all(|c| c.group != mailcraft_model::PUBLIC_GROUP), "no public row was made for the closed folder");
 }
 
+/// The same download with a Calendar-kind pick standing under the id — but no cached row yet:
+/// the prerequisite that waits for the descriptor's read-only row guards public and ambiguous
+/// downloads only. A download that names the server's ordinary group is no public folder's
+/// events; `calendar_for` gives it an ordinary row with ordinary rights, pick or no pick
+/// (#1270 review, round 19).
+#[test]
+fn an_ordinary_download_is_applied_though_a_calendar_kind_pick_stands_under_its_id() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        group: "Work".into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-x".into(),
+            change_key: "k-x".into(),
+            title: "Real".into(),
+            start: NOW,
+            end: NOW + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), events: vec![events], ..Default::default() }).unwrap();
+    let work = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-x" && c.group != mailcraft_model::PUBLIC_GROUP);
+    let work = work.expect("the ordinary download reaches calendar_for though the pick stands");
+    assert_ne!(work.rights, Rights::Read, "an ordinary row carries ordinary rights, not the mirror's");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == work.id && e.title == "Real"), "and its appointment comes with it");
+}
+
 /// The picked public calendars ask about their series first: the cache can hold more calendars
 /// than one run asks about — own calendars a read left out of its list keep their place there —
 /// and such an own calendar must not use up the room a picked one asks with (#1270 review).

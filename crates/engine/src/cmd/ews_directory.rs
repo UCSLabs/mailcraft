@@ -409,8 +409,13 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (A public folder's events come into its calendar only once its read-only descriptor was
         // taken in above: a list that named no main calendar is refused whole, and making the
         // calendar on the way would give it the default edit rights a public folder must never
-        // have (#1365 review).)
-        if opened.contains(&download.calendar) && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == download.calendar)
+        // have (#1365 review). A download that names the server's ordinary group is no public
+        // folder's events, whatever else is picked under that id: `calendar_for` gives it an
+        // ordinary row with ordinary rights, and a Calendar-kind pick standing without a cached
+        // row must not refuse it whole (#1270 review, round 19).)
+        if opened.contains(&download.calendar)
+            && !says_ordinary
+            && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == download.calendar)
         {
             refused = refused.saturating_add(1);
             continue;

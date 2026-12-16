@@ -580,6 +580,7 @@ fn asking_about_several_appointments_at_once_says_what_asking_one_by_one_does() 
     s.run("calendar.delete", &json!({"id": ids[3]})).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
     let among = s.undo_removes_among(true, &ids);
+    assert_eq!(among, std::collections::HashSet::from([ids[3]]), "the set holds the removed appointment and nothing else");
     assert!(among.contains(&ids[3]), "the redo takes away the appointment the step removed");
     for id in &ids[..3] {
         assert!(!among.contains(id), "and none of the appointments that stayed: {id}");
@@ -3377,6 +3378,144 @@ fn staying_public_caches_leave_a_flipped_folder_alone() {
     crate::cmd::public_folders::run_public_stay(&mut out, &closed, &crate::undo::Touched::default());
     assert!(out.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-x"), "a pick the step itself closed stays restored");
     assert!(out.calendar(5).is_some(), "and its mirror with it");
+}
+
+/// Close first, sync second: the owner closed the pick while no ordinary row stood anywhere, and
+/// a later Send/Receive made the folder an ordinary calendar. Undoing the Close itself must
+/// bring the pick back — the ordinary row arrived after the Close and didn't retire the pick,
+/// the Close did. Without the step's own mark an unrelated step's undo still honors the flip
+/// (#1270 review, round 19).
+#[test]
+fn undoing_the_close_itself_restores_a_pick_though_an_ordinary_row_arrived_after_it() {
+    use mailcraft_model::{AccountKind, Mailbox};
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (`now`: the Close took pick and mirror, and the sync since made an ordinary row.)
+    let mut now = base.clone();
+    now.account_mut(1).unwrap().opened_public.clear();
+    now.calendars.clear();
+    now.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The step being undone is the Close: its mark owns the question.)
+    let touched = crate::undo::Touched::with_picks_closed(&[(1, "pf-x")]);
+    let mut out = base.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &touched);
+    assert!(out.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-x"), "the undo of the Close brings the pick back");
+    assert!(out.calendar(5).is_some(), "and the mirror the Close removed");
+    // (An unrelated step against the same two mailboxes keeps honoring the sync's flip.)
+    let mut out = base.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    assert!(out.account(1).unwrap().opened_public.iter().all(|o| o.id != "pf-x"), "without the step's mark the pick stays gone");
+}
+
+/// A table full to the cap, and a converted calendar wanting in: a row the sync removed since the
+/// snapshot — one the step left alone and no other row shares a number with — gives up its place,
+/// the same safe-slot rule the mirror insertion uses, and the pick stays retired either way
+/// (#1270 review, round 19).
+#[test]
+fn a_full_table_lets_a_converted_calendar_take_a_place_the_sync_freed() {
+    use mailcraft_model::{AccountKind, Mailbox};
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut now = base.clone();
+    now.account_mut(1).unwrap().opened_public.clear();
+    now.calendars.clear();
+    now.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (A subscription came since the snapshot: the merge will count its place used, so the
+    // converted calendar only fits when a removed row gives its own place up.)
+    now.calendars.push(Calendar {
+        id: 6_000,
+        subscription: Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut out = base.clone();
+    while out.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+        let id = 1_000 + out.calendars.len() as u64;
+        out.calendars.push(Calendar { id, ..Default::default() });
+    }
+    // (A row the sync removed since the snapshot — the step being undone never touched it.)
+    out.calendars[7].origin = Origin { account: 1, id: "gone".into(), ..Default::default() };
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    assert!(out.calendars.iter().any(|c| c.id == 77), "the converted calendar takes the freed place");
+    assert!(out.calendars.iter().all(|c| c.origin.id != "gone"), "and the removed row is gone");
+    assert!(out.account(1).unwrap().opened_public.iter().all(|o| o.id != "pf-x"), "the pick stays retired");
+}
+
+/// The snapshot holds an ordinary row for the folder under an old number: an inventory had taken
+/// that row and a later one remade the folder under a new number. The conversion reconciles by
+/// server identity — the current row wins, the snapshot's appointments follow its number, and no
+/// second ordinary row for the same account and server id stands (#1270 review, round 19).
+#[test]
+fn a_converted_calendar_replaces_the_old_row_for_the_same_server_id() {
+    use mailcraft_model::{AccountKind, Event, Mailbox};
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The ordinary row the inventory remade: the snapshot still knows it under 88.)
+    base.calendars.push(Calendar {
+        id: 88,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let old_event = base.add_event(Event { calendar: 88, title: "Kept".into(), ..Default::default() }).expect("an appointment stands in the old row");
+    let mut now = base.clone();
+    now.account_mut(1).unwrap().opened_public.clear();
+    now.calendars.retain(|c| c.id != 5 && c.id != 88);
+    now.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut out = base.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    let ordinary: Vec<u64> = out
+        .calendars
+        .iter()
+        .filter(|c| c.origin.account == 1 && c.origin.id == "pf-x" && c.group != mailcraft_model::PUBLIC_GROUP)
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ordinary, vec![77], "one ordinary row for the server id, the current number");
+    assert_eq!(out.event(old_event).map(|e| e.calendar), Some(77), "and the snapshot's appointment follows it");
 }
 
 /// A sync that turned a picked folder into an ordinary calendar made a calendar of its own, with

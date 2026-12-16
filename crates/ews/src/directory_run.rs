@@ -901,10 +901,13 @@ impl<E: HttpExchange> Run<'_, E> {
             if again.spent() {
                 continue;
             }
+            // (The ask that belongs to this row: a cut public calendar's known series stand in
+            // the public group's ask, an ordinary row's in its own — the group is what the
+            // engine sends with each (#1270 review round 19).)
             let known: &[String] = request
                 .series
                 .iter()
-                .find(|ask| ask.calendar == short.calendar && ask.group != mailcraft_model::PUBLIC_GROUP)
+                .find(|ask| ask.calendar == short.calendar && ask.group == short.group)
                 .map(|ask| ask.series.as_slice())
                 .unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
@@ -916,7 +919,17 @@ impl<E: HttpExchange> Run<'_, E> {
             self.route = None;
             let mut download = match read {
                 Ok(download) => download,
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) => {
+                    // (The stop ends the run and the cut read stands — the trial room isn't
+                    // committed. But the by-name probe answers the retry already brought are the
+                    // server's newer word just as they are after a failed retry: returning the
+                    // first read with an older removal of a series the retry found would delete
+                    // it while the server has it (#1270 review round 19).)
+                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
+                        old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                    }
+                    return Err(Asked::Stop(stop));
+                }
                 Err(_) => {
                     // (The cut read stands — the trial room isn't committed and nothing here
                     // says the retry finished. But what its answers already said exists is the
@@ -1016,7 +1029,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
         let mut places = room.places_of(&old);
-        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, usize::MAX, usize::MAX).await?;
+        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, false, usize::MAX, usize::MAX).await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
         Ok((whole && fitted, (out_of_room || !fitted) && !hole))
     }
@@ -1043,7 +1056,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false, ids));
         }
-        let (mut contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        let (mut contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, false, usize::MAX, usize::MAX).await?;
         let mut whole = listed && whole;
         // (A listing of several pages agrees with itself at the seams alone: a contact deleted
         // while it was walked lets a later page start one entry early without breaking a seam,
@@ -1064,7 +1077,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     } else if candidates.is_empty() {
                         true
                     } else {
-                        match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
+                        match self.read_contacts_whole(&candidates, room, true, true, usize::MAX, usize::MAX).await {
                             Ok((found, found_whole, _capped, _hole)) => {
                                 if found_whole {
                                     contacts.extend(found);
@@ -1319,7 +1332,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // gone on its strength (#1270 review).)
                     None => have.keys().all(|id| listed_ids.contains(id)),
                 };
-            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
+            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, false, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => continue,
@@ -1343,7 +1356,11 @@ impl<E: HttpExchange> Run<'_, E> {
             // answers that can't all be read, a first listing whose survivors fell out of order
             // or that the run couldn't retain, and a caller that doesn't say what the mailbox
             // holds all keep the download not whole (#1270 review).)
-            if !first_still_listed && list_whole && whole && pages > 1 {
+            // (A listing of one page can't have shifted between its own requests — but it can
+            // still leave out a contact the first listing named or the mailbox holds, and the
+            // same bounded confirmation asks about those; what it can't confirm keeps the
+            // download not whole (#1270 review round 19).)
+            if !first_still_listed && list_whole && whole {
                 let mut offered: std::collections::HashSet<String> = std::collections::HashSet::new();
                 let mut candidates: Vec<(String, String)> = Vec::new();
                 let mut offer = |id: &str, key: &str| {
@@ -1391,7 +1408,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     } else if candidates.len() > MAX_GONE_CONFIRMED {
                         false
                     } else {
-                        match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
+                        match self.read_contacts_whole(&candidates, room, true, true, usize::MAX, usize::MAX).await {
                             Ok((found, found_whole, _capped, _hole)) => {
                                 if found_whole {
                                     // (The server has none of the candidates its answers didn't
@@ -1429,7 +1446,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 whole &= told_apart;
             }
-            download.complete = whole_books && list_whole && whole && (first_still_listed || pages > 1);
+            // (The book's whole-list authority stands on its own verification: its second item
+            // list, the room's answers, and the confirmation of everything the listing left out.
+            // Whether the run's inventory of books is whole is a different question and speaks
+            // through `contact_listed` alone: a denied Deleted Items lookup says nothing about
+            // this book's contacts, and a book read to its end with every omission confirmed
+            // must not be held incomplete by it (#1270 review round 19).)
+            download.complete = list_whole && whole;
         }
         Ok(())
     }
@@ -1442,11 +1465,16 @@ impl<E: HttpExchange> Run<'_, E> {
     /// ids wasn't read (`out_of_room`). The fourth says the server or the reader left a hole a
     /// later pass couldn't close (`hole`): the list isn't whole, and reading it again this run
     /// wouldn't change that (#1270 review).
+    /// `confirm`: every id is one asked about as possibly gone — a confirmed Gone costs no room,
+    /// so these are asked for even when the run's room is spent, and the book's deletions don't
+    /// wait for a slot the live contacts already took. A live answer that can't be kept still
+    /// leaves the list not whole, never an authorized removal (#1270 review round 19).
     pub(crate) async fn read_contacts_whole(
         &mut self,
         ids: &[(String, String)],
         room: &mut ContactsRoom,
         own: bool,
+        confirm: bool,
         cap_contacts: usize,
         cap_bytes: usize,
     ) -> Result<(Vec<RemoteContact>, bool, bool, bool), Asked> {
@@ -1473,11 +1501,12 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         let mut batches = ids.chunks(directory::GET_BATCH);
         'batches: for batch in batches.by_ref().take(MAX_CONTACT_BATCHES) {
-            if out_of_room || room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+            if out_of_room || (!confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes))) {
                 // (Capacity is why this batch isn't asked for - the same reason a refusal
                 // inside a batch says so. A read whose last requested batch filled the room
-                // exactly never reaches here, and stays whole (#1365 review).)
-                out_of_room |= room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes);
+                // exactly never reaches here, and stays whole (#1365 review). A confirmation
+                // read goes on asking: its gone answers need no slot (#1270 review round 19).)
+                out_of_room |= !confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes));
                 whole = false;
                 break;
             }
@@ -1525,8 +1554,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (No room left for another: the ids from here on couldn't be kept even
                         // when read - a capacity stop, not a hole, and not one unit of the
                         // run-wide one-at-a-time budget spent on a request nothing of this run
-                        // could hold, which a later book with room still needs (#1365 review).)
-                        if room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes) {
+                        // could hold, which a later book with room still needs (#1365 review).
+                        // A confirmation read keeps going: a gone answer needs no slot.)
+                        if !confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes)) {
                             out_of_room = true;
                             break;
                         }

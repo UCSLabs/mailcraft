@@ -5144,10 +5144,12 @@ impl Mailbox {
         // (A public mirror dropped here while its pick stands: its contacts are rows of that
         // mirror, not orphans to keep — kept, they would sit as local copies that a refresh
         // brings a second time and closing the book can't clear. Gone with the book, the next
-        // refresh rebuilds the mirror; ordinary books keep the fallback below, and a book whose
-        // id survives takes nothing with it (#1365 review). An id a second dropped row shares is
-        // ambiguous — it may be an ordinary book's damaged id as much as the mirror's — so its
-        // contacts go to the fallback for recovery rather than to deletion (#1270 review).)
+        // refresh rebuilds the mirror; ordinary books keep the fallback below. A standing book
+        // holds a contact back only when it could be the contact's own book — the same id under
+        // another account is a different book, and the mirror's rows are not its residents
+        // (#1365 review, #1270 round 19). An id a second dropped row shares is ambiguous — it
+        // may be an ordinary book's damaged id as much as the mirror's — so its contacts go to
+        // the fallback for recovery rather than to deletion (#1270 review).)
         if !dropped_mirrors.is_empty() {
             let mirrored: Vec<Id> = self
                 .contacts
@@ -5155,10 +5157,20 @@ impl Mailbox {
                 .filter(|(_, c)| {
                     dropped_mirrors.contains(&c.folder)
                         && !shared_ids.contains(&c.folder)
-                        && !folders.contains(&c.folder)
                         && !kept_apart_contacts.contains(&c.id)
                         && (c.origin.account == 0
                             || mirror_accts.get(&c.folder).is_some_and(|s| s.contains(&meant(c.origin.account, at_old_contacts.contains(&c.id)))))
+                        // (The dropped mirror's own contacts go with it even when another
+                        // account's book kept the local number between them: a standing book can
+                        // hold the contact back only when it is the contact's own account's book
+                        // — Ada's cached mirror row must not take up residence in Bob's own book
+                        // — while an ownerless contact stays as long as any book stands under
+                        // the number (#1270 review, round 19).)
+                        && !self.contact_folders.iter().any(|g| {
+                            g.id == c.folder
+                                && (c.origin.account == 0
+                                    || g.account == meant(c.origin.account, at_old_contacts.contains(&c.id)))
+                        })
                 })
                 .map(|(id, _)| *id)
                 .collect();
@@ -7475,9 +7487,16 @@ impl Mailbox {
             // whose owner the split couldn't settle stays under the number it was saved, and that
             // number has to outlive the closing of a pick — a mirror's doesn't. Left on the
             // mirror, the next closing would orphan an appointment nobody's mirror owns (#1270
-            // review).)
+            // review). Which row is the mirror is the account-qualified question the default
+            // calendar asks, not the group name alone: another server may call its own calendar
+            // group `Public Folders`, and its row is ordinary — saved first, it must not be
+            // shoved onto a fresh number to make room for the Exchange mirror (#1270 round 19).)
+            let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
+            let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
             let mut rows: Vec<(usize, Id)> = cals.clone();
-            if let Some(at) = rows.iter().position(|(place, _)| self.calendars[*place].group != crate::PUBLIC_GROUP) {
+            if let Some(at) = rows.iter().position(|(place, account)| {
+                !(self.calendars[*place].group == crate::PUBLIC_GROUP && *account != 0 && (exchange.contains(account) || !alive.contains(account)))
+            }) {
                 rows.swap(0, at);
             }
             for (place, account) in rows.iter().skip(1) {

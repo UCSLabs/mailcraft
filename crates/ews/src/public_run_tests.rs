@@ -182,6 +182,12 @@ struct PublicServer {
     /// Answer the replica lookup's `GetFolder` with a sign-in refusal, while the account's own
     /// EWS reads go through.
     replica_auth: bool,
+    /// Answer the replica lookup's `GetFolder` with 403, while the account's own reads go
+    /// through.
+    replica_line: bool,
+    /// Turn the replica lookup's transport down on TLS, while the account's own reads go
+    /// through.
+    replica_tls: bool,
     /// The own book's listing after the public turn leaves its last contact out; asked for on
     /// its own, the server says it no longer has it.
     own_gone: bool,
@@ -257,6 +263,8 @@ impl PublicServer {
             keyless: false,
             routing: false,
             replica_auth: false,
+            replica_line: false,
+            replica_tls: false,
             own_gone: false,
             sent: Mutex::new(Vec::new()),
             optional: Mutex::new(Vec::new()),
@@ -371,6 +379,12 @@ impl HttpExchange for PublicServer {
             // (The replica lookup is the one request the routed hierarchy answers; the account's
             // own EWS reads keep going through.)
             return std::future::ready(Ok(HttpResponse::new(401, Vec::new())));
+        }
+        if self.routing && self.replica_line && body.contains("0x6698") {
+            return std::future::ready(Ok(HttpResponse::new(403, Vec::new())));
+        }
+        if self.routing && self.replica_tls && body.contains("0x6698") {
+            return std::future::ready(Err(crate::TransportError::Tls));
         }
         if self.routing
             && let Some(answer) = routing_answer(&body)
@@ -3691,7 +3705,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let ids: Vec<(String, String)> = (0..26).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the room's places are filled");
     assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
     let asked_26th = server
@@ -3704,7 +3718,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, 25, usize::MAX)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the last batch filled the room exactly");
     assert!(whole && !out_of_room && !hole, "a read that ends with its last batch is whole: {whole} {out_of_room} {hole}");
     nothing_written(&server);
@@ -3730,7 +3744,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     let share = crate::directory_run::kept_bytes(&first);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share)).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the first contact fills the book's share");
     assert!(!whole && out_of_room && !hole, "a capacity stop, not a fetch hole: {whole} {out_of_room} {hole}");
     let extra = server
@@ -3745,7 +3759,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     // fit, so the next id isn't asked for.)
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let (kept, whole, out_of_room, _hole) =
-        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
+        crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the byte left over holds no contact");
     assert!(!whole && out_of_room, "a share with less than the smallest contact left is out of room: {whole} {out_of_room}");
     let extra = server
@@ -4204,6 +4218,36 @@ fn a_replica_lookup_that_refuses_the_sign_in_leaves_the_read_to_go_through() {
     nothing_written(&server);
 }
 
+/// The replica lookup only ever supplies routing fields, so a lookup the server answers with
+/// 403 — or whose certificate the transport turns down — must not end the run before the picked
+/// folders are read: their own requests carry their own sign-in and certificate checks and go
+/// through without the fields (#1270 review round 19).
+#[test]
+fn a_replica_lookup_answered_403_or_tls_leaves_the_read_to_go_through() {
+    for refused in ["403", "tls"] {
+        let server = PublicServer { routing: true, replica_line: refused == "403", replica_tls: refused == "tls", ..PublicServer::new() };
+        let mut request = request();
+        request.browse_public = true;
+        request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+        let result = run(&server, &request);
+        assert!(!result.auth_refused, "the lookup's {refused} is not the run's sign-in trouble: {:?}", result.errors);
+        assert!(result.public_listing.is_some(), "the listing is still made");
+        assert!(result.events.iter().any(|d| d.calendar == "pf-holidays"), "the picked calendar is still read");
+        assert!(server.asked().iter().any(|b| b.contains("0x6698")), "the lookup was really tried");
+        assert!(
+            server
+                .sent
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, body, ..)| body.contains("<m:FindItem") || body.contains("<m:GetItem"))
+                .all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()),
+            "after the refused lookup the item requests go without routing fields"
+        );
+        nothing_written(&server);
+    }
+}
+
 #[test]
 fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
     // (The cap keeps a label short for the picker, and two parents that differ only at their far
@@ -4235,6 +4279,35 @@ fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
     assert_eq!(found[2].name, "Alone", "a row with a label of its own is left as it was");
     // (And every label stays a label the result validator takes: one character past the bound
     // and the whole listing — with everything else the run brought — is refused (#1270 review).)
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
+/// The whole path's cap keeps its beginning and its end — and two long parents can differ only
+/// in the middle it drops, so the fallback still gives them one label and the picker shows the
+/// same checkbox text for two calendars. A colliding label gets its distinguishing character
+/// back, inside the bound the validator accepts, and the listing goes through validation and
+/// into the result the engine applies (#1270 review round 19).
+#[test]
+fn colliding_labels_whose_difference_fell_in_the_dropped_middle_get_it_back() {
+    let deep_a = format!("{}A{}", "x".repeat(130), "x".repeat(109));
+    let deep_b = format!("{}B{}", "x".repeat(130), "x".repeat(109));
+    let cut_a = path_label(&[deep_a.clone(), "Operations".to_owned()], "Holidays");
+    let cut_b = path_label(&[deep_b.clone(), "Operations".to_owned()], "Holidays");
+    assert_eq!(cut_a, cut_b, "the short label hides what tells the parents apart: {cut_a} vs {cut_b}");
+    let whole_a = whole_path_label(&[deep_a.clone(), "Operations".to_owned()], "Holidays");
+    let whole_b = whole_path_label(&[deep_b.clone(), "Operations".to_owned()], "Holidays");
+    assert_eq!(whole_a, whole_b, "the whole path drops the middle too — this one needs more: {whole_a}");
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut_a, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut_b, kind: PublicFolderKind::Calendar },
+    ];
+    let paths = vec![(vec![deep_a, "Operations".to_owned()], "Holidays".to_owned()), (vec![deep_b, "Operations".to_owned()], "Holidays".to_owned())];
+    distinct_labels(&mut found, &paths);
+    assert_ne!(found[0].name, found[1].name, "the differing character stands inside both labels");
     for row in &found {
         assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
     }
