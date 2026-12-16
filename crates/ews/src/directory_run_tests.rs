@@ -2374,3 +2374,33 @@ fn a_repeat_inside_the_page_is_not_whole() {
     assert!(!whole, "a contact listed twice inside the pages says the listing moved: {ids:?}");
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2", "c-3", "c-4"], "the contacts the walk brought still stand");
 }
+
+/// A success row whose id can't be read proves nothing about its place: the by-name row beside
+/// it that answers "not found" isn't settled until it has been asked for on its own — asked
+/// alone, the server says it has the appointment, and no cached series may go on the strength
+/// of a pairing the answer can't support (#1270 review).
+#[test]
+fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
+    use super::rules_tests::Script;
+    use crate::standin::response;
+    let client = calendar_client();
+    let nameless = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:Subject>Nameless</t:Subject></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let not_found =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let has_it = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="k-2"/><t:UID>uid-b</t:UID><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
+    let server = Script::new(&[response("GetItem", &format!("{nameless}{not_found}")), response("GetItem", has_it)]);
+    let mut run = directory_run(&client, &server);
+    let mut room = EventsRoom::keeping_back(0);
+    let (mut changed, mut answered) = (Vec::new(), Vec::new());
+    let ids = ["s-a".to_owned(), "s-b".to_owned()];
+    let by_name = ["s-b".to_owned()];
+    let Some(Ok((events, whole, gone))) =
+        crate::standin::block_on(run.read_whole(&ids, &mut room, &by_name, &[], &mut changed, &|_| true, &mut answered))
+    else {
+        panic!("the read didn't answer")
+    };
+    assert!(gone.is_empty(), "the batch's not-found is nobody's word while a row names nothing: {gone:?}");
+    assert!(events.iter().any(|e| e.id == "s-b"), "asked on its own the server has the appointment: {events:?}");
+    assert!(!whole, "the row that named nothing stays unread");
+    assert_eq!(server.asked().len(), 2, "the negative was asked again one at a time");
+}

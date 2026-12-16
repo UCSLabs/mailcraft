@@ -121,6 +121,35 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
 
+/// The whole path of a listing row, uncapped: the last thing a label can be when a shortened
+/// one reads the same for two folders. Two parents that differ only at their far ends — `A` +
+/// two hundred `x` + `/Operations` and `B` + two hundred `x` + `/Operations` — get one cut-off
+/// label between them; the whole path tells them apart, and only a folder the server named
+/// twice under one parent shares even that (#1270 review).
+fn whole_path_label(path: &[String], name: &str) -> String {
+    if path.is_empty() { name.to_owned() } else { format!("{} / {name}", path.join(" / ")) }
+}
+
+/// Listing rows whose labels read the same get the whole path behind their own: a capped label
+/// can hide what tells two deep folders apart, and the picker shows nothing else (#1270
+/// review). Rows the whole path still can't tell apart are folders the server named twice
+/// under one parent — no label could, and they keep the one they have.
+fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) {
+    let mut counts: std::collections::HashMap<String, usize> = Default::default();
+    for row in found.iter() {
+        let count = counts.entry(row.name.clone()).or_default();
+        *count = count.saturating_add(1);
+    }
+    if counts.values().all(|n| *n <= 1) {
+        return;
+    }
+    for (row, (path, name)) in found.iter_mut().zip(paths.iter()) {
+        if counts.get(row.name.as_str()).is_some_and(|n| *n > 1) {
+            row.name = whole_path_label(path, name);
+        }
+    }
+}
+
 impl<E: HttpExchange> Run<'_, E> {
     /// The public folders' part of a directory run: the ones picked are read, then the listing is
     /// made when it was asked for.
@@ -169,6 +198,9 @@ impl<E: HttpExchange> Run<'_, E> {
 
     async fn walk_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
+        // (The whole path and name behind each listed row, kept so a label two rows share can be
+        // rebuilt from enough of the path to tell them apart (#1270 review).)
+        let mut paths: Vec<(Vec<String>, String)> = Vec::new();
         let mut queue: VecDeque<(Option<FolderId>, Vec<String>, usize)> = VecDeque::from([(None, Vec::new(), 0)]);
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
@@ -186,6 +218,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Work is still queued or a page is still open: what comes next waits for a
                     // later listing, and this one says so — an empty answer would otherwise read
                     // as a public-folder tree with nothing in it (#1365 review).)
+                    distinct_labels(&mut found, &paths);
                     return Ok((found, true));
                 }
                 let find = match &parent {
@@ -248,16 +281,18 @@ impl<E: HttpExchange> Run<'_, E> {
                         break;
                     }
                     looked_at = looked_at.saturating_add(1);
-                    let name = path_label(&path, &folder.display_name);
+                    let shown = clean_name(&folder.display_name);
+                    let name = path_label(&path, &shown);
                     let mut below = path.clone();
-                    below.push(clean_name(&folder.display_name));
+                    below.push(shown.clone());
                     if let Some(kind) = kind_of(&folder.class)
                         && !found.iter().any(|have| have.id == folder.id.as_str())
                     {
                         // (An id that could never be kept as a pick takes no place in the
                         // listing from one that can (#1270 review).)
                         if found.len() < MAX_PUBLIC_LISTING && mailcraft_model::sync::ews_pick_ok(folder.id.as_str()) {
-                            found.push(PublicFolder { id: folder.id.as_str().to_owned(), name: name.clone(), kind });
+                            found.push(PublicFolder { id: folder.id.as_str().to_owned(), name, kind });
+                            paths.push((path.clone(), shown));
                         } else {
                             // (A calendar or book the result cap won't take: the tree holds more
                             // than the listing shows, and says so (#1365 review).)
@@ -309,6 +344,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
             }
         }
+        distinct_labels(&mut found, &paths);
         Ok((found, cut))
     }
 

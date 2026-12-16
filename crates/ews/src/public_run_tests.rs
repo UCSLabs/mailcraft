@@ -179,6 +179,12 @@ struct PublicServer {
     /// Say where public folder requests go: the hierarchy through Autodiscover's settings, each
     /// folder's items through its replica list and a second Autodiscover request.
     routing: bool,
+    /// Answer the replica lookup's `GetFolder` with a sign-in refusal, while the account's own
+    /// EWS reads go through.
+    replica_auth: bool,
+    /// The own book's listing after the public turn leaves its last contact out; asked for on
+    /// its own, the server says it no longer has it.
+    own_gone: bool,
     /// Every request's address, body and `X-AnchorMailbox` and `X-PublicFolderMailbox`.
     sent: Mutex<Vec<(String, String, String, String)>>,
     /// Whether each request sent was one the run treats as optional, in the order of `sent`.
@@ -250,6 +256,8 @@ impl PublicServer {
             busy_at_cap: false,
             keyless: false,
             routing: false,
+            replica_auth: false,
+            own_gone: false,
             sent: Mutex::new(Vec::new()),
             optional: Mutex::new(Vec::new()),
             listings: Mutex::new(0),
@@ -359,6 +367,11 @@ impl HttpExchange for PublicServer {
             field("X-AnchorMailbox"),
             field("X-PublicFolderMailbox"),
         ));
+        if self.routing && self.replica_auth && body.contains("0x6698") {
+            // (The replica lookup is the one request the routed hierarchy answers; the account's
+            // own EWS reads keep going through.)
+            return std::future::ready(Ok(HttpResponse::new(401, Vec::new())));
+        }
         if self.routing
             && let Some(answer) = routing_answer(&body)
         {
@@ -868,26 +881,36 @@ impl HttpExchange for PublicServer {
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-sh-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact>"))
                 .collect();
             Some(contacts_whole(&xml))
-        } else if find_item && self.own_big > 0 && !body.contains("Id=\"pf-") {
-            // (The account's own book, listed 512 to a page: the run's own reads, so the
-            // continuation after the public turn has something to come back to (#1270 review).)
+        } else if find_item && self.own_big > 0 && !body.contains("Id=\"pf-") && !body.contains("000100") {
+            // (The account's own contacts book, listed 512 to a page: the run's own reads, so the
+            // continuation after the public turn has something to come back to. The calendar
+            // folder — this stand-in's id carries 000100 — keeps its own answers (#1270 review).)
             let off: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
             let end = off.saturating_add(512).min(self.own_big);
             // (With `reorder`, the listing after the public turn comes back to front.)
-            let turned = self.reorder && self.asked().iter().any(|earlier| earlier.contains("Id=\"pf-m-0\""));
+            let after_turn = self.asked().iter().any(|earlier| earlier.contains("Id=\"pf-m-0\""));
+            let turned = self.reorder && after_turn;
+            // (With `own_gone`, the listing after the public turn leaves the last contact out —
+            // the server deleted it — and counts one fewer (#1270 review).)
+            let gone = self.own_gone && after_turn;
             let page: String = (off..end)
                 .map(|i| if turned { self.own_big - 1 - i } else { i })
+                .filter(|i| !(gone && *i + 1 == self.own_big))
                 .map(|i| format!("<t:Contact><t:ItemId Id=\"c-w-{i}\" ChangeKey=\"AQ==\"/></t:Contact>"))
                 .collect();
-            Some(items_raw(&page, self.own_big as u32, end >= self.own_big))
+            Some(items_raw(&page, self.own_big.saturating_sub(usize::from(gone)) as u32, end >= self.own_big))
         } else if body.contains("<m:GetItem") && self.own_big > 0 && body.contains("Id=\"c-w-") {
             let ids: Vec<String> =
                 body.split("Id=\"c-w-").skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()).collect();
+            // (After the public turn the deleted one is no longer there: asked for — alone, as
+            // the continuation's confirmation asks — the server says as much.)
+            let gone = self.own_gone && self.asked().iter().any(|earlier| earlier.contains("Id=\"pf-m-0\""));
             let xml: Vec<String> = ids
                 .iter()
+                .filter(|n| !(gone && n.parse::<usize>().ok() == Some(self.own_big - 1)))
                 .map(|n| format!("<t:Contact><t:ItemId Id=\"c-w-{n}\" ChangeKey=\"AQ==\"/><t:DisplayName>Own {n}</t:DisplayName></t:Contact>"))
                 .collect();
-            Some(contacts_whole(&xml))
+            if xml.is_empty() { Some(refused("GetItem", "ErrorItemNotFound")) } else { Some(contacts_whole(&xml)) }
         } else if find_item && self.onepager && body.contains("Id=\"pf-one") {
             // (One entry to a page, three in all: every nonfinal page holds a single entry,
             // and each must move the walk on (#1270 review).)
@@ -2819,11 +2842,12 @@ fn an_empty_pick_leaves_the_account_the_whole_run_room_for_its_own_books() {
     let free = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-m-0")).expect("the empty pick is told");
     assert!(free.complete, "the empty book came whole, using none of its share");
     assert_eq!(own.contacts.len(), 6000, "{}", own.contacts.len());
-    // (The room the empty pick left did come back: every contact is here. But the continuation
-    // walked the book over several pages, and such a walk agrees with itself at the seams alone
-    // — a contact that shifted across a page boundary would be in neither listing, and nothing
-    // here can confirm its absence. The contacts stand; none may be taken for gone (#1270 review).)
-    assert!(!own.complete, "a continuation over several pages authorizes no removal: {own:?}");
+    // (The room the empty pick left did come back: every contact is here. The continuation
+    // walked the book over several pages, which agree with themselves at the seams alone — but
+    // every contact of the first listing stands in the second too, so there is nothing left to
+    // confirm and the confirmation pass finds the book told apart on its own. Removals the
+    // merge reads off this download can be checked against the server one by one (#1270 review).)
+    assert!(own.complete, "a stable continuation confirms its empty set of dropped contacts: {own:?}");
     nothing_written(&server);
 }
 
@@ -3357,12 +3381,11 @@ fn an_own_book_listed_in_another_order_the_second_time_still_brings_every_contac
     let ids: std::collections::HashSet<String> = own.contacts.iter().map(|c| c.id.clone()).collect();
     assert_eq!((own.contacts.len(), ids.len()), (6000, 6000));
     assert!((0..6000).all(|i| ids.contains(&format!("c-w-{i}"))));
-    // (The listing only changed its order and every contact came once. But containment of the
-    // first listing proves nothing about a contact it never held: one that left the book before
-    // the first pass and returned between two pages of the second can shift across a boundary
-    // unseen by both, and a cached copy of it would be taken for gone. Over several pages the
-    // seams alone are no proof of absence (#1270 review).)
-    assert!(!own.complete, "the seam held at every boundary of the first listing, still not everywhere: {own:?}");
+    // (Every contact came once — but a listing that names them all in a different order has
+    // moved between the two requests, and a contact one of its shifts stepped over is none of
+    // the confirmation's candidates: it names no id the first listing held. The contacts stand,
+    // and nothing may be taken for gone on this listing's strength (#1270 review).)
+    assert!(!own.complete, "a listing that lost the order lost the proof: {own:?}");
     nothing_written(&server);
 }
 
@@ -4060,4 +4083,117 @@ fn a_server_that_says_nothing_of_routing_is_asked_without_the_fields() {
     let result = run(&server, &request);
     assert!(result.public_listing.is_some() && result.events.iter().any(|d| d.calendar == "pf-holidays"));
     assert!(server.sent.lock().unwrap().iter().all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()));
+}
+
+#[test]
+fn a_contact_the_second_listing_no_longer_names_is_asked_for_before_it_goes() {
+    // (6000 own contacts and one empty picked book: the own book is finished in a continuation
+    // over several pages, and after the public turn the server drops its last contact from the
+    // listing. The continuation asks for the dropped one on its own; the server says it has none
+    // of it, so the download may claim to be whole and the merge may remove the copy it holds —
+    // and had the server still had it, it would have come back in the answer instead (#1270
+    // review).)
+    let server = PublicServer { shares: true, own_big: 6000, own_gone: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    assert_eq!(own.contacts.len(), 5999, "{}", own.contacts.len());
+    assert!(!own.contacts.iter().any(|c| c.id == "c-w-5999"), "the deleted contact is not in the download");
+    assert!(own.complete, "the read on its own said the server has it no longer: {own:?}");
+    assert!(
+        server.asked().iter().any(|b| b.contains("<m:GetItem") && b.contains("Id=\"c-w-5999\"")),
+        "the dropped contact was asked for by its id before it was taken for gone"
+    );
+    nothing_written(&server);
+}
+
+#[test]
+fn a_replica_lookup_that_refuses_the_sign_in_leaves_the_read_to_go_through() {
+    // (The replica lookup is a convenience for the routing fields: a server that won't take the
+    // sign-in for it loses the fields, not the read. The run goes on asking the public folders
+    // without them rather than ending in a sign-in trouble the account itself never had (#1270
+    // review).)
+    let server = PublicServer { routing: true, replica_auth: true, ..PublicServer::new() };
+    let mut request = request();
+    request.browse_public = true;
+    request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
+    let result = run(&server, &request);
+    assert!(!result.auth_refused, "the lookup's refusal is not the run's sign-in trouble: {:?}", result.errors);
+    assert!(result.public_listing.is_some(), "the listing is still made");
+    assert!(result.events.iter().any(|d| d.calendar == "pf-holidays"), "the picked calendar is still read");
+    assert!(server.asked().iter().any(|b| b.contains("0x6698")), "the lookup was really tried");
+    // (The lookup itself travels with the hierarchy's fields — that request is the one that
+    // failed. Everything the read sends afterwards carries none.)
+    assert!(
+        server
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, body, ..)| body.contains("<m:FindItem") || body.contains("<m:GetItem"))
+            .all(|(_, _, anchor, mailbox)| anchor.is_empty() && mailbox.is_empty()),
+        "after the refusal the item requests go without routing fields"
+    );
+    nothing_written(&server);
+}
+
+#[test]
+fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
+    // (The cap keeps a label short for the picker, and two parents that differ only at their far
+    // ends lose exactly that difference under it: the picker would show one label for two
+    // folders and the owner couldn't tell which one they picked. A colliding label is rebuilt
+    // from the whole path, uncapped; a row nobody shares its label with stands untouched (#1270
+    // review).)
+    let deep_a = format!("A{}", "x".repeat(228));
+    let deep_b = format!("B{}", "x".repeat(228));
+    let label_a = path_label(&[deep_a.clone(), "Operations".to_owned()], "Holidays");
+    let label_b = path_label(&[deep_b.clone(), "Operations".to_owned()], "Holidays");
+    assert_eq!(label_a, label_b, "the cap hides what tells the parents apart: {label_a} vs {label_b}");
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: label_a, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: label_b, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-c".to_owned(), name: path_label(&[], "Alone"), kind: PublicFolderKind::Contacts },
+    ];
+    let paths = vec![
+        (vec![deep_a, "Operations".to_owned()], "Holidays".to_owned()),
+        (vec![deep_b, "Operations".to_owned()], "Holidays".to_owned()),
+        (Vec::new(), "Alone".to_owned()),
+    ];
+    distinct_labels(&mut found, &paths);
+    assert_ne!(found[0].name, found[1].name, "the whole paths tell the two folders apart");
+    assert_eq!(found[0].name, whole_path_label(&paths[0].0, "Holidays"));
+    assert_eq!(found[1].name, whole_path_label(&paths[1].0, "Holidays"));
+    assert!(found[0].name.starts_with('A') && found[1].name.starts_with('B'), "each keeps the letter that starts its own path");
+    assert_eq!(found[2].name, "Alone", "a row with a label of its own is left as it was");
+}
+
+#[test]
+fn a_pick_that_cannot_be_mirrored_holds_nothing_back_from_the_own_books() {
+    // (The engine says how many picked books may take a place in the result: when none of them
+    // can be stored, the run reserves nothing for the picks and the account's own books take the
+    // room — a reservation that can never be used would lock one of them out of every refresh
+    // (#1270 review).)
+    let server = PublicServer { shares: true, own_big: 6000, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Empty pick", PublicFolderKind::Contacts)];
+    request.public_book_room = Some(0);
+    let result = run(&server, &request);
+    let own = result
+        .contacts
+        .iter()
+        .find(|d| d.folder.as_ref().is_some_and(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Own))
+        .expect("the own book is told");
+    assert_eq!(own.contacts.len(), 6000, "{}", own.contacts.len());
+    assert!(own.complete, "the own book took the run's room in its first pass: {own:?}");
+    // (Nothing was held back, so there is nothing to come back for either: the book is walked
+    // once and no continuation follows the public turn. The calendars' listings ask under the
+    // folder id carrying 000100; these counts are the contacts book's.)
+    let listed = server.asked().iter().filter(|b| b.contains("<m:FindItem") && !b.contains("Id=\"pf-") && !b.contains("000100")).count();
+    assert_eq!(listed, 12, "the own book is listed in one pass: {listed} listings");
+    nothing_written(&server);
 }

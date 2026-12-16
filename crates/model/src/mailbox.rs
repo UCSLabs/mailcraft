@@ -4845,15 +4845,22 @@ impl Mailbox {
         account_renamed: &HashMap<Id, Id>,
         left_at_old: &HashSet<(Id, Id, String)>,
         kept_apart: (&HashSet<Id>, &HashSet<Id>),
+        left_at_old_items: (&HashSet<Id>, &HashSet<Id>),
     ) -> Vec<String> {
         use crate::contact_sync::FolderOwner;
         let (kept_events, kept_contacts) = kept_apart;
+        let (at_old_events, at_old_contacts) = left_at_old_items;
+        let owner_now = |account: Id| account_renamed.get(&account).copied().unwrap_or(account);
+        // (The owner a cached item names: an item the renumber moved names its account as the
+        // repair renumbered it; one it left alone still names the file's number, which belongs
+        // to a different account after a swap — read at the wrong stage it looks like the
+        // mirror's own (#1270 review).)
+        let meant = |account: Id, at_old: bool| if at_old { owner_now(account) } else { account };
         let mut fixed = Vec::new();
         // (The repair runs after the account renumbering: a mirror's cached events name the
         // account by its new number, while the mirror's own queued changes were deliberately
         // left at the abandoned one — they name the server, and the number they carry only says
         // whose mirror they were. The comparison follows the rename (#1365 review).)
-        let owner_now = |account: Id| account_renamed.get(&account).copied().unwrap_or(account);
         // (A pick protects the kind of mirror it is: a pick of an address book says nothing for
         // a calendar the file saved under the same server id, and a calendar's pick nothing for
         // a book — the folder one server id stands for is of one kind (#1365 review).)
@@ -4896,7 +4903,8 @@ impl Mailbox {
                         && c.folder != 0
                         && gone_ids.contains(&c.folder)
                         && !kept_ids.contains(&c.folder)
-                        && (c.origin.account == 0 || gone_accts.get(&c.folder).is_some_and(|s| s.contains(&c.origin.account)))
+                        && (c.origin.account == 0
+                            || gone_accts.get(&c.folder).is_some_and(|s| s.contains(&meant(c.origin.account, at_old_contacts.contains(&c.id)))))
                 })
                 .map(|(id, _)| *id)
                 .collect();
@@ -4997,7 +5005,12 @@ impl Mailbox {
                     let owner = if b.origin.account == 0 { change.account } else { b.origin.account };
                     (b.origin.account == 0 || b.origin.account == change.account)
                         && removed.contains(&b.calendar)
-                        && !surviving.contains(&b.calendar)
+                        // (A row under the removed number survives for this change only if it
+                        // could own the record: another account's row can't, and the change
+                        // would then ride on to a later upload the rights check no longer
+                        // stops, and a read of that other calendar could never confirm the
+                        // check (#1270 review).)
+                        && !survives_for(b.calendar, current(owner))
                         && stands_for(b.calendar, owner)
                 });
                 !(shown || saved)
@@ -5013,7 +5026,7 @@ impl Mailbox {
                     let owner = if b.origin.account == 0 { check.account } else { b.origin.account };
                     (b.origin.account == 0 || b.origin.account == check.account)
                         && removed.contains(&b.calendar)
-                        && !surviving.contains(&b.calendar)
+                        && !survives_for(b.calendar, owner)
                         && lives_in_removed(b.calendar, owner)
                 })
             });
@@ -5022,14 +5035,18 @@ impl Mailbox {
                 .events
                 .values()
                 .filter(|e| {
-                    !kept_events.contains(&e.id)
-                        && removed.contains(&e.calendar)
-                        && if e.origin.account == 0 {
+                    !kept_events.contains(&e.id) && removed.contains(&e.calendar) && {
+                        // (Both sides of the owner question at one stage: an event the
+                        // renumber left at the file's number means its account through the
+                        // rename, or a swapped number reads a former holder's event as the
+                        // mirror's own (#1270 review).)
+                        let owner = meant(e.origin.account, at_old_events.contains(&e.id));
+                        if e.origin.account == 0 {
                             !surviving.contains(&e.calendar)
                         } else {
-                            removed_accts.get(&e.calendar).is_some_and(|s| s.contains(&e.origin.account))
-                                && !survives_for(e.calendar, e.origin.account)
+                            removed_accts.get(&e.calendar).is_some_and(|s| s.contains(&owner)) && !survives_for(e.calendar, owner)
                         }
+                    }
                 })
                 .map(|e| e.id)
                 .collect();
@@ -5067,8 +5084,14 @@ impl Mailbox {
     /// from before folders were kept has its accounts' contacts in each account's main folder;
     /// folders of accounts that are gone, or beyond the cap, go (their contacts are kept on
     /// this computer); changes beyond the cap go, said.
-    fn repair_contact_folders(&mut self) -> Vec<String> {
+    fn repair_contact_folders(&mut self, renumber: (&HashMap<Id, Id>, &HashSet<Id>, &HashSet<Id>)) -> Vec<String> {
         use crate::contact_sync::{MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS};
+        let (account_renamed, kept_apart_contacts, at_old_contacts) = renumber;
+        // (The owner a contact names, at the stage the book rows name theirs: a contact the
+        // account renumber left at the file's number means its account through the rename, and
+        // one it kept apart names a number that only looks like the dropped book's after a swap
+        // (#1270 review).)
+        let meant = |account: Id, at_old: bool| if at_old { account_renamed.get(&account).copied().unwrap_or(account) } else { account };
         let mut fixed = Vec::new();
         let accounts: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
         let mut per: HashMap<Id, usize> = HashMap::new();
@@ -5129,7 +5152,9 @@ impl Mailbox {
                     dropped_mirrors.contains(&c.folder)
                         && !shared_ids.contains(&c.folder)
                         && !folders.contains(&c.folder)
-                        && (c.origin.account == 0 || mirror_accts.get(&c.folder).is_some_and(|s| s.contains(&c.origin.account)))
+                        && !kept_apart_contacts.contains(&c.id)
+                        && (c.origin.account == 0
+                            || mirror_accts.get(&c.folder).is_some_and(|s| s.contains(&meant(c.origin.account, at_old_contacts.contains(&c.id)))))
                 })
                 .map(|(id, _)| *id)
                 .collect();
@@ -7111,6 +7136,12 @@ impl Mailbox {
         // (#1270 review).)
         let mut kept_apart_events: HashSet<Id> = HashSet::new();
         let mut kept_apart_contacts: HashSet<Id> = HashSet::new();
+        // (The cached items the account renumber left at the number the file saved — they still
+        // mean their owner by the file's numbering, while a mirror's row names its account by
+        // the repaired one. A purge that reads both sides at one stage takes an item of the
+        // number's former holder for the mirror's own (#1270 review).)
+        let mut left_at_old_events: HashSet<Id> = HashSet::new();
+        let mut left_at_old_contacts: HashSet<Id> = HashSet::new();
         // (The queued changes the account renumber left at the abandoned number — a mirror's own:
         // they name the server, and the number they carry says whose mirror they were. Told by
         // the event, the account and the server's name for the event.)
@@ -7192,8 +7223,11 @@ impl Mailbox {
                 for e in self.events.values_mut() {
                     if let Some(new) = moved_cals.get(&(e.calendar, e.origin.account)) {
                         Arc::make_mut(e).origin.account = *new;
-                    } else if held_now.contains(&(e.calendar, e.origin.account)) {
-                        kept_apart_events.insert(e.id);
+                    } else {
+                        left_at_old_events.insert(e.id);
+                        if held_now.contains(&(e.calendar, e.origin.account)) {
+                            kept_apart_events.insert(e.id);
+                        }
                     }
                 }
             }
@@ -7336,8 +7370,11 @@ impl Mailbox {
                 for c in self.contacts.values_mut() {
                     if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
                         Arc::make_mut(c).origin.account = *new;
-                    } else if held_now.contains(&(c.folder, c.origin.account)) {
-                        kept_apart_contacts.insert(c.id);
+                    } else {
+                        left_at_old_contacts.insert(c.id);
+                        if held_now.contains(&(c.folder, c.origin.account)) {
+                            kept_apart_contacts.insert(c.id);
+                        }
                     }
                 }
                 // (A queued edit names its account too: the load keeps one only while its
@@ -7386,10 +7423,27 @@ impl Mailbox {
                 places.entry(c.id).or_default().push((i, c.origin.account));
             }
         }
+        // (The owner an event names for the split, at the stage the calendars name theirs: one
+        // the account renumber left alone still means its account through the rename, and one
+        // it moved names the repaired number. An event whose number the renumber could not
+        // resolve names no account the split can trust — kept apart, it is neither evidence nor
+        // a row to move: filing it onto a mirror's new number would hand it to the pick's
+        // closing, and the split only stands on events it can place (#1270 review).)
+        let split_meant = |e: &crate::calendar::Event| {
+            if kept_apart_events.contains(&e.id) {
+                None
+            } else if left_at_old_events.contains(&e.id) {
+                Some(account_renamed.get(&e.origin.account).copied().unwrap_or(e.origin.account))
+            } else {
+                Some(e.origin.account)
+            }
+        };
         let mut owners: HashMap<Id, Vec<Id>> = HashMap::new();
         for e in self.events.values() {
-            if cal_count.get(&e.calendar).is_some_and(|n| *n > 1) {
-                owners.entry(e.calendar).or_default().push(e.origin.account);
+            if cal_count.get(&e.calendar).is_some_and(|n| *n > 1)
+                && let Some(owner) = split_meant(e)
+            {
+                owners.entry(e.calendar).or_default().push(owner);
             }
         }
         let mut split: HashMap<(Id, Id), Id> = HashMap::new();
@@ -7419,7 +7473,9 @@ impl Mailbox {
         }
         if !split.is_empty() {
             for e in self.events.values_mut() {
-                if let Some(new) = split.get(&(e.calendar, e.origin.account)) {
+                if let Some(owner) = split_meant(e)
+                    && let Some(new) = split.get(&(e.calendar, owner))
+                {
                     Arc::make_mut(e).calendar = *new;
                 }
             }
@@ -7735,7 +7791,12 @@ impl Mailbox {
         // (After the picks are clamped with their accounts above, and before the orphaning below:
         // a stale public calendar's events leave with it, they are not first moved to a calendar
         // of the mailbox's own and left there (#1270 review).)
-        fixed.extend(self.repair_public_caches(&account_renamed, &left_at_old, (&kept_apart_events, &kept_apart_contacts)));
+        fixed.extend(self.repair_public_caches(
+            &account_renamed,
+            &left_at_old,
+            (&kept_apart_events, &kept_apart_contacts),
+            (&left_at_old_events, &left_at_old_contacts),
+        ));
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one
@@ -7764,7 +7825,7 @@ impl Mailbox {
         self.next_id = self.next_id.max(1);
         // Again once the accounts' ids are put right: one of them may have been taken twice.
         self.repair_default_account(&mut fixed);
-        fixed.extend(self.repair_contact_folders());
+        fixed.extend(self.repair_contact_folders((&account_renamed, &kept_apart_contacts, &left_at_old_contacts)));
         fixed
     }
 

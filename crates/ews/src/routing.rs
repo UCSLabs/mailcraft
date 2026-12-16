@@ -182,6 +182,16 @@ impl<E: HttpExchange> Run<'_, E> {
         self.route = None;
         let replicas = match replicas {
             Ok(replicas) => replicas,
+            // (The replica lookup only ever supplies routing metadata: a lookup sent to the
+            // hierarchy anchor that won't take this sign-in says nothing about the run's own
+            // EWS reads, which may be going through fine. The route is discarded and the picked
+            // folders are read without the routing fields — the selected folders still get
+            // their content request. A cancellation stops here, and an authentication failure
+            // of the read itself remains a stop (#1270 review).)
+            Err(Asked::Stop(Stop::Auth)) => {
+                log::info!("ews public folders: the replica lookup didn't take this sign-in; asking without routing fields");
+                return Ok(());
+            }
             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
             Err(_) => return Ok(()),
         };

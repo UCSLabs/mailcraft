@@ -165,6 +165,13 @@ pub struct EwsDirectoryRequest {
     /// List the calendars and address books of the public folders, for the owner to pick from.
     #[serde(skip_serializing_if = "is_false")]
     pub browse_public: bool,
+    /// How many of the picked public address books a run may still take a result place for:
+    /// the ones whose mirror the account already keeps, plus the places left among
+    /// [`crate::contact_sync::MAX_CONTACT_FOLDERS`]. A pick beyond that can't be stored here,
+    /// and a run that holds room back for it locks an existing own book out of every refresh.
+    /// None: the caller doesn't say — every pick keeps its share (#1270 review).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_book_room: Option<usize>,
     /// The stretch the picked public calendars are read for (Unix seconds, UTC): wider than
     /// `from..to`, around today (#1263). Both zero: `from..to`.
     #[serde(skip_serializing_if = "is_zero")]

@@ -207,6 +207,25 @@ pub fn ews_directory_request(
     series.sort_by_key(|ask| !is_pick(&ask.calendar));
     series.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
+    // (How many picked address books a run may still take a result place for: one whose mirror
+    // the account already keeps stands, a new one needs a place among the folders the mailbox
+    // can hold. Holding room back for a pick that can never be stored would lock one of the
+    // account's own books out of every refresh (#1270 review).)
+    let stored_books = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    let book_room = mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS.saturating_sub(stored_books);
+    let is_picked_book = |kind: &mailcraft_model::PublicFolderKind| *kind == mailcraft_model::PublicFolderKind::Contacts;
+    let picked_books = public.iter().filter(|picked| is_picked_book(&picked.kind)).count();
+    let mirrored_books = public
+        .iter()
+        .filter(|picked| {
+            is_picked_book(&picked.kind)
+                && s.mailbox
+                    .contact_folders
+                    .iter()
+                    .any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.remote == picked.id)
+        })
+        .count();
+    let public_book_room = mirrored_books + book_room.min(picked_books.saturating_sub(mirrored_books));
     Ok(EwsDirectoryRequest {
         account,
         email: a.email.clone(),
@@ -222,6 +241,7 @@ pub fn ews_directory_request(
         to,
         public,
         browse_public,
+        public_book_room: Some(public_book_room),
         public_from,
         public_to,
         changes,

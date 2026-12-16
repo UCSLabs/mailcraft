@@ -891,3 +891,36 @@ fn a_dropped_public_descriptor_does_not_condemn_an_ordinary_calendar() {
         "the ordinary calendar stands: the dropped descriptor said nothing about it"
     );
 }
+
+/// The room held back for picked books is only what the mailbox can actually store: a mirror the
+/// account already keeps stands on its own, and a new pick holds a place back only while the
+/// account's folder room has one. Holding room back for a book that can never be stored would lock
+/// one of the account's own books out of every refresh (#1270 review).
+#[test]
+fn a_picked_book_only_holds_back_room_the_mailbox_can_actually_store() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    let book_pick = |n: usize| mailcraft_model::PublicFolder {
+        id: format!("pf-book-{n}"),
+        name: format!("Book {n}"),
+        kind: mailcraft_model::PublicFolderKind::Contacts,
+    };
+    // (An account whose stored books already fill the cap, one of them a mirror of the first pick:
+    // the mirrored pick may still take a place — it stands already — while the new one can never
+    // be stored.)
+    s.mailbox.contact_folders.extend((0..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 100 + n as mailcraft_model::Id,
+        account,
+        remote: format!("ab-{n}"),
+        ..Default::default()
+    }));
+    s.mailbox.contact_folders.push(ContactFolder { id: 999, account, remote: "pf-book-0".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(0), book_pick(1)];
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    assert_eq!(request.public_book_room, Some(1), "the mirrored pick holds its place; the new one holds nothing back");
+    // (Room to spare: every pick may take a place.)
+    let (mut open, account) = session();
+    open.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(0), book_pick(1)];
+    let request = ews_directory_request(&open, account, None, None, Part::Whole, false).unwrap();
+    assert_eq!(request.public_book_room, Some(2), "both picks may take a place of the room the mailbox has");
+}

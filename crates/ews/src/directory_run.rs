@@ -59,6 +59,11 @@ const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
 /// (Id/key pairs of first-pass listings the run may hold for its continuation pass; a listing
 /// past what's left keeps its book incomplete rather than costing the run its memory.)
 const MAX_LISTING_RETAIN: usize = 10_000;
+/// Most contacts a continuation confirms one by one after a multi-page listing: contacts the
+/// first pass saw and the continuation's listing leaves out. A stable book names none; a
+/// server that deleted more than this between the two reads waits for the next run (#1270
+/// review).
+const MAX_GONE_CONFIRMED: usize = 1_000;
 
 /// What a run still has room for, spent as contacts come in.
 #[derive(Clone, Copy)]
@@ -498,11 +503,16 @@ impl<E: HttpExchange> Run<'_, E> {
         } else {
             0
         };
-        let mut room = ContactsRoom::new(public_books);
+        // (The reservation only stands for picks that can still take a result place: the mailbox
+        // refuses a new mirror at the storage cap, and a place held back for a pick that can
+        // never be stored locks one of the account's own books out of every refresh (#1270
+        // review).)
+        let placeable = if request.contacts { public_books.min(request.public_book_room.unwrap_or(public_books)) } else { 0 };
+        let mut room = ContactsRoom::new(placeable);
         let mut main_remote: Option<String> = None;
         let mut first_listed: std::collections::HashMap<String, Option<Vec<(String, String)>>> = std::collections::HashMap::new();
         if request.contacts {
-            match self.read_contacts(request, mailbox, out, &mut room, public_books > 0, public_books).await {
+            match self.read_contacts(request, mailbox, out, &mut room, placeable > 0, placeable).await {
                 Ok((main, listed)) => {
                     main_remote = main;
                     first_listed = listed;
@@ -541,7 +551,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // unread. Only a run that kept a reservation back has anything to give back — with no
         // picks the own books held the whole room from the start, and re-listing their short
         // books would only ask the server again for what the room couldn't keep (#1270 review).)
-        if request.contacts && public_books > 0 && !room.spent() {
+        if request.contacts && placeable > 0 && !room.spent() {
             let short: Vec<String> = out
                 .contacts
                 .iter()
@@ -1248,14 +1258,59 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(_) => continue,
             };
             download.contacts.extend(contacts);
-            let whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
+            let mut whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
                 // (The own books have no round to wait for: whether the room or the server cut
                 // the re-read changes nothing here.)
                 Ok((again, _cut)) => whole && again,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => false,
             };
-            download.complete = whole_books && list_whole && whole && first_still_listed;
+            // (A listing of several pages agrees with itself at the seams alone: what it doesn't
+            // name gets confirmed on its own instead. Every contact the first pass saw and this
+            // listing leaves out is asked for by its id, the bounded number of them the run
+            // allows: the server having none of one confirms the merge's removal, one it still
+            // has is read and joined rather than taken for gone. A book whose first listing the
+            // run couldn't retain has no candidates to confirm, and stays as it was; more
+            // candidates than the cap, or one whose answer can't be read, keeps the download
+            // not whole (#1270 review).)
+            if !first_still_listed && list_whole && whole && pages > 1 {
+                let told_apart = match first_listed.get(&book_id) {
+                    Some(Some(before)) => {
+                        // (What survived between the two listings keeps its place: the first
+                        // listing's ids, where this one names them too, it must name in the same
+                        // order. A listing that reads otherwise has moved between the requests,
+                        // and a contact one of its shifts stepped over is none of the candidates
+                        // below — the seams alone say nothing of what the book holds (#1270
+                        // review).)
+                        let mut in_order = ids.iter().map(|(id, _)| id);
+                        let stayed = before.iter().filter(|(id, _)| listed_ids.contains(id)).all(|(id, _)| in_order.any(|seen| seen == id));
+                        let candidates: Vec<(String, String)> = before
+                            .iter()
+                            .filter(|(id, _)| !listed_ids.contains(id) && !download.contacts.iter().any(|c| c.id == *id))
+                            .cloned()
+                            .collect();
+                        if !stayed {
+                            false
+                        } else if candidates.is_empty() {
+                            true
+                        } else if candidates.len() <= MAX_GONE_CONFIRMED {
+                            match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
+                                Ok((found, found_whole, _capped, _hole)) => {
+                                    download.contacts.extend(found);
+                                    found_whole
+                                }
+                                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                                Err(_) => false,
+                            }
+                        } else {
+                            false
+                        }
+                    }
+                    Some(None) | None => false,
+                };
+                whole &= told_apart;
+            }
+            download.complete = whole_books && list_whole && whole && (first_still_listed || pages > 1);
         }
         Ok(())
     }
