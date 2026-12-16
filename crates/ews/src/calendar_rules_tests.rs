@@ -584,6 +584,25 @@ fn a_success_row_holding_several_items_settles_no_calendar_item_as_gone() {
     assert!(matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a properly paired answer settles it");
 }
 
+/// A success row with no item, or with an empty `Items`, can't say which id it stands for: a "not
+/// found" beside it settles nothing (#1270 review).
+#[test]
+fn a_success_row_without_an_item_settles_no_calendar_item_as_gone() {
+    let not_found =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let get = crate::directory::GetCalendarItems::new(&["s-a".to_owned(), "s-b".to_owned()]);
+    for hollow in [
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode></m:GetItemResponseMessage>"#,
+        // (An item without a readable id names nobody.)
+        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:Subject>Nameless</t:Subject></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#,
+    ] {
+        let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{hollow}")).as_bytes()).unwrap();
+        assert!(get.misaligned(&reply), "a row with no item is not aligned: {hollow}");
+        assert!(!matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "so the first row is nobody's word");
+    }
+}
+
 fn calendar_folder() -> crate::folder::FolderInfo {
     crate::folder::FolderInfo {
         id: crate::folder::FolderId::new("f-1").unwrap(),

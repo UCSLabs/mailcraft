@@ -1675,6 +1675,59 @@ fn the_undo_preview_keeps_the_events_that_came_before_the_clock_was_set() {
     assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
 }
 
+/// A folder the sync made an ordinary calendar of after an unrelated step: the undo keeps the new
+/// calendar and what it downloaded, and its preview says so — the event is no appointment the undo
+/// takes away (#1270 review).
+#[test]
+fn the_undo_preview_keeps_the_events_of_a_calendar_a_sync_made_of_a_picked_folder() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(listing()), false)).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
+    s.mailbox.zone = s.zone().id().to_owned();
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    // (The server calls the folder an ordinary calendar from now on, and the run reads it so.)
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "pf-holidays".into(), name: "Holidays".into(), rights: Rights::Edit, ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!pick_shown(&s, account, "pf-holidays"), "the sync retired the pick");
+    crate::cmd::remote::merge_events(
+        &mut s.mailbox,
+        &EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            calendar: "pf-holidays".into(),
+            from: 1,
+            to: 2_000_000_000,
+            complete: true,
+            events: vec![RemoteEvent {
+                id: "ev-new".into(),
+                title: "Summer break".into(),
+                start: 1_782_892_800,
+                end: 1_782_896_400,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        &|_| 0,
+    )
+    .unwrap();
+    let event = s.mailbox.events.values().find(|e| e.origin.id == "ev-new").expect("the appointment came down").id;
+    assert!(!s.undo_removes(false, event), "the preview keeps what the undo keeps");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
+}
+
 #[test]
 fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
     let (mut s, account) = session();
@@ -4021,6 +4074,10 @@ fn a_folder_listed_both_ways_is_the_ordinary_calendar_in_either_order() {
         let row = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-new").expect("the folder's id made a calendar");
         assert_ne!(row.group, mailcraft_model::PUBLIC_GROUP, "an ordinary calendar, whatever the order (ordinary first: {ordinary_first})");
         assert_eq!(applied["complete"], json!(false), "the list says a descriptor was refused (ordinary first: {ordinary_first})");
+        assert!(
+            s.mailbox.account(account).unwrap().opened_public.iter().all(|o| o.id != "pf-new"),
+            "the pick of a folder the server calls an ordinary calendar is retired, mirror or none (ordinary first: {ordinary_first})"
+        );
     }
 }
 
@@ -4232,4 +4289,139 @@ fn the_undo_trim_takes_the_mirror_s_attributable_appointments_and_not_the_sharer
     assert!(merged.event(work).is_some(), "the sharer's own stays");
     assert!(merged.event(ambiguous).is_some(), "and one whose owner can't be told");
     assert!(merged.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-q"), "the pick stays");
+}
+
+/// Undoing a sign-in change: the ordinary calendar under the picked folder's id came from the new
+/// sign-in's sync — it is no conversion of the old sign-in's pick. The undo keeps the pick, its
+/// mirror and its cached appointment, and leaves the new sign-in's calendar out (#1270 review).
+#[test]
+fn undoing_a_sign_in_change_keeps_the_old_sign_ins_pick_and_its_mirror() {
+    use mailcraft_model::{AccountKind, Event, Mailbox};
+    let url = || mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() };
+    let mut base = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ews: Some(url()), ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    base.accounts.push(a);
+    base.calendars.push(Calendar {
+        id: 5,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored =
+        base.add_event(Event { calendar: 5, origin: Origin { account: 1, id: "ev-1".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    // (The account was re-signed at the same server under another name, and the new sign-in's
+    // first sync found the folder as an ordinary calendar and took the pick away there.)
+    let mut turned = base.clone();
+    {
+        let acc = turned.account_mut(1).unwrap();
+        acc.email = "bob@example.org".into();
+        acc.ews = Some(mailcraft_model::EwsServer {
+            url: "https://exchange.example.org/EWS/Exchange.asmx".into(),
+            username: "bob@example.org".into(),
+            ..Default::default()
+        });
+        acc.opened_public.clear();
+    }
+    turned.calendars.clear();
+    turned.calendars.push(Calendar {
+        id: 77,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    turned.add_event(Event { calendar: 77, origin: Origin { account: 1, id: "ev-2".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    let mut out = base.clone();
+    crate::cmd::public_folders::run_public_stay(&mut out, &turned, &crate::undo::Touched::default());
+    assert!(out.account(1).unwrap().opened_public.iter().any(|o| o.id == "pf-x"), "the old sign-in's pick is no conversion of the new one's sync");
+    assert!(out.calendar(5).is_some(), "and its mirror stands");
+    assert!(out.event(mirrored).is_some(), "with its cached appointment");
+    assert!(out.calendar(77).is_none(), "the new sign-in's ordinary calendar isn't carried into the old sign-in's mailbox");
+}
+
+/// The undo merge replaces the subscriptions with `now`'s: a subscribed calendar the sync removed
+/// since the snapshot frees its place, and the ordinary calendar a conversion made takes it — the
+/// table counts as the merge will leave it, not as the snapshot holds it (#1270 review).
+#[test]
+fn an_undo_gives_a_conversion_the_place_a_removed_subscription_frees() {
+    use mailcraft_model::{AccountKind, Mailbox};
+    let mut out = Mailbox::default();
+    let mut a = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    out.accounts.push(a);
+    for id in 1..=199u64 {
+        out.calendars.push(Calendar {
+            id,
+            name: format!("Own {id}"),
+            origin: Origin { account: 1, id: format!("own-{id}"), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    out.calendars.push(Calendar {
+        id: 500,
+        name: "Team".into(),
+        group: "Public Folders".into(),
+        rights: Rights::Read,
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    out.calendars.push(Calendar { id: 900, name: "Feed".into(), subscription: Some(Default::default()), ..Default::default() });
+    assert_eq!(out.calendars.len(), crate::cmd::remote::MAX_CALENDARS + 1, "the table is one over the limit");
+    // (The sync since: the subscription is gone from the server, and the picked folder came back
+    // as an ordinary calendar under a number of its own.)
+    let mut now = out.clone();
+    now.account_mut(1).unwrap().opened_public.clear();
+    now.calendars.retain(|c| c.id != 500 && c.id != 900);
+    now.calendars.push(Calendar {
+        id: 1000,
+        name: "Team".into(),
+        origin: Origin { account: 1, id: "pf-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    crate::cmd::public_folders::run_public_stay(&mut out, &now, &crate::undo::Touched::default());
+    assert!(out.account(1).unwrap().opened_public.iter().all(|o| o.id != "pf-x"), "the flip is taken at");
+    assert!(out.calendar(500).is_none(), "the mirror gives its place up");
+    assert!(out.calendar(1000).is_some(), "the conversion takes the place the freed subscription leaves");
+}
+
+/// A picked address book is no public-calendar pick: an ordinary event download under its folder
+/// id isn't held back for a descriptor the pick can never bring — it becomes the ordinary
+/// calendar the download describes, just as it does where nothing is picked (#1270 review).
+#[test]
+fn a_picked_address_book_does_not_block_an_ordinary_download_under_its_id() {
+    let ordinary_run = |s: &mut Session, account: u64| {
+        let mut run = result(account, None, false);
+        run.events.push(EventsDownload {
+            account,
+            email: "ada@example.org".into(),
+            calendar: "pf-phones".into(),
+            from: 1,
+            to: 2_000_000_000,
+            complete: true,
+            events: vec![RemoteEvent { id: "ev-9".into(), title: "Stand-up".into(), start: 1_782_892_800, end: 1_782_896_400, ..Default::default() }],
+            ..Default::default()
+        });
+        crate::cmd::ews_directory::apply_ews_directory(s, &run).unwrap()
+    };
+    // (With the address book picked: the pick says nothing of a calendar of that id.)
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-phones".into(),
+        name: "Phone list".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    let applied = ordinary_run(&mut s, account);
+    assert_eq!(applied["refused"], 0, "the book pick is no calendar pick: {applied}");
+    assert!(
+        s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-phones" && c.group != mailcraft_model::PUBLIC_GROUP),
+        "the ordinary calendar the download describes stands beside the picked book"
+    );
+    assert!(s.mailbox.events.values().any(|e| e.origin.account == account && e.origin.id == "ev-9"), "and its appointment");
+    // (The pair: the very same download for an account that picks nothing is taken in the same way.)
+    let (mut plain, account) = session();
+    let applied = ordinary_run(&mut plain, account);
+    assert_eq!(applied["refused"], 0, "{applied}");
+    assert!(plain.mailbox.events.values().any(|e| e.origin.account == account && e.origin.id == "ev-9"));
 }

@@ -2543,7 +2543,14 @@ pub(crate) enum MailRun {
     /// of the public folders the owner asked for — only this run can read it, until its result
     /// is taken in (#1270 review). `picks`: the public calendars picked when its request was
     /// made, which is what a calendar read it makes covers.
-    Ews { account: Id, opening: u64, browse: bool, picks: Vec<String>, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    Ews {
+        account: Id,
+        opening: u64,
+        browse: bool,
+        picks: Vec<String>,
+        caches: Vec<(String, Id)>,
+        pieces: Receiver<mailcraft_model::sync::EwsMailResult>,
+    },
 }
 
 impl MailApp {

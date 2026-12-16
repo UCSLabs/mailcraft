@@ -67,6 +67,10 @@ struct Job {
     /// The ids of the public calendars this read covers: a partial read of it only holds the
     /// days back while those are still picked.
     picks: Vec<String>,
+    /// The caches of those picks as they stood when the read started, by pick and mirror calendar:
+    /// an answer for one that was removed since — the folder closed while the read was on its way —
+    /// is about nothing that is shown, and leaves no retry or freshness behind (#1270 review).
+    caches: Vec<(String, Id)>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
 }
@@ -117,6 +121,9 @@ pub(crate) struct EwsCalendar {
     /// The reads of each account that came in part (at most [`MAX_READ`]): only their days wait
     /// before they are read again.
     partial: HashMap<Id, Vec<PartialRead>>,
+    /// The caches (pick, mirror calendar) each account's picks had when last looked at: one that
+    /// is gone takes the reads, waits and failures of its pick with it.
+    caches: HashMap<Id, Vec<(String, Id)>>,
 }
 
 impl MailApp {
@@ -162,6 +169,47 @@ impl MailApp {
         })
     }
 
+    /// The caches of the public calendars `account` has picked, by pick and the mirror calendar
+    /// that holds it here (a pick not downloaded yet has none).
+    pub(crate) fn ews_calendar_caches(&self, account: Id) -> Vec<(String, Id)> {
+        let picks = self.ews_calendar_picks(account);
+        self.session
+            .mailbox
+            .calendars
+            .iter()
+            .filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && picks.contains(&c.origin.id))
+            .map(|c| (c.origin.id.clone(), c.id))
+            .collect()
+    }
+
+    /// Whether a cache of `caches` (taken when a read was asked for) is gone now.
+    pub(crate) fn ews_calendar_caches_lost(&self, account: Id, caches: &[(String, Id)]) -> bool {
+        let now = self.ews_calendar_caches(account);
+        caches.iter().any(|cache| !now.contains(cache))
+    }
+
+    /// A pick whose cache was removed since it was last looked at — closing the folder takes its
+    /// calendar and events away, and opening it again restores the selection without them — takes
+    /// the reads, the waits and the failures that name it with it: they were about a cache that
+    /// isn't there, and holding the reopened folder back for them would delay rebuilding it
+    /// (#1270 review). The caches that stand keep theirs.
+    fn ews_calendar_sweep(&mut self, account: Id) {
+        let now = self.ews_calendar_caches(account);
+        let before = self.ews_calendar.caches.insert(account, now.clone()).unwrap_or_default();
+        let gone: Vec<String> = before.iter().filter(|cache| !now.contains(cache)).map(|(pick, _)| pick.clone()).collect();
+        if gone.is_empty() {
+            return;
+        }
+        let names_one = |picks: &[String]| picks.iter().any(|pick| gone.contains(pick));
+        if let Some(read) = self.ews_calendar.read.get_mut(&account) {
+            read.retain(|(_, _, _, picks, _)| !names_one(picks));
+        }
+        if let Some(parts) = self.ews_calendar.partial.get_mut(&account) {
+            parts.retain(|part| !names_one(&part.picks));
+        }
+        self.ews_calendar.failures.retain(|(owner, picks), _| *owner != account || !names_one(picks));
+    }
+
     /// [`ews_calendar_tick`](Self::ews_calendar_tick) at `now` (milliseconds). Whether a job was started.
     pub(crate) fn ews_calendar_tick_at(&mut self, now: f64) -> bool {
         if !self.session.driver.auto_sync() || self.services.ews_calendar.is_none() || self.ews_calendar.job.is_some() || self.offline() {
@@ -189,6 +237,7 @@ impl MailApp {
             // (#1365 review) — and a whole read holds them back only for the same selection too.
             // Taken from the mailbox, before the request is built: while a read holds, nothing
             // is built at all (#1365 review).)
+            self.ews_calendar_sweep(account);
             let picks = self.ews_calendar_picks(account);
             if self.ews_calendar_read_lately(account, window, now, &picks) {
                 continue;
@@ -213,7 +262,8 @@ impl MailApp {
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
             let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, cancel, rx });
+            let caches = self.ews_calendar_caches(account);
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, cancel, rx });
             return true;
         }
         false
@@ -263,6 +313,10 @@ impl MailApp {
             .filter(|c| c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP && picks.contains(&c.origin.id))
             .map(|c| c.id)
             .collect();
+        // (A read that went well ends the wait of its selection's failures, as a calendar-only
+        // job's success does: the ten minutes of an old failure can't hold back what was just read
+        // (#1270 review).)
+        self.ews_calendar.failures.remove(&(account, picks.clone()));
         let read = self.ews_calendar.read.entry(account).or_default();
         read.retain(|(_, _, at, _, _)| now - at < FRESH_MS);
         read.push((from, to, now, picks, mirrors));
@@ -277,9 +331,18 @@ impl MailApp {
     /// `picks`: the public calendars picked when the run's request was made — what it read, not
     /// what is picked by the time it ends: a folder opened while it ran was not part of it, and
     /// its first read must not wait out the minutes a read it was no part of holds (#1270 review).
-    pub(crate) fn ews_calendar_run_read(&mut self, stretch: Option<(Id, Timestamp, Timestamp)>, picks: &[String], said: &serde_json::Value) {
+    pub(crate) fn ews_calendar_run_read(
+        &mut self,
+        stretch: Option<(Id, Timestamp, Timestamp)>,
+        picks: &[String],
+        caches: &[(String, Id)],
+        said: &serde_json::Value,
+    ) {
         if let Some((account, from, to)) = stretch
             && said["calendarTaken"].as_bool() == Some(true)
+            // (A cache removed while the run was on its way — the folder closed — makes it a read of
+            // nothing that is shown.)
+            && !self.ews_calendar_caches_lost(account, caches)
         {
             self.ews_calendar_was_read_with(account, from, to, crate::now_ms(), picks.to_vec());
         }
@@ -316,7 +379,9 @@ impl MailApp {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 log::warn!("ews calendar: the read stopped without an answer (its thread ended early)");
-                if let Some(job) = self.ews_calendar.job.take() {
+                if let Some(job) = self.ews_calendar.job.take()
+                    && !self.ews_calendar_caches_lost(job.account, &job.caches)
+                {
                     self.ews_calendar_failed(job.account, job.picks, now);
                 }
                 return;
@@ -327,11 +392,17 @@ impl MailApp {
         if job.opening != self.session.openings() || result.account != job.account {
             return;
         }
+        // (A cache removed while the read was on its way — a folder closed — leaves the answer
+        // about nothing that is shown: no read, no retry and no failure is recorded for it, and
+        // the folder, opened again, is read at once (#1270 review).)
+        let lost = self.ews_calendar_caches_lost(job.account, &job.caches);
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.
         if !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
-            self.ews_calendar_failed(job.account, job.picks, now);
+            if !lost {
+                self.ews_calendar_failed(job.account, job.picks, now);
+            }
             return;
         }
         let account = job.account;
@@ -366,9 +437,14 @@ impl MailApp {
             }
             Err(e) => {
                 self.status(e.to_string());
-                self.ews_calendar_failed(account, job.picks.clone(), now);
+                if !lost {
+                    self.ews_calendar_failed(account, job.picks.clone(), now);
+                }
                 return;
             }
+        }
+        if lost {
+            return;
         }
         if came_whole && part {
             self.ews_calendar.failures.remove(&(account, job.picks.clone()));

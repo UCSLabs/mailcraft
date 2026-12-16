@@ -839,7 +839,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     out.contacts.push(ContactsDownload {
                         account: request.account,
                         email: request.email.clone(),
-                        complete: whole_books && complete,
+                        // (A book's own read says whether the book is whole, and the account's
+                        // inventory of books says which books there are: a capped inventory
+                        // withholds the removal of a book (`contact_listed`, above), not the
+                        // deletions of a book that was read to its end (#1270 review).)
+                        complete,
                         contacts,
                         folder: Some(book),
                         read_at: request.read_at,
@@ -1217,19 +1221,27 @@ impl<E: HttpExchange> Run<'_, E> {
             // listing is the only record the book held it, and a download that claimed to be
             // whole would have the engine remove a cached copy the shifted second listing
             // stepped over (#1270 review).)
-            let first_still_listed = match first_listed.get(&book_id) {
-                Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id)),
-                // (The first pass walked this book's listing but the run couldn't retain it:
-                // a download the continuation can't check against that listing isn't whole.)
-                Some(None) => false,
-                // (A book the first pass never listed has no earlier listing to hold this one
-                // to: a listing of one page can't have shifted, but one of several agrees with
-                // itself at the seams alone — a contact stepped over by a shift between the
-                // requests stays unasked, and a complete download would have the merge remove
-                // its cached copy. Such a listing's contacts stand, and nothing is taken for
-                // gone on its strength (#1270 review).)
-                None => pages <= 1 && have.keys().all(|id| listed_ids.contains(id)),
-            };
+            // (A listing of several pages agrees with itself at the seams alone, whether or not
+            // the first pass left a listing to hold it to: a contact that neither pass saw —
+            // temporarily outside the book at the first, moved into it between two pages of the
+            // second — stays unasked while every id of the first listing is found again, and a
+            // complete download would have the merge remove its cached copy. Such a listing's
+            // contacts stand, and nothing is taken for gone on its strength; a listing of one page
+            // can't have shifted between requests (#1270 review).)
+            let first_still_listed = pages <= 1
+                && match first_listed.get(&book_id) {
+                    Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id)),
+                    // (The first pass walked this book's listing but the run couldn't retain it:
+                    // a download the continuation can't check against that listing isn't whole.)
+                    Some(None) => false,
+                    // (A book the first pass never listed has no earlier listing to hold this one
+                    // to: a listing of one page can't have shifted, but one of several agrees with
+                    // itself at the seams alone — a contact stepped over by a shift between the
+                    // requests stays unasked, and a complete download would have the merge remove
+                    // its cached copy. Such a listing's contacts stand, and nothing is taken for
+                    // gone on its strength (#1270 review).)
+                    None => have.keys().all(|id| listed_ids.contains(id)),
+                };
             let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),

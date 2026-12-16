@@ -618,7 +618,10 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             let ordinary =
                 now.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
             let still_shown = now.account(*account).is_none_or(|n| n.opened_public.iter().any(|o| o.kind == folder.kind && o.id == folder.id));
-            let url = |mb: &Mailbox| mb.account(*account).and_then(|a| a.ews.as_ref()).map(|e| e.url.clone());
+            // (The same sign-in on both sides — the server's address and the name the account
+            // signs in with: an undo of a sign-in change would otherwise carry the new sign-in's
+            // ordinary calendar across and drop the old one's pick (#1270 review).)
+            let url = |mb: &Mailbox| mb.account(*account).and_then(server_of);
             // (An ordinary calendar the mailbox going back already holds under the folder's id
             // is no sync's conversion: it stood beside the pick all along, and a step that
             // closed the pick — an explicit Close — takes it back with the undo, whatever
@@ -649,7 +652,10 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
         // through the merge of the events. As far as the table has room and no row holds its
         // number (#1270 review).)
         for made in now.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == id && c.group != mailcraft_model::PUBLIC_GROUP) {
-            if out.calendars.len() < super::remote::MAX_CALENDARS && out.calendars.iter().all(|c| c.id != made.id) {
+            // (The table counts as the merge will leave it — the subscriptions of `now` in place of
+            // the snapshot's — so a place the merge frees is a place for the conversion too, as
+            // it is for the mirror below (#1270 review).)
+            if settled_count(out, now) < super::remote::MAX_CALENDARS && out.calendars.iter().all(|c| c.id != made.id) {
                 out.calendars.push(made.clone());
             }
         }

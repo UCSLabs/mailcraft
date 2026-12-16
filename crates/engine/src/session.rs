@@ -5011,6 +5011,12 @@ impl Session {
                 let event = uid(now, item).is_some()
                     && uid(&step.mailbox, item) != uid(now, item)
                     && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
+                // (An event the step's mailbox never had is one a run brought since — or one the step
+                // made. Which, the per-event rule can only guess from the calendars it knows to stay;
+                // the merge itself, below, says it — a run's ordinary calendar made of a picked
+                // folder stays, with what it downloaded. One the snapshot holds under another uid is
+                // replaced for certain (#1270 review).)
+                let event = event && step.mailbox.event(item).is_some();
                 let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
                 let other = now.task(item).is_some() && !there(&step.mailbox);
                 let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);

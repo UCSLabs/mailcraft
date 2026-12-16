@@ -2186,7 +2186,11 @@ impl crate::http::HttpExchange for SlippedBetweenPages {
 #[test]
 fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole() {
     let client = calendar_client();
-    fn run_with<E: crate::http::HttpExchange>(client: &crate::Client, server: &E) -> mailcraft_model::remote::ContactsDownload {
+    fn run_with<E: crate::http::HttpExchange>(
+        client: &crate::Client,
+        server: &E,
+        first: Option<Option<Vec<(String, String)>>>,
+    ) -> mailcraft_model::remote::ContactsDownload {
         let mut run = directory_run(client, server);
         let request =
             mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
@@ -2198,8 +2202,11 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
             ..Default::default()
         });
         let mut room = ContactsRoom::new(0);
-        // (The first pass skipped this book: no listing of it was kept.)
-        let listed = std::collections::HashMap::new();
+        // (None: the first pass skipped this book, no listing of it was kept.)
+        let mut listed = std::collections::HashMap::new();
+        if let Some(first) = first {
+            listed.insert(String::new(), first);
+        }
         let short = vec![String::new()];
         let Some(Ok(())) =
             crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
@@ -2208,11 +2215,80 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
         };
         out.contacts.into_iter().next().expect("the own book is told")
     }
-    let slipped = run_with(&client, &SlippedBetweenPages { single: false });
+    let slipped = run_with(&client, &SlippedBetweenPages { single: false }, None);
     assert!(slipped.contacts.iter().any(|c| c.id == "c-7"), "what the pages named is read: {:?}", slipped.contacts);
     assert!(!slipped.complete, "a listing that agrees with itself at the seam alone authorizes no removal: {slipped:?}");
-    let single = run_with(&client, &SlippedBetweenPages { single: true });
+    let single = run_with(&client, &SlippedBetweenPages { single: true }, None);
     assert!(single.complete, "a listing of one page stays whole: {single:?}");
+    // (A first listing that the second one contains doesn't make the seams any firmer: the contact
+    // that slipped between the pages was in neither.)
+    let held: Vec<(String, String)> = ["c-1", "c-2", "c-3", "c-4", "c-6", "c-7"].iter().map(|id| (id.to_string(), "k".to_owned())).collect();
+    let contained = run_with(&client, &SlippedBetweenPages { single: false }, Some(Some(held)));
+    assert!(!contained.complete, "first-pass containment is no proof of absence over several pages: {contained:?}");
+}
+
+/// Two contacts books under the root, the default one holding `c-1` and `c-2` on one last page.
+struct TwoBooks;
+
+impl crate::http::HttpExchange for TwoBooks {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let folder = r#"<t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder>"#;
+            let answer = format!(
+                r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders>{folder}</m:Folders></m:GetFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            // (Nothing hides in Deleted Items: the second book is listed, not deleted.)
+            let folders = if body.contains("deleteditems") {
+                String::new()
+            } else {
+                r#"<t:ContactsFolder><t:FolderId Id="people-2" ChangeKey="k"/><t:DisplayName>More people</t:DisplayName><t:FolderClass>IPF.Contact</t:FolderClass></t:ContactsFolder>"#.into()
+            };
+            let total = if folders.is_empty() { 0 } else { 1 };
+            let answer = format!(
+                r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="{total}" IncludesLastItemInRange="true"><t:Folders>{folders}</t:Folders></m:RootFolder></m:FindFolderResponseMessage>"#
+            );
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", &answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let items: String = ["c-1", "c-2"].iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return Ok(crate::http::HttpResponse::new(200, find_ok_total(&items, true, 2).into_bytes()));
+        }
+        let ids: Vec<String> = body.split(r#"Id="c-"#).skip(1).map(|rest| rest.chars().take_while(|c| c.is_ascii_digit()).collect()).collect();
+        let messages: String = ids
+            .iter()
+            .map(|n| {
+                format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                )
+            })
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+    }
+}
+
+/// A capped inventory of books withholds the removal of a book, not the deletions of one read to
+/// its end: with the account's places all but taken by the picked public books, the default book
+/// is still whole when its own listing and reads were, and says no book is gone (#1270 review).
+#[test]
+fn a_capped_inventory_does_not_unfinish_a_book_read_to_its_end() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &TwoBooks);
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = ContactsRoom::new(0);
+    // (Every place but one is kept back: the inventory of two books doesn't fit.)
+    let reserved = mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS - 1;
+    let Some(Ok(_)) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, false, reserved)) else {
+        panic!("the books weren't read")
+    };
+    let default = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the default book was read");
+    assert_eq!(default.contacts.len(), 2, "its contacts came");
+    assert!(default.complete, "the book was read to its end: the capped inventory doesn't undo that: {default:?}");
+    assert!(out.contact_listed.is_empty(), "but the inventory says nothing of which books are gone: {:?}", out.contact_listed);
 }
 
 /// One contacts book, listed whole; every contact read is refused, so the book stays short.

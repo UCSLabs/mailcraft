@@ -54,6 +54,8 @@ pub(crate) struct ExtraRun {
     /// The public calendars picked when its request was made: what a calendar read it makes
     /// covers (#1270 review).
     picks: Vec<String>,
+    /// Their caches then, by pick and mirror calendar (#1270 review).
+    caches: Vec<(String, Id)>,
     /// Nobody asked for it: it is part of a round that started by itself.
     quiet: bool,
     /// How much was waiting to go when it began: more than that is the owner's doing meanwhile.
@@ -237,6 +239,7 @@ impl MailApp {
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().is_some_and(|directory| directory.browse_public);
         let picks = self.ews_calendar_picks(account);
+        let caches = self.ews_calendar_caches(account);
         let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let Ok(pieces) = self.hand_ews(account, job) else { return false };
         self.ews_extra.push(ExtraRun {
@@ -247,6 +250,7 @@ impl MailApp {
             push_only,
             browse,
             picks,
+            caches,
             quiet,
             baseline,
             called_off: false,
@@ -382,12 +386,12 @@ impl MailApp {
         if piece.directory.as_deref().is_some_and(|directory| directory.public_browsed) {
             self.ews_extra[at].browse = false;
         }
-        let picks = self.ews_extra[at].picks.clone();
+        let (picks, caches) = (self.ews_extra[at].picks.clone(), self.ews_extra[at].caches.clone());
         match apply_ews_mail(&mut self.session, piece) {
             Ok(said) => {
                 self.folder_look_taken(saw);
                 // (The days of the calendar it read count as read, as for the first run's, #2418.)
-                self.ews_calendar_run_read(stretch, &picks, &said);
+                self.ews_calendar_run_read(stretch, &picks, &caches, &said);
                 // (A rule's desktop alert for mail this run took in, as for the first run's.)
                 crate::alerts::downloaded(self, &said);
                 self.note_ews_answer(account, &said, last && !push_only);

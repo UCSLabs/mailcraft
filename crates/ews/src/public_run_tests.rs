@@ -1548,26 +1548,40 @@ fn a_folder_class_is_a_calendar_or_an_address_book_only_by_its_whole_name_or_a_k
 
 #[test]
 fn a_public_folders_name_is_one_line_and_capped() {
-    assert_eq!(path_name("", "  Holidays\r\n"), "Holidays");
-    assert_eq!(path_name("Team", "Holi\u{0}days"), "Team / Holi days");
-    assert_eq!(path_name("Team", ""), "Team / Public folder");
+    assert_eq!(path_label(&[], "  Holidays\r\n"), "Holidays");
+    assert_eq!(path_label(&["Team".to_owned()], "Holi\u{0}days"), "Team / Holi days");
+    assert_eq!(path_label(&["Team".to_owned()], ""), "Team / Public folder");
     // (A parent that doesn't fit whole is dropped, not cut: half an ancestor name tells the
-    // owner nothing. The folder's own name is what they pick by (#1365 review).)
-    assert_eq!(path_name(&"ä".repeat(500), "x"), "x");
+    // owner nothing. The folder's own name is what they pick by (#1365 review). When not even
+    // the nearest parent fits, its end stays, marked as cut (#1270 review).)
+    let lone = path_label(&["ä".repeat(500)], "x");
+    assert!(lone.starts_with('…') && lone.ends_with(" / x"), "{lone}");
+    assert!(lone.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
     let deep = "ä".repeat(300);
-    let holidays = path_name(&deep, "Holidays");
-    let on_call = path_name(&deep, "On call");
+    let holidays = path_label(std::slice::from_ref(&deep), "Holidays");
+    let on_call = path_label(std::slice::from_ref(&deep), "On call");
     assert!(holidays.ends_with("Holidays") && on_call.ends_with("On call"), "{holidays}\n{on_call}");
     assert!(holidays.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
     // (Two "Holidays" under one long ancestor, in different parents: the parents tell them
     // apart, so the cap keeps the nearest parent whole and drops the ancestor (#1365 review).)
     let ancestor = "The shared folders of the whole organisation, kept under one roof".repeat(2);
-    let finance = path_name(&format!("{ancestor} / Finance"), "Holidays");
-    let legal = path_name(&format!("{ancestor} / Legal"), "Holidays");
+    let finance = path_label(&[ancestor.clone(), "Finance".to_owned()], "Holidays");
+    let legal = path_label(&[ancestor, "Legal".to_owned()], "Holidays");
     assert!(finance.ends_with("Finance / Holidays"), "{finance}");
     assert!(legal.ends_with("Legal / Holidays"), "{legal}");
     assert_ne!(finance, legal);
     assert!(finance.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
+}
+
+/// A slash is a character a folder's name may hold: two parents that differ only before it are not
+/// cut at it into one label, so the picker never shows two folders under one name (#1270 review).
+#[test]
+fn folder_names_holding_a_slash_keep_their_boundaries_when_the_label_is_cut() {
+    let one = path_label(&[format!("{}/Operations", "A".repeat(220))], "Holidays");
+    let two = path_label(&[format!("{}/Operations", "B".repeat(220))], "Holidays");
+    assert_ne!(one, two, "the two parents are two folders: {one}\n{two}");
+    assert!(one.ends_with("/Operations / Holidays"), "{one}");
+    assert!(one.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME);
 }
 
 #[test]
@@ -2805,7 +2819,11 @@ fn an_empty_pick_leaves_the_account_the_whole_run_room_for_its_own_books() {
     let free = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-m-0")).expect("the empty pick is told");
     assert!(free.complete, "the empty book came whole, using none of its share");
     assert_eq!(own.contacts.len(), 6000, "{}", own.contacts.len());
-    assert!(own.complete, "the room the empty pick left comes back to the account's own books in the same run");
+    // (The room the empty pick left did come back: every contact is here. But the continuation
+    // walked the book over several pages, and such a walk agrees with itself at the seams alone
+    // — a contact that shifted across a page boundary would be in neither listing, and nothing
+    // here can confirm its absence. The contacts stand; none may be taken for gone (#1270 review).)
+    assert!(!own.complete, "a continuation over several pages authorizes no removal: {own:?}");
     nothing_written(&server);
 }
 
@@ -2972,6 +2990,26 @@ fn a_success_row_holding_several_contacts_settles_no_contact_as_gone() {
     assert!(!matches!(got[0], crate::directory::GotContact::Gone), "c-a is in the answer, so it can't be gone");
 }
 
+/// The same for a success row that holds no contact: a "not found" beside it settles nothing
+/// (#1270 review).
+#[test]
+fn a_success_row_without_a_contact_settles_no_contact_as_gone() {
+    let ids = vec![("c-a".to_owned(), "K".to_owned()), ("c-b".to_owned(), "K".to_owned())];
+    let not_found =
+        "<m:GetItemResponseMessage ResponseClass=\"Error\"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>";
+    let get = crate::directory::GetContactItems::new(&ids);
+    for hollow in [
+        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items/></m:GetItemResponseMessage>",
+        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode></m:GetItemResponseMessage>",
+        // (A contact without a readable id names nobody.)
+        "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:DisplayName>Nameless</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>",
+    ] {
+        let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{hollow}")).as_bytes()).unwrap();
+        let got = get.answer(&reply).unwrap();
+        assert!(!matches!(got[0], crate::directory::GotContact::Gone), "a row with no contact is no pairing: {hollow}");
+    }
+}
+
 /// A page that says a total which isn't a count, followed by pages with good counts: the unreadable
 /// total is not forgotten at the terminal page, so the book isn't whole and gives no listing to
 /// remove cached contacts by (#1270 review).
@@ -3061,6 +3099,20 @@ fn walk_folders(pager: &FolderPager) -> (Vec<String>, bool) {
     let mut run = public_run(&client, pager);
     let Some(Ok((found, cut))) = crate::standin::block_on(run.list_public()) else { panic!("the folders weren't listed") };
     (found.into_iter().map(|f| f.id).collect(), cut)
+}
+
+/// A parent whose later page reports another total than its first says the listing moved between
+/// the requests: a folder deleted meanwhile moves the ones after it up, the page that stepped over
+/// one is empty and counts what the walk reached, and only the count held to the first page's shows
+/// it. The folders found stay; an unmoved listing stays whole (#1270 review).
+#[test]
+fn a_total_that_changes_between_the_pages_of_a_parent_makes_the_listing_partial() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "2", true)] });
+    assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
+    assert!(cut, "the count fell between the pages: a folder was stepped over");
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &["pf-c"], "3", true)] });
+    assert_eq!(found.len(), 3);
+    assert!(!cut, "an unchanged count leaves the listing whole");
 }
 
 /// A folder named twice by the pages of one parent says the order moved between the requests and
@@ -3305,7 +3357,12 @@ fn an_own_book_listed_in_another_order_the_second_time_still_brings_every_contac
     let ids: std::collections::HashSet<String> = own.contacts.iter().map(|c| c.id.clone()).collect();
     assert_eq!((own.contacts.len(), ids.len()), (6000, 6000));
     assert!((0..6000).all(|i| ids.contains(&format!("c-w-{i}"))));
-    assert!(own.complete, "the listing only changed its order: the seam held everywhere and the book is whole (#1365 review)");
+    // (The listing only changed its order and every contact came once. But containment of the
+    // first listing proves nothing about a contact it never held: one that left the book before
+    // the first pass and returned between two pages of the second can shift across a boundary
+    // unseen by both, and a cached copy of it would be taken for gone. Over several pages the
+    // seams alone are no proof of absence (#1270 review).)
+    assert!(!own.complete, "the seam held at every boundary of the first listing, still not everywhere: {own:?}");
     nothing_written(&server);
 }
 

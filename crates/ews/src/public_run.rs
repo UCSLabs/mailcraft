@@ -72,17 +72,25 @@ pub(crate) fn kind_of(class: &str) -> Option<PublicFolderKind> {
     }
 }
 
-/// A folder's name with the names of the folders it lies in: one line, capped. The name of the
-/// folder itself is what the owner picks by, so it is the last thing the cap takes away: two
-/// calendars in long-winded folders otherwise get the same cut-off label (#1365 review).
-pub(crate) fn path_name(path: &str, name: &str) -> String {
+/// A folder's name as it is shown: one line, never empty.
+pub(crate) fn clean_name(name: &str) -> String {
     let cleaned: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let cleaned = cleaned.trim();
-    let name = if cleaned.is_empty() { UNNAMED } else { cleaned };
+    if cleaned.is_empty() { UNNAMED.to_owned() } else { cleaned.to_owned() }
+}
+
+/// A folder's name with the names of the folders it lies in (`path`, outermost first, each as
+/// [`clean_name`] says it): one line, capped. The name of the folder itself is what the owner
+/// picks by, so it is the last thing the cap takes away: two calendars in long-winded folders
+/// otherwise get the same cut-off label (#1365 review). The folders are kept apart until the
+/// label is made — a slash is a character a folder's name may hold, and splitting the joined
+/// label on it would cut a name in two and give two folders one label (#1270 review).
+pub(crate) fn path_label(path: &[String], name: &str) -> String {
+    let name = clean_name(name);
     if path.is_empty() {
         return name.chars().take(MAX_PUBLIC_NAME).collect::<String>().trim_end().to_owned();
     }
-    let whole = format!("{path} / {name}");
+    let whole = format!("{} / {name}", path.join(" / "));
     if whole.chars().count() <= MAX_PUBLIC_NAME {
         return whole;
     }
@@ -93,13 +101,22 @@ pub(crate) fn path_name(path: &str, name: &str) -> String {
     // parents. So the cap drops whole folders from the far end, the nearest first kept
     // (#1365 review).)
     let mut head = String::new();
-    for seg in path.split('/').rev() {
-        let seg = seg.trim();
+    for seg in path.iter().rev() {
         let need = seg.chars().count().saturating_add(if head.is_empty() { 0 } else { 3 });
         if head.chars().count().saturating_add(need) > room {
             break;
         }
-        head = if head.is_empty() { seg.to_owned() } else { format!("{seg} / {head}") };
+        head = if head.is_empty() { seg.clone() } else { format!("{seg} / {head}") };
+    }
+    // (When not even the nearest folder fits, its end is what is kept: two folders whose names
+    // share a long start and differ at the end would otherwise both lose it, and the picker would
+    // show one label for two folders (#1270 review).)
+    if head.is_empty()
+        && room > 1
+        && let Some(nearest) = path.last()
+    {
+        let tail: Vec<char> = nearest.chars().rev().take(room.saturating_sub(1)).collect();
+        head = format!("…{}", tail.into_iter().rev().collect::<String>());
     }
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
@@ -152,7 +169,7 @@ impl<E: HttpExchange> Run<'_, E> {
 
     async fn walk_public(&mut self) -> Result<(Vec<PublicFolder>, bool), Asked> {
         let mut found: Vec<PublicFolder> = Vec::new();
-        let mut queue: VecDeque<(Option<FolderId>, String, usize)> = VecDeque::from([(None, String::new(), 0)]);
+        let mut queue: VecDeque<(Option<FolderId>, Vec<String>, usize)> = VecDeque::from([(None, Vec::new(), 0)]);
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
             let mut offset = 0u32;
@@ -160,6 +177,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // between the requests and whoever moved up was stepped over — the listing keeps the
             // one row and says it isn't the whole tree (#1270 review).)
             let mut named: std::collections::HashSet<String> = std::collections::HashSet::new();
+            let mut reported: Option<u32> = None;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
@@ -206,6 +224,18 @@ impl<E: HttpExchange> Run<'_, E> {
                 if page.total_invalid {
                     cut = true;
                 }
+                // (The count a parent reported first is the one every later page is held to: a
+                // folder deleted between two requests moves the ones after it up, and the page
+                // that stepped over one says a smaller count at its end — which agrees with the
+                // offset it stopped at and would pass the terminal check. The folders found stay;
+                // the tree isn't whole (#1270 review).)
+                if let Some(total) = page.total {
+                    match reported {
+                        None => reported = Some(total),
+                        Some(first) if first != total => cut = true,
+                        Some(_) => {}
+                    }
+                }
                 for folder in page.folders {
                     if !named.insert(folder.id.as_str().to_owned()) {
                         cut = true;
@@ -218,7 +248,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         break;
                     }
                     looked_at = looked_at.saturating_add(1);
-                    let name = path_name(&path, &folder.display_name);
+                    let name = path_label(&path, &folder.display_name);
+                    let mut below = path.clone();
+                    below.push(clean_name(&folder.display_name));
                     if let Some(kind) = kind_of(&folder.class)
                         && !found.iter().any(|have| have.id == folder.id.as_str())
                     {
@@ -240,7 +272,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             // would otherwise read as a tree with nothing in it (#1365 review).)
                             cut = true;
                         } else if looked_at < MAX_LOOKED_AT {
-                            queue.push_back((Some(folder.id), name, depth.saturating_add(1)));
+                            queue.push_back((Some(folder.id), below, depth.saturating_add(1)));
                         } else {
                             // (Its children wait for a later listing even when this folder was the
                             // last in the queue — the walk was cut, whatever follows it here.)
@@ -312,7 +344,7 @@ impl<E: HttpExchange> Run<'_, E> {
         for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
             self.route = self.routes.get(&picked.id).cloned();
             let Some(id) = FolderId::new(&picked.id) else { continue };
-            let name = path_name("", &picked.name);
+            let name = path_label(&[], &picked.name);
             let folder = FolderInfo {
                 id,
                 change_key: None,
@@ -570,7 +602,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 let folder = FolderInfo {
                     id,
                     change_key: None,
-                    display_name: path_name("", &picked.name),
+                    display_name: path_label(&[], &picked.name),
                     total_count: None,
                     unread_count: None,
                     child_folder_count: None,
@@ -701,7 +733,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let folder = FolderInfo {
                 id,
                 change_key: None,
-                display_name: path_name("", &picked.name),
+                display_name: path_label(&[], &picked.name),
                 total_count: None,
                 unread_count: None,
                 child_folder_count: None,

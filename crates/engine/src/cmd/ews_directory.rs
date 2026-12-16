@@ -270,7 +270,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // (A public folder the owner closed while this run was on its way must not come back with it:
     // its calendar, its events and its address book are passed over, and what `close` removed of
     // them stays removed. The account's own parts, and the folders still shown, are applied.)
-    let opened: Vec<String> = a.opened_public.iter().map(|o| o.id.clone()).collect();
+    // (The picked public calendars: an address book picked under an id says nothing of a
+    // calendar of that id, and an ordinary download for it must not wait for a descriptor
+    // the pick can never bring (#1270 review).)
+    let opened: Vec<String> =
+        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect();
     let book_picks: Vec<String> =
         a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.clone()).collect();
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;

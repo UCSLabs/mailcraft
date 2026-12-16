@@ -3986,6 +3986,21 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         let rights = if exchange && remote.group == mailcraft_model::PUBLIC_GROUP { Rights::Read } else { remote.rights };
         listed.insert(named.clone());
         let mut at = mailbox.calendars.iter().position(|calendar| calendar.origin.account == account && calendar.origin.id == named);
+        // (The pick of a folder the list now calls an ordinary calendar is no pick of anything: it
+        // goes with the first ordinary descriptor whether or not a mirror was ever downloaded for
+        // it — left standing, every later run would ask for the folder as a public one and be
+        // refused again (#1270 review).)
+        let picked = exchange
+            && remote.group != mailcraft_model::PUBLIC_GROUP
+            && mailbox
+                .account(account)
+                .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote.id));
+        if picked && !at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP)) {
+            let _ = super::public_folders::forget(mailbox, account, &remote.id);
+            at = mailbox.calendars.iter().position(|calendar| {
+                calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
+            });
+        }
         if exchange
             && remote.group != mailcraft_model::PUBLIC_GROUP
             && at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP))
