@@ -79,6 +79,7 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
             server: job.ask.server.clone(),
             listing: Some(DavListing {
                 calendars: vec![DavCalendar { href: collection.clone(), name: "Work".into(), ..Default::default() }],
+                task_lists: Vec::new(),
                 complete: true,
                 capped: false,
             }),

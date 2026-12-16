@@ -47,6 +47,7 @@ fn app(contacts: &str, problem: DavProblem) -> (MailApp, Id, Jobs) {
                 let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Grace Example\r\nEND:VCARD\r\n";
                 download.listing = Some(DavListing {
                     calendars: vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }],
+                    task_lists: Vec::new(),
                     complete: true,
                     capped: false,
                 });

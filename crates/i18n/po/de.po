@@ -6633,6 +6633,11 @@ msgstr "E-Mail filtern"
 msgid "Filter Tasks"
 msgstr "Aufgaben filtern"
 
+#. command label
+#: crates/engine/src/cmd/view.rs
+msgid "Filter by Task List"
+msgstr ""
+
 #. command label, interface, ribbon, ribbon location
 #: crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 msgid "Find"
@@ -18766,6 +18771,11 @@ msgstr "Diesen Schlüssel von der Kontaktkarte entfernen"
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Task"
 msgstr "Aufgabe"
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+msgid "Task Lists"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs

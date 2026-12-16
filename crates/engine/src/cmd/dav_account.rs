@@ -115,6 +115,12 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     s.mailbox.account_mut(id)?.dav = Some(server);
     if changed {
         super::dav_sync::forget_account(s, id, &old_collections);
+        if (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
+            && s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href))
+        {
+            s.view.task_list = None;
+            s.view.task_list_account = None;
+        }
     }
     s.dirty = true;
     Ok(json!({"id": id, "origins": origins, "changedServer": changed}))
@@ -127,10 +133,19 @@ fn off(s: &mut Session, v: &Value) -> CmdResult {
     let account = s.mailbox.account_mut(id).map_err(|_| failed!("no account with id {id}", id))?;
     let old = account.dav.take();
     let had = old.is_some();
+    let mut old_collections = Vec::new();
     if let Some(old) = old {
-        let collections: Vec<String> = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
-        super::dav_sync::forget_account(s, id, &collections);
+        old_collections = old.collections.iter().map(|c| c.href.clone()).chain(books).chain(calendars).collect();
+        super::dav_sync::forget_account(s, id, &old_collections);
         s.dirty = true;
+    }
+    if had
+        && (s.view.task_list_account.is_none() || s.view.task_list_account == Some(id))
+        && (s.view.task_account == mailcraft_model::AccountChoice::Account(id)
+            || s.view.task_list.as_deref().is_some_and(|href| old_collections.iter().any(|c| c == href)))
+    {
+        s.view.task_list = None;
+        s.view.task_list_account = None;
     }
     Ok(json!({"id": id, "off": had}))
 }

@@ -153,8 +153,9 @@ fn the_typed_address_is_the_only_place_asked_and_both_kinds_come_back() {
     assert_eq!(names(done.calendars().unwrap()), ["Work", "Shared"]);
     assert_eq!(done.calendars().unwrap().home(), "https://dav.example.net/dav/cal/owner/");
     assert_eq!(done.contacts().unwrap().collections().address_books.len(), 1);
-    // The task list in the home is passed over, and so is the home itself.
-    assert_eq!(done.calendars().unwrap().collections().passed_over, 2);
+    // The task list goes to task_lists; only the home itself is passed over.
+    assert_eq!(done.calendars().unwrap().collections().task_lists.len(), 1);
+    assert_eq!(done.calendars().unwrap().collections().passed_over, 1);
     // Nothing went anywhere but the typed host, and the password only after its own 401.
     assert!(world.sent().iter().all(|s| s.origin == "https://dav.example.net"));
     only_after_a_challenge(&world);
@@ -771,7 +772,8 @@ fn plain_resources_in_the_home_are_skipped_never_a_failure() {
     let done = found(disc.run(&world, no_srv, never_asked));
     let located = done.calendars().unwrap();
     assert_eq!(names(located), ["Work", "Shared"]);
-    assert_eq!(located.collections().passed_over, 3, "the home, the task list and personal.ics");
+    assert_eq!(located.collections().task_lists.len(), 1);
+    assert_eq!(located.collections().passed_over, 2, "the home and personal.ics");
 }
 
 #[test]
