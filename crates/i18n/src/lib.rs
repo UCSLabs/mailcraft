@@ -67,6 +67,10 @@ mod files {
 /// The context of a standard folder's name in the catalogues (`msgctxt "folder"`).
 pub const FOLDER: &str = "folder";
 
+/// The code and native name of Estonian in the language tables.
+const ESTONIAN_CODE: &str = "et";
+const ESTONIAN_NAME: &str = "Eesti";
+
 /// The interface language setting that follows the system's.
 pub const AUTO: &str = "auto";
 
@@ -151,7 +155,7 @@ impl Lang {
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Turkish => "tr",
-            Lang::Estonian => "et",
+            Lang::Estonian => ESTONIAN_CODE,
             Lang::Pseudo => "pseudo",
         }
     }
@@ -230,7 +234,7 @@ impl Lang {
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Turkish => "Türkçe",
-            Lang::Estonian => "Eesti",
+            Lang::Estonian => ESTONIAN_NAME,
             Lang::Pseudo => "Pseudo",
         }
     }
