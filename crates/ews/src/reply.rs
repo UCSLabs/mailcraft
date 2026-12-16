@@ -195,7 +195,7 @@ fn back_off_ms(text: &str) -> u32 {
 
 /// A `Retry-After` in seconds (a date is not read: the default), as milliseconds, within the
 /// same bounds.
-fn retry_after_ms(value: Option<&str>) -> u32 {
+pub(crate) fn retry_after_ms(value: Option<&str>) -> u32 {
     let text = value.unwrap_or("").trim();
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return DEFAULT_BACK_OFF_MS;

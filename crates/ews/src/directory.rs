@@ -269,19 +269,39 @@ impl GetCalendarItems {
         Element::new("m:GetItem").child(shape).child(ids)
     }
 
+    /// Whether the answer's successes name items other than the ones asked at their places: a
+    /// server that answers out of order pairs every message with the wrong id, and then neither
+    /// a success naming another item nor a "not found" is the word of the item standing at its
+    /// place. Such an answer is worth nothing per item; the read asks the items one at a time,
+    /// where the pairing can't be mixed up (#1270 review).
+    pub fn misaligned(&self, reply: &Reply) -> bool {
+        match reply.messages("GetItem") {
+            Ok(messages) => misordered(&messages, &self.ids),
+            Err(_) => false,
+        }
+    }
+
     /// Each item asked for, in order: one the server answered with an error for fails alone.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<Got>, Error> {
         let messages = reply.messages("GetItem")?;
+        // (Out of order, no row of the answer is any one item's word — least of all a "not
+        // found", which could take a living item away on another id's account. Those rows fail;
+        // only a one-item answer, which can't be mispaired, settles them (#1270 review).)
+        let ordered = !misordered(&messages, &self.ids);
         let mut out: Vec<Got> = messages
             .iter()
-            .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(self.ids.iter())
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_calendar)
+                    // (An item under another id than was asked for is not this one's answer: it
+                    // may not stand in for the asked item, and the read of the asked one isn't
+                    // whole (#1365 review).)
+                    .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => Got::Gone,
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered => Got::Gone,
                 Err(_) => Got::Failed,
             })
             .collect();
@@ -289,6 +309,21 @@ impl GetCalendarItems {
         out.resize(self.ids.len(), Got::Failed);
         Ok(out)
     }
+}
+
+/// Whether a `GetItem` answer stands out of order: any success naming an item other than the
+/// one asked at its place. A success that can't be read names nothing and says nothing of the
+/// order; an error carries no id to misplace.
+fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
+    messages.iter().enumerate().any(|(place, message)| {
+        message
+            .ok()
+            .ok()
+            .and_then(|node| node.child_in(MESSAGES, "Items"))
+            .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
+            .and_then(read_calendar)
+            .is_some_and(|event| ids.get(place).is_some_and(|asked| *asked != event.id))
+    })
 }
 
 /// A page of a contacts folder: the ids the list gave, the contacts themselves coming with
@@ -305,6 +340,22 @@ pub struct ContactsPage {
     /// How many of them were contacts: whether the page's ids are all of its contacts. An item
     /// that isn't one — a distribution list — takes its place in the listing but is none.
     pub contacts: usize,
+    /// The id of the first item the server put in the page, contact or not.
+    pub first_listed: Option<String>,
+    /// The id of the last item the server put in the page, contact or not: the page-boundary
+    /// check of a run compares these two, since the step back re-lists the page's last item
+    /// whatever it was (#1365 review).
+    pub last_listed: Option<String>,
+    /// `TotalItemsInView` as the server said it: how many items the whole listing holds. A
+    /// page that ends the listing while naming a listing fuller than what it reached is no
+    /// evidence of what the book holds, the folder walk's reason for the same page (#1270
+    /// review).
+    pub total: Option<u32>,
+    /// Every item id the page listed, in the server's order, contact or not — a distribution
+    /// list's id counts too. A run's duplicate check watches these raw ids: a listing that
+    /// repeats a group between two pages shifted the book, even where the contacts alone look
+    /// orderly (#1365 review).
+    pub rows: Vec<String>,
 }
 
 impl std::fmt::Debug for ContactsPage {
@@ -380,6 +431,16 @@ impl FindContacts {
                     continue;
                 }
                 page.listed = page.listed.saturating_add(1);
+                let raw = item_id(item).map(|(id, _)| id);
+                if page.listed == 1 {
+                    // (The first item's id, or none: a later item's id must never stand in for
+                    // an id-less first one — a run checks the overlap against it (#1365 review).)
+                    page.first_listed = raw.clone();
+                }
+                if let Some(id) = raw.as_ref() {
+                    page.rows.push(id.clone());
+                }
+                page.last_listed = raw;
                 if item.is(TYPES, "Contact") {
                     page.contacts = page.contacts.saturating_add(1);
                     if let Some(id) = item_id(item) {
@@ -389,6 +450,7 @@ impl FindContacts {
             }
         }
         page.last = includes_last(root);
+        page.total = root.attribute("TotalItemsInView").and_then(|total| total.trim().parse().ok());
         Ok(page)
     }
 }
@@ -469,11 +531,16 @@ impl GetContactItems {
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
-            .map(|message| match message.ok() {
+            .zip(&self.ids)
+            .map(|(message, asked)| match message.ok() {
                 Ok(node) => node
                     .child_in(MESSAGES, "Items")
                     .and_then(|items| items.children.iter().find(|c| *c.namespace == *TYPES))
                     .and_then(read_contact)
+                    // (The item that came back is the one that was asked for: an answer naming
+                    // another one is no answer for this, and the merge may not replace or drop
+                    // the copy held on the strength of it (#1365 review).)
+                    .filter(|contact| contact.id == *asked)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
                 Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) => GotContact::Gone,
                 Err(_) => GotContact::Failed,

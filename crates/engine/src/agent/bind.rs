@@ -125,6 +125,12 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
+        // A calendar or an address book of the public folders (#1263): read with the owner's
+        // sign-in, and removing one removes what is kept of it here. Asking for the listing
+        // starts a browse at the next send and receive, so it stands with them (#1270 review).
+        | "publicFolders.list"
+        | "publicFolders.open"
+        | "publicFolders.close"
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"
@@ -241,6 +247,21 @@ pub struct Shown {
     /// since the question changes it without changing the message, and the yes is then for another
     /// send (CodeRabbit on #1116, #2424).
     encryption: u64,
+    /// The account and public folder a `publicFolders` command resolves to when the question is
+    /// asked (#1263 review): two accounts can carry the same folder id, and a command run while
+    /// the question is up can move which account the params resolve to — the yes must reach the
+    /// one target the owner was shown, and no other account's copy of it. The whole folder, not
+    /// just its id: a listing that renames it or changes its kind behind the question is another
+    /// folder than the one shown, however the displayed text reads (#1270 review).
+    public: Option<(Id, mailcraft_model::PublicFolder)>,
+    /// Which Exchange server and sign-in that account had when the question was asked (#1270
+    /// review): another server's listing can hold a folder with the same id, name and kind, and
+    /// a yes given over the old server must not approve the new server's folder.
+    public_server: Option<(String, String)>,
+    /// The account a `publicFolders.list` question resolves to: the listing is asked of this
+    /// account's server, so a fallback that comes to name another account while the question
+    /// waits, or a server or sign-in changed under it, binds no yes (#1270 review).
+    public_account: Option<Id>,
 }
 
 #[derive(Clone, Debug)]
@@ -353,6 +374,27 @@ impl Shown {
             return None;
         }
         let encryption = encryption(&keys, s, id, params);
+        let asked_public = matches!(id, "publicFolders.open" | "publicFolders.close");
+        let public = asked_public.then(|| crate::cmd::public_folders::target(s, id, params)).flatten();
+        // (Nothing is asked about a folder the listing hasn't named yet: an answer could open
+        // nothing, and if the folder appears while the question waits, its answer is rejected
+        // anyway — the owner is asked only when the yes can be held to a folder (#1270 review).)
+        if asked_public && public.is_none() {
+            return None;
+        }
+        // (The listing question binds the account its browse will be asked of: no folder to
+        // resolve, but the account — named or come to by the fallback — and its server must
+        // stand when the question is answered (#1270 review).)
+        let public_account = (id == "publicFolders.list").then(|| crate::cmd::public_folders::account_of(s, params)).and_then(|got| got.ok());
+        if id == "publicFolders.list" && public_account.is_none() {
+            return None;
+        }
+        let public_server = public
+            .as_ref()
+            .map(|(account, _)| *account)
+            .or(public_account)
+            .and_then(|account| s.mailbox.account(account))
+            .and_then(crate::cmd::public_folders::server_of);
         Some(Shown {
             object,
             what: what.to_string(),
@@ -366,6 +408,9 @@ impl Shown {
             dav,
             pinned,
             encryption,
+            public,
+            public_server,
+            public_account,
         })
     }
 
@@ -392,6 +437,30 @@ impl Shown {
                 return changed();
             }
             return Ok(Reach::All);
+        }
+        if let Some((account, folder)) = &self.public {
+            // (The very account and folder the question showed: a copy of the same id under
+            // another account is another target, a renamed or re-kinded one is another folder,
+            // and one that is gone is none.)
+            if crate::cmd::public_folders::target(s, id, params).is_none_or(|(a, f)| a != *account || f != *folder) {
+                return changed();
+            }
+            // (And on the server the question was asked of: a new listing from another one can
+            // carry the same id, name and kind, and the folder behind it is nobody's (#1270 review).)
+            if s.mailbox.account(*account).and_then(crate::cmd::public_folders::server_of) != self.public_server {
+                return changed();
+            }
+        }
+        if let Some(account) = self.public_account {
+            // (The browse stands where the owner's yes put it: the same account still resolving
+            // — a fallback that came to name another is another account's folders — and the same
+            // server and sign-in, whose listing the ids of the browse belong to (#1270 review).)
+            if crate::cmd::public_folders::account_of(s, params).ok() != Some(account) {
+                return changed();
+            }
+            if s.mailbox.account(account).and_then(crate::cmd::public_folders::server_of) != self.public_server {
+                return changed();
+            }
         }
         // A folder's messages are bound by the folder and the messages themselves, below: the
         // command reads nothing else of the window but the folder in view.
