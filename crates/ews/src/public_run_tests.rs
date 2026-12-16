@@ -3166,7 +3166,8 @@ fn a_terminal_total_below_the_rows_reached_makes_the_listing_partial() {
 }
 
 /// A folder listing answered by offset: `(offset, folder ids, TotalItemsInView as the server
-/// says it, last page)` — the pages of a root without anything below it.
+/// says it — empty for a page that says no count at all — last page)` — the pages of a root
+/// without anything below it.
 struct FolderPager {
     pages: &'static [(u32, &'static [&'static str], &'static str, bool)],
 }
@@ -3178,11 +3179,12 @@ impl HttpExchange for FolderPager {
         let off: u32 = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
         let (ids, total, last) = self.pages.iter().find(|p| p.0 == off).map(|p| (p.1, p.2, p.3)).unwrap_or((&[], "0", true));
         let xml: String = ids.iter().map(|id| folder(id, id, "IPF.Contact", 0)).collect();
+        let total_attr = if total.is_empty() { String::new() } else { format!(" TotalItemsInView=\"{total}\"") };
         let answer = response(
             "FindFolder",
             &format!(
                 "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
-                 <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+                 <m:RootFolder IndexedPagingOffset=\"0\"{total_attr} IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
                  </m:FindFolderResponseMessage>"
             ),
         );
@@ -3235,6 +3237,72 @@ fn an_unreadable_total_is_not_an_empty_tree() {
     let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &[], "0", true)] });
     assert!(found.is_empty());
     assert!(!cut, "an explicit zero is an empty tree");
+}
+
+/// A terminal page that says no count at all is still held to the one an earlier page of the same
+/// parent gave: that page counted three folders and the walk reached two, so something stands
+/// beyond the silence, and the listing isn't the whole tree. A walk that reached everything the
+/// one count spoke of ends whole on a silent last page (#1270 review round 20).
+#[test]
+fn a_final_page_without_a_total_is_still_held_to_the_one_the_walk_heard() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "", true)] });
+    assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
+    assert!(cut, "the count was three, the walk reached two, and the last page went silent");
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", false), (2, &[], "", true)] });
+    assert_eq!(found, ["pf-a", "pf-b"]);
+    assert!(!cut, "the walk reached every folder the count spoke of; a silent last page ends it whole");
+}
+
+/// A contacts walk whose last page names no count: the first page counted three contacts and the
+/// walk reached two, so the book holds more than the listing saw — the contacts stand, but the
+/// listing says nothing of what the book holds (#1270 review round 20).
+#[test]
+fn a_contacts_page_silent_about_its_total_is_held_to_the_first_pages_count() {
+    struct SilentEnd;
+    impl HttpExchange for SilentEnd {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: u32 = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                let page = if off == 0 {
+                    "<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"K1\"/></t:Contact>\
+                     <t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"K1\"/></t:Contact>"
+                        .to_owned()
+                } else {
+                    "<t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"K1\"/></t:Contact>".to_owned()
+                };
+                let total = if off == 0 { " TotalItemsInView=\"3\"" } else { "" };
+                let last = if off == 0 { "false" } else { "true" };
+                response(
+                    "FindItem",
+                    &format!(
+                        "<m:FindItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                         <m:RootFolder IndexedPagingOffset=\"0\"{total} IncludesLastItemInRange=\"{last}\"><t:Items>{page}</t:Items></m:RootFolder>\
+                         </m:FindItemResponseMessage>"
+                    ),
+                )
+            } else {
+                let xml: Vec<String> = ["c-1", "c-2"]
+                    .iter()
+                    .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                    .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                    .collect();
+                contacts_whole(&xml)
+            };
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &SilentEnd);
+    let mut room = crate::directory_run::ContactsRoom::new(10);
+    let Some(Ok((contacts, complete, _retry, listing, _changed))) =
+        crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-silent"), &mut room, 1, &std::collections::HashMap::new(), false))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 2, "both contacts the pages named stand");
+    assert!(!complete, "a last page silent about its total can't finish a book the first page counted larger");
+    assert!(listing.is_none(), "and its listing is no evidence of what the book holds");
 }
 
 /// One terminal page naming `ids` (each at key `K1`) and counting the book at `total`.
@@ -4352,6 +4420,77 @@ fn a_difference_the_bound_buried_behind_both_ends_of_the_label_still_divides_the
     assert_ne!(found[0].name, found[1].name, "the buried pair reads apart: {} vs {}", found[0].name, found[1].name);
     assert_ne!(found[2].name, found[3].name, "the wide pair reads apart too: {} vs {}", found[2].name, found[3].name);
     assert_eq!(found[0].name, found[4].name, "a folder named twice under one parent keeps the one label no label could tell apart");
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
+/// A mark can hand a row a label another folder was already named with: the server answers a
+/// listing whose root calendar carries exactly the text a buried pair's marked label looks
+/// like. The marks are checked against every label, not only the group they grew from, so the
+/// pre-named folder joins the resolution and each row keeps a label of its own
+/// (#1270 review round 20).
+#[test]
+fn a_marked_label_a_folder_was_already_named_still_leaves_every_row_its_own() {
+    let ancestor = "x".repeat(240);
+    let deep_a = format!("{}A{}", "x".repeat(130), "x".repeat(109));
+    let deep_b = format!("{}B{}", "x".repeat(130), "x".repeat(109));
+    let under = |deep: &str| vec![ancestor.clone(), deep.to_owned(), "Operations".to_owned()];
+    let cut = |deep: &str| path_label(&under(deep), "Holidays");
+    let pair = vec![(under(&deep_a), "Holidays".to_owned()), (under(&deep_b), "Holidays".to_owned())];
+    // (What the marked label of the pair's first row looks like once a run is done with it.)
+    let mut first = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut first, &pair);
+    let marked = first[0].name.clone();
+    assert_ne!(marked, cut(&deep_a), "the pair is told apart by a mark: {marked}");
+
+    // (The same two folders in a mailbox whose server already named a root calendar with
+    // exactly that text.)
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-c".to_owned(), name: marked.clone(), kind: PublicFolderKind::Calendar },
+    ];
+    let paths = vec![(under(&deep_a), "Holidays".to_owned()), (under(&deep_b), "Holidays".to_owned()), (Vec::new(), marked.clone())];
+    distinct_labels(&mut found, &paths);
+    assert_ne!(found[0].name, found[1].name, "the buried pair reads apart: {} vs {}", found[0].name, found[1].name);
+    assert_ne!(found[0].name, found[2].name, "the folder pre-named with the marked label reads apart too: {} vs {}", found[0].name, found[2].name);
+    assert_ne!(found[1].name, found[2].name, "… and from the other of the pair: {} vs {}", found[1].name, found[2].name);
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
+/// A folder named `A / B` and a folder `A` holding a folder `B` are two paths whose components
+/// join to one text — a comparison of the joined text treats them as the same path and marks
+/// nothing. The whole paths keep their component boundaries, so the two read apart
+/// (#1270 review round 20 follow-up).
+#[test]
+fn a_folder_named_with_the_join_of_two_other_components_is_still_another_path() {
+    let ancestor = "x".repeat(240);
+    let joined = vec![ancestor.clone(), "A / B".to_owned()];
+    let split = vec![ancestor.clone(), "A".to_owned(), "B".to_owned()];
+    assert_eq!(path_label(&joined, "Holidays"), path_label(&split, "Holidays"), "the short label reads one way for both");
+    assert_eq!(
+        whole_path_label(&joined, "Holidays"),
+        whole_path_label(&split, "Holidays"),
+        "the joined text reads as one path even whole: {}",
+        whole_path_label(&joined, "Holidays")
+    );
+    let paths = vec![(joined.clone(), "Holidays".to_owned()), (split.clone(), "Holidays".to_owned())];
+    let mut found = vec![
+        PublicFolder { id: "pf-joined".to_owned(), name: path_label(&joined, "Holidays"), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-split".to_owned(), name: path_label(&split, "Holidays"), kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut found, &paths);
+    assert_ne!(found[0].name, found[1].name, "one carries a folder named A / B, the other an A holding a B: {} vs {}", found[0].name, found[1].name);
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
     let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
     result.check().expect("the listing is one the engine will take in");
 }

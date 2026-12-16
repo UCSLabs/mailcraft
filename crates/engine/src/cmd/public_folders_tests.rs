@@ -526,6 +526,94 @@ fn a_later_undo_does_not_bring_back_a_contact_of_a_book_that_waits_for_room() {
     assert!(s.mailbox.contact(contact).is_none(), "and the contact of the waiting book stays absent");
 }
 
+/// A converted folder's snapshot row and an unrelated calendar can stand under one local number
+/// — a repaired file leaves them so. Undoing the conversion found the old row by server identity
+/// and then removed every row of its number: the unrelated calendar went with it and its
+/// appointments followed the replacement. Only the row the identity names goes; its appointments
+/// follow only while that number stands free afterwards (#1270 review round 20).
+#[test]
+fn undoing_a_conversion_removes_the_row_it_replaced_and_nobody_sharing_its_number() {
+    let (mut s, account) = session();
+    // (The mailbox as a repaired file leaves it: the folder picked, its ordinary row and an
+    // unrelated calendar under one number, and the folder's mirror under another.)
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![PublicFolder { id: "cal-conv".into(), name: "Old Folder".into(), kind: PublicFolderKind::Calendar }];
+    s.mailbox.calendars.push(Calendar {
+        id: 40,
+        name: "Old Folder".into(),
+        origin: Origin { account, id: "cal-conv".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 40,
+        name: "Work".into(),
+        origin: Origin { account, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 41,
+        name: "Old Folder".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "cal-conv".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox
+        .events
+        .insert(42, std::sync::Arc::new(mailcraft_model::Event { id: 42, calendar: 40, title: "Team standup".into(), ..Default::default() }));
+    // An unrelated undoable step: the mailbox snapshots as it stands.
+    s.run("folder.new", &json!({"name": "Receipts"})).unwrap();
+    // The sync since the snapshot: the folder came back as an ordinary calendar under a number
+    // of its own — the pick retired, the old row and the mirror gone.
+    s.mailbox.account_mut(account).unwrap().opened_public.clear();
+    s.mailbox.calendars.retain(|c| c.origin.id != "cal-conv");
+    s.mailbox.calendars.push(Calendar {
+        id: 50,
+        name: "Old Folder".into(),
+        origin: Origin { account, id: "cal-conv".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "cal-work"), "the unrelated calendar of the shared number stands through the undo");
+    assert!(
+        s.mailbox.event(42).is_some_and(|e| e.calendar == 40),
+        "its appointment stays on the number it stands on: {:?}",
+        s.mailbox.event(42).map(|e| e.calendar)
+    );
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == 50), "the folder stands under the number the sync gave it");
+    assert!(
+        s.mailbox.calendars.iter().all(|c| c.group != mailcraft_model::PUBLIC_GROUP),
+        "the mirror the step restored is gone with the retired pick"
+    );
+}
+
+/// A listing that calls a picked folder something else than the pick does — the server turned a
+/// calendar into an address book — is no word that the address book is shown: its row stands
+/// unchecked, the pick stays visible as what it is, and ticking the row of the other kind waits
+/// for the owner to close the old pick. Unticking a borrowed tick would close the calendar's
+/// pick and its cache (#1270 review round 20).
+#[test]
+fn a_listing_row_of_another_kind_does_not_borrow_the_pick_of_the_same_id() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    // The saved pick: a calendar the server has since made an address book.
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![PublicFolder { id: "pf-turn".into(), name: "Room".into(), kind: PublicFolderKind::Calendar }];
+    let turned = result(account, Some(vec![PublicFolder { id: "pf-turn".into(), name: "Room".into(), kind: PublicFolderKind::Contacts }]), false);
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &turned).unwrap();
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    let rows = listed["folders"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "the listing shows the folder as the server names it today");
+    assert_eq!(rows[0]["kind"], "contacts");
+    assert_eq!(rows[0]["open"], false, "the address book row doesn't borrow the calendar's pick");
+    let open = listed["open"].as_array().unwrap();
+    assert_eq!(open.len(), 1, "the calendar pick stands as what it is");
+    assert_eq!((open[0]["id"].as_str().unwrap(), open[0]["kind"].as_str().unwrap()), ("pf-turn", "calendar"));
+    // Ticking the row of the other kind is refused: the folder is shown already, as a calendar.
+    let again = s.run("publicFolders.open", &json!({"account": account, "id": "pf-turn"}));
+    assert!(again.is_err(), "the old pick must be closed before the new kind can be opened");
+}
+
 /// The account already holds as many contacts folders as it may: the picked public book gets no
 /// place in the mailbox. The run's answer says so, and nothing the owner has is lost for it — no
 /// folder, contact or waiting change goes (#1270 review).

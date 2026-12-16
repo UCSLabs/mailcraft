@@ -539,14 +539,19 @@ fn notes_or_people_not_kept_whole_are_never_written_back() {
 }
 
 /// A series the mailbox has that the server no longer has goes: asked for by name, and gone only
-/// when the server says there is no such item, never for any other answer.
+/// when the server says there is no such item, never for any other answer. A batch answered by
+/// nothing but errors identifies no item by its rows, so both series are read again one at a
+/// time — where a "not found" is the asked series' own word (#1270 review round 20).
 #[test]
 fn a_series_deleted_on_the_server_goes_here() {
     let refused_one = response(
         "GetItem",
         r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
     );
-    let server = Script::new(&[view(""), refused_one, view("")]);
+    // (Series list, the batch of nothing but errors, the two one-item confirmations, the empty
+    // stretch view. The "not found" at s-gone's place may be s-unsure's — only s-gone's own
+    // answer settles it; s-unsure stays.)
+    let server = Script::new(&[view(""), refused_one, whole(&[None]), refused("GetItem", "ErrorAccessDenied"), view("")]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let mut run = test_run(&client, &server);
     let known = ["s-gone".to_owned(), "s-unsure".to_owned()];
@@ -561,7 +566,39 @@ fn a_series_deleted_on_the_server_goes_here() {
     )) else {
         panic!("not read")
     };
-    assert_eq!(read.gone, ["s-gone"]);
+    assert_eq!(read.gone, ["s-gone"], "only the series whose own one-item answer says gone goes");
+}
+
+/// A batch asked for S and T answers T's "not found" at S's place and S's refusal at T's: an
+/// answer of nothing but errors identifies nothing, so no row is anybody's word — read apart,
+/// S comes back alive and only T's own answer sends it away. The positional reading would have
+/// taken the living S for gone (#1270 review round 20).
+#[test]
+fn an_answer_of_nothing_but_errors_settles_no_removal_before_the_items_are_read_apart() {
+    let known = ["s".to_owned(), "t".to_owned()];
+    let batch = response(
+        "GetItem",
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage><m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#,
+    );
+    let alive = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="ck-1"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (Series list, the batch of nothing but errors, s alive on its own, t gone on its own, the
+    // empty stretch view.)
+    let server = Script::new(&[view(""), batch, whole(&[Some(alive.to_owned())]), whole(&[None]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(
+        &calendar_folder(),
+        "",
+        0,
+        2_000_000_000,
+        false,
+        &known,
+        &mut crate::directory_run::EventsRoom::new(),
+    )) else {
+        panic!("not read")
+    };
+    assert_eq!(read.gone, ["t"], "the removal rides on t's own answer, not on the batch's place: {:?}", read.gone);
+    assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s"], "the living series stands: {:?}", read.events);
 }
 
 /// A "not found" followed by a success row holding both items asked for, the second one first, is
@@ -1676,4 +1713,72 @@ fn an_answer_for_fewer_items_than_were_asked_settles_nothing_by_position() {
     };
     assert_eq!(read.gone, ["b"], "only the series whose own answer says gone goes: {:?}", read.gone);
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a"], "the living series stands");
+}
+
+/// A retry whose listing already brought the series back, and whose next request then answered
+/// HTTP 401: the batch's own word is the server's newer word too — the individual confirmations
+/// were never sent, and must not be what saves the series. The stop leaves the cut read standing,
+/// but its removal of the listed series doesn't travel home with it (#1270 review round 20).
+#[test]
+fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names the series whole — and the very next request, the read of that series,
+    // meets a 401: the run stops before any by-name answer exists.)
+    let answers = vec![view(master)];
+    let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let mut run = crate::run::Run {
+        client: &client,
+        exchange: &server,
+        cancel: &CANCEL,
+        wait: Box::leak(Box::new(|_| true)),
+        shape: crate::items::Shape::Full,
+        flag_lacking: false,
+        preview_lacking: false,
+        read_unsaid: false,
+        own: Default::default(),
+        reread_folders: false,
+        needs_change_key: false,
+        recipients_unsaid: false,
+        one_at_a_time: crate::run::ONE_AT_A_TIME,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
+        routes: Default::default(),
+        page: crate::run::PAGE,
+        page_said: false,
+        store: crate::folder::Store::Primary,
+        on_screen: &crate::run::no_folder,
+    };
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a")], gone: vec!["s".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+    assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the batch listed the series: the older removal doesn't travel home with the stop: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the cut read stands as it was — the trial download isn't committed: {ids:?}");
+    assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
 }

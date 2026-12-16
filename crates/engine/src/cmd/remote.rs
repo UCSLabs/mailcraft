@@ -2793,7 +2793,21 @@ fn deleted(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Time
 /// (`remote` empty: the account's main one), made when there is none yet. With the id: whether
 /// it was made just now.
 fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -> Result<(Id, bool), CmdError> {
-    if let Some(calendar) = mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote) {
+    // (An ordinary calendar and a public mirror can answer to one server id, and the row that
+    // takes the events is the one of the download's own kind: ordinary events into an ordinary
+    // row with ordinary rights, a public folder's into its read-only mirror — never ordinary
+    // appointments onto the mirror, whose sweep would answer for days it never read. Only a
+    // download that names no group keeps the fallback of taking any row that answers, a mirror
+    // included (#1270 review round 20).)
+    // (The label only asks for a mirror where mirrors exist: on an account that signs in
+    // through Graph a group named like the public folders is a group like any other, and its
+    // download joins the ordinary row the server's id names.)
+    let wants_public =
+        group == mailcraft_model::PUBLIC_GROUP && mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let of_its_kind = |calendar: &mailcraft_model::Calendar| group.is_empty() || (calendar.group == mailcraft_model::PUBLIC_GROUP) == wants_public;
+    if let Some(calendar) =
+        mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote && of_its_kind(calendar))
+    {
         return Ok((calendar.id, false));
     }
     if mailbox.calendars.len() >= MAX_CALENDARS {
@@ -3239,12 +3253,16 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
     let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // (Whether the row this download resolved to is a public folder's, found by its identity: a
-    // number another calendar shares says nothing of which of the two this is (#1270 review).)
+    // number another calendar shares says nothing of which of the two this is. The first row of
+    // that identity is the one the resolution settled on — an `any` over the number would let a
+    // mirror standing beside an ordinary row of one number classify a download the ordinary row
+    // answered for (#1270 review, round 20).)
     let public_row = exchange_account
         && mailbox
             .calendars
             .iter()
-            .any(|c| c.id == calendar && c.origin.account == account && c.origin.id == remote_calendar && c.group == mailcraft_model::PUBLIC_GROUP);
+            .find(|c| c.id == calendar && c.origin.account == account && c.origin.id == remote_calendar)
+            .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP);
     // (The row the resolution settled on, found by its identity: a damaged file can leave another
     // calendar sharing the local number, and the first row by number alone could be that one —
     // the read-only promise would then fall on an own calendar while the mirror kept its
@@ -3541,10 +3559,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // one whose rule can't be said here any more goes as a series, and its occurrences are
     // events of their own again.
     let mut going: Vec<Id> = old_way;
-    for name in download.gone.iter().take(MAX_OUTCOMES).map(|name| clean_key(name)).filter(|name| !name.is_empty()) {
-        if !waiting.contains_key(&name) && !shapes.contains_key(&name) && !ruleless.contains(&name) {
-            let of_it = |event: &&std::sync::Arc<Event>| event.origin.account == account && (event.origin.id == name || event.origin.series == name);
-            going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
+    // (Not under a number another calendar shares: the ask of the one number already took in the
+    // other calendar's series, and its NotFound answer comes back as gone here. An event of the
+    // number may be that other calendar's — neither a name the server calls gone nor a stretch it
+    // says is whole is credited to this download alone (#1270 review).)
+    let exclusive = mailbox.calendars.iter().filter(|c| c.id == calendar).count() <= 1;
+    if exclusive {
+        for name in download.gone.iter().take(MAX_OUTCOMES).map(|name| clean_key(name)).filter(|name| !name.is_empty()) {
+            if !waiting.contains_key(&name) && !shapes.contains_key(&name) && !ruleless.contains(&name) {
+                let of_it =
+                    |event: &&std::sync::Arc<Event>| event.origin.account == account && (event.origin.id == name || event.origin.series == name);
+                going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
+            }
         }
     }
     for name in ruleless.iter().filter(|name| !waiting.contains_key(*name)) {
@@ -3557,11 +3583,8 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     // What the server no longer has: of this calendar, in the stretch that was asked about. A
     // download that isn't all there is says nothing about that. (A series is not in a stretch as
-    // its occurrences are: it goes when the server says it is gone.)
-    // (Not under a number another calendar shares: an event of the number may be that calendar's,
-    // and a download of the other one says nothing of it — nothing is inferred gone there
-    // (#1270 review).)
-    let exclusive = mailbox.calendars.iter().filter(|c| c.id == calendar).count() <= 1;
+    // its occurrences are: it goes when the server says it is gone.) The shared number was held
+    // out of this above.
     if download.complete && exclusive && download.events.len() <= MAX_EVENTS && download.from < download.to {
         let within = |event: &Event| event.calendar == calendar && (download.from..download.to).contains(&server_start(event, offset_at));
         // (Not one that a change waits for, or that was just sent and isn't seen there yet: it

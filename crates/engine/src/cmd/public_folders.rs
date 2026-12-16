@@ -135,9 +135,13 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
 fn listed(s: &mut Session, v: &Value) -> CmdResult {
     let account = account_of(s, v)?;
     let opened: &[PublicFolder] = s.mailbox.account(account).map_or(&[], |a| a.opened_public.as_slice());
-    let is_open = |id: &str| opened.iter().any(|o| o.id == id);
+    // (Open by identity, not by id alone: a listing that calls a picked folder something else
+    // now — a calendar the server turned into an address book — is no word that the address
+    // book is shown. Unticking that row would close the calendar pick and its cache; the pick
+    // stands until the owner closes it (#1270 review round 20).)
+    let is_open = |folder: &PublicFolder| opened.iter().any(|o| o.id == folder.id && o.kind == folder.kind);
     let listing = s.public_folders.get(&account).cloned().unwrap_or_default();
-    let folders: Vec<Value> = listing.folders.iter().flatten().map(|f| folder_json(f, is_open(&f.id))).collect();
+    let folders: Vec<Value> = listing.folders.iter().flatten().map(|f| folder_json(f, is_open(f))).collect();
     let open: Vec<Value> = opened.iter().map(|f| folder_json(f, true)).collect();
     Ok(json!({
         "account": account,
@@ -678,10 +682,23 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                 .map(|c| c.id)
                 .collect();
             if !older.is_empty() {
-                out.calendars.retain(|c| !older.contains(&c.id));
-                for event in out.events.values_mut() {
-                    if older.contains(&event.calendar) {
-                        std::sync::Arc::make_mut(event).calendar = made.id;
+                // (The older row goes by its identity, never by its number alone: a repaired
+                // file can leave an unrelated calendar under the same number, and that row
+                // stands through the replacement — undoing the conversion is no word to remove
+                // somebody else's calendar (#1270 review round 20).)
+                let same_folder =
+                    |c: &Calendar| c.origin.account == account && c.origin.id == made.origin.id && c.group != mailcraft_model::PUBLIC_GROUP;
+                out.calendars.retain(|c| !(older.contains(&c.id) && same_folder(c)));
+                // (Appointments follow the old row's number only while that number stands free
+                // afterwards — the row was the only one it could mean. Another row still claims
+                // it, the number alone tells nobody's appointment from the next one's, and the
+                // events stay where they are (#1270 review round 20).)
+                let freed: Vec<Id> = older.into_iter().filter(|n| out.calendars.iter().all(|c| c.id != *n)).collect();
+                if !freed.is_empty() {
+                    for event in out.events.values_mut() {
+                        if freed.contains(&event.calendar) {
+                            std::sync::Arc::make_mut(event).calendar = made.id;
+                        }
                     }
                 }
             }

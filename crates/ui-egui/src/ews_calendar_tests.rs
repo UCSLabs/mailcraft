@@ -677,6 +677,44 @@ fn an_answer_for_a_cache_removed_on_its_way_leaves_no_failure() {
     assert!(a.ews_calendar.failures.is_empty(), "no wait for a cache that isn't there: {:?}", a.ews_calendar.failures);
 }
 
+/// A pick that was never downloaded has no cache for the read to carry: closing it on the read's
+/// way leaves no cache behind to be missed. The picks themselves are checked too — the closed
+/// folder's answer records no failure, and reopened, it is read at once. A selection that stands
+/// as it was keeps its backoff (#1270 review round 20).
+#[test]
+fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
+    let picked = vec!["pf-1".to_owned()];
+    let refused = |account: Id| EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: "https://mail.example.org/EWS/Exchange.asmx".into(),
+        errors: vec!["The server said no.".into()],
+        ..Default::default()
+    };
+    // (The read was asked for while pf-1 was picked — with no mirror, so it carried no cache.
+    // By the answer's time the owner has closed the folder: nothing picks pf-1 any more.)
+    let (mut a, account, _) = app(found);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.ews_calendar.job =
+        Some(Job { account, opening: a.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    tx.send(refused(account)).unwrap();
+    a.poll_ews_calendar(5.0);
+    assert!(a.ews_calendar.failures.is_empty(), "no wait for a folder the owner closed: {:?}", a.ews_calendar.failures);
+    // (The same read with the pick still open: an unchanged selection keeps its backoff.)
+    let (mut b, account, _) = app(found);
+    b.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+        id: "pf-1".into(),
+        name: "Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    b.ews_calendar.job =
+        Some(Job { account, opening: b.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    tx.send(refused(account)).unwrap();
+    b.poll_ews_calendar(5.0);
+    assert!(b.ews_calendar.failures.contains_key(&(account, picked)), "the selection that stands keeps its wait: {:?}", b.ews_calendar.failures);
+}
+
 /// A Send/Receive that read the calendar ends the wait of the failures of its selection, as a
 /// calendar-only read does (#1270 review).
 #[test]

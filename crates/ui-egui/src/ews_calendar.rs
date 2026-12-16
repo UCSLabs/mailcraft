@@ -182,10 +182,19 @@ impl MailApp {
             .collect()
     }
 
-    /// Whether a cache of `caches` (taken when a read was asked for) is gone now.
-    pub(crate) fn ews_calendar_caches_lost(&self, account: Id, caches: &[(String, Id)]) -> bool {
+    /// Whether an answer of the read that covered `picks` under `caches` (both taken when the
+    /// read was asked for) is about nothing that is shown: a cache of it removed since, or a pick
+    /// the owner closed since. A pick that was never downloaded has no cache to lose — closing it
+    /// leaves no cache behind to be missed, so the picks themselves are checked too; the answer,
+    /// retry or failure of a folder the owner called off is nobody's, and the folder opened again
+    /// must be read at once. A selection that stands as it was keeps its waits (#1270 review
+    /// round 20).
+    pub(crate) fn ews_calendar_caches_lost(&self, account: Id, picks: &[String], caches: &[(String, Id)]) -> bool {
         let now = self.ews_calendar_caches(account);
-        caches.iter().any(|cache| !now.contains(cache))
+        caches.iter().any(|cache| !now.contains(cache)) || {
+            let open = self.ews_calendar_picks(account);
+            picks.iter().any(|pick| !open.contains(pick))
+        }
     }
 
     /// A pick whose cache was removed since it was last looked at — closing the folder takes its
@@ -340,9 +349,9 @@ impl MailApp {
     ) {
         if let Some((account, from, to)) = stretch
             && said["calendarTaken"].as_bool() == Some(true)
-            // (A cache removed while the run was on its way — the folder closed — makes it a read of
-            // nothing that is shown.)
-            && !self.ews_calendar_caches_lost(account, caches)
+            // (A cache removed, or a pick closed, while the run was on its way — the folder
+            // closed — makes it a read of nothing that is shown.)
+            && !self.ews_calendar_caches_lost(account, picks, caches)
         {
             self.ews_calendar_was_read_with(account, from, to, crate::now_ms(), picks.to_vec());
         }
@@ -380,7 +389,7 @@ impl MailApp {
             Err(TryRecvError::Disconnected) => {
                 log::warn!("ews calendar: the read stopped without an answer (its thread ended early)");
                 if let Some(job) = self.ews_calendar.job.take()
-                    && !self.ews_calendar_caches_lost(job.account, &job.caches)
+                    && !self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches)
                 {
                     self.ews_calendar_failed(job.account, job.picks, now);
                 }
@@ -392,10 +401,10 @@ impl MailApp {
         if job.opening != self.session.openings() || result.account != job.account {
             return;
         }
-        // (A cache removed while the read was on its way — a folder closed — leaves the answer
-        // about nothing that is shown: no read, no retry and no failure is recorded for it, and
-        // the folder, opened again, is read at once (#1270 review).)
-        let lost = self.ews_calendar_caches_lost(job.account, &job.caches);
+        // (A cache removed, or a pick closed, while the read was on its way — the folder closed —
+        // leaves the answer about nothing that is shown: no read, no retry and no failure is
+        // recorded for it, and the folder, opened again, is read at once (#1270 review).)
+        let lost = self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches);
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.

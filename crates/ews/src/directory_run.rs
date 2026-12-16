@@ -846,7 +846,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // pages only gets its deletions confirmed against it (#1270 review).)
             let held = request.contact_held.as_ref().map(|books| books.iter().find(|b| b.book == book.id).map(|b| b.ids.as_slice()).unwrap_or(&[]));
             match self.read_book(folder, mailbox, &mut *room, held).await {
-                Ok((contacts, complete, listed)) => {
+                Ok((contacts, complete, listed, gone)) => {
                     if keep_listings && !complete && !listed.is_empty() {
                         if listed.len() <= retain {
                             retain = retain.saturating_sub(listed.len());
@@ -866,6 +866,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         // deletions of a book that was read to its end (#1270 review).)
                         complete,
                         contacts,
+                        // (Removals a confirmation read vouched for one by one: the merge takes
+                        // these even while the book says it isn't whole.)
+                        gone,
                         folder: Some(book),
                         read_at: request.read_at,
                         ..Default::default()
@@ -1034,27 +1037,28 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((whole && fitted, (out_of_room || !fitted) && !hole))
     }
 
-    /// One contacts folder: its contacts, whether the folder's whole list of them is here, and
-    /// the ids the listing named — what a later pass merges against, since a contact listed but
-    /// never brought is still a contact the book has.
+    /// One contacts folder: its contacts, whether the folder's whole list of them is here, the
+    /// ids the listing named — what a later pass merges against, since a contact listed but never
+    /// brought is still a contact the book has — and the ids a confirmation read found the server
+    /// no longer has, named one by one for the merge even when the book stays not whole.
     async fn read_book(
         &mut self,
         folder: &FolderInfo,
         mailbox: Option<&str>,
         room: &mut ContactsRoom,
         held: Option<&[String]>,
-    ) -> Result<(Vec<RemoteContact>, bool, Vec<(String, String)>), Asked> {
+    ) -> Result<(Vec<RemoteContact>, bool, Vec<(String, String)>, Vec<String>), Asked> {
         if room.own_spent() {
             // (The own books have taken all their books may take: this one isn't listed either —
             // the requests would fetch contacts the run can't keep, and what the run holds
             // belongs to the picked public books (#1270 review).)
-            return Ok((Vec::new(), false, Vec::new()));
+            return Ok((Vec::new(), false, Vec::new(), Vec::new()));
         }
         // A list says only which contacts the folder has; each is then read whole.
         let (ids, listed, pages) = self.list_book_paged(folder, mailbox).await?;
         if room.spent() {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok((Vec::new(), false, ids));
+            return Ok((Vec::new(), false, ids, Vec::new()));
         }
         let (mut contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, false, usize::MAX, usize::MAX).await?;
         let mut whole = listed && whole;
@@ -1065,6 +1069,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // id before the book may speak of what is gone — the same question the continuation asks
         // of its second listing; a caller that doesn't say what the mailbox holds gets no
         // deletion authority from a listing of several pages (#1270 review).)
+        let mut gone: Vec<String> = Vec::new();
         if whole && pages > 1 {
             whole = match held {
                 None => false,
@@ -1072,19 +1077,28 @@ impl<E: HttpExchange> Run<'_, E> {
                     let named: std::collections::HashSet<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
                     let candidates: Vec<(String, String)> =
                         held.iter().filter(|id| !named.contains(id.as_str())).map(|id| (id.clone(), String::new())).collect();
-                    if candidates.len() > MAX_GONE_CONFIRMED {
-                        false
-                    } else if candidates.is_empty() {
+                    if candidates.is_empty() {
                         true
                     } else {
-                        match self.read_contacts_whole(&candidates, room, true, true, usize::MAX, usize::MAX).await {
+                        // (More candidates than one run confirms: the first `MAX_GONE_CONFIRMED`
+                        // are asked about, and the ones the server is sure not to have are named
+                        // gone one by one — the merge removes exactly those. The rest of the
+                        // candidates stay unverified, so the book isn't whole and says nothing
+                        // else; the next refresh finds fewer of them (#1270 review round 20).)
+                        let asked: Vec<(String, String)> = candidates.iter().take(MAX_GONE_CONFIRMED).cloned().collect();
+                        let left_over = candidates.len() > asked.len();
+                        match self.read_contacts_whole(&asked, room, true, true, usize::MAX, usize::MAX).await {
                             Ok((found, found_whole, _capped, _hole)) => {
-                                if found_whole {
+                                if found_whole && !left_over {
                                     contacts.extend(found);
                                     true
                                 } else {
-                                    // (The answers don't account for every candidate: what this
-                                    // read brought is handed back unread.)
+                                    if found_whole {
+                                        let stood: std::collections::HashSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
+                                        gone.extend(asked.iter().filter(|(id, _)| !stood.contains(id.as_str())).map(|(id, _)| id.clone()));
+                                    }
+                                    // (What this read brought is handed back unread: the book
+                                    // isn't whole on its strength either way.)
                                     for c in &found {
                                         room.free(c);
                                     }
@@ -1098,7 +1112,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             };
         }
-        Ok((contacts, whole, ids))
+        Ok((contacts, whole, ids, gone))
     }
 
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
@@ -1405,12 +1419,28 @@ impl<E: HttpExchange> Run<'_, E> {
                 if told_apart {
                     told_apart = if candidates.is_empty() {
                         true
-                    } else if candidates.len() > MAX_GONE_CONFIRMED {
-                        false
                     } else {
-                        match self.read_contacts_whole(&candidates, room, true, true, usize::MAX, usize::MAX).await {
+                        // (More candidates than one run confirms: the first `MAX_GONE_CONFIRMED`
+                        // are asked about, and the ones the server is sure not to have are named
+                        // gone one by one — the merge removes exactly those while the rest of the
+                        // candidates wait unverified, and the next refresh finds fewer of them
+                        // (#1270 review round 20).)
+                        let asked: Vec<(String, String)> = candidates.iter().take(MAX_GONE_CONFIRMED).cloned().collect();
+                        let left_over = candidates.len() > asked.len();
+                        match self.read_contacts_whole(&asked, room, true, true, usize::MAX, usize::MAX).await {
                             Ok((found, found_whole, _capped, _hole)) => {
-                                if found_whole {
+                                if found_whole && left_over {
+                                    let stood: std::collections::HashSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
+                                    for (id, _) in asked.iter().filter(|(id, _)| !stood.contains(id.as_str())) {
+                                        download.gone.push(id.clone());
+                                    }
+                                    // (What this read brought is handed back unread: the book
+                                    // isn't whole on its strength — the unasked candidates wait.)
+                                    for c in &found {
+                                        room.free(c);
+                                    }
+                                    false
+                                } else if found_whole {
                                     // (The server has none of the candidates its answers didn't
                                     // bring: the merge may say so. The run's copies of every
                                     // candidate go — the read-in ones in their place — with the
@@ -1674,6 +1704,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
                 if !maybe {
                     continue;
+                }
+                // (A series the batch itself listed is the server's word that it stands, recorded
+                // before the reads that follow can stop the retry: a stopped read leaves this with
+                // the caller, and its by-name confirmations never get sent. An older read's
+                // removal of the same series must not delete what the server just listed
+                // (#1270 review round 20).)
+                if known.contains(&item.id) {
+                    answered_out.push(item.id.clone());
                 }
                 if series_ids.len() < MAX_SERIES {
                     series_ids.push(item.id);

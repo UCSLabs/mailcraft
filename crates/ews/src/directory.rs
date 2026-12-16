@@ -319,6 +319,11 @@ impl GetCalendarItems {
 /// the answer is shorter or longer than the request (#1270 review).
 fn misordered(messages: &[crate::reply::Message<'_>], ids: &[String]) -> bool {
     messages.len() != ids.len()
+        // (An answer of nothing but errors identifies nothing: no row says which id its "not
+        // found" stands for, and the places are no proof of order. Only a one-row answer, which
+        // can't be mispaired, settles an error by itself; a longer one leaves the rows unread,
+        // and the by-name look asks about them one at a time (#1270 review round 20).)
+        || (messages.len() > 1 && messages.iter().all(|message| message.ok().is_err()))
         || messages.iter().enumerate().any(|(place, message)| {
             let Ok(node) = message.ok() else { return false };
             // (A success row holds exactly one item: one with none, or with several, can't say

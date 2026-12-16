@@ -90,9 +90,13 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
     // (#1263, #1365 and #1270 reviews).)
     let reading = pending && app.public_listing_reading(*account);
     let mut folders = rows(listed.get("folders"));
-    // (What is shown and wasn't in a listing this session: the ones picked before.)
+    // (What is shown and wasn't in a listing this session: the ones picked before. A saved pick
+    // stands beside a listed row of the same id when the server calls that folder something else
+    // now: the pick is what the owner opened, the listed row what the folder is today — and
+    // ticking that one waits for the pick to be closed. When the kinds match, the listed row
+    // carries the pick's tick by itself (#1270 review round 20).)
     for open in rows(listed.get("open")) {
-        if !folders.iter().any(|row| row.id == open.id) {
+        if !folders.iter().any(|row| row.id == open.id && row.calendar == open.calendar) {
             folders.push(open);
         }
     }

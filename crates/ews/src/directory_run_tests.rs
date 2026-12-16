@@ -2622,3 +2622,105 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     assert!(!whole, "the row that named nothing stays unread");
     assert_eq!(server.asked().len(), 2, "the negative was asked again one at a time");
 }
+
+/// A contacts book whose listing stands whole, with 1,001 contacts the mailbox holds and the
+/// listing leaves out: `gone-1`..`gone-1001`. `GetItem` answers `ErrorItemNotFound` for every
+/// `gone-*` and the contact for `c-*`.
+struct ManyGoneBook;
+
+impl crate::http::HttpExchange for ManyGoneBook {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        if body.contains("<m:GetFolder") {
+            let answer = r#"<m:GetFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Folders><t:ContactsFolder><t:FolderId Id="people-1" ChangeKey="k"/><t:DisplayName>Contacts</t:DisplayName></t:ContactsFolder></m:Folders></m:GetFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindFolder") {
+            let answer = r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="0" IncludesLastItemInRange="true"><t:Folders/></m:RootFolder></m:FindFolderResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("FindFolder", answer).into_bytes()));
+        }
+        if body.contains("<m:FindItem") {
+            let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+            let item = |id: &str| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#);
+            let xml = if offset == 0 {
+                find_ok_total(&["c-1", "c-2"].map(item).concat(), false, 3)
+            } else {
+                find_ok_total(&["c-2", "c-3"].map(item).concat(), true, 3)
+            };
+            return Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        }
+        let ids: Vec<String> = body
+            .split(r#"Id=""#)
+            .skip(1)
+            .map(|rest| rest.chars().take_while(|c| *c != '"').collect())
+            .filter(|id: &String| id.starts_with("gone-") || id.starts_with("c-"))
+            .collect();
+        let messages: String = ids
+            .iter()
+            .map(|id| {
+                if id.starts_with("gone-") {
+                    r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned()
+                } else {
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>Person</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                    )
+                }
+            })
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &messages).into_bytes()))
+    }
+}
+
+/// More deletions to confirm than one run asks about: the first `MAX_GONE_CONFIRMED` candidates
+/// are asked about on their own, the ones the server disowns are named gone one by one, and the
+/// book stays not whole while a candidate stands unverified — the next refresh finds fewer of
+/// them. A first-pass book of several pages and its continuation both go forward this way
+/// (#1270 review round 20).
+#[test]
+fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time() {
+    let client = calendar_client();
+    let held: Vec<String> = (1..=1001).map(|n| format!("gone-{n}")).collect();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        contacts: true,
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: held.clone() }]),
+        ..Default::default()
+    };
+    // (The first pass: a book listed over two pages, whole at its seam.)
+    let mut run = directory_run(&client, &ManyGoneBook);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    let mut room = ContactsRoom::new(0);
+    let Some(Ok(_)) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room, false, 0)) else {
+        panic!("the book wasn't read")
+    };
+    let book = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the default book was told");
+    assert_eq!(book.contacts.len(), 3, "the live contacts came: {:?}", book.contacts);
+    assert_eq!(book.gone.len(), 1000, "the first thousand candidates were asked about and named: {:?}", book.gone.len());
+    assert!(book.gone.contains(&"gone-1".to_owned()) && book.gone.contains(&"gone-1000".to_owned()), "the asked ones the server disowned are named");
+    assert!(!book.gone.contains(&"gone-1001".to_owned()), "the candidate nobody asked about is not named");
+    assert!(!book.complete, "with a candidate unverified the book isn't whole: {:?}", book.complete);
+    // (The continuation pass: the same book read again with the same holdings.)
+    let mut run = directory_run(&client, &ManyGoneBook);
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut room = ContactsRoom::new(0);
+    let mut listed = std::collections::HashMap::new();
+    let mut first: Vec<(String, String)> = held.iter().map(|id| (id.clone(), "k".to_owned())).collect();
+    first.extend(["c-1", "c-2", "c-3"].iter().map(|id| (id.to_string(), "k".to_owned())));
+    listed.insert(String::new(), Some(first));
+    let short = vec![String::new()];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+    else {
+        panic!("the continuation didn't answer")
+    };
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    assert_eq!(book.gone.len(), 1000, "the continuation asks about its first thousand too: {:?}", book.gone.len());
+    assert!(!book.gone.contains(&"gone-1001".to_owned()), "and names no candidate it left unasked");
+    assert!(!book.complete, "the book waits for the candidate that stands unverified: {:?}", book.complete);
+}

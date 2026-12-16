@@ -123,12 +123,21 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
 
 /// The stable mark of a listing row's whole path: shown behind a label when no cut of the
 /// path puts what tells two rows apart inside the bound (#1270 review round 19 follow-up).
-fn path_mark(whole: &[char]) -> String {
+/// Each component's length is hashed before its characters, so a folder named "A / B" and a
+/// folder "A" holding a folder "B" — one text, two paths — carry different marks
+/// (#1270 review round 20 follow-up).
+fn path_mark(parts: &[String]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for c in whole {
-        for b in u32::from(*c).to_le_bytes() {
+    for part in parts {
+        for b in (part.chars().count() as u64).to_le_bytes() {
             hash ^= u64::from(b);
             hash = hash.wrapping_mul(0x100_0000_01b3);
+        }
+        for c in part.chars() {
+            for b in u32::from(c).to_le_bytes() {
+                hash ^= u64::from(b);
+                hash = hash.wrapping_mul(0x100_0000_01b3);
+            }
         }
     }
     format!("{hash:016x}")
@@ -187,13 +196,18 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     // stands inside every label of the group, so no two of them read alike. Rows whose whole
     // paths are identical — a server that named a folder twice under one parent — keep the
     // one label no label could tell apart (#1270 review round 19).)
-    let wholes: Vec<Vec<char>> = paths
+    // (The whole path keeps its component boundaries: a folder named "A / B" and a folder "A"
+    // holding a folder "B" join to one text, yet they are two paths the server answered, and
+    // only the components tell them apart (#1270 review round 20 follow-up).)
+    let wholes: Vec<Vec<String>> = paths
         .iter()
         .map(|(path, name)| {
-            let whole = if path.is_empty() { name.clone() } else { format!("{} / {name}", path.join(" / ")) };
-            whole.chars().collect()
+            let mut parts = path.clone();
+            parts.push(name.clone());
+            parts
         })
         .collect();
+    let flats: Vec<Vec<char>> = wholes.iter().map(|parts| parts.join(" / ").chars().collect()).collect();
     let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
     for (i, row) in found.iter().enumerate() {
         groups.entry(row.name.clone()).or_default().push(i);
@@ -203,7 +217,7 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
             continue;
         }
         for (k, &i) in rows.iter().enumerate() {
-            let own: &[char] = wholes.get(i).map(Vec::as_slice).unwrap_or(&[]);
+            let own: &[char] = flats.get(i).map(Vec::as_slice).unwrap_or(&[]);
             // (Only a path the cap had to cut can lose its difference in the middle.)
             if own.len() <= MAX_PUBLIC_NAME {
                 continue;
@@ -213,7 +227,7 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
                 if j == k {
                     continue;
                 }
-                let other: &[char] = wholes.get(o).map(Vec::as_slice).unwrap_or(&[]);
+                let other: &[char] = flats.get(o).map(Vec::as_slice).unwrap_or(&[]);
                 if let Some(d) = own.iter().zip(other.iter()).position(|(a, b)| a != b) {
                     keep = keep.max(d.saturating_add(1));
                 }
@@ -235,45 +249,46 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
     }
     // (What no cut of the path can show — a difference behind what the bound drops at both
     // ends, as under a shared ancestor longer than the bound — a stable mark tells apart:
-    // rows still sharing a label behind different whole paths get the mark of their path
-    // appended, inside the bound. Rows whose whole paths are the same — a server that named
-    // a folder twice under one parent — carry the same mark and keep the one label no label
-    // could tell apart (#1270 review round 19 follow-up).)
+    // rows sharing a label behind different whole paths get the mark of their path appended,
+    // inside the bound, and the marks are checked against all labels: a server can name a
+    // folder with what another row's marked label looks like, and every row of that collision
+    // gets its own path's mark too. The check runs until no label stands behind two different
+    // paths or the mark has grown to its bound. Rows whose whole paths are the same — a
+    // server that named a folder twice under one parent — carry the same mark and keep the one
+    // label no label could tell apart (#1270 review round 19 follow-up, round 20).)
     let marks: Vec<String> = wholes.iter().map(|w| path_mark(w)).collect();
     let bases: Vec<String> = found.iter().map(|row| row.name.clone()).collect();
-    let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
-    for (i, row) in found.iter().enumerate() {
-        groups.entry(row.name.clone()).or_default().push(i);
-    }
-    for rows in groups.values() {
-        if rows.len() < 2 {
-            continue;
+    let mut width = 8usize;
+    loop {
+        let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
+        for (i, row) in found.iter().enumerate() {
+            groups.entry(row.name.clone()).or_default().push(i);
         }
-        let mut width = 8usize;
-        loop {
-            let still_colliding = rows.iter().enumerate().any(|(a, &i)| {
-                rows.iter().skip(a.saturating_add(1)).any(|&j| {
-                    let same_label = found.get(i).zip(found.get(j)).is_some_and(|(x, y)| x.name == y.name);
-                    same_label && wholes.get(i) != wholes.get(j)
-                })
-            });
-            if !still_colliding {
-                break;
+        let mut collided: Vec<usize> = Vec::new();
+        for rows in groups.values() {
+            if rows.len() < 2 {
+                continue;
             }
-            for &i in rows {
-                let Some(mark) = marks.get(i).and_then(|m| m.get(..width)) else { continue };
-                let suffix = format!(" #{mark}");
-                let bound = MAX_PUBLIC_NAME.saturating_sub(suffix.chars().count());
-                let base: String = bases.get(i).map(|b| b.chars().take(bound).collect()).unwrap_or_default();
-                if let Some(row) = found.get_mut(i) {
-                    row.name = format!("{base}{suffix}");
-                }
+            if rows.iter().any(|&i| rows.first().is_some_and(|&first| wholes.get(i) != wholes.get(first))) {
+                collided.extend(rows.iter().copied());
             }
-            if width >= 16 {
-                break;
-            }
-            width = width.saturating_mul(2);
         }
+        if collided.is_empty() {
+            break;
+        }
+        for i in collided {
+            let Some(mark) = marks.get(i).and_then(|m| m.get(..width)) else { continue };
+            let suffix = format!(" #{mark}");
+            let bound = MAX_PUBLIC_NAME.saturating_sub(suffix.chars().count());
+            let base: String = bases.get(i).map(|b| b.chars().take(bound).collect()).unwrap_or_default();
+            if let Some(row) = found.get_mut(i) {
+                row.name = format!("{base}{suffix}");
+            }
+        }
+        if width >= 16 {
+            break;
+        }
+        width = width.saturating_mul(2);
     }
 }
 
@@ -464,7 +479,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     // listing just as a larger one does — the server counted entries out of a
                     // view that in fact brought more. Empty with a count of zero is an empty tree
                     // (#1270 review).)
-                    if page.ended && page.total.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
+                    // (Held to the count this parent's pages reported, not to the last page's own
+                    // words: a final page that says no total must not erase the one an earlier
+                    // page gave, or the folders it left out pass as a whole tree
+                    // (#1270 review round 20).)
+                    if page.ended && reported.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
                         cut = true;
                     }
                     break;
@@ -1008,6 +1027,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // (A reconciliation listing longer than the id cap: no evidence of what the book holds.)
         let mut over_ids = false;
         let mut offset = 0u32;
+        // (The count the first page that said one reported: every later page is held to it, and
+        // a final page that says no total must not erase it — the contacts the walk never saw
+        // would otherwise stand inside a book taken as whole (#1270 review round 20).)
+        let mut reported: Option<u32> = None;
         // (The entry a page ended with: each later page is asked for one entry back from where
         // the page before ended, so it must lead with exactly that entry. Leading with another
         // one — or with none — means the server's listing shifted between the two requests: an
@@ -1034,6 +1057,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
             let moved = page.listed;
             total_unreadable |= page.total_invalid;
+            reported = reported.or(page.total);
             junk |= page.contacts > page.ids.len();
             // (Against the raw first and last of each page: a distribution list ends one now
             // and then, and the step back re-lists it — the page after leads with it, not with
@@ -1113,7 +1137,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // walk's reason for the same page. The contacts stand, and nothing they were
                 // in is refunded (#1270 review).)
                 let reached = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
-                let promises_more = page.total.is_some_and(|total| total > reached);
+                let promises_more = reported.is_some_and(|total| total > reached);
                 // (A terminal count smaller than the distinct contacts the walk was told of
                 // contradicts it the same way a larger one does: the server counts entries out of
                 // a listing that in fact brought more — somebody moved, and this page says
@@ -1125,7 +1149,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // is refunded (#1270 review).)
                 // (A total the server said but that isn't a count says nothing either: the page's
                 // contacts stand, and no deletion follows from it (#1270 review).)
-                let counts_less = total_unreadable || page.total.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
+                let counts_less = total_unreadable || reported.is_some_and(|total| total < u32::try_from(all_ids.len()).unwrap_or(u32::MAX));
                 listed = page.last && !promises_more && !counts_less;
                 // (A clean end of the listing is a stop a later round might better; the
                 // contradictory one isn't: the next walk meets the same contradiction where

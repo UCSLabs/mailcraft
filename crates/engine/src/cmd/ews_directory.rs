@@ -189,7 +189,7 @@ pub fn ews_directory_request(
     // (A picked public calendar keeps its place in the ask whatever the part says: a
     // calendar-only read is the one that reads their series alone (#1365 review).)
     let is_pick = |id: &str| public.iter().any(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar && picked.id == id);
-    let mut series: Vec<mailcraft_model::remote::CalendarAsk> = s
+    let series: Vec<mailcraft_model::remote::CalendarAsk> = s
         .mailbox
         .calendars
         .iter()
@@ -213,12 +213,18 @@ pub fn ews_directory_request(
         })
         .filter(|ask| !ask.series.is_empty())
         .collect();
-    // (The picked public calendars take their places first: the cache can hold more calendars
-    // than one run asks about — an own calendar a read left out of its list keeps its place —
-    // and such an own calendar must not use up the room a picked calendar asks with, or a
-    // series deleted there would go unmissed (#1270 review).)
-    series.sort_by_key(|ask| !(ask.group == mailcraft_model::PUBLIC_GROUP && is_pick(&ask.calendar)));
-    series.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
+    // (The picked public calendars take their places first, and each half keeps a bound of its
+    // own: the server may list fewer of the account's calendars than the mailbox cached asks
+    // for, and a series deleted on a calendar the server does list must not lose its lookup
+    // because twenty picked calendars filled a cap the two shared. The picks ask with at most
+    // one calendar per pick; the ordinary ones keep the room the run had on its own
+    // (#1270 review, round 20).)
+    let (mut picked_asks, mut ordinary_asks): (Vec<_>, Vec<_>) =
+        series.into_iter().partition(|ask| ask.group == mailcraft_model::PUBLIC_GROUP && is_pick(&ask.calendar));
+    picked_asks.truncate(mailcraft_model::MAX_PUBLIC_FOLDERS);
+    ordinary_asks.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
+    picked_asks.extend(ordinary_asks);
+    let series = picked_asks;
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     // (How many picked address books a run may still take a result place for: one whose mirror
     // the account already keeps stands, a new one needs a place among the folders the mailbox

@@ -5111,6 +5111,11 @@ impl Mailbox {
         // (Whose mirror each dropped row was: a contact naming another account is not this
         // book's cached row, whatever folder id it was saved under (#1270, #1365 reviews).)
         let mut mirror_accts: HashMap<Id, HashSet<Id>> = HashMap::new();
+        // (Whose ordinary book each dropped row was: a shared number is ambiguous for a contact
+        // only when an ordinary book of ITS OWN account stands under it too — two picked mirrors
+        // of two accounts sharing a number still leave each contact's mirror to one account
+        // (#1270 review round 20).)
+        let mut dropped_plain: HashMap<Id, HashSet<Id>> = HashMap::new();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -5133,6 +5138,8 @@ impl Mailbox {
                     if id != 0 && f.owner == crate::contact_sync::FolderOwner::Public && shown.contains(&(f.account, f.remote.clone())) {
                         dropped_mirrors.insert(id);
                         mirror_accts.entry(id).or_default().insert(f.account);
+                    } else {
+                        dropped_plain.entry(id).or_default().insert(f.account);
                     }
                 }
             }
@@ -5156,10 +5163,22 @@ impl Mailbox {
                 .iter()
                 .filter(|(_, c)| {
                     dropped_mirrors.contains(&c.folder)
-                        && !shared_ids.contains(&c.folder)
                         && !kept_apart_contacts.contains(&c.id)
-                        && (c.origin.account == 0
-                            || mirror_accts.get(&c.folder).is_some_and(|s| s.contains(&meant(c.origin.account, at_old_contacts.contains(&c.id)))))
+                        && match c.origin.account {
+                            // (An ownerless contact under a number two dropped rows shared stays
+                            // for the fallback: nothing says which row it belonged to.)
+                            0 => !shared_ids.contains(&c.folder),
+                            // (An identified contact's mirror stands or falls with its own
+                            // account: a number two picked mirrors of two accounts share is not
+                            // ambiguous for it — only an ordinary book of its own account dropped
+                            // under the same number is (#1270 review round 20).)
+                            account => {
+                                let acc = meant(account, at_old_contacts.contains(&c.id));
+                                mirror_accts.get(&c.folder).is_some_and(|s| s.contains(&acc))
+                                    && !(shared_ids.contains(&c.folder)
+                                        && dropped_plain.get(&c.folder).is_some_and(|s| s.contains(&acc)))
+                            }
+                        }
                         // (The dropped mirror's own contacts go with it even when another
                         // account's book kept the local number between them: a standing book can
                         // hold the contact back only when it is the contact's own account's book
@@ -7363,10 +7382,19 @@ impl Mailbox {
             // edits through a read-only spell — writability says whether they may go now, not
             // whether they wait — while a public book carries none (#1365 review).)
             let mut moved_editable: HashMap<(Id, Id), Id> = HashMap::new();
+            // (The stands the renumber left at a book number: every book the renumber moved,
+            // its number shared or not. A contact naming the number the renumber only just
+            // produced is kept apart though the book's number never changed hands — a book it
+            // shares that number with protects neither — while the origin rewrite only rides a
+            // number one book holds (#1270 review round 20).)
+            let mut held_rows: Vec<(Id, Id)> = Vec::new();
             for f in &mut self.contact_folders {
                 if let Some(new) = account_renamed.get(&f.account) {
                     let old = f.account;
                     f.account = *new;
+                    if f.id != 0 && old != *new {
+                        held_rows.push((f.id, *new));
+                    }
                     if f.id != 0 && book_count.get(&f.id).is_some_and(|n| *n == 1) {
                         moved_books.insert((f.id, old), *new);
                         // (Public excepted: a file may save a public book writable, and the
@@ -7381,7 +7409,7 @@ impl Mailbox {
                     }
                 }
             }
-            let held_now: HashSet<(Id, Id)> = moved_books.iter().filter(|((_, old), new)| old != *new).map(|((f, _), new)| (*f, *new)).collect();
+            let held_now: HashSet<(Id, Id)> = held_rows.into_iter().collect();
             // (The numbers the renumber made accounts go by: a row saved under one of those
             // names a number nothing in the file ever gave that account — it was written while
             // the account went by another number, and only the rename made it look current.)
@@ -7475,6 +7503,7 @@ impl Mailbox {
             }
         }
         let mut split: HashMap<(Id, Id), Id> = HashMap::new();
+        let mut rehomed = 0usize;
         let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         for number in shared {
             let Some(cals) = places.get(&number) else { continue };
@@ -7493,11 +7522,45 @@ impl Mailbox {
             // shoved onto a fresh number to make room for the Exchange mirror (#1270 round 19).)
             let exchange: HashSet<Id> = self.accounts.iter().filter(|a| a.kind == crate::AccountKind::Exchange).map(|a| a.id).collect();
             let alive: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+            let is_mirror = |(place, account): &(usize, Id)| {
+                self.calendars[*place].group == crate::PUBLIC_GROUP && *account != 0 && (exchange.contains(account) || !alive.contains(account))
+            };
             let mut rows: Vec<(usize, Id)> = cals.clone();
-            if let Some(at) = rows.iter().position(|(place, account)| {
-                !(self.calendars[*place].group == crate::PUBLIC_GROUP && *account != 0 && (exchange.contains(account) || !alive.contains(account)))
-            }) {
+            let ordinary = rows.iter().position(|row| !is_mirror(row));
+            if let Some(at) = ordinary {
                 rows.swap(0, at);
+            }
+            // (Where every row under the number is a mirror, no row outlives the closing of a
+            // pick — and an appointment whose owner the split could not settle rides whichever
+            // mirror keeps the number. Those appointments get a calendar of their own, an
+            // ordinary row no pick's closing empties (#1270 review round 20).)
+            if ordinary.is_none() {
+                let homeless: Vec<Id> = self.events.values().filter(|e| e.calendar == number && split_meant(e).is_none()).map(|e| e.id).collect();
+                if !homeless.is_empty() {
+                    while self.next_id < Id::MAX
+                        && (used.contains(&self.next_id) || bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id))
+                    {
+                        self.next_id = self.next_id.saturating_add(1);
+                    }
+                    if self.next_id != Id::MAX {
+                        let fresh = self.next_id;
+                        self.next_id = self.next_id.saturating_add(1);
+                        used.insert(fresh);
+                        self.calendars.push(Calendar {
+                            id: fresh,
+                            name: "Calendar".into(),
+                            color: Rgb(0x2F, 0x6F, 0xD0),
+                            visible: true,
+                            ..Default::default()
+                        });
+                        for id in homeless {
+                            if let Ok(e) = self.event_mut(id) {
+                                e.calendar = fresh;
+                            }
+                        }
+                        rehomed += 1;
+                    }
+                }
             }
             for (place, account) in rows.iter().skip(1) {
                 while self.next_id < Id::MAX
@@ -7554,6 +7617,9 @@ impl Mailbox {
                 }
             }
             fixed.push("a calendar number held by two calendars split between them".into());
+        }
+        if rehomed > 0 {
+            fixed.push("appointments no mirror could answer for moved to a calendar of their own".into());
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
         // password may go to (#209).
