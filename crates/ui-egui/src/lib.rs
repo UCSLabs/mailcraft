@@ -414,6 +414,9 @@ mod spelling_subject_tests;
 pub mod start_view;
 #[cfg(test)]
 mod start_view_tests;
+pub mod streamer;
+#[cfg(test)]
+mod streamer_tests;
 mod subscribed;
 #[cfg(test)]
 mod subscribed_tests;
@@ -1349,6 +1352,9 @@ pub struct UiState {
     /// The owner has seen where the window goes on its first close to the tray (#544).
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray_notice_seen: bool,
+    /// File › Options › Streamer mode: the monitor (its system name, `DP-1`) that is shared in
+    /// streams, where MailCraft hides itself while a screen is shared ([`streamer`]). Empty is off.
+    pub streamer_screen: String,
     /// The accent colour of the window.
     pub accent: theme::Accent,
     /// The colour of the custom accent (`accent` = `custom`), as "#rrggbb"; anything else reads
@@ -1560,6 +1566,7 @@ impl Default for UiState {
             high_contrast: false,
             animations: motion::Motion::default(),
             close_to_tray: false,
+            streamer_screen: String::new(),
             close_to_tray_notice_seen: false,
             accent: theme::Accent::default(),
             custom_accent: None,
@@ -2651,6 +2658,16 @@ pub struct MailApp {
     pub frame_ms: f64,
     /// The window title last sent; a viewport command schedules a repaint, so only send changes.
     sent_title: String,
+    /// The host found the window on the streamed monitor while a screen is shared ([`streamer`]):
+    /// every window shows a grey canvas and the title no address.
+    pub streamer_hides: bool,
+    /// The host sees a screen being shared while a streamed monitor is named ([`streamer`]).
+    pub streamer_casting: bool,
+    /// A move of the window that hides it first ([`streamer::Drag`]).
+    pub streamer_drag: streamer::Drag,
+    /// The monitors the host can name, for Options › Streamer mode; `None` where the host can't
+    /// tell that a screen is shared, which hides the option.
+    pub streamer_screens: Option<Vec<String>>,
     pub quit_requested: bool,
     /// The host hid the main window (put away in the tray, say): it is out of sight as a
     /// minimised one is ([`out_of_sight::window_out_of_sight`]).
@@ -3019,6 +3036,10 @@ impl MailApp {
             fonts_frames: 0,
             frame_ms: 0.0,
             sent_title: String::new(),
+            streamer_hides: false,
+            streamer_casting: false,
+            streamer_drag: streamer::Drag::None,
+            streamer_screens: None,
             shown_zone: None,
             quit_requested: false,
             window_hidden: false,
@@ -7829,6 +7850,19 @@ impl MailApp {
             ctx.request_repaint();
             return;
         }
+        // Streamer mode: nothing of the mailbox, not even in the title; windows of their own close
+        // until it ends, as their state is the app's.
+        if self.streamer_hides {
+            streamer::show(ui);
+            // This grey frame is drawn before the move starts.
+            if self.streamer_drag == streamer::Drag::Asked {
+                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                self.streamer_drag = streamer::Drag::Moving;
+            }
+            self.set_title(&ctx, "MailCraft".to_string());
+            self.report_dirty();
+            return;
+        }
         // Waiting for the mailbox: the opening screen and nothing else.
         if self.opening.is_some() {
             // (Enter in the recovery key's field, #406.)
@@ -7920,11 +7954,7 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
-        let title = format!("{} - MailCraft", self.title_stem());
-        if title != self.sent_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.sent_title = title;
-        }
+        self.set_title(&ctx, format!("{} - MailCraft", self.title_stem()));
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
         self.frame_ms = now_ms() - t0;
@@ -7937,6 +7967,14 @@ impl MailApp {
     /// (And while the mailbox's encryption is being changed, for the same reason.)
     pub fn removing_data(&self) -> bool {
         self.data_removal.is_some() || self.mailbox_encryption.converting()
+    }
+
+    /// The window's title; a viewport command schedules a repaint, so only a change is sent.
+    fn set_title(&mut self, ctx: &egui::Context, title: String) {
+        if title != self.sent_title {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.sent_title = title;
+        }
     }
 
     /// The window's close button. MailCraft saves by itself, so closing only waits for a message

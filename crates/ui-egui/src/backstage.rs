@@ -799,6 +799,36 @@ fn choice_row<T: Copy + PartialEq>(
 }
 
 /// A labelled row: the label on the left, the control after it.
+/// Options › Streamer mode: the monitor that is shared in streams, or Off. Shown where the host
+/// can tell that a screen is shared ([`crate::streamer`]).
+fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
+    let Some(screens) = app.streamer_screens.clone() else { return };
+    let label = tl!("Streamer mode: hide MailCraft on");
+    let off = tl!("Off");
+    let current = if app.ui.streamer_screen.is_empty() { off.to_string() } else { app.ui.streamer_screen.clone() };
+    row(ui, label, |ui| {
+        let combo = egui::ComboBox::from_id_salt("opt_streamer_screen").selected_text(&current).show_ui(ui, |ui| {
+            if ui.selectable_label(app.ui.streamer_screen.is_empty(), off).clicked() {
+                app.ui.streamer_screen.clear();
+            }
+            for screen in screens {
+                if ui.selectable_label(app.ui.streamer_screen == screen, &screen).clicked() {
+                    app.ui.streamer_screen = screen;
+                }
+            }
+        });
+        let combo = combo.response.on_hover_text(tl!(
+            "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+        ));
+        app.hit.add("optionStreamerScreen", 0, combo.rect);
+        combo.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, label);
+            info.current_text_value = Some(current.clone());
+            info
+        });
+    });
+}
+
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     crate::rtl::line(ui, |ui| {
         let t = Tokens::get(ui.ctx());
@@ -1027,6 +1057,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             let _ = app.run("ui.dockBadge", json!({"value": on}));
         }
     }
+    streamer_row(app, ui);
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",

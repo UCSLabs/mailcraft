@@ -20340,6 +20340,18 @@ msgid "Storage on this phone"
 msgstr "Shramba v tem telefonu"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "Način za pretakanje je vklopljen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "Način za pretakanje: skrij MailCraft na"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -26539,6 +26551,12 @@ msgstr "Ali poteka na spletu, določi organizator."
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "Katerim ključem GnuPG popolnoma zaupa, nazadnje prebrano: {when}. Znova se prebere, ko se MailCraft vrne v ospredje, in z Osveži."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "Ko je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova okna izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje kot ta."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

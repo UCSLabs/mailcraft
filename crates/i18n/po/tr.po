@@ -20276,6 +20276,18 @@ msgid "Storage on this phone"
 msgstr "Bu telefondaki depolama"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "Yayıncı modu açık"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "Yayıncı modu: MailCraft'ı şurada gizle"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -26413,6 +26425,12 @@ msgstr "Toplantının çevrimiçi yapılıp yapılmayacağını düzenleyici bel
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "GnuPG'nin tam olarak güvendiği anahtarların son okunma zamanı: {when}. MailCraft yeniden ön plana geldiğinde ve Yenile komutuyla tekrar okunur."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "Herhangi bir ekran paylaşılırken, bu monitördeki MailCraft gri bir alan gösterir ve başlığında adresinizi göstermez. MailCraft'ın adlandıramadığı bir monitör bu monitör sayılır."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

@@ -20239,6 +20239,18 @@ msgid "Storage on this phone"
 msgstr "Tárhely ezen a telefonon"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "A streamer mód be van kapcsolva"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "Streamer mód: MailCraft elrejtése ezen:"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -26375,6 +26387,12 @@ msgstr "Hogy online tartják-e, azt a szervezőnek kell megmondania."
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "Ami a GnuPG-d teljes bizalmát adja, utolsó olvasat: {when}. Újra olvasható, amikor MailCraft visszajön a frontra, és a Refresh."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "Amíg bármelyik képernyő meg van osztva, a MailCraft ezen a monitoron szürke felületet mutat, és a címéből kihagyja az Ön címét. Az a monitor, amelyet a MailCraft nem tud megnevezni, ennek számít."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

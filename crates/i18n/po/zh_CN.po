@@ -20228,6 +20228,18 @@ msgid "Storage on this phone"
 msgstr "此手机上的存储空间"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "主播模式已开启"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "主播模式：在此显示器上隐藏 MailCraft"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -26338,6 +26350,12 @@ msgstr "是否在线举行由组织者决定。"
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "GnuPG 完全信任的密钥，上次读取时间：{when}。MailCraft 重新回到前台时以及点击“刷新”时会重新读取。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "共享任何屏幕时，此显示器上的 MailCraft 显示灰色画面，并在标题中省略你的地址。MailCraft 无法识别名称的显示器视为此显示器。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

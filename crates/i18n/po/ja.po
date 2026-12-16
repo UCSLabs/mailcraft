@@ -20241,6 +20241,18 @@ msgid "Storage on this phone"
 msgstr "このスマートフォンの保存領域"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "ストリーマーモードがオンです"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "ストリーマーモード: MailCraft を隠すモニター"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -26348,6 +26360,12 @@ msgstr "オンラインで開催するかどうかは、開催者が決めます
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "GnuPG が完全に信頼する鍵 (最終読み取り: {when})。MailCraft が前面に戻ったときと、「再読み込み」で再度読み取ります。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+msgstr "画面が共有されている間、このモニター上の MailCraft は灰色の画面を表示し、タイトルからアドレスを省きます。MailCraft が名前を取得できないモニターはこのモニターとして扱われます。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
