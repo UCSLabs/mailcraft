@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The `publicFolders.list` approval question when two eligible Exchange accounts carry one
+//! address: the yes binds to one account, but the owner can only answer for the server they can
+//! see named — the label and the host tell the accounts apart, and the account id tells them
+//! apart when even those match (#1270 review).
+
+use serde_json::json;
+
+use crate::Session;
+use crate::agent::describe;
+
+const ME: &str = "ada@example.org";
+const ONE: &str = "https://one.example.org/EWS/Exchange.asmx";
+const TWO: &str = "https://two.example.org/EWS/Exchange.asmx";
+
+/// One session with `urls` as the addresses of as many Exchange accounts, all under [`ME`];
+/// returns the session and the account ids in that order.
+fn with_accounts(urls: &[&str]) -> (Session, Vec<u64>) {
+    let mut s = Session::empty();
+    let added = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": urls[0]}})).unwrap();
+    let mut ids = vec![added["id"].as_u64().unwrap()];
+    for url in &urls[1..] {
+        let mut twin = s.mailbox.account(ids[0]).unwrap().clone();
+        twin.id = 0;
+        twin.ews.as_mut().unwrap().url = (*url).to_owned();
+        ids.push(s.mailbox.add_account(twin));
+    }
+    (s, ids)
+}
+
+fn asked(s: &Session, account: Option<u64>) -> String {
+    let params = account.map_or(json!({}), |id| json!({"account": id}));
+    describe(s, "publicFolders.list", &params)
+}
+
+#[test]
+fn one_address_at_two_servers_is_asked_about_by_its_host() {
+    let (s, ids) = with_accounts(&[ONE, TWO]);
+    let first = asked(&s, Some(ids[0]));
+    let second = asked(&s, Some(ids[1]));
+    assert_ne!(first, second, "the two questions must not read alike: {first}");
+    assert!(first.contains("one.example.org"), "the question says which server: {first}");
+    assert!(second.contains("two.example.org"), "and so does the other: {second}");
+    // (The browse asked for without naming an account resolves to the first eligible one; its
+    // question names that host too.)
+    assert!(asked(&s, None).contains("one.example.org"));
+}
+
+#[test]
+fn one_address_and_server_twice_is_asked_about_by_the_account_number() {
+    let (s, ids) = with_accounts(&[ONE, ONE]);
+    let first = asked(&s, Some(ids[0]));
+    let second = asked(&s, Some(ids[1]));
+    assert_ne!(first, second, "even an exact twin is told apart: {first} vs {second}");
+    assert!(first.contains(&format!("account {}", ids[0])), "the number says which: {first}");
+    assert!(second.contains(&format!("account {}", ids[1])), "and so does the other: {second}");
+}
+
+#[test]
+fn a_single_account_is_still_asked_about_concisely() {
+    let (s, ids) = with_accounts(&[ONE]);
+    let question = asked(&s, Some(ids[0]));
+    assert!(question.contains("ada@example.org's"), "the plain form stays: {question}");
+    assert!(!question.contains("account"), "nothing is named that no second account makes unclear: {question}");
+}

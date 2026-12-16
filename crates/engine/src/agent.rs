@@ -28,6 +28,8 @@ pub mod bind;
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
+#[cfg(test)]
+mod public_browse_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
@@ -3917,10 +3919,37 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // (Resolved the way the command resolves it: with no account in the params that is
             // the first eligible one — the owner is asked about the sign-in that will browse
             // (#1270 review). The binding of the yes to this one account is [`bind::Shown`].)
-            let a = crate::cmd::public_folders::account_of(s, params)
-                .ok()
-                .and_then(|a| s.mailbox.account(a))
-                .map_or_else(|| "the account's".to_string(), |a| format!("{}'s", clip(&a.email, 80)));
+            let a = crate::cmd::public_folders::account_of(s, params).ok().and_then(|id| s.mailbox.account(id)).map_or_else(
+                || "the account's".to_string(),
+                |a| {
+                    // (Two eligible accounts can carry one address at two servers: the owner
+                    // must see which sign-in will walk the tree before saying yes. The label and
+                    // the server's host tell them apart; when even those match another such
+                    // account, the account id says it (#1270 review).)
+                    let same = |o: &mailcraft_model::Account| {
+                        o.id != a.id && crate::cmd::public_folders::eligible(o) && o.email.eq_ignore_ascii_case(&a.email)
+                    };
+                    if !s.mailbox.accounts.iter().any(same) {
+                        return format!("{}'s", clip(&a.email, 80));
+                    }
+                    let label = a.display_name.trim();
+                    let host = a.ews.as_ref().and_then(|server| server.host()).unwrap_or("");
+                    let tells = |o: &mailcraft_model::Account| {
+                        o.display_name.trim() == label && o.ews.as_ref().and_then(|server| server.host()).unwrap_or("") == host
+                    };
+                    let mut parts: Vec<String> = Vec::new();
+                    if !label.is_empty() {
+                        parts.push(format!("\"{}\"", clip(label, 60)));
+                    }
+                    if !host.is_empty() {
+                        parts.push(clip(host, 120).to_string());
+                    }
+                    if s.mailbox.accounts.iter().any(|o| same(o) && tells(o)) {
+                        parts.push(format!("account {}", a.id));
+                    }
+                    if parts.is_empty() { format!("{}'s", clip(&a.email, 80)) } else { format!("{} ({})'s", clip(&a.email, 80), parts.join(", ")) }
+                },
+            );
             format!(
                 "ask for {a} list of the organisation's public folders at the next send and receive (the folder tree is walked with that sign-in; only names and kinds are read)"
             )

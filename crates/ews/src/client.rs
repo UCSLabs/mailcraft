@@ -85,6 +85,7 @@ impl Client {
     /// [`Client::call`] as one request and no more: no second try in an older version.
     pub(crate) async fn call_single<E: HttpExchange>(&self, exchange: &E, operation: &Element, route: Option<&Route>) -> Result<Reply, Error> {
         let request = self.request(operation)?;
+        let request = if operation.is_optional() { request.optional() } else { request };
         self.send(exchange, route.map_or(request.clone(), |route| route.on(request)), false).await
     }
 
@@ -121,10 +122,15 @@ impl Client {
     ) -> Result<Reply, Error> {
         let asked = self.version();
         let request = |version| {
-            self.request_in(version, operation).map(|r| if once { r.once() } else { r }).map(|r| match route {
-                Some(route) => route.on(r),
-                None => r,
-            })
+            self.request_in(version, operation)
+                .map(|r| if once { r.once() } else { r })
+                // (The optional word carries to the older-version resend too: the same request
+                // asked again is no more the run's own sign-in trouble than the first was.)
+                .map(|r| if operation.is_optional() { r.optional() } else { r })
+                .map(|r| match route {
+                    Some(route) => route.on(r),
+                    None => r,
+                })
         };
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).

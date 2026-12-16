@@ -3972,6 +3972,10 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let mailbox = &mut s.mailbox;
     let (mut added, mut updated) = (0usize, 0usize);
+    // (Picks the list retired, and mirrors it took with them: a pick is a selection the list
+    // takes away even when the ordinary row beside it needs no word, and that change must move
+    // the revision for callers who run this outside the directory wrapper (#1270 review).)
+    let mut retired = 0usize;
     // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
     let mut skipped = 0usize;
     let mut listed: HashSet<String> = HashSet::new();
@@ -3996,7 +4000,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 .account(account)
                 .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote.id));
         if picked && !at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP)) {
-            let _ = super::public_folders::forget(mailbox, account, &remote.id);
+            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
             at = mailbox.calendars.iter().position(|calendar| {
                 calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
             });
@@ -4014,8 +4018,14 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
             // closed account's own events by their account, never by the local number alone,
             // which an own calendar can share and which would then lose its appointments and
             // queued edits with the mirror (#1270, #1365 review).)
-            let _ = super::public_folders::forget(mailbox, account, &remote.id);
-            at = None;
+            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
+            // (Re-resolve as the branch above does: repair can leave the mirror and an ordinary
+            // row under one identity, and the list's descriptor belongs to the survivor —
+            // starting from nothing would make a second ordinary row for a calendar the mailbox
+            // already holds, and the complete-list sweep would keep both (#1270 review).)
+            at = mailbox.calendars.iter().position(|calendar| {
+                calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
+            });
         }
         if let Some(calendar) = at.and_then(|at| mailbox.calendars.get_mut(at)) {
             let color = remote.color.unwrap_or(calendar.color);
@@ -4136,7 +4146,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
-    if added + updated + gone.len() > 0 || changed_list {
+    if added + updated + gone.len() + retired > 0 || changed_list {
         s.mailbox_changed();
     }
     Ok(json!({
@@ -4308,18 +4318,20 @@ fn apply_favorites_command(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The series of an account that the mailbox expects to happen between `from` and `to` (Unix
-/// seconds) in the server's calendar `calendar` (empty: the main one), by what the server calls
-/// them: for a host to ask about by name when a download of the stretch brings nothing of them.
-pub fn expected_series(s: &Session, account: Id, calendar: &str, from: Timestamp, to: Timestamp) -> Vec<String> {
+/// seconds) in the calendar row `calendar`, by what the server calls them: for a host to ask
+/// about by name when a download of the stretch brings nothing of them. One row's series, never
+/// every row of the same server id: an ordinary calendar and a public mirror can answer to one
+/// id, and each read asks about the row it reads (#1270 review).
+pub fn expected_series(s: &Session, calendar: &Calendar, from: Timestamp, to: Timestamp) -> Vec<String> {
+    let account = calendar.origin.account;
     let offset_at = offset_of(s);
     let day = |instant: Timestamp| DateTime::from_timestamp(instant, offset_at(instant)).date;
     let (first, last) = (day(from), day(to));
-    let here: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == calendar).map(|c| c.id).collect();
     let expected = |event: &&std::sync::Arc<Event>| {
         event.origin.account == account
             && !event.origin.id.is_empty()
             && event.recurrence.is_some()
-            && here.contains(&event.calendar)
+            && event.calendar == calendar.id
             && !event.occurrences_in(first, last, &offset_at).is_empty()
     };
     s.mailbox.events.values().filter(expected).map(|event| event.origin.id.clone()).take(MAX_SERIES).collect()

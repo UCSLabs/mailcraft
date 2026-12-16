@@ -1414,7 +1414,14 @@ fn request() -> EwsDirectoryRequest {
 fn run(server: &PublicServer, request: &EwsDirectoryRequest) -> EwsDirectoryResult {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let cancel = std::sync::atomic::AtomicBool::new(false);
-    crate::standin::block_on(crate::sync_directory(&client, server, request, &cancel, &mut |_| true)).unwrap()
+    // (The engine sends the ids the mailbox holds in each own book along, as the contacts the
+    // sync would keep to: the fixture's own book stands for that mailbox (#1270 review).)
+    let mut request = request.clone();
+    if request.contacts && request.contact_held.is_none() && server.own_big > 0 {
+        request.contact_held =
+            Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: (0..server.own_big).map(|i| format!("c-w-{i}")).collect() }]);
+    }
+    crate::standin::block_on(crate::sync_directory(&client, server, &request, &cancel, &mut |_| true)).unwrap()
 }
 
 fn picked(id: &str, name: &str, kind: PublicFolderKind) -> PublicFolder {
@@ -1613,7 +1620,11 @@ fn a_known_public_series_the_listing_no_longer_holds_is_asked_about_and_said_gon
     let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
     let request = EwsDirectoryRequest {
         public,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-gone".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-gone".into()],
+        }],
         ..request()
     };
     let result = run(&server, &request);
@@ -1621,6 +1632,33 @@ fn a_known_public_series_the_listing_no_longer_holds_is_asked_about_and_said_gon
     let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
     assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
     assert!(events.gone.iter().any(|id| id == "s-gone"), "asked about by id and not there: {events:?}");
+    nothing_written(&server);
+}
+
+/// The public read answers the public row's ask, not an ordinary calendar's ask answering to
+/// the same server id: an ordinary ask standing ahead of its own must not put the ordinary
+/// calendar's series on the mirror's gone list (#1270 review).
+#[test]
+fn the_public_read_answers_its_own_ask_when_an_ordinary_ask_shares_the_server_id() {
+    let server = PublicServer::new();
+    let public = vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)];
+    let request = EwsDirectoryRequest {
+        public,
+        series: vec![
+            mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-own".into()], ..Default::default() },
+            mailcraft_model::remote::CalendarAsk {
+                calendar: "pf-holidays".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                series: vec!["s-gone".into()],
+            },
+        ],
+        ..request()
+    };
+    let result = run(&server, &request);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
+    assert!(events.gone.iter().any(|id| id == "s-gone"), "the public ask is the one this read answers: {events:?}");
+    assert!(!events.gone.iter().any(|id| id == "s-own"), "the ordinary calendar's series is none of this read's business: {events:?}");
     nothing_written(&server);
 }
 
@@ -1649,7 +1687,11 @@ fn a_known_public_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let server = FlipOnce(PublicServer::new());
     let request = EwsDirectoryRequest {
         public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-flip".into()],
+        }],
         ..request()
     };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -1710,7 +1752,11 @@ fn a_series_that_flips_into_the_stretch_before_the_view_is_kept_not_gone() {
     let server = MovedIn { inner: PublicServer::new(), reads: std::sync::atomic::AtomicUsize::new(0) };
     let request = EwsDirectoryRequest {
         public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-flip".into()],
+        }],
         ..request()
     };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -1779,7 +1825,11 @@ fn a_view_answer_too_big_to_fit_still_clears_the_kind_change_removal() {
     let server = MovedInBig { inner: PublicServer::new(), reads: std::sync::atomic::AtomicUsize::new(0) };
     let request = EwsDirectoryRequest {
         public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-flip".into()],
+        }],
         ..request()
     };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -1846,7 +1896,11 @@ fn a_single_the_view_returns_outside_the_window_keeps_the_removal() {
     let server = MovedOutAgain { inner: PublicServer::new(), reads: std::sync::atomic::AtomicUsize::new(0) };
     let request = EwsDirectoryRequest {
         public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-flip".into()],
+        }],
         ..request()
     };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -2171,7 +2225,11 @@ fn an_oversize_copy_does_not_blind_the_read_to_the_answers_behind_it() {
     let server = OversizeFirst { inner: PublicServer::new() };
     let request = EwsDirectoryRequest {
         public: vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar)],
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: "pf-holidays".into(), series: vec!["s-flip".into()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk {
+            calendar: "pf-holidays".into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            series: vec!["s-flip".into()],
+        }],
         ..request()
     };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
@@ -4051,11 +4109,13 @@ fn public_folder_requests_carry_the_fields_that_route_them_and_others_do_not() {
     nothing_written(&server);
 }
 
-/// Both Autodiscover lookups are optional requests: a POX endpoint that rejects its own
-/// handshake or a backend with a certificate nobody accepts must not count as the run's sign-in
-/// trouble, while the EWS requests themselves stay required (#1270 review).
+/// The routing lookups - both Autodiscover ones and the replica `GetFolder` - are optional
+/// requests: a POX endpoint that rejects its own handshake, a backend with a certificate nobody
+/// accepts, or an NTLM reconnect that fails on the way must not count as the run's sign-in
+/// trouble, while the requests that carry the mail, calendars and books stay required (#1270
+/// review).
 #[test]
-fn both_autodiscover_lookups_are_optional_and_the_ews_requests_are_not() {
+fn the_routing_lookups_are_optional_and_the_content_reads_are_not() {
     let server = PublicServer { routing: true, ..PublicServer::new() };
     let mut request = request();
     request.browse_public = true;
@@ -4070,6 +4130,8 @@ fn both_autodiscover_lookups_are_optional_and_the_ews_requests_are_not() {
     let replica = flags(&|b| b.contains("<EMailAddress>"));
     assert!(!settings.is_empty() && settings.iter().all(|o| *o), "the settings lookup is optional: {settings:?}");
     assert!(!replica.is_empty() && replica.iter().all(|o| *o), "the replica mailbox's lookup is optional too: {replica:?}");
+    let lookup = flags(&|b| b.contains("<m:GetFolder") && b.contains("0x6698"));
+    assert!(!lookup.is_empty() && lookup.iter().all(|o| *o), "the replica GetFolder is optional like the lookups beside it: {lookup:?}");
     let ews = flags(&|b| b.contains("<m:FindFolder") || b.contains("<m:FindItem"));
     assert!(!ews.is_empty() && ews.iter().all(|o| !*o), "the EWS requests stay required: {ews:?}");
 }
@@ -4147,8 +4209,9 @@ fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
     // (The cap keeps a label short for the picker, and two parents that differ only at their far
     // ends lose exactly that difference under it: the picker would show one label for two
     // folders and the owner couldn't tell which one they picked. A colliding label is rebuilt
-    // from the whole path, uncapped; a row nobody shares its label with stands untouched (#1270
-    // review).)
+    // from the whole path — capped like every other label, since a listing name past the bound
+    // the result validator accepts would have the whole directory result thrown away; a row
+    // nobody shares its label with stands untouched (#1270 review).)
     let deep_a = format!("A{}", "x".repeat(228));
     let deep_b = format!("B{}", "x".repeat(228));
     let label_a = path_label(&[deep_a.clone(), "Operations".to_owned()], "Holidays");
@@ -4170,6 +4233,95 @@ fn two_deep_folders_whose_cut_labels_read_alike_get_their_whole_paths() {
     assert_eq!(found[1].name, whole_path_label(&paths[1].0, "Holidays"));
     assert!(found[0].name.starts_with('A') && found[1].name.starts_with('B'), "each keeps the letter that starts its own path");
     assert_eq!(found[2].name, "Alone", "a row with a label of its own is left as it was");
+    // (And every label stays a label the result validator takes: one character past the bound
+    // and the whole listing — with everything else the run brought — is refused (#1270 review).)
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
+/// A walk cut short by its last request failing must finalize the labels like every other cut:
+/// whether the picker can tell two rows apart may not depend on how the last request ended.
+/// Two books under different parents share the label the cap leaves them; the listing must
+/// still give each its own path (#1270 review).
+#[test]
+fn a_walk_cut_by_a_failing_last_request_still_distincts_its_labels() {
+    // (Two parents, one book under each, both leaves so long the cap cuts them to one shared
+    // label. The parents' pages end; the second parent's pages don't - the walk pages there
+    // until its request budget is spent, and the budget's last request comes back refused.)
+    struct CapRefuser {
+        asks: std::sync::atomic::AtomicUsize,
+    }
+    impl HttpExchange for CapRefuser {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let n = self.asks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            let (xml, last, total) = if n >= MAX_REQUESTS {
+                let refused = response(
+                    "FindFolder",
+                    r#"<m:FindFolderResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorServerOnMaintenance</m:ResponseCode></m:FindFolderResponseMessage>"#,
+                );
+                return ready(Ok(HttpResponse::new(200, refused.into_bytes())));
+            } else if body.contains("DistinguishedFolderId") {
+                (format!("{}{}", folder("pf-a", "A", "IPF.Note", 1), folder("pf-b", "B", "IPF.Note", 1)), "true", "2")
+            } else if body.contains("Id=\"pf-a\"") {
+                (folder("pf-h1", &leaf(), "IPF.Contact", 0), "true", "1")
+            } else {
+                (folder("pf-h2", &leaf(), "IPF.Contact", 0), "false", "999")
+            };
+            let answer = response(
+                "FindFolder",
+                &format!(
+                    "<m:FindFolderResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode>\
+                     <m:RootFolder IndexedPagingOffset=\"0\" TotalItemsInView=\"{total}\" IncludesLastItemInRange=\"{last}\"><t:Folders>{xml}</t:Folders></m:RootFolder>\
+                     </m:FindFolderResponseMessage>"
+                ),
+            );
+            ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    fn leaf() -> String {
+        format!("L{}", "x".repeat(300))
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let server = CapRefuser { asks: std::sync::atomic::AtomicUsize::new(0) };
+    let mut run = public_run(&client, &server);
+    let Some(Ok((found, cut))) = crate::standin::block_on(run.list_public()) else { panic!("the folders weren't listed") };
+    assert!(cut, "the failing last request cut the walk short");
+    let ids: Vec<&str> = found.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(ids, ["pf-h1", "pf-h2"], "what the walk read stands: {ids:?}");
+    assert_ne!(found[0].name, found[1].name, "the failing last request mustn't skip the label finalizer");
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars", row.name.chars().count());
+    }
+}
+
+/// The run reads no more picked books than the mailbox can still store: the engine counts its
+/// folders and kept mirrors and says how many places the picks may take. Reading past that
+/// would have the mailbox refuse a book on the way in - whichever came last, the kept mirror
+/// possibly - and leave it stale on every refresh; the pick stays saved and its wait is said
+/// (#1270 review).
+#[test]
+fn only_as_many_picked_books_are_read_as_the_mailbox_can_store() {
+    let server = PublicServer { shares: true, ..PublicServer::new() };
+    let mut request = request();
+    request.public = vec![picked("pf-m-0", "Kept mirror", PublicFolderKind::Contacts), picked("pf-m-1", "New pick", PublicFolderKind::Contacts)];
+    // (One place left: the engine's count of the mailbox - the first pick's mirror stands,
+    // the second book has no room to be made in.)
+    request.public_book_room = Some(1);
+    let result = run(&server, &request);
+    let books: Vec<&str> = result
+        .contacts
+        .iter()
+        .filter_map(|d| d.folder.as_ref().filter(|f| f.owner == mailcraft_model::contact_sync::FolderOwner::Public))
+        .map(|f| f.id.as_str())
+        .collect();
+    assert_eq!(books, ["pf-m-0"], "the place goes to the first pick - the engine sent the mirrors first; the rest wait");
+    assert!(result.errors.iter().any(|e| e.contains("as many address books as it can")), "{:?}", result.errors);
+    assert!(server.asked().iter().all(|b| !b.contains("Id=\"pf-m-1\"")), "the pick with no place left isn't asked for at all");
+    nothing_written(&server);
 }
 
 #[test]

@@ -5610,6 +5610,11 @@ impl Session {
         let composing = self.composing.clone();
         let signature_edit = self.signature_edit.clone();
         let view = self.view.clone();
+        // (The opening generation a refused mailbox swap must leave where it was: hosts key
+        // their pending work — a running browse among it — on this number, and a step forward
+        // the mailbox didn't really take would discard their answer for the mailbox that still
+        // stands (#1270 review).)
+        let openings = self.openings;
         let list_before = self.list_of();
         // The counts as they stand before the command: only those are carried through read marks
         // alone ([`Session::keep_through_read_marks`]). Counts the command builds as it runs
@@ -5806,6 +5811,9 @@ impl Session {
                 if let Some(public) = self.public_aside.take() {
                     self.public_folders = public;
                 }
+                // (With the mailbox back, its opening number goes back too: pending work keyed
+                // to the mailbox that stands stays keyed to it (#1270 review).)
+                self.openings = openings;
                 if let Some((history, redo, step)) = stacks {
                     self.put_back_step(id == "edit.redo", history, redo, step);
                 }
@@ -6031,6 +6039,9 @@ fn text_of(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
+#[cfg(test)]
+#[path = "refused_open_tests.rs"]
+mod refused_open_tests;
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;

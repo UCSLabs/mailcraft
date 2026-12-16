@@ -330,9 +330,9 @@ impl Session {
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
         for calendar in ordered.into_iter().take(MAX_ASKED) {
-            if !asks.iter().any(|ask| ask.calendar == calendar.origin.id) {
-                let series = remote::expected_series(self, account, &calendar.origin.id, from, to);
-                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), series });
+            if !asks.iter().any(|ask| ask.calendar == calendar.origin.id && ask.group == calendar.group) {
+                let series = remote::expected_series(self, calendar, from, to);
+                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), group: calendar.group.clone(), series });
             }
         }
         asks

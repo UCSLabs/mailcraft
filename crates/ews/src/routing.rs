@@ -177,7 +177,11 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok(());
         }
         self.route = Some(hierarchy);
-        let get = replicas_of(&folders);
+        // (Optional like the Autodiscover lookups: this lookup only ever supplies routing
+        // fields, and a sign-in that fails on its way is its own trouble - the folders are read
+        // without the fields when it does, and the run's own sign-in stays unjudged (#1270
+        // review).)
+        let get = replicas_of(&folders).optional();
         let replicas = self.ask(&get, &|reply| read_replicas(reply, &folders)).await;
         self.route = None;
         let replicas = match replicas {

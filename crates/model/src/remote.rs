@@ -1158,6 +1158,11 @@ pub struct CalendarAsk {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the asking row is filed under: an ordinary calendar and a public mirror can
+    /// answer to one server id, and the read of one must not take the other's series (#1270
+    /// review).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The series the mailbox has in that calendar that should happen in the stretch, by what
     /// the server calls them: one the stretch brings nothing of is asked about by name.
     pub series: Vec<String>,

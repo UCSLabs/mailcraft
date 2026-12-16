@@ -2137,6 +2137,11 @@ fn a_continuation_listing_that_stepped_over_a_first_listed_contact_is_not_whole(
 struct SlippedBetweenPages {
     /// The whole book on one page instead.
     single: bool,
+    /// The contact `GetItem` says the server no longer has; empty when it has every one asked
+    /// for.
+    gone: &'static str,
+    /// The contact `GetItem` answers with an error; empty when it answers every ask.
+    deny: &'static str,
 }
 
 impl crate::http::HttpExchange for SlippedBetweenPages {
@@ -2169,6 +2174,14 @@ impl crate::http::HttpExchange for SlippedBetweenPages {
         let messages: String = ids
             .iter()
             .map(|n| {
+                if format!("c-{n}") == self.gone {
+                    // (The server has it no longer: the reader takes the contact for gone.)
+                    return r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Gone.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned();
+                }
+                if format!("c-{n}") == self.deny {
+                    // (The server has it and won't say how: the reader leaves the list not whole.)
+                    return r#"<m:GetItemResponseMessage ResponseClass="Error"><m:MessageText>Not now.</m:MessageText><m:ResponseCode>ErrorAccessDenied</m:ResponseCode></m:GetItemResponseMessage>"#.to_owned();
+                }
                 format!(
                     r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k"/><t:DisplayName>Person {n}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
                 )
@@ -2190,10 +2203,17 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
         client: &crate::Client,
         server: &E,
         first: Option<Option<Vec<(String, String)>>>,
+        held: Option<&[&str]>,
     ) -> mailcraft_model::remote::ContactsDownload {
         let mut run = directory_run(client, server);
-        let request =
-            mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            contact_held: held
+                .map(|ids| vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: ids.iter().map(|id| (*id).to_owned()).collect() }]),
+            ..Default::default()
+        };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
         out.contacts.push(mailcraft_model::remote::ContactsDownload {
             account: 1,
@@ -2215,16 +2235,85 @@ fn a_continuation_listing_of_several_pages_without_a_first_listing_is_not_whole(
         };
         out.contacts.into_iter().next().expect("the own book is told")
     }
-    let slipped = run_with(&client, &SlippedBetweenPages { single: false }, None);
+    let slipped = run_with(&client, &SlippedBetweenPages { single: false, gone: "", deny: "" }, None, None);
     assert!(slipped.contacts.iter().any(|c| c.id == "c-7"), "what the pages named is read: {:?}", slipped.contacts);
     assert!(!slipped.complete, "a listing that agrees with itself at the seam alone authorizes no removal: {slipped:?}");
-    let single = run_with(&client, &SlippedBetweenPages { single: true }, None);
+    let single = run_with(&client, &SlippedBetweenPages { single: true, gone: "", deny: "" }, None, None);
     assert!(single.complete, "a listing of one page stays whole: {single:?}");
-    // (A first listing that the second one contains doesn't make the seams any firmer: the contact
-    // that slipped between the pages was in neither.)
-    let held: Vec<(String, String)> = ["c-1", "c-2", "c-3", "c-4", "c-6", "c-7"].iter().map(|id| (id.to_string(), "k".to_owned())).collect();
-    let contained = run_with(&client, &SlippedBetweenPages { single: false }, Some(Some(held)));
+    // (A first listing that the second one contains, in the second one's very order, doesn't make
+    // the seams any firmer either: the contact that slipped between the pages was in neither, and
+    // a mailbox that holds one the run never saw can't be ruled out when the caller didn't say
+    // what it holds.)
+    let listed_first: Vec<(String, String)> = ["c-1", "c-2", "c-3", "c-4", "c-7", "c-6"].iter().map(|id| (id.to_string(), "k".to_owned())).collect();
+    let contained = run_with(&client, &SlippedBetweenPages { single: false, gone: "", deny: "" }, Some(Some(listed_first.clone())), None);
     assert!(!contained.complete, "first-pass containment is no proof of absence over several pages: {contained:?}");
+    // (Say what the mailbox holds, and the same containment stands whole: the contact both
+    // listings stepped over is asked for by its id, comes back, and stands in the download —
+    // a copy of it in the mailbox is nothing the merge need remove unseen (#1270 review).)
+    let told = run_with(
+        &client,
+        &SlippedBetweenPages { single: false, gone: "", deny: "" },
+        Some(Some(listed_first)),
+        Some(&["c-1", "c-2", "c-3", "c-4", "c-7", "c-6", "c-5"]),
+    );
+    assert!(told.contacts.iter().any(|c| c.id == "c-5"), "the contact both listings stepped over was asked for and came back: {:?}", told.contacts);
+    assert!(told.complete, "a told mailbox with every omission answered stands whole: {told:?}");
+    // (And without a first listing at all the told holdings are enough on their own: every id the
+    // mailbox has in the book was named by a page or answered on its own.)
+    let told_alone =
+        run_with(&client, &SlippedBetweenPages { single: false, gone: "", deny: "" }, None, Some(&["c-1", "c-2", "c-3", "c-4", "c-7", "c-6", "c-5"]));
+    assert!(told_alone.contacts.iter().any(|c| c.id == "c-5"), "the held omission is asked for without a first listing: {:?}", told_alone.contacts);
+    assert!(told_alone.complete, "the held set alone closes the seam: {told_alone:?}");
+    // (The held id answers nothing — the confirmation read fails: every copy stands as it was and
+    // the download stays not whole.)
+    let refused = run_with(
+        &client,
+        &SlippedBetweenPages { single: false, gone: "", deny: "c-5" },
+        None,
+        Some(&["c-1", "c-2", "c-3", "c-4", "c-7", "c-6", "c-5"]),
+    );
+    assert!(!refused.contacts.iter().any(|c| c.id == "c-5"), "a refused confirmation reads nothing in: {:?}", refused.contacts);
+    assert!(!refused.complete, "and the book stays not whole: {refused:?}");
+}
+
+/// A contact the first pass brought that the continuation's listings then step over is asked for
+/// before the download speaks of it: the server having none of it, the run's copy goes with the
+/// room it used — the merge sees no stale copy, and the room is there for the books after (#1270
+/// review).
+#[test]
+fn a_fetched_contact_the_second_listing_steps_over_goes_with_the_room_it_used() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &SlippedBetweenPages { single: false, gone: "c-9", deny: "" });
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        contacts: true,
+        contact_held: Some(vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["c-9".to_owned()] }]),
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        contacts: vec![RemoteContact { id: "c-9".into(), change_key: "k".into(), ..Default::default() }],
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    // (Room for exactly the six contacts the pages name and the one copy standing here: the room
+    // the dropped copy gives back stands out at the end.)
+    let mut room = ContactsRoom::sized(7, 20_000_000);
+    let mut listed = std::collections::HashMap::new();
+    let before: Vec<(String, String)> = ["c-1", "c-2", "c-3", "c-4", "c-7", "c-6"].iter().map(|id| (id.to_string(), "k".to_owned())).collect();
+    listed.insert(String::new(), Some(before));
+    let short = vec![String::new()];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+    else {
+        panic!("the continuation didn't answer")
+    };
+    let own = out.contacts.into_iter().next().expect("the own book is told");
+    assert!(!own.contacts.iter().any(|c| c.id == "c-9"), "the copy the server lost goes with the download: {:?}", own.contacts);
+    assert!(own.complete, "the confirmation said the server has none of it: the book is whole: {own:?}");
+    assert_eq!(room.contacts, 2, "the read six left one place, and the dropped copy hands its own back");
 }
 
 /// Two contacts books under the root, the default one holding `c-1` and `c-2` on one last page.

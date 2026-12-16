@@ -121,13 +121,30 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
 
-/// The whole path of a listing row, uncapped: the last thing a label can be when a shortened
-/// one reads the same for two folders. Two parents that differ only at their far ends — `A` +
-/// two hundred `x` + `/Operations` and `B` + two hundred `x` + `/Operations` — get one cut-off
-/// label between them; the whole path tells them apart, and only a folder the server named
-/// twice under one parent shares even that (#1270 review).
+/// The whole path of a listing row, capped like [`path_label`]: the last thing a label can be
+/// when a shortened one reads the same for two folders. Two parents that differ only at their
+/// far ends — `A` + two hundred `x` + `/Operations` and `B` + two hundred `x` + `/Operations` —
+/// get one cut-off label between them; the whole path tells them apart, and only a folder the
+/// server named twice under one parent shares even that (#1270 review). The cap is what the
+/// result validator accepts: a longer label would have the whole listing thrown away. A path
+/// past it keeps its beginning and its end around an ellipsis — a shortened label collides only
+/// where the cut dropped what differs, and what [`path_label`] drops lies toward the path's
+/// start, which this keeps. Rows even that can't tell apart are ones no label of the allowed
+/// length could show apart, and they keep the one they have (#1270 review).
 fn whole_path_label(path: &[String], name: &str) -> String {
-    if path.is_empty() { name.to_owned() } else { format!("{} / {name}", path.join(" / ")) }
+    let whole = if path.is_empty() { name.to_owned() } else { format!("{} / {name}", path.join(" / ")) };
+    if whole.chars().count() <= MAX_PUBLIC_NAME {
+        return whole;
+    }
+    let chars: Vec<char> = whole.chars().collect();
+    let head = MAX_PUBLIC_NAME / 2;
+    let tail = chars.len().saturating_sub(MAX_PUBLIC_NAME.saturating_sub(head).saturating_sub(1));
+    let mut label: String = chars.get(..head).unwrap_or(&chars).iter().collect();
+    label.push('…');
+    if let Some(rest) = chars.get(tail..) {
+        label.extend(rest.iter());
+    }
+    label
 }
 
 /// Listing rows whose labels read the same get the whole path behind their own: a capped label
@@ -227,8 +244,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 };
                 let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
                     Ok(page) => page,
-                    // (The last request allowed brought no page: what was found stands.)
-                    Err(Asked::Bad | Asked::Code(_)) if self.sends >= self.send_cap => return Ok((found, true)),
+                    // (The last request allowed brought no page: what was found stands — with
+                    // its labels finalized like every other exit's, or the picker would show
+                    // indistinguishable rows depending on how the last request ended (#1270
+                    // review).)
+                    Err(Asked::Bad | Asked::Code(_)) if self.sends >= self.send_cap => {
+                        distinct_labels(&mut found, &paths);
+                        return Ok((found, true));
+                    }
                     // (A folder below the top that the owner may not look into is passed over.
                     // One that answered some pages and stops mid-way leaves what the pages after
                     // would have brought unseen: the listing isn't the whole tree, and says so
@@ -451,8 +474,15 @@ impl<E: HttpExchange> Run<'_, E> {
                     // a series the listing no longer holds is then asked about by id and, gone on
                     // the server, taken away here — a complete window alone would keep its
                     // occurrences turning up.)
-                    let known: &[String] =
-                        request.series.iter().find(|ask| ask.calendar == picked.id).map(|ask| ask.series.as_slice()).unwrap_or_default();
+                    // (Only a public row's ask: an ordinary calendar answering to the same
+                    // server id keeps its own series, and this read must not ask them against
+                    // the public stretch (#1270 review).)
+                    let known: &[String] = request
+                        .series
+                        .iter()
+                        .find(|ask| ask.calendar == picked.id && ask.group == mailcraft_model::PUBLIC_GROUP)
+                        .map(|ask| ask.series.as_slice())
+                        .unwrap_or_default();
                     if events.spent() {
                         // (The run holds as many events as one run may, and the account's own
                         // calendars came first: this one waits for the next run. The list says it
@@ -496,6 +526,25 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 PublicFolderKind::Contacts => {
                     if !request.contacts {
+                        continue;
+                    }
+                    // (How many picked books may take a place in the result: the engine counts the
+                    // folders the mailbox holds and the mirrors it keeps, and says how many books
+                    // the picks may fill. Reading more would have the mailbox refuse one when the
+                    // result comes in — whichever one it reached last, the kept mirror possibly —
+                    // and leave it stale on every run. The pick stays saved; the owner hears why
+                    // it waits (#1270 review).)
+                    if out
+                        .contacts
+                        .iter()
+                        .filter(|d| d.account == request.account && d.folder.as_ref().is_some_and(|f| f.owner == FolderOwner::Public))
+                        .count()
+                        >= request.public_book_room.unwrap_or(usize::MAX)
+                    {
+                        out.errors.push(
+                            "Couldn't read an address book in the public folders: the mailbox already holds as many address books as it can"
+                                .to_owned(),
+                        );
                         continue;
                     }
                     // (One account's lists of folders are capped; a public book past the last

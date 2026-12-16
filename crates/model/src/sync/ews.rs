@@ -184,6 +184,12 @@ pub struct EwsDirectoryRequest {
     /// The contact changes made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_changes: Option<ContactsUpload>,
+    /// The contacts the mailbox holds in each of the account's own books, by the id the run
+    /// names the book under (empty: the main one): a continuation of several pages asks about a
+    /// contact its listings step over before it lets the merge remove the copy. None: the caller
+    /// doesn't say, and a listing of several pages then takes nothing for gone (#1270 review).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contact_held: Option<Vec<BookHeld>>,
     /// Nobody is waiting: it gets the share of requests background work has.
     #[serde(skip_serializing_if = "is_false")]
     pub background: bool,
@@ -196,6 +202,17 @@ pub struct EwsDirectoryRequest {
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
+}
+
+/// The contacts the mailbox holds in one of the account's own address books, as the engine says
+/// them to a directory run ([`EwsDirectoryRequest::contact_held`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BookHeld {
+    /// The book as the run names it: empty for the account's main one.
+    pub book: String,
+    /// The ids of the contacts the mailbox holds there.
+    pub ids: Vec<String>,
 }
 
 /// What an Exchange server run brought for its calendar and address books.
@@ -343,6 +360,7 @@ impl std::fmt::Debug for EwsDirectoryRequest {
             .field("public_to", &self.public_to)
             .field("changes", &self.changes.as_ref().map(|upload| upload.ops.len()))
             .field("contact_changes", &self.contact_changes.as_ref().map(|upload| upload.ops.len()))
+            .field("contact_held", &self.contact_held.as_ref().map(|books| books.iter().map(|b| b.ids.len()).sum::<usize>()))
             .field("background", &self.background)
             .finish()
     }

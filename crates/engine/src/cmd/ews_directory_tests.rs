@@ -444,6 +444,36 @@ fn a_send_receive_carries_the_address_books_and_the_contact_changes() {
     assert_eq!(v["contactChanges"], json!(null));
 }
 
+/// The contacts the mailbox holds travel with the request, by the book they stand in: a
+/// continuation of several pages asks about a held contact its listings step over before it lets
+/// the merge remove the copy (#1270 review).
+#[test]
+fn a_request_says_what_the_mailbox_holds_in_each_own_book() {
+    let (mut s, account) = session();
+    let main_contact = RemoteContact { id: "c-1".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let second_contact = RemoteContact { id: "c-2".into(), display_name: "Ada L.".into(), ..Default::default() };
+    let book = RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+    let main = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![main_contact], ..Default::default() };
+    let second =
+        ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![second_contact], folder: Some(book), ..Default::default() };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![main, second], ..Default::default() },
+    )
+    .unwrap();
+    // (A contact made here, not told to the server yet: the mailbox has it, but no server id
+    // names it — it goes in no book's list.)
+    s.run("people.new", &json!({"displayName": "Local", "email": "local@example.org"})).unwrap();
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    let held = request.contact_held.expect("a contacts read says what the mailbox holds");
+    let ids_of = |book: &str| held.iter().find(|b| b.book == book).map(|b| b.ids.clone()).unwrap_or_default();
+    assert_eq!(ids_of(""), vec!["c-1".to_owned()], "the main book carries its contacts under the empty name the run reads it by");
+    assert_eq!(ids_of("ab-2"), vec!["c-2".to_owned()], "the second book by its server id");
+    // (A read of the calendar alone reads no books and sends no list of them either.)
+    let calendar = ews_directory_request(&s, account, None, None, Part::Calendar, true).unwrap();
+    assert!(calendar.contact_held.is_none(), "no books read, nothing held sent");
+}
+
 /// Contacts come down through the directory the way a Microsoft account's do; a list that isn't
 /// whole removes nothing, and a whole one without a contact says the server hasn't it.
 #[test]
@@ -759,6 +789,162 @@ fn an_ordinary_calendar_sharing_a_pick_s_id_asks_for_its_own_stretch() {
     );
 }
 
+/// An ordinary calendar and a public mirror that answer to one server id ask about their series
+/// apart: each ask holds its own row's series and says its own group, so the read of one never
+/// asks the other's ids — a far series of the ordinary cache must not ride the public read,
+/// which would then request it outside the public window (#1270 review).
+#[test]
+fn one_server_id_asks_its_ordinary_and_its_public_series_apart() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    // (The ordinary row, made the way a read makes it.)
+    let list = CalendarsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        calendars: vec![RemoteCalendar { id: "cal-x".into(), rights: Rights::Edit, ..Default::default() }],
+        ..Default::default()
+    };
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "cal-x".into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "series-own".into(),
+            change_key: "sk-own".into(),
+            uid: "uid-own".into(),
+            title: "Own".into(),
+            start: NOW,
+            end: NOW + 900,
+            kind: RemoteEventKind::SeriesMaster,
+            recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(
+        &mut s,
+        &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), events: vec![download], ..Default::default() },
+    )
+    .unwrap();
+    // (The mirror of the picked folder under the same server id, its own cached series beside
+    // it — the state a repair can leave, with both rows standing.)
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "cal-x".into(), name: "Same id".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let mirror_id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: mirror_id,
+        name: "Same id".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: "cal-x".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.events.insert(
+        901,
+        std::sync::Arc::new(mailcraft_model::Event {
+            id: 901,
+            calendar: mirror_id,
+            start: mailcraft_time::DateTime::from_timestamp(NOW, 0),
+            end: mailcraft_time::DateTime::from_timestamp(NOW + 900, 0),
+            origin: mailcraft_model::Origin { account, id: "series-mirror".into(), ..Default::default() },
+            recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+            ..Default::default()
+        }),
+    );
+    let request = ews_directory_request(&s, account, Some(NOW - DAY), Some(NOW + 700 * DAY), Part::Whole, true).unwrap();
+    let asks: Vec<&_> = request.series.iter().filter(|ask| ask.calendar == "cal-x").collect();
+    assert_eq!(asks.len(), 2, "one ask for the ordinary row and one for the mirror: {:?}", request.series);
+    let ordinary = asks.iter().find(|ask| ask.group != mailcraft_model::PUBLIC_GROUP).expect("the ordinary row's ask says its group");
+    let mirror = asks.iter().find(|ask| ask.group == mailcraft_model::PUBLIC_GROUP).expect("the mirror's ask says the public group");
+    assert!(ordinary.series.contains(&"series-own".to_owned()), "the ordinary ask holds its own series: {:?}", ordinary.series);
+    assert!(!ordinary.series.contains(&"series-mirror".to_owned()), "and none of the mirror's: {:?}", ordinary.series);
+    assert!(mirror.series.contains(&"series-mirror".to_owned()), "the mirror's ask holds its own series: {:?}", mirror.series);
+    assert!(!mirror.series.contains(&"series-own".to_owned()), "and none of the ordinary calendar's: {:?}", mirror.series);
+}
+
+/// An ordinary calendar row answering to a picked folder's server id must not claim the room
+/// of the mirror ask beside it: the run asks for the mirror first, so its series can't be cut
+/// out of the request by the rows that only share the id (#1270 review).
+#[test]
+fn the_mirror_ask_leaves_before_the_ordinary_row_under_its_picked_id() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "cal-x".into(), name: "Same id".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let row = |s: &mut crate::Session, id: mailcraft_model::Id, group: &str, series: &str| {
+        s.mailbox.calendars.push(mailcraft_model::Calendar {
+            id,
+            name: "Same id".into(),
+            group: group.into(),
+            rights: Rights::Edit,
+            origin: mailcraft_model::Origin { account, id: "cal-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+        s.mailbox.events.insert(
+            id,
+            std::sync::Arc::new(mailcraft_model::Event {
+                id,
+                calendar: id,
+                start: mailcraft_time::DateTime::from_timestamp(NOW, 0),
+                end: mailcraft_time::DateTime::from_timestamp(NOW + 900, 0),
+                origin: mailcraft_model::Origin { account, id: series.into(), ..Default::default() },
+                recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+                ..Default::default()
+            }),
+        );
+    };
+    // (The ordinary row first, the mirror behind it: the order the rows stand in the mailbox.)
+    row(&mut s, 900, "", "series-own");
+    row(&mut s, 901, mailcraft_model::PUBLIC_GROUP, "series-mirror");
+    let request = ews_directory_request(&s, account, Some(NOW - DAY), Some(NOW + DAY), Part::Whole, true).unwrap();
+    let asks: Vec<&_> = request.series.iter().filter(|ask| ask.calendar == "cal-x").collect();
+    assert_eq!(asks.len(), 2, "one ask per row: {:?}", request.series);
+    assert_eq!(asks[0].group, mailcraft_model::PUBLIC_GROUP, "the mirror claims its room before the ordinary row under its picked id");
+}
+
+/// A late public descriptor for a folder nobody has shown must not suppress an explicitly
+/// ordinary download for the same server id: the download says what it is, and `calendar_for`
+/// makes the ordinary row beside it just as it would have without the descriptor (#1270 review).
+#[test]
+fn an_explicitly_ordinary_download_stands_beside_a_late_public_descriptor() {
+    let (mut s, account) = session();
+    let main = RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() };
+    let late = RemoteCalendar { id: "pf-x".into(), name: "Late".into(), group: mailcraft_model::PUBLIC_GROUP.into(), ..Default::default() };
+    let list = CalendarsDownload { account, email: ME.into(), complete: true, calendars: vec![main, late], ..Default::default() };
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        group: "Work".into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-x".into(),
+            change_key: "k-x".into(),
+            title: "Real".into(),
+            start: NOW,
+            end: NOW + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), events: vec![events], ..Default::default() })
+        .unwrap();
+    let work = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-x" && c.group != mailcraft_model::PUBLIC_GROUP);
+    let work = work.expect("the ordinary download's own word makes its row, late descriptor or not");
+    assert!(
+        s.mailbox.events.values().any(|e| e.calendar == work.id && e.title == "Real"),
+        "and its appointment comes with it: {:?}",
+        s.mailbox.events.keys().collect::<Vec<_>>()
+    );
+    assert!(s.mailbox.calendars.iter().all(|c| c.group != mailcraft_model::PUBLIC_GROUP), "no public row was made for the closed folder");
+}
+
 /// The picked public calendars ask about their series first: the cache can hold more calendars
 /// than one run asks about — own calendars a read left out of its list keep their place there —
 /// and such an own calendar must not use up the room a picked one asks with (#1270 review).
@@ -923,4 +1109,35 @@ fn a_picked_book_only_holds_back_room_the_mailbox_can_actually_store() {
     open.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(0), book_pick(1)];
     let request = ews_directory_request(&open, account, None, None, Part::Whole, false).unwrap();
     assert_eq!(request.public_book_room, Some(2), "both picks may take a place of the room the mailbox has");
+}
+
+/// The mirror is asked for first: the reader hands out the result's places in the order the
+/// picks arrive, so a new pick saved ahead of a kept mirror would fill the last place, be
+/// refused by the full mailbox on the way in, and leave the mirror waiting on every run (#1270
+/// review).
+#[test]
+fn a_saved_mirror_is_asked_for_before_a_new_pick() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    let book_pick = |n: usize| mailcraft_model::PublicFolder {
+        id: format!("pf-book-{n}"),
+        name: format!("Book {n}"),
+        kind: mailcraft_model::PublicFolderKind::Contacts,
+    };
+    // (The same account as the room test, but the mirrored pick is the one saved last.)
+    s.mailbox.contact_folders.extend((0..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 100 + n as mailcraft_model::Id,
+        account,
+        remote: format!("ab-{n}"),
+        ..Default::default()
+    }));
+    s.mailbox.contact_folders.push(ContactFolder { id: 999, account, remote: "pf-book-0".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(1), book_pick(0)];
+    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
+    assert_eq!(request.public_book_room, Some(1), "only the mirrored pick can take a place");
+    assert_eq!(
+        request.public.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["pf-book-0", "pf-book-1"],
+        "the pick the mailbox can store leads: the reader hands out its places in this order"
+    );
 }

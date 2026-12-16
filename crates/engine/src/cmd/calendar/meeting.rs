@@ -310,8 +310,11 @@ fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
     // (A public folder's calendar is only read: no people make this possible, so it is said
-    // before anything is asked — the form's button reaches here with none yet (#1270 review).)
-    if super::kept_by(s, &event).is_some() && crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).
+    // The mirror's own row says it, whatever the appointment's origin names: a loaded item whose
+    // account went missing sits on the mirror all the same, and the dialog refuses it — the
+    // command must not let through what the dialog keeps out (#1270 review).)
+    if crate::cmd::public_folders::is_mirror(&s.mailbox, event.calendar) {
         return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
     }
     let to = recipients(v)?;

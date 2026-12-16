@@ -623,12 +623,20 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // ordinary calendar across and drop the old one's pick (#1270 review).)
             let url = |mb: &Mailbox| mb.account(*account).and_then(server_of);
             // (An ordinary calendar the mailbox going back already holds under the folder's id
-            // is no sync's conversion: it stood beside the pick all along, and a step that
-            // closed the pick — an explicit Close — takes it back with the undo, whatever
-            // calendar that leaves standing (#1270 review).)
+            // is no sync's conversion when the step being undone closed the pick itself: an
+            // explicit Close takes it back with the undo, whatever calendar that leaves
+            // standing. Without the step's own mark the ordinary row stood beside a pick the
+            // sync retired outside any step — the next Send/Receive asked for the folder as an
+            // ordinary calendar and got its way — and undoing an unrelated step must not raise
+            // that pick again (#1270 review).)
             let stood =
                 out.calendars.iter().any(|c| c.origin.account == *account && c.origin.id == folder.id && c.group != mailcraft_model::PUBLIC_GROUP);
-            folder.kind == mailcraft_model::PublicFolderKind::Calendar && ordinary && !stood && !still_shown && url(out) == url(now)
+            let closed_by_step = touched.holds_pick(*account, &folder.id);
+            folder.kind == mailcraft_model::PublicFolderKind::Calendar
+                && ordinary
+                && !still_shown
+                && url(out) == url(now)
+                && (!stood || !closed_by_step)
         })
         .map(|(account, folder)| (account, folder.id))
         .collect();
@@ -706,6 +714,12 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
 /// makes when the swap closes the book (#1270 review).
 pub(crate) fn swap_takes_contact(then: &Mailbox, now: &Mailbox, contact: &Id) -> bool {
     let Some(c) = now.contact(*contact) else { return false };
+    // (A snapshot that holds the contact kept it somewhere of its own — a close rehomed it
+    // rather than removed it, and the undo brings it back from where the snapshot keeps it.
+    // Only a contact the snapshot lacks can be lost to the swap (#1270 review).)
+    if then.contact(*contact).is_some() {
+        return false;
+    }
     let Some(book) = now.contact_folders.iter().find(|f| f.id == c.folder) else { return false };
     if book.owner != FolderOwner::Public {
         return false;

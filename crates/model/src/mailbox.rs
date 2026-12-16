@@ -4884,13 +4884,18 @@ impl Mailbox {
             self.contact_folders.retain(|f| !stale_book(f));
             // (An id the file gave twice — a stale public book over an own one of the same id:
             // the row went, the id stays with the book that kept it, and its contacts with the
-            // id. Id 0 names no book at all — it is the folder of the local contacts, and no
-            // stale row may empty it (#1270 review).)
-            let kept_ids: HashSet<Id> = self.contact_folders.iter().map(|f| f.id).collect();
+            // id — but only its own account's contacts: a survivor book of another account is
+            // no place a cached row may wait in, and leaving it under that number files it into
+            // that book, out of reach of its own account's sync. Id 0 names no book at all — it
+            // is the folder of the local contacts, and no stale row may empty it (#1270, #1365
+            // reviews).)
+            let kept_ids: HashSet<(Id, Id)> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
             let gone_ids: HashSet<Id> = gone.iter().map(|(id, _)| *id).collect();
             // (A contact naming an account none of the books gone under that id belongs to is
             // not their cached row — a damaged folder link says where it was saved, not whose it
-            // is; it stays for the folder repair to rehome (#1270, #1365 reviews).)
+            // is; it stays for the folder repair to rehome. One naming no account has no owner
+            // to trace at all: it goes with its folder unless a book of that id stands under any
+            // account (#1270, #1365 reviews).)
             let mut gone_accts: HashMap<Id, HashSet<Id>> = HashMap::new();
             for (id, account) in &gone {
                 gone_accts.entry(*id).or_default().insert(*account);
@@ -4899,12 +4904,11 @@ impl Mailbox {
                 .contacts
                 .iter()
                 .filter(|(_, c)| {
-                    !kept_contacts.contains(&c.id)
-                        && c.folder != 0
-                        && gone_ids.contains(&c.folder)
-                        && !kept_ids.contains(&c.folder)
-                        && (c.origin.account == 0
-                            || gone_accts.get(&c.folder).is_some_and(|s| s.contains(&meant(c.origin.account, at_old_contacts.contains(&c.id)))))
+                    !kept_contacts.contains(&c.id) && c.folder != 0 && gone_ids.contains(&c.folder) && {
+                        let owner = meant(c.origin.account, at_old_contacts.contains(&c.id));
+                        (c.origin.account == 0 && !kept_ids.iter().any(|(id, _)| *id == c.folder))
+                            || (gone_accts.get(&c.folder).is_some_and(|s| s.contains(&owner)) && !kept_ids.contains(&(c.folder, owner)))
+                    }
                 })
                 .map(|(id, _)| *id)
                 .collect();
@@ -7365,18 +7369,30 @@ impl Mailbox {
                     }
                 }
             }
-            if !moved_books.is_empty() {
-                let held_now: HashSet<(Id, Id)> = moved_books.iter().filter(|((_, old), new)| old != *new).map(|((f, _), new)| (*f, *new)).collect();
-                for c in self.contacts.values_mut() {
-                    if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
-                        Arc::make_mut(c).origin.account = *new;
-                    } else {
-                        left_at_old_contacts.insert(c.id);
-                        if held_now.contains(&(c.folder, c.origin.account)) {
-                            kept_apart_contacts.insert(c.id);
-                        }
+            let held_now: HashSet<(Id, Id)> = moved_books.iter().filter(|((_, old), new)| old != *new).map(|((f, _), new)| (*f, *new)).collect();
+            // (The numbers the renumber made accounts go by: a row saved under one of those
+            // names a number nothing in the file ever gave that account — it was written while
+            // the account went by another number, and only the rename made it look current.)
+            let renamed_new: HashSet<Id> = account_renamed.values().copied().collect();
+            for c in self.contacts.values_mut() {
+                if let Some(new) = moved_books.get(&(c.folder, c.origin.account)) {
+                    Arc::make_mut(c).origin.account = *new;
+                } else if account_renamed.contains_key(&c.origin.account) || renamed_new.contains(&c.origin.account) {
+                    // (A row the renumber left at the abandoned number is marked even when no
+                    // book's number changed hands — a book sharing its number with another
+                    // passes the move — or the purge and the folder repair would look up that
+                    // row by the number the book now goes by and find the abandoned one, taking
+                    // the mirror's cached row for nobody's and rehoming it as a local contact.
+                    // A row naming a number the rename only just produced is marked the same
+                    // way: no word in the file says it was ever its owner's, and unmarked the
+                    // purge would take it for the renamed account's own (#1270 review).)
+                    left_at_old_contacts.insert(c.id);
+                    if held_now.contains(&(c.folder, c.origin.account)) {
+                        kept_apart_contacts.insert(c.id);
                     }
                 }
+            }
+            if !moved_editable.is_empty() {
                 // (A queued edit names its account too: the load keeps one only while its
                 // account and its book agree, so an edit waiting in a book that moved with its
                 // renumbered account would be dropped unheard, and the merge would put the
@@ -7455,7 +7471,16 @@ impl Mailbox {
             if !told_apart {
                 continue;
             }
-            for (place, account) in cals.iter().skip(1) {
+            // (An ordinary row takes the number from a mirror when there is one: an appointment
+            // whose owner the split couldn't settle stays under the number it was saved, and that
+            // number has to outlive the closing of a pick — a mirror's doesn't. Left on the
+            // mirror, the next closing would orphan an appointment nobody's mirror owns (#1270
+            // review).)
+            let mut rows: Vec<(usize, Id)> = cals.clone();
+            if let Some(at) = rows.iter().position(|(place, _)| self.calendars[*place].group != crate::PUBLIC_GROUP) {
+                rows.swap(0, at);
+            }
+            for (place, account) in rows.iter().skip(1) {
                 while self.next_id < Id::MAX
                     && (used.contains(&self.next_id) || bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id))
                 {

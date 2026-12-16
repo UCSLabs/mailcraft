@@ -2604,7 +2604,10 @@ fn every_calendar_of_the_account_is_a_calendar_here() {
     );
     push_done(&mut s, account);
     assert_eq!(s.mailbox.event(gym["id"].as_u64().unwrap()).map(|e| e.origin.id.clone()), Some("made-0".to_string()));
-    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| super::expected_series(s, account, calendar, from, to);
+    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| {
+        let row = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == calendar).unwrap();
+        super::expected_series(s, row, from, to)
+    };
     assert_eq!(expected(&s, "cal-team", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)), ["made-0"]);
     assert!(expected(&s, "", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)).is_empty());
     assert!(expected(&s, "cal-team", at(2026, 11, 1, 0, 0), at(2026, 12, 1, 0, 0)).is_empty(), "three times, and over by November");

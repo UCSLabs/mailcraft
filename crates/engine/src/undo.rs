@@ -91,6 +91,10 @@ pub(crate) struct Touched {
     /// undo brings one back empty as well as with its events, and the trim that makes room for a
     /// public calendar must not evict what the undo is restoring (#1270 review).
     removed_calendars: HashSet<(Id, String)>,
+    /// The public folders it took off the accounts that still stand: undoing this step's Close
+    /// brings such a pick back, while one the sync retired outside any step stays retired when
+    /// an unrelated step is undone (#1270 review).
+    closed_picks: HashSet<(Id, String)>,
 }
 
 /// What a change did to one account's own list of categories (#661): each category it made,
@@ -118,6 +122,12 @@ impl Touched {
         self.removed_calendars.contains(&(account, id.to_string()))
     }
 
+    /// Whether this step is the one that closed this public pick: the undo of a Close brings such
+    /// a pick back, while one the sync retired outside any step stays retired (#1270 review).
+    pub(crate) fn holds_pick(&self, account: Id, id: &str) -> bool {
+        self.closed_picks.contains(&(account, id.to_string()))
+    }
+
     /// A step that changed exactly these events, for tests of what an undo puts back.
     #[cfg(test)]
     pub(crate) fn with_events(events: &[Id]) -> Touched {
@@ -131,6 +141,14 @@ impl Touched {
     pub(crate) fn with_calendars(calendars: &[(Id, &str)]) -> Touched {
         let mut t = Touched::default();
         t.removed_calendars.extend(calendars.iter().map(|(account, id)| (*account, (*id).to_string())));
+        t
+    }
+
+    /// A step that closed exactly these public picks, for the same.
+    #[cfg(test)]
+    pub(crate) fn with_picks_closed(picks: &[(Id, &str)]) -> Touched {
+        let mut t = Touched::default();
+        t.closed_picks.extend(picks.iter().map(|(account, id)| (*account, (*id).to_string())));
         t
     }
 
@@ -357,6 +375,14 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
         .filter(|c| !kept_cals.contains(&(c.origin.account, c.origin.id.clone())))
         .map(|c| (c.origin.account, c.origin.id.clone()))
         .collect();
+    // (The picks this step closed, by account and server id: an undo brings back what the owner
+    // closed, and only what the owner closed — a pick the sync retired since the step's snapshot
+    // is the server's word, not the step's (#1270 review).)
+    let shown = |mb: &Mailbox| -> HashSet<(Id, String)> {
+        mb.accounts.iter().flat_map(|a| a.opened_public.iter().map(move |o| (a.id, o.id.clone()))).collect()
+    };
+    let shown_now = shown(after);
+    t.closed_picks = shown(before).into_iter().filter(|p| !shown_now.contains(p)).collect();
     for b in &before.folders {
         match after.folder(b.id) {
             Some(a) if a == b => {}
@@ -704,6 +730,18 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
                 out.event_changes.retain(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete || !gone.contains(&c.event));
             }
         }
+        // (The evicted mirror's saved deletions go with it, as a direct close does: a deletion
+        // whose saved copy names this mirror's number, where no surviving row of the change's own
+        // account could own it, is the mirror's — kept, it would ride the next upload under a
+        // number-sharer's editable rights once the read-only row that held it back is gone.
+        // Deletions of other events, and ones a surviving row could own, stay (#1270 review).)
+        let survivors: HashSet<(Id, Id)> = out.calendars.iter().map(|c| (c.id, c.origin.account)).collect();
+        out.event_changes.retain(|c| {
+            !(c.kind == mailcraft_model::remote::EventChangeKind::Delete
+                && c.base.as_deref().is_some_and(|b| {
+                    b.calendar == id && (b.origin.account == 0 || b.origin.account == c.account) && !survivors.contains(&(b.calendar, c.account))
+                }))
+        });
     }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).

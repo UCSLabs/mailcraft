@@ -156,16 +156,26 @@ pub fn ews_directory_request(
     // contact changes goes first (the days on screen read calendars alone).
     // The public folders' calendars and books the owner picked, and their listing when asked (#1263).
     // A read of the calendar alone takes their calendars and nothing else (#1274).
+    // (A picked address book the account already keeps a mirror of reads into its existing
+    // place; a new one can only be stored while the mailbox has room for another folder.)
+    let mirrored_book = |picked: &mailcraft_model::PublicFolder| {
+        picked.kind == mailcraft_model::PublicFolderKind::Contacts
+            && s.mailbox
+                .contact_folders
+                .iter()
+                .any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.remote == picked.id)
+    };
     let (public, browse_public) = if a.is_shared() {
         (Vec::new(), false)
     } else {
-        let public = a
-            .opened_public
-            .iter()
-            .filter(|picked| whole || picked.kind == mailcraft_model::PublicFolderKind::Calendar)
-            .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
-            .cloned()
-            .collect();
+        // (The reader gives the run's result places to the picks in the order it sees them: the
+        // mirrors go first, so a new pick listed ahead of them can't take a kept mirror's place,
+        // be refused by the full mailbox on the way in, and leave the mirror stale on every run
+        // (#1270 review).)
+        let mut public: Vec<mailcraft_model::PublicFolder> =
+            a.opened_public.iter().filter(|picked| whole || picked.kind == mailcraft_model::PublicFolderKind::Calendar).cloned().collect();
+        public.sort_by_key(|picked| !mirrored_book(picked));
+        public.truncate(mailcraft_model::MAX_PUBLIC_FOLDERS);
         (public, whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked))
     };
     // A picked public calendar: wide at a Send/Receive (#1263), the days asked for alone when
@@ -195,7 +205,10 @@ pub fn ews_directory_request(
             let (cfrom, cto) = if public_row { (public_from, public_to) } else { (from, to) };
             mailcraft_model::remote::CalendarAsk {
                 calendar: calendar.origin.id.clone(),
-                series: super::remote::expected_series(s, account, &calendar.origin.id, cfrom, cto),
+                // (The row's own group: an ordinary calendar and a mirror can answer to one
+                // server id, and the readers tell their asks apart by this (#1270 review).)
+                group: calendar.group.clone(),
+                series: super::remote::expected_series(s, calendar, cfrom, cto),
             }
         })
         .filter(|ask| !ask.series.is_empty())
@@ -204,7 +217,7 @@ pub fn ews_directory_request(
     // than one run asks about — an own calendar a read left out of its list keeps its place —
     // and such an own calendar must not use up the room a picked calendar asks with, or a
     // series deleted there would go unmissed (#1270 review).)
-    series.sort_by_key(|ask| !is_pick(&ask.calendar));
+    series.sort_by_key(|ask| !(ask.group == mailcraft_model::PUBLIC_GROUP && is_pick(&ask.calendar)));
     series.truncate(mailcraft_model::remote::MAX_REMOTE_CALENDARS);
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     // (How many picked address books a run may still take a result place for: one whose mirror
@@ -215,17 +228,29 @@ pub fn ews_directory_request(
     let book_room = mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS.saturating_sub(stored_books);
     let is_picked_book = |kind: &mailcraft_model::PublicFolderKind| *kind == mailcraft_model::PublicFolderKind::Contacts;
     let picked_books = public.iter().filter(|picked| is_picked_book(&picked.kind)).count();
-    let mirrored_books = public
-        .iter()
-        .filter(|picked| {
-            is_picked_book(&picked.kind)
-                && s.mailbox
-                    .contact_folders
-                    .iter()
-                    .any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public && f.remote == picked.id)
-        })
-        .count();
+    let mirrored_books = public.iter().filter(|picked| mirrored_book(picked)).count();
     let public_book_room = mirrored_books + book_room.min(picked_books.saturating_sub(mirrored_books));
+    let contacts = whole && a.keeps_contacts();
+    // (What the mailbox holds in each own book, by the id a run reads the book under (empty:
+    // the main one): a continuation of several pages asks about a held contact its listings step
+    // over before it lets the merge remove the copy (#1270 review).)
+    let contact_held = contacts.then(|| {
+        s.mailbox
+            .contact_folders
+            .iter()
+            .filter(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Own)
+            .map(|f| mailcraft_model::sync::BookHeld {
+                book: f.remote.clone(),
+                ids: s
+                    .mailbox
+                    .contacts
+                    .values()
+                    .filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == f.id)
+                    .map(|c| c.origin.id.clone())
+                    .collect(),
+            })
+            .collect()
+    });
     Ok(EwsDirectoryRequest {
         account,
         email: a.email.clone(),
@@ -246,6 +271,7 @@ pub fn ews_directory_request(
         public_to,
         changes,
         contact_changes,
+        contact_held,
         read_at: s.now(),
         background,
     })
@@ -364,16 +390,18 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (A public folder's events come only for a folder that is still shown, whether or not
         // this result lists calendars: a late one would make the removed calendar again (#1365
         // review).)
-        // (A download is classified on its own: one that names the public group, or whose
-        // folder has no ordinary row here, is a closed folder's and waits; an ordinary download
-        // for the stored ordinary row of the same id stands — the late descriptor's id is not
-        // its word (#1270 review).)
+        // (A download is classified on its own words: one that names the public group, and one
+        // that names no group at all whose folder has no ordinary row here, are ambiguous or
+        // public and wait; one that names the server's ordinary group stands on its own even
+        // before an ordinary row is cached — `calendar_for` makes that row just as it would
+        // without the late descriptor, whose id is nobody's word (#1270 review).)
         let stored_ordinary = s
             .mailbox
             .calendars
             .iter()
             .any(|c| c.origin.account == account && c.origin.id == download.calendar && c.group != mailcraft_model::PUBLIC_GROUP);
-        if (closed_public.contains(&download.calendar) && (download.group == mailcraft_model::PUBLIC_GROUP || !stored_ordinary))
+        let says_ordinary = !download.group.is_empty() && download.group != mailcraft_model::PUBLIC_GROUP;
+        if (closed_public.contains(&download.calendar) && !says_ordinary && !stored_ordinary)
             || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar))
         {
             continue;

@@ -59,10 +59,10 @@ const MAX_CONTACT_BYTES_RUN: usize = 32 * 1024 * 1024;
 /// (Id/key pairs of first-pass listings the run may hold for its continuation pass; a listing
 /// past what's left keeps its book incomplete rather than costing the run its memory.)
 const MAX_LISTING_RETAIN: usize = 10_000;
-/// Most contacts a continuation confirms one by one after a multi-page listing: contacts the
-/// first pass saw and the continuation's listing leaves out. A stable book names none; a
-/// server that deleted more than this between the two reads waits for the next run (#1270
-/// review).
+/// Most contacts a listing of several pages confirms one by one: the contacts it leaves out
+/// while the first pass saw them, the run brought them, or the mailbox is said to hold them. A
+/// stable book names none; a server that moved more than this between the reads waits for the
+/// next run (#1270 review).
 const MAX_GONE_CONFIRMED: usize = 1_000;
 
 /// What a run still has room for, spent as contacts come in.
@@ -733,7 +733,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 cut.push(short(folder, remote_id));
                 continue;
             }
-            let known: &[String] = request.series.iter().find(|ask| ask.calendar == remote_id).map(|ask| ask.series.as_slice()).unwrap_or_default();
+            // (Only an ordinary row's ask: a public mirror answering to the same server id
+            // keeps its own series, and this read must not ask them against its days (#1270
+            // review).)
+            let known: &[String] = request
+                .series
+                .iter()
+                .find(|ask| ask.calendar == remote_id && ask.group != mailcraft_model::PUBLIC_GROUP)
+                .map(|ask| ask.series.as_slice())
+                .unwrap_or_default();
             // (Read against a copy of the room, committed only when the download is kept: what a
             // read asked for and then lost — a series read, a view refused — must not leave the
             // later calendars of this run short (#1365 review).)
@@ -834,7 +842,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 });
                 continue;
             }
-            match self.read_book(folder, mailbox, &mut *room).await {
+            // (What the mailbox holds in this book, if the caller said: a listing of several
+            // pages only gets its deletions confirmed against it (#1270 review).)
+            let held = request.contact_held.as_ref().map(|books| books.iter().find(|b| b.book == book.id).map(|b| b.ids.as_slice()).unwrap_or(&[]));
+            match self.read_book(folder, mailbox, &mut *room, held).await {
                 Ok((contacts, complete, listed)) => {
                     if keep_listings && !complete && !listed.is_empty() {
                         if listed.len() <= retain {
@@ -890,8 +901,12 @@ impl<E: HttpExchange> Run<'_, E> {
             if again.spent() {
                 continue;
             }
-            let known: &[String] =
-                request.series.iter().find(|ask| ask.calendar == short.calendar).map(|ask| ask.series.as_slice()).unwrap_or_default();
+            let known: &[String] = request
+                .series
+                .iter()
+                .find(|ask| ask.calendar == short.calendar && ask.group != mailcraft_model::PUBLIC_GROUP)
+                .map(|ask| ask.series.as_slice())
+                .unwrap_or_default();
             self.route = self.routes.get(&short.calendar).cloned();
             // (What the retry's answers said exists, the copy kept or not: a newer word than the
             // first read's removal of the same series.)
@@ -902,8 +917,17 @@ impl<E: HttpExchange> Run<'_, E> {
             let mut download = match read {
                 Ok(download) => download,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                // (The cut read stands.)
-                Err(_) => continue,
+                Err(_) => {
+                    // (The cut read stands — the trial room isn't committed and nothing here
+                    // says the retry finished. But what its answers already said exists is the
+                    // server's newer word: a series its by-name probe found is not gone, and
+                    // the older removal must not delete it while the server has it (#1270
+                    // review).)
+                    if let Some(old) = at.and_then(|at| out.events.get_mut(at)) {
+                        old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                    }
+                    continue;
+                }
             };
             download.account = request.account;
             download.email = request.email.clone();
@@ -1005,6 +1029,7 @@ impl<E: HttpExchange> Run<'_, E> {
         folder: &FolderInfo,
         mailbox: Option<&str>,
         room: &mut ContactsRoom,
+        held: Option<&[String]>,
     ) -> Result<(Vec<RemoteContact>, bool, Vec<(String, String)>), Asked> {
         if room.own_spent() {
             // (The own books have taken all their books may take: this one isn't listed either —
@@ -1013,24 +1038,66 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok((Vec::new(), false, Vec::new()));
         }
         // A list says only which contacts the folder has; each is then read whole.
-        let (ids, listed) = self.list_book(folder, mailbox).await?;
+        let (ids, listed, pages) = self.list_book_paged(folder, mailbox).await?;
         if room.spent() {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false, ids));
         }
-        let (contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
-        Ok((contacts, listed && whole, ids))
+        let (mut contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, usize::MAX, usize::MAX).await?;
+        let mut whole = listed && whole;
+        // (A listing of several pages agrees with itself at the seams alone: a contact deleted
+        // while it was walked lets a later page start one entry early without breaking a seam,
+        // and one moved in before an entry the walk hasn't reached is named by no page at all.
+        // The contacts the mailbox is said to hold and this listing leaves out are asked for by
+        // id before the book may speak of what is gone — the same question the continuation asks
+        // of its second listing; a caller that doesn't say what the mailbox holds gets no
+        // deletion authority from a listing of several pages (#1270 review).)
+        if whole && pages > 1 {
+            whole = match held {
+                None => false,
+                Some(held) => {
+                    let named: std::collections::HashSet<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
+                    let candidates: Vec<(String, String)> =
+                        held.iter().filter(|id| !named.contains(id.as_str())).map(|id| (id.clone(), String::new())).collect();
+                    if candidates.len() > MAX_GONE_CONFIRMED {
+                        false
+                    } else if candidates.is_empty() {
+                        true
+                    } else {
+                        match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
+                            Ok((found, found_whole, _capped, _hole)) => {
+                                if found_whole {
+                                    contacts.extend(found);
+                                    true
+                                } else {
+                                    // (The answers don't account for every candidate: what this
+                                    // read brought is handed back unread.)
+                                    for c in &found {
+                                        room.free(c);
+                                    }
+                                    false
+                                }
+                            }
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            Err(_) => false,
+                        }
+                    }
+                }
+            };
+        }
+        Ok((contacts, whole, ids))
     }
 
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
+    #[cfg(test)]
     pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
         let (ids, listed, _pages) = self.list_book_paged(folder, mailbox).await?;
         Ok((ids, listed))
     }
 
-    /// As [`list_book`](Self::list_book), and in how many pages the listing was walked: a listing
-    /// of one page can't have shifted between two requests, one of several only agrees with
-    /// itself at the page seams (#1270 review).
+    /// Which contacts one folder has, in its listing order, whether the list is whole, and in how
+    /// many pages the listing was walked: a listing of one page can't have shifted between two
+    /// requests, one of several only agrees with itself at the page seams (#1270 review).
     pub(crate) async fn list_book_paged(
         &mut self,
         folder: &FolderInfo,
@@ -1265,16 +1332,27 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => false,
             };
-            // (A listing of several pages agrees with itself at the seams alone: what it doesn't
-            // name gets confirmed on its own instead. Every contact the first pass saw and this
-            // listing leaves out is asked for by its id, the bounded number of them the run
-            // allows: the server having none of one confirms the merge's removal, one it still
-            // has is read and joined rather than taken for gone. A book whose first listing the
-            // run couldn't retain has no candidates to confirm, and stays as it was; more
-            // candidates than the cap, or one whose answer can't be read, keeps the download
-            // not whole (#1270 review).)
+            // (A listing of several pages agrees with itself at the seams alone: every contact
+            // the book was seen or known to hold and this listing leaves out is asked for by its
+            // id before the download may speak of what is gone — the first listing's omissions,
+            // the copies standing in the download, and what the mailbox is said to hold: the
+            // engine sends those, for a contact both listings stepped over answers to nothing
+            // but the mailbox's own record of having it. The server having none of a candidate
+            // confirms the merge's removal, and the run's copy of every candidate gives its
+            // place back while the answers stand in it; more candidates than the run confirms,
+            // answers that can't all be read, a first listing whose survivors fell out of order
+            // or that the run couldn't retain, and a caller that doesn't say what the mailbox
+            // holds all keep the download not whole (#1270 review).)
             if !first_still_listed && list_whole && whole && pages > 1 {
-                let told_apart = match first_listed.get(&book_id) {
+                let mut offered: std::collections::HashSet<String> = std::collections::HashSet::new();
+                let mut candidates: Vec<(String, String)> = Vec::new();
+                let mut offer = |id: &str, key: &str| {
+                    if !listed_ids.iter().any(|seen| *seen == id) && offered.insert(id.to_owned()) {
+                        candidates.push((id.to_owned(), key.to_owned()));
+                    }
+                };
+                let mut told_apart = true;
+                match first_listed.get(&book_id) {
                     Some(Some(before)) => {
                         // (What survived between the two listings keeps its place: the first
                         // listing's ids, where this one names them too, it must name in the same
@@ -1283,31 +1361,72 @@ impl<E: HttpExchange> Run<'_, E> {
                         // below — the seams alone say nothing of what the book holds (#1270
                         // review).)
                         let mut in_order = ids.iter().map(|(id, _)| id);
-                        let stayed = before.iter().filter(|(id, _)| listed_ids.contains(id)).all(|(id, _)| in_order.any(|seen| seen == id));
-                        let candidates: Vec<(String, String)> = before
-                            .iter()
-                            .filter(|(id, _)| !listed_ids.contains(id) && !download.contacts.iter().any(|c| c.id == *id))
-                            .cloned()
-                            .collect();
-                        if !stayed {
-                            false
-                        } else if candidates.is_empty() {
-                            true
-                        } else if candidates.len() <= MAX_GONE_CONFIRMED {
-                            match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
-                                Ok((found, found_whole, _capped, _hole)) => {
-                                    download.contacts.extend(found);
-                                    found_whole
-                                }
-                                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                                Err(_) => false,
-                            }
-                        } else {
-                            false
+                        told_apart = before.iter().filter(|(id, _)| listed_ids.contains(id)).all(|(id, _)| in_order.any(|seen| seen == id));
+                        for (id, key) in before.iter().filter(|(id, _)| !listed_ids.contains(id)) {
+                            offer(id, key);
                         }
                     }
-                    Some(None) | None => false,
-                };
+                    // (The first pass walked this book's listing but the run couldn't retain it:
+                    // nothing holds the second listing to the first.)
+                    Some(None) => told_apart = false,
+                    None => {}
+                }
+                for c in download.contacts.iter() {
+                    offer(&c.id, &c.change_key);
+                }
+                match &request.contact_held {
+                    Some(books) => {
+                        let held = books.iter().find(|b| b.book == book_id).map(|b| b.ids.as_slice()).unwrap_or_default();
+                        for id in held {
+                            offer(id, "");
+                        }
+                    }
+                    // (The caller doesn't say what the mailbox holds: a contact both listings
+                    // stepped over can't be ruled out, and nothing of this book goes.)
+                    None => told_apart = false,
+                }
+                if told_apart {
+                    told_apart = if candidates.is_empty() {
+                        true
+                    } else if candidates.len() > MAX_GONE_CONFIRMED {
+                        false
+                    } else {
+                        match self.read_contacts_whole(&candidates, room, true, usize::MAX, usize::MAX).await {
+                            Ok((found, found_whole, _capped, _hole)) => {
+                                if found_whole {
+                                    // (The server has none of the candidates its answers didn't
+                                    // bring: the merge may say so. The run's copies of every
+                                    // candidate go — the read-in ones in their place — with the
+                                    // room of the copies that stood here back where it came from
+                                    // (#1270 review).)
+                                    let asked: std::collections::HashSet<&str> = candidates.iter().map(|(id, _)| id.as_str()).collect();
+                                    let stood = std::mem::take(&mut download.contacts);
+                                    let mut kept = Vec::with_capacity(stood.len());
+                                    for c in stood {
+                                        if asked.contains(c.id.as_str()) {
+                                            room.free(&c);
+                                        } else {
+                                            kept.push(c);
+                                        }
+                                    }
+                                    download.contacts = kept;
+                                    download.contacts.extend(found);
+                                    true
+                                } else {
+                                    // (The answers don't account for every candidate: every copy
+                                    // stands as it was, and what this read brought is handed
+                                    // back unread.)
+                                    for c in &found {
+                                        room.free(c);
+                                    }
+                                    false
+                                }
+                            }
+                            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                            Err(_) => false,
+                        }
+                    };
+                }
                 whole &= told_apart;
             }
             download.complete = whole_books && list_whole && whole && (first_still_listed || pages > 1);
@@ -1494,7 +1613,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// As [`Run::read_events`], and `answered` gets the id of every series or appointment the
     /// server returned for the read, whether or not the room had a place for its copy: the
     /// server's word that the item exists, which a retry sets against an older read's removal of
-    /// it (#1270 review).
+    /// it. Those ids reach `answered` even when the read then fails — a later request's error
+    /// buries no answer that came before it (#1270 review).
     pub(crate) async fn read_events_answered(
         &mut self,
         folder: &FolderInfo,
@@ -1553,7 +1673,12 @@ impl<E: HttpExchange> Run<'_, E> {
         let by_name = series_ids.get(series_ids.len().saturating_sub(asked_by_name)..).unwrap_or_default();
         let mut changed_kind = Vec::new();
         let mut series_answered: Vec<String> = Vec::new();
-        let (read, all_read, gone) = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut series_answered).await?;
+        let series_read = self.read_whole(&series_ids, room, by_name, known, &mut changed_kind, &wanted, &mut series_answered).await;
+        // (What those answers said exists leaves with the caller even if a later request fails:
+        // a view that goes wrong must not bury the server's word about a series an older read
+        // said was gone (#1270 review).)
+        answered_out.extend(series_answered.iter().cloned());
+        let (read, all_read, gone) = series_read?;
         // (What else was read whole to know what it is: not read again below, at that version.)
         let (masters, mut read_already): (Vec<RemoteEvent>, Vec<RemoteEvent>) =
             read.into_iter().partition(|event| event.kind == RemoteEventKind::SeriesMaster);
@@ -1688,7 +1813,11 @@ impl<E: HttpExchange> Run<'_, E> {
         // keeping its copy would spend room on what the stretch doesn't want (#1270 review).)
         let held_masters: Vec<String> = read_masters.iter().cloned().collect();
         let mut turned_kind: Vec<String> = Vec::new();
-        let (mut events, all_read, _) = self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered).await?;
+        let view_read = self.read_whole(&listed, room, &[], &held_masters, &mut turned_kind, &wanted, &mut answered).await;
+        // (The same for this read's answers: what came back is the server's word, whatever the
+        // rest of the read makes of it (#1270 review).)
+        answered_out.extend(answered.iter().cloned());
+        let (mut events, all_read, _) = view_read?;
         // (An item that couldn't be read whole is not here: the list isn't whole, so nothing
         // missing from it is taken for gone.)
         download.complete &= all_read;
@@ -1813,8 +1942,6 @@ impl<E: HttpExchange> Run<'_, E> {
             download.gone.retain(|id| !held.contains(id.as_str()));
         }
         cap_download(&mut download);
-        answered_out.extend(series_answered);
-        answered_out.extend(answered);
         Ok(download)
     }
 

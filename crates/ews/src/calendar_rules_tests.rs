@@ -1083,7 +1083,7 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
         account: 1,
         from: 0,
         to: 2_000_000_000,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
         ..Default::default()
     };
     let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
@@ -1111,6 +1111,58 @@ fn a_retry_that_confirms_a_held_series_gone_reaches_the_old_download() {
     );
     assert!(out.events[0].gone.iter().any(|said| said == "s"), "the confirmed gone reaches the download: {:?}", out.events[0].gone);
     assert!(!room.spent(), "the leaving copy's place comes back to the run's room, not just the trial one");
+}
+
+/// The retry's ask lookup reads the ordinary row's ask: a public mirror's ask answering to the
+/// same server id must not be the one the held series are confirmed against — the mirror's
+/// series are none of this read's business, and the ordinary calendar's go unconfirmed over it
+/// (#1270 review).
+#[test]
+fn the_retry_confirms_against_the_ordinary_ask_beside_a_mirror_ask() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let named = |id: &str| format!(r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/></t:CalendarItem>"#);
+    let server = Script::new(&[view(""), whole(&[None]), view(&format!("{}{}", named("a"), named("z"))), whole(&[Some(single("a")), None])]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![
+            mailcraft_model::remote::CalendarAsk {
+                calendar: String::new(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                series: vec!["s-mirror".to_owned()],
+            },
+            mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() },
+        ],
+        ..Default::default()
+    };
+    let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert_eq!(
+        out.events[0].events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+        ["a"],
+        "the ordinary ask's series is the one confirmed gone: {:?}",
+        out.events[0]
+    );
+    assert!(out.events[0].gone.iter().any(|said| said == "s"), "the ordinary series leaves on the ordinary ask's answer: {:?}", out.events[0].gone);
+    assert!(!out.events[0].gone.iter().any(|said| said == "s-mirror"), "the mirror's series is nobody's gone here: {:?}", out.events[0].gone);
 }
 
 /// A server that names no versions: an event read to know what it is is read again for the
@@ -1182,7 +1234,7 @@ fn a_retry_that_confirms_an_unheld_series_gone_still_records_it() {
         account: 1,
         from: 0,
         to: 2_000_000_000,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
         ..Default::default()
     };
     let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
@@ -1227,7 +1279,7 @@ fn a_rejected_retry_keeps_its_own_later_retirement_of_a_series() {
         account: 1,
         from: 0,
         to: 2_000_000_000,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
         ..Default::default()
     };
     let held = |id: &str, kind: RemoteEventKind| RemoteEvent { id: id.to_owned(), kind, ..Default::default() };
@@ -1274,7 +1326,7 @@ fn a_retry_that_confirms_a_series_gone_takes_its_linked_occurrences_too() {
         account: 1,
         from: 0,
         to: 2_000_000_000,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
         ..Default::default()
     };
     let held =
@@ -1321,7 +1373,7 @@ fn a_removal_does_not_outlive_a_newer_lookup_that_found_the_series() {
         account: 1,
         from: 0,
         to: 2_000_000_000,
-        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()] }],
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
         ..Default::default()
     };
     let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
@@ -1350,6 +1402,53 @@ fn a_removal_does_not_outlive_a_newer_lookup_that_found_the_series() {
     let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a"], "the held event stands: {ids:?}");
     assert!(!out.events[0].complete, "and the download is still not whole");
+}
+
+/// A retry that found a series by its by-name probe, but whose view request then failed, keeps
+/// that word: the cut read's removal is no newer than the server saying it has the series, and
+/// left standing it would have the engine delete a living series whose copy a later read will
+/// bring (#1270 review).
+#[test]
+fn a_failed_retry_keeps_the_series_its_lookup_found() {
+    use mailcraft_model::remote::RemoteEvent;
+    let master = r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#;
+    // (The listing names nothing, so the probe asks for s by name - and gets it. The view
+    // request after that is refused: the retry brings no download at all.)
+    let server = Script::new(&[view(""), whole(&[Some(master.to_owned())]), refused("FindItem", "ErrorServerOnMaintenance")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        from: 0,
+        to: 2_000_000_000,
+        series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+        ..Default::default()
+    };
+    let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+    // (The first read kept a, and said s was gone.)
+    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a")], gone: vec!["s".to_owned()], ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+    // (Room for the series' copy besides the one the cut read's credit opens: with the series
+    // read, the room spent, the view wouldn't be asked at all.)
+    let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+    let cut = [crate::directory_run::CutCalendar {
+        folder: calendar_folder(),
+        calendar: String::new(),
+        group: String::new(),
+        from: 0,
+        to: 2_000_000_000,
+        plain: false,
+    }];
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut)) else { panic!("not read") };
+    assert!(
+        out.events[0].gone.iter().all(|said| said != "s"),
+        "the lookup found the series: the earlier removal doesn't stand, failed retry or not: {:?}",
+        out.events[0].gone
+    );
+    let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["a"], "the cut read stands as it was: {ids:?}");
+    assert!(!out.events[0].complete, "and the retry's failure isn't taken for completion");
+    assert_eq!(room.events, 1, "the place the failed retry spent isn't taken from the run: {:?}", room.events);
 }
 
 /// A batch asked for two by-name series answered out of order: the "not found" stands at the

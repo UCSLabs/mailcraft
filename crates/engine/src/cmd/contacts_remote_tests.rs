@@ -1069,9 +1069,14 @@ fn a_refused_deletion_after_a_renumbered_account_comes_back_as_the_one_copy() {
     let back: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
     assert_eq!(back.len(), 1, "the refusal restores Cy itself, not only its note");
     assert_eq!(s.mailbox.contact(back[0]).expect("Cy stands").origin.account, fresh, "and under the repaired account");
-    // The next download lists Cy again: one copy, not a second beside the returned one.
-    run(&mut s, "sync.applyContacts", json!({"download": download(fresh, vec![person("c-bo", "Bo"), person("c-cy", "Cy")])}));
+    // The next download lists Cy again, with the server's newer word on it: one copy, not a
+    // second beside the returned one — and the row really took that word, so this proves the
+    // merge worked on the restored row rather than standing idle (#1365, #1270 reviews).
+    let later = RemoteContact { change_key: "ck-c-cy-2".into(), ..person("c-cy", "Cyrus") };
+    run(&mut s, "sync.applyContacts", json!({"download": download(fresh, vec![person("c-bo", "Bo"), later])}));
     let cys: Vec<Id> = s.mailbox.contacts.values().filter(|c| c.origin.id == "c-cy").map(|c| c.id).collect();
     assert_eq!(cys, back, "the download updates the row the refusal restored, not a second copy");
-    assert_eq!(s.mailbox.contact(cys[0]).expect("the copy stands").origin.account, fresh, "and it names the account its book now names");
+    let cy = s.mailbox.contact(cys[0]).expect("the copy stands");
+    assert_eq!(cy.origin.account, fresh, "it names the account its book now names");
+    assert_eq!(cy.first, "Cyrus", "and the restored row carries the server's newer word");
 }
