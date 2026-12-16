@@ -353,8 +353,10 @@ fn phone_numbers_keep_their_server_keys_across_an_edit() {
     }
 }
 
-/// Of a `GetItem` answered one item at a time: the gone one says so, any other trouble fails
-/// that one alone, and answers for fewer than were asked leave the rest unread.
+/// Of a `GetItem` answered for two ids: neither error row names anybody — an answer of two
+/// can't say whose row the "not found" was — and answers for fewer than were asked leave the
+/// rest unread. Alone for its id, the same "not found" is that contact's own word (#1270
+/// review round 20, round 21).
 #[test]
 fn a_gone_contact_says_so_and_a_broken_one_fails_alone() {
     let body = format!(
@@ -365,8 +367,17 @@ fn a_gone_contact_says_so_and_a_broken_one_fails_alone() {
     );
     let reply = Reply::parse(body.as_bytes()).unwrap();
     let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();
-    assert!(matches!(got[0], GotContact::Gone), "{got:?}");
+    assert!(matches!(got[0], GotContact::Failed), "a batch of two settles nothing per row: {got:?}");
     assert!(matches!(got[1], GotContact::Failed), "{got:?}");
+    // (Alone for its id, the "not found" is the contact's own word.)
+    let lone = format!(
+        "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"{SOAP}\" xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><s:Body><m:GetItemResponse><m:ResponseMessages>\
+         <m:GetItemResponseMessage ResponseClass=\"Error\"><m:MessageText>No such contact.</m:MessageText><m:ResponseCode>ErrorItemNotFound</m:ResponseCode></m:GetItemResponseMessage>\
+         </m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>"
+    );
+    let reply = Reply::parse(lone.as_bytes()).unwrap();
+    let got = GetContactItems::new(&[("c-1".to_string(), String::new())]).answer(&reply).unwrap();
+    assert!(matches!(got[0], GotContact::Gone), "a lone not-found settles its own id: {got:?}");
     // An answer for one of two asks: the other stays unread.
     let reply = answer("GetItem", "<m:Items><t:Contact><t:ItemId Id=\"c-1\"/><t:DisplayName>Only</t:DisplayName></t:Contact></m:Items>");
     let got = GetContactItems::new(&[("c-1".to_string(), String::new()), ("c-2".to_string(), String::new())]).answer(&reply).unwrap();

@@ -1548,3 +1548,179 @@ fn a_gone_answer_asked_under_a_shared_number_removes_nothing() {
     crate::cmd::remote::take_in_events(&mut s, &gone(vec!["s-work".into()])).unwrap();
     assert!(!s.mailbox.events.values().any(|e| e.origin.id == "s-work"), "an exclusive number is answered for as before");
 }
+
+/// The server padded the id it reports for a folder: `" pf-x "` is the picked folder `"pf-x"`.
+/// A descriptor and a download under the padded id belong to that pick's mirror, and their days
+/// are taken in; comparing the raw text would pass them by and leave the mirror's days stale
+/// (#1270 review round 21).
+#[test]
+fn a_padded_server_id_meets_the_pick_it_belongs_to() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let start = 1_791_795_600;
+    let list = CalendarsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        calendars: vec![
+            RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() },
+            RemoteCalendar {
+                id: " pf-x ".into(),
+                name: "Team".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                rights: Rights::Read,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), ..Default::default() }).unwrap();
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: " pf-x ".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        from: start - DAY,
+        to: start + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-p".into(),
+            change_key: "k1".into(),
+            title: "Padded day".into(),
+            start,
+            end: start + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said = apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), events: vec![events], ..Default::default() }).unwrap();
+    assert_eq!(said["calendarsRefused"].as_u64(), Some(0), "the padded id is the pick's folder: {said}");
+    let mirror = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id.trim() == "pf-x" && c.group == mailcraft_model::PUBLIC_GROUP)
+        .expect("the mirror stands");
+    assert!(s.mailbox.events.values().any(|e| e.calendar == mirror.id && e.title == "Padded day"), "the padded download came into the mirror");
+}
+
+/// A download that names no group is an ordinary calendar's read. Where the mailbox keeps only
+/// the read-only mirror of that server id — the owner's pick, whose descriptor came — the read is
+/// none of the mirror's business: taken in, its appointments would join a mirror whose sweep
+/// answers for days it never read. It waits, refused, for an ordinary row of its own
+/// (#1270 review round 21).
+#[test]
+fn a_groupless_download_is_refused_where_only_a_mirror_of_the_pick_stands() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-x".into(), name: "Team / Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let start = 1_791_795_600;
+    let list = CalendarsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        calendars: vec![
+            RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, rights: Rights::Edit, ..Default::default() },
+            RemoteCalendar {
+                id: "pf-x".into(),
+                name: "Team / Holidays".into(),
+                group: mailcraft_model::PUBLIC_GROUP.into(),
+                rights: Rights::Read,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), calendars: Some(list), ..Default::default() }).unwrap();
+    let events = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-x".into(),
+        from: start - DAY,
+        to: start + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-o".into(),
+            change_key: "k1".into(),
+            title: "Ordinary day".into(),
+            start,
+            end: start + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said = apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), events: vec![events], ..Default::default() }).unwrap();
+    assert_eq!(said["calendarsRefused"].as_u64(), Some(1), "the groupless read waits while only the mirror stands: {said}");
+    assert!(!s.mailbox.events.values().any(|e| e.title == "Ordinary day"), "no appointment joins the mirror");
+    let mirror = s
+        .mailbox
+        .calendars
+        .iter()
+        .find(|c| c.origin.account == account && c.origin.id == "pf-x" && c.group == mailcraft_model::PUBLIC_GROUP)
+        .expect("the mirror stands");
+    assert!(!s.mailbox.events.values().any(|e| e.calendar == mirror.id), "the mirror holds nothing of this read");
+}
+
+/// The guard before the merge judged the shared number by the first row of the server id: with
+/// the mirror — sharing its number with a file calendar — standing ahead of the ordinary row of
+/// the same id, an ordinary download was refused for a number it never joins. The guard resolves
+/// the row the download merges into, and the ordinary row with a number of its own answers
+/// (#1270 review round 21).
+#[test]
+fn an_ordinary_download_beside_a_shared_number_mirror_merges_into_its_own_row() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-room".into(), name: "Room".into(), kind: mailcraft_model::PublicFolderKind::Calendar }];
+    let shared: mailcraft_model::Id = 46;
+    let own: mailcraft_model::Id = 47;
+    // (The mirror shares its number with a calendar of the file; the ordinary row of the same
+    // server id stands beside it with a number of its own, behind the mirror in the list.)
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: shared,
+        name: "Team / Room".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: mailcraft_model::Origin { account, id: "pf-room".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: shared,
+        name: "Work".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account, id: "cal-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: own,
+        name: "Room".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account, id: "pf-room".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let download = EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: "pf-room".into(),
+        group: "My Calendars".into(),
+        from: NOW - DAY,
+        to: NOW + DAY,
+        complete: true,
+        events: vec![RemoteEvent {
+            id: "ev-o".into(),
+            change_key: "k1".into(),
+            title: "Room day".into(),
+            start: NOW,
+            end: NOW + 3_600,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    crate::cmd::remote::take_in_events(&mut s, &download).unwrap();
+    assert!(
+        s.mailbox.events.values().any(|e| e.title == "Room day" && e.calendar == own),
+        "the ordinary row with its own number answers for the ordinary download: {:?}",
+        s.mailbox.events.values().map(|e| (e.title.as_str(), e.calendar)).collect::<Vec<_>>()
+    );
+}

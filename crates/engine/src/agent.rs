@@ -3934,8 +3934,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     }
                     let label = a.display_name.trim();
                     let host = a.ews.as_ref().and_then(|server| server.host()).unwrap_or("");
+                    // (The comparison is over the text the owner actually sees: two names that
+                    // first part past the clip read alike in the ask, and the account id has to
+                    // tell those apart too (#1270 review round 21).)
                     let tells = |o: &mailcraft_model::Account| {
-                        o.display_name.trim() == label && o.ews.as_ref().and_then(|server| server.host()).unwrap_or("") == host
+                        clip(o.display_name.trim(), 60) == clip(label, 60)
+                            && clip(o.ews.as_ref().and_then(|server| server.host()).unwrap_or(""), 120) == clip(host, 120)
                     };
                     let mut parts: Vec<String> = Vec::new();
                     if !label.is_empty() {

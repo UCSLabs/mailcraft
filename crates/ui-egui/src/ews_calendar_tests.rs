@@ -648,6 +648,42 @@ fn a_removed_cache_takes_the_retry_records_of_its_pick_with_it() {
     assert!(a.ews_calendar.partial[&account].is_empty(), "and the pick's partial wait");
 }
 
+/// A pick that was never downloaded leaves no cache behind to be missed: closing it and opening
+/// it again restores the very selection a failure was keyed by. The sweep tracks the selection
+/// apart from the caches, so the closed selection's failure and retry waits go with it and the
+/// reopened folder is read at once (#1270 review round 21).
+#[test]
+fn closing_an_undownloaded_pick_takes_its_waits_with_it() {
+    let (mut a, account, _) = app(found);
+    let open = |a: &mut MailApp| {
+        a.session.mailbox.account_mut(account).unwrap().opened_public.push(mailcraft_model::PublicFolder {
+            id: "pf-1".into(),
+            name: "Holidays".into(),
+            kind: mailcraft_model::PublicFolderKind::Calendar,
+        });
+    };
+    open(&mut a);
+    a.ews_calendar_sweep(account); // (the selection is noted; it has no cache)
+    let picked = vec!["pf-1".to_owned()];
+    a.ews_calendar.failures.insert((account, picked.clone()), (3, 1.0));
+    a.ews_calendar.partial.entry(account).or_default().push(PartialRead {
+        stretch: (0, 10),
+        times: 1,
+        at: 1.0,
+        picks: picked.clone(),
+        ..Default::default()
+    });
+    // (The close: the selection loses the pick that never had a cache.)
+    a.session.mailbox.account_mut(account).unwrap().opened_public.clear();
+    a.ews_calendar_sweep(account);
+    assert!(!a.ews_calendar.failures.contains_key(&(account, picked.clone())), "the closed pick's failure wait went with the selection");
+    assert!(a.ews_calendar.partial[&account].is_empty(), "and its partial wait");
+    // (The reopen: the same selection stands again, and nothing of the old waits holds it.)
+    open(&mut a);
+    a.ews_calendar_sweep(account);
+    assert!(!a.ews_calendar.failures.contains_key(&(account, picked)), "the reopened folder waits for nothing");
+}
+
 /// A read whose cache was removed on its way — the folder was closed — records no failure for the
 /// selection: reopened, the folder is read at once (#1270 review).
 #[test]

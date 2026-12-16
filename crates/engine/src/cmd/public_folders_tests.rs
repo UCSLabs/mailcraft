@@ -5015,3 +5015,47 @@ fn the_applied_listing_shows_the_labels_the_run_told_apart() {
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-b"})).unwrap();
     assert!(s.mailbox.account(account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == "pf-b")), "the pick opens by id, not by name");
 }
+
+/// Two eligible accounts, one address, one server, and display names that part only past the
+/// clip: the ask shows the clipped name alone, so the account id has to tell them apart too —
+/// a yes to this ask belongs to one sign-in (#1270 review round 21).
+#[test]
+fn accounts_whose_names_only_part_past_the_clip_are_told_apart_in_the_ask() {
+    let (mut s, account) = session();
+    let head = "Shared name ".repeat(5);
+    s.mailbox.account_mut(account).unwrap().display_name = format!("{head} A");
+    s.mailbox.accounts.push(Account {
+        id: 777,
+        email: "ada@example.org".into(),
+        kind: mailcraft_model::AccountKind::Exchange,
+        display_name: format!("{head} B"),
+        ews: Some(mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let ask = crate::agent::describe(&s, "publicFolders.list", &json!({"account": account}));
+    assert!(ask.contains(&format!("account {account}")), "the clipped names read alike, so the ask must name the id: {ask}");
+}
+
+/// Closing a book whose foreign contact's owner account is gone: that account can take nothing,
+/// and the book is being removed under it — the contact stays in the mailbox as the mailbox's
+/// own local one, rather than sitting on the removed book's id and being cut loose from its
+/// server at the next load (#1270 review round 21).
+#[test]
+fn closing_a_book_keeps_a_foreign_contact_local_when_no_account_can_take_it() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::ContactFolder;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let foreign =
+        s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account: 999, id: "c-b".into(), ..Default::default() }, ..Default::default() });
+    crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
+    let kept = s.mailbox.contact(foreign).expect("the contact of a gone account stays in the mailbox");
+    assert_eq!(kept.folder, 0, "it sits in the local folder now: {}", kept.folder);
+    assert_eq!(kept.origin.account, 0, "it names no account's server any more: {:?}", kept.origin);
+    assert!(kept.origin.id.is_empty(), "and no server id: {:?}", kept.origin);
+}

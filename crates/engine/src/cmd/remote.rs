@@ -2801,10 +2801,16 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -
     // included (#1270 review round 20).)
     // (The label only asks for a mirror where mirrors exist: on an account that signs in
     // through Graph a group named like the public folders is a group like any other, and its
-    // download joins the ordinary row the server's id names.)
-    let wants_public =
-        group == mailcraft_model::PUBLIC_GROUP && mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
-    let of_its_kind = |calendar: &mailcraft_model::Calendar| group.is_empty() || (calendar.group == mailcraft_model::PUBLIC_GROUP) == wants_public;
+    // download joins the ordinary row the server's id names. And a stored row counts as a
+    // mirror only under such an account too: a Graph server can list a group of that very
+    // name, whose row such a download just made is an ordinary book — classing it as a mirror
+    // would exclude it from its own kind and have every refresh make it a second time (#1270
+    // review round 21).)
+    let can_have_public = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let wants_public = group == mailcraft_model::PUBLIC_GROUP && can_have_public;
+    let of_its_kind = |calendar: &mailcraft_model::Calendar| {
+        group.is_empty() || (calendar.group == mailcraft_model::PUBLIC_GROUP && can_have_public) == wants_public
+    };
     if let Some(calendar) =
         mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote && of_its_kind(calendar))
     {
@@ -3241,11 +3247,20 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // and the edits find the first row of that number, and an editable calendar of the file's
     // would hand its rights to the folder's appointments. Nothing is merged; closing the pick and
     // opening it again gives the folder a number of its own (#1270 review).)
+    // (The shared number is judged against the row this download resolves to, not the first row
+    // of the server id: an ordinary download beside a mirror joins the ordinary row with a
+    // number of its own, and only a download that joins the mirror waits for the mirror's
+    // shared one. The predicate is the one `calendar_for` picks the row by (#1270 review
+    // round 21).)
     if exchange_account
         && mailbox
             .calendars
             .iter()
-            .find(|c| c.origin.account == account && c.origin.id == remote_calendar)
+            .find(|c| {
+                c.origin.account == account
+                    && c.origin.id == remote_calendar
+                    && (download.group.is_empty() || (c.group == mailcraft_model::PUBLIC_GROUP) == (download.group == mailcraft_model::PUBLIC_GROUP))
+            })
             .is_some_and(|c| c.group == mailcraft_model::PUBLIC_GROUP && mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1)
     {
         return Err(bad("the public folder's calendar shares its number with another calendar; close the folder and open it again to read it"));

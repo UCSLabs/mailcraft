@@ -601,6 +601,29 @@ fn an_answer_of_nothing_but_errors_settles_no_removal_before_the_items_are_read_
     assert_eq!(read.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s"], "the living series stands: {:?}", read.events);
 }
 
+/// A batch asked for A, B and C answers A's refusal, B's "not found" and a matching success for
+/// C: the success proves only C's place, so B's "not found" is nobody's word — every error row
+/// stands Failed, to be settled by its own one-item answer. The matched success stands, and a
+/// "not found" that stands alone for one id still settles that id (#1270 review round 21).
+#[test]
+fn a_mixed_batch_settles_no_item_as_gone_and_keeps_the_matched_success() {
+    let rows = r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>\
+         <m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-c" ChangeKey="K"/><t:Subject>c</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#.to_string();
+    let get = crate::directory::GetCalendarItems::new(&["s-a".to_owned(), "s-b".to_owned(), "s-c".to_owned()]);
+    let reply = crate::reply::Reply::parse(response("GetItem", &rows).as_bytes()).unwrap();
+    let got = get.answer(&reply).unwrap();
+    assert!(matches!(got[0], crate::directory::Got::Failed), "a refusal is a refusal: {got:?}");
+    assert!(matches!(got[1], crate::directory::Got::Failed), "a mixed answer can't say whose row the not-found was: {got:?}");
+    assert!(matches!(got[2], crate::directory::Got::Item(_)), "the matched success stands: {got:?}");
+    // (The same "not found" alone for its id is that id's own word.)
+    let lone =
+        r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorItemNotFound</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#;
+    let one = crate::directory::GetCalendarItems::new(&["s-b".to_owned()]);
+    let reply = crate::reply::Reply::parse(response("GetItem", lone).as_bytes()).unwrap();
+    assert!(matches!(one.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a lone not-found settles its own id");
+}
+
 /// A "not found" followed by a success row holding both items asked for, the second one first, is
 /// no item's word: the row's first item names the one asked at its place, but the row also names
 /// the item the "not found" stands for, so nothing may be taken for gone on its strength
@@ -618,7 +641,14 @@ fn a_success_row_holding_several_items_settles_no_calendar_item_as_gone() {
     let one = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="K"/></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
     let reply = crate::reply::Reply::parse(response("GetItem", &format!("{not_found}{one}")).as_bytes()).unwrap();
     assert!(!get.misaligned(&reply));
-    assert!(matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a properly paired answer settles it");
+    // (Yet even a well-paired answer of several ids no longer settles a "not found" by its
+    // place: a batch's error row asks again on its own, where the word can only be its own
+    // (#1270 review round 21).)
+    assert!(!matches!(get.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a batch of two settles nothing per row");
+    // (Alone for its id, the same answer is that item's own word.)
+    let lone = crate::directory::GetCalendarItems::new(&["s-a".to_owned()]);
+    let reply = crate::reply::Reply::parse(response("GetItem", not_found).as_bytes()).unwrap();
+    assert!(matches!(lone.answer(&reply).unwrap()[0], crate::directory::Got::Gone), "a lone not-found settles its own id");
 }
 
 /// A success row with no item, or with an empty `Items`, can't say which id it stands for: a "not
@@ -1175,18 +1205,26 @@ fn the_retry_confirms_against_the_ordinary_ask_beside_a_mirror_ask() {
                 group: mailcraft_model::PUBLIC_GROUP.into(),
                 series: vec!["s-mirror".to_owned()],
             },
-            mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() },
+            // (The ordinary ask carries the group the engine stores ordinary calendars under —
+            // the retry matches asks by it, and a cut that doesn't carry it would never find
+            // this ask (#1270 review round 21).)
+            mailcraft_model::remote::CalendarAsk { calendar: String::new(), group: "My Calendars".to_owned(), series: vec!["s".to_owned()] },
         ],
         ..Default::default()
     };
     let held = |id: &str| mailcraft_model::remote::RemoteEvent { id: id.to_owned(), ..Default::default() };
-    let had = mailcraft_model::remote::EventsDownload { events: vec![held("a"), held("s")], ..Default::default() };
+    let had = mailcraft_model::remote::EventsDownload {
+        calendar: String::new(),
+        group: "My Calendars".to_owned(),
+        events: vec![held("a"), held("s")],
+        ..Default::default()
+    };
     let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
     let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
     let cut = [crate::directory_run::CutCalendar {
         folder: calendar_folder(),
         calendar: String::new(),
-        group: String::new(),
+        group: "My Calendars".to_owned(),
         from: 0,
         to: 2_000_000_000,
         plain: false,

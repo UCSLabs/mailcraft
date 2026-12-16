@@ -712,7 +712,17 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The stretch as asked for: a request's own check keeps it ordered and bounded.)
         let (from, to) = (request.from, request.to.max(request.from.saturating_add(1)));
         let plain = mailbox.is_some();
-        let short = |folder: &FolderInfo, calendar: String| CutCalendar { folder: folder.clone(), calendar, group: String::new(), from, to, plain };
+        // (The ordinary group, the same label the list above gives these calendars' rows: the
+        // engine answers an ordinary ask under it, and a cut read that asks again has to name
+        // the group its ask came in under (#1270 review round 21).)
+        let short = |folder: &FolderInfo, calendar: String| CutCalendar {
+            folder: folder.clone(),
+            calendar,
+            group: "My Calendars".to_owned(),
+            from,
+            to,
+            plain,
+        };
         for folder in folders.iter().take(places) {
             let main = default.as_ref().is_some_and(|default| default.id == folder.id);
             // (The main calendar's events come with no calendar id, as a Microsoft account's do;
@@ -751,6 +761,11 @@ impl<E: HttpExchange> Run<'_, E> {
                     *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
+                    // (The list above files these calendars' rows under the ordinary group, and
+                    // the engine resolves a download by the group it names: an unlabelled one
+                    // whose server id also stands under a picked public folder would join the
+                    // read-only mirror (#1270 review round 21).)
+                    download.group = "My Calendars".to_owned();
                     if !download.complete && room.spent() {
                         // (Cut short: the list is not whole until this calendar's read is.)
                         cut.push(short(folder, remote_id));
@@ -1032,7 +1047,10 @@ impl<E: HttpExchange> Run<'_, E> {
         let old: std::collections::HashMap<String, usize> =
             kept.iter().filter(|c| named.contains(c.id.as_str())).map(|c| (c.id.clone(), kept_bytes(c))).collect();
         let mut places = room.places_of(&old);
-        let (fresh, whole, out_of_room, hole) = self.read_contacts_whole(changed, &mut places, false, false, usize::MAX, usize::MAX).await?;
+        // (The server's word that a changed contact is gone isn't taken here: this re-read only
+        // answers for the copies it brings, and the book's own passes name deletions.)
+        let (fresh, whole, out_of_room, hole, _missing) =
+            self.read_contacts_whole(changed, &mut places, false, false, usize::MAX, usize::MAX).await?;
         let fitted = room.adopt(kept, &old, fresh, whole);
         Ok((whole && fitted, (out_of_room || !fitted) && !hole))
     }
@@ -1060,7 +1078,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
             return Ok((Vec::new(), false, ids, Vec::new()));
         }
-        let (mut contacts, whole, _capped, _hole) = self.read_contacts_whole(&ids, room, true, false, usize::MAX, usize::MAX).await?;
+        let (mut contacts, whole, _capped, _hole, missing) = self.read_contacts_whole(&ids, room, true, false, usize::MAX, usize::MAX).await?;
         let mut whole = listed && whole;
         // (A listing of several pages agrees with itself at the seams alone: a contact deleted
         // while it was walked lets a later page start one entry early without breaking a seam,
@@ -1070,6 +1088,10 @@ impl<E: HttpExchange> Run<'_, E> {
         // of its second listing; a caller that doesn't say what the mailbox holds gets no
         // deletion authority from a listing of several pages (#1270 review).)
         let mut gone: Vec<String> = Vec::new();
+        // (Rows this book's own answers said "no such contact" are named gone however whole
+        // the rest of the read came out — the server's word about these ids (#1270 review
+        // round 21).)
+        gone.extend(missing);
         if whole && pages > 1 {
             whole = match held {
                 None => false,
@@ -1088,14 +1110,20 @@ impl<E: HttpExchange> Run<'_, E> {
                         let asked: Vec<(String, String)> = candidates.iter().take(MAX_GONE_CONFIRMED).cloned().collect();
                         let left_over = candidates.len() > asked.len();
                         match self.read_contacts_whole(&asked, room, true, true, usize::MAX, usize::MAX).await {
-                            Ok((found, found_whole, _capped, _hole)) => {
+                            Ok((found, found_whole, _capped, _hole, missing)) => {
+                                gone.extend(missing);
                                 if found_whole && !left_over {
                                     contacts.extend(found);
                                     true
                                 } else {
                                     if found_whole {
                                         let stood: std::collections::HashSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
-                                        gone.extend(asked.iter().filter(|(id, _)| !stood.contains(id.as_str())).map(|(id, _)| id.clone()));
+                                        let left: Vec<String> = asked
+                                            .iter()
+                                            .filter(|(id, _)| !stood.contains(id.as_str()) && !gone.iter().any(|named| named == id))
+                                            .map(|(id, _)| id.clone())
+                                            .collect();
+                                        gone.extend(left);
                                     }
                                     // (What this read brought is handed back unread: the book
                                     // isn't whole on its strength either way.)
@@ -1318,7 +1346,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let rest: Vec<(String, String)> = ids.iter().filter(|(id, _)| !have.contains_key(id)).cloned().collect();
             let changed: Vec<(String, String)> =
                 ids.iter().filter(|(id, key)| have.get(id).is_some_and(|held| key.is_empty() || held != key)).cloned().collect();
-            let listed_ids: std::collections::HashSet<&String> = ids.iter().map(|(id, _)| id).collect();
+            let listed_ids: std::collections::HashSet<&str> = ids.iter().map(|(id, _)| id.as_str()).collect();
             // (A contact the first pass brought that the second listing no longer names: the
             // download may carry it, but can't claim to be the book whole. A contact the first
             // pass listed but never brought needs the same check just as much — its first
@@ -1334,7 +1362,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // can't have shifted between requests (#1270 review).)
             let first_still_listed = pages <= 1
                 && match first_listed.get(&book_id) {
-                    Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id)),
+                    Some(Some(before)) => before.iter().all(|(id, _)| listed_ids.contains(id.as_str())),
                     // (The first pass walked this book's listing but the run couldn't retain it:
                     // a download the continuation can't check against that listing isn't whole.)
                     Some(None) => false,
@@ -1344,14 +1372,22 @@ impl<E: HttpExchange> Run<'_, E> {
                     // requests stays unasked, and a complete download would have the merge remove
                     // its cached copy. Such a listing's contacts stand, and nothing is taken for
                     // gone on its strength (#1270 review).)
-                    None => have.keys().all(|id| listed_ids.contains(id)),
+                    None => have.keys().all(|id| listed_ids.contains(id.as_str())),
                 };
-            let (contacts, whole, _capped, _hole) = match self.read_contacts_whole(&rest, room, true, false, usize::MAX, usize::MAX).await {
+            let (contacts, whole, _capped, _hole, missing) = match self.read_contacts_whole(&rest, room, true, false, usize::MAX, usize::MAX).await {
                 Ok(answer) => answer,
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => continue,
             };
             download.contacts.extend(contacts);
+            // (The listing named these ids and the server's own row said it no longer has them:
+            // the merge removes exactly those, whether or not the rest of this book reads whole
+            // (#1270 review round 21).)
+            for id in missing {
+                if !download.gone.contains(&id) {
+                    download.gone.push(id);
+                }
+            }
             let mut whole = match self.reread_contacts(&mut download.contacts, &changed, room).await {
                 // (The own books have no round to wait for: whether the room or the server cut
                 // the re-read changes nothing here.)
@@ -1378,7 +1414,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 let mut offered: std::collections::HashSet<String> = std::collections::HashSet::new();
                 let mut candidates: Vec<(String, String)> = Vec::new();
                 let mut offer = |id: &str, key: &str| {
-                    if !listed_ids.iter().any(|seen| *seen == id) && offered.insert(id.to_owned()) {
+                    if !listed_ids.contains(id) && offered.insert(id.to_owned()) {
                         candidates.push((id.to_owned(), key.to_owned()));
                     }
                 };
@@ -1392,8 +1428,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         // below — the seams alone say nothing of what the book holds (#1270
                         // review).)
                         let mut in_order = ids.iter().map(|(id, _)| id);
-                        told_apart = before.iter().filter(|(id, _)| listed_ids.contains(id)).all(|(id, _)| in_order.any(|seen| seen == id));
-                        for (id, key) in before.iter().filter(|(id, _)| !listed_ids.contains(id)) {
+                        told_apart = before.iter().filter(|(id, _)| listed_ids.contains(id.as_str())).all(|(id, _)| in_order.any(|seen| seen == id));
+                        for (id, key) in before.iter().filter(|(id, _)| !listed_ids.contains(id.as_str())) {
                             offer(id, key);
                         }
                     }
@@ -1428,12 +1464,34 @@ impl<E: HttpExchange> Run<'_, E> {
                         let asked: Vec<(String, String)> = candidates.iter().take(MAX_GONE_CONFIRMED).cloned().collect();
                         let left_over = candidates.len() > asked.len();
                         match self.read_contacts_whole(&asked, room, true, true, usize::MAX, usize::MAX).await {
-                            Ok((found, found_whole, _capped, _hole)) => {
+                            Ok((found, found_whole, _capped, _hole, missing)) => {
+                                // (A candidate the server answered "not there" to is its own
+                                // word even when a later batch left a hole: named gone, and the
+                                // book's copy of it leaves with its room — the merge would else
+                                // let the run's own copy stand in for its removal (#1270 review
+                                // round 21).)
+                                if !missing.is_empty() {
+                                    download.contacts.retain(|c| {
+                                        let stays = !missing.iter().any(|m| m == &c.id);
+                                        if !stays {
+                                            room.free(c);
+                                        }
+                                        stays
+                                    });
+                                    for id in &missing {
+                                        if !download.gone.iter().any(|g| g == id) {
+                                            download.gone.push(id.clone());
+                                        }
+                                    }
+                                }
                                 if found_whole && left_over {
                                     let stood: std::collections::HashSet<&str> = found.iter().map(|c| c.id.as_str()).collect();
-                                    for (id, _) in asked.iter().filter(|(id, _)| !stood.contains(id.as_str())) {
-                                        download.gone.push(id.clone());
-                                    }
+                                    let named: Vec<String> = asked
+                                        .iter()
+                                        .filter(|(id, _)| !stood.contains(id.as_str()) && !download.gone.iter().any(|said| said == id))
+                                        .map(|(id, _)| id.clone())
+                                        .collect();
+                                    download.gone.extend(named);
                                     // (What this read brought is handed back unread: the book
                                     // isn't whole on its strength — the unasked candidates wait.)
                                     for c in &found {
@@ -1495,6 +1553,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// ids wasn't read (`out_of_room`). The fourth says the server or the reader left a hole a
     /// later pass couldn't close (`hole`): the list isn't whole, and reading it again this run
     /// wouldn't change that (#1270 review).
+    /// The fifth answer names every id the server's own row said it no longer has: one contact's
+    /// "not found" stands on its own even when a later batch left a hole, and the caller can
+    /// name those gone while the book as a whole stays not whole (#1270 review round 21).
     /// `confirm`: every id is one asked about as possibly gone — a confirmed Gone costs no room,
     /// so these are asked for even when the run's room is spent, and the book's deletions don't
     /// wait for a slot the live contacts already took. A live answer that can't be kept still
@@ -1507,7 +1568,7 @@ impl<E: HttpExchange> Run<'_, E> {
         confirm: bool,
         cap_contacts: usize,
         cap_bytes: usize,
-    ) -> Result<(Vec<RemoteContact>, bool, bool, bool), Asked> {
+    ) -> Result<(Vec<RemoteContact>, bool, bool, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut whole = true;
         // (The run holds as many contacts as one run may: what is left of the folder is not
@@ -1517,6 +1578,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (An id nobody's answer can bring, or one the run's one-at-a-time budget left unread:
         // a later pass within the run wouldn't close that (#1270 review).)
         let mut hole = false;
+        // (What the server's own rows said is no longer there — see the fifth answer.)
+        let mut missing: Vec<String> = Vec::new();
         let (mut taken, mut taken_bytes) = (0usize, 0usize);
         // (Room for a share's next contact means room for the smallest one it could be, as the
         // run's room counts it: a share with a byte or two left can't hold any contact, and
@@ -1551,7 +1614,12 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             match self.ask(&get.element(), &|reply| get.answer(reply)).await {
                 Ok(items) => {
-                    for item in items {
+                    // (An answer of several ids can't say whose row an error was: the failed
+                    // rows of a multi-id batch are asked again one at a time, where a "not
+                    // found" can't stand in for another contact's; a single-id batch answers
+                    // its one contact on its own already (#1270 review round 21).)
+                    let mut unread: Vec<String> = Vec::new();
+                    for (id, item) in get.ids().iter().zip(items) {
                         match item {
                             directory::GotContact::Item(contact) => {
                                 if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
@@ -1563,13 +1631,73 @@ impl<E: HttpExchange> Run<'_, E> {
                                     break;
                                 }
                             }
-                            // (Listed a moment ago and gone now: the server hasn't it, and a
-                            // whole list says so.)
-                            directory::GotContact::Gone => {}
-                            // (The server has it and wouldn't say how: the list isn't whole.)
+                            // (Listed a moment ago and gone now: the server hasn't it — its own
+                            // row's word, named for the caller even when a later batch leaves a
+                            // hole (#1270 review, round 21).)
+                            directory::GotContact::Gone => missing.push(id.clone()),
+                            // (The server has it and wouldn't say how — or the answer couldn't
+                            // say whose row the error was: a multi-id row asks again on its own,
+                            // and only that answer decides — a "not found" settled there is the
+                            // server's own word, no hole, while a refusal is. A single-id batch
+                            // answered its one contact already: a refusal stands (#1270 review
+                            // round 21).)
                             directory::GotContact::Failed => {
+                                if get.ids().len() > 1 {
+                                    unread.push(id.clone());
+                                } else {
+                                    hole = true;
+                                    whole = false;
+                                }
+                            }
+                        }
+                    }
+                    if !unread.is_empty() {
+                        log::info!("ews contacts: a batch settled nothing per row; its failed rows read one at a time");
+                        for id in unread {
+                            // (No room left for another: a capacity stop, not a hole, and not a
+                            // budget unit spent on a request nothing of this run could keep —
+                            // but these rows settle nothing now, and the list isn't whole.)
+                            if !confirm && (room.spent() || (own && room.own_spent()) || !fits(taken, taken_bytes)) {
+                                out_of_room = true;
+                                whole = false;
+                                break;
+                            }
+                            let Some(left) = self.one_at_a_time.checked_sub(1) else {
                                 hole = true;
                                 whole = false;
+                                break;
+                            };
+                            self.one_at_a_time = left;
+                            let one = directory::GetContactItems::new(&[(id.clone(), String::new())]);
+                            match self.ask(&one.element(), &|reply| one.answer(reply)).await {
+                                Ok(rows) => {
+                                    for item in rows {
+                                        match item {
+                                            directory::GotContact::Item(contact) => {
+                                                if fits_one(taken, taken_bytes, &contact) && room.spend(&contact, own) {
+                                                    taken = taken.saturating_add(1);
+                                                    taken_bytes = taken_bytes.saturating_add(kept_bytes(&contact));
+                                                    out.push(*contact);
+                                                } else {
+                                                    out_of_room = true;
+                                                }
+                                            }
+                                            directory::GotContact::Gone => missing.push(id.clone()),
+                                            directory::GotContact::Failed => {
+                                                hole = true;
+                                                whole = false;
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                                Err(_) => {
+                                    hole = true;
+                                    whole = false;
+                                }
+                            }
+                            if out_of_room {
+                                break;
                             }
                         }
                     }
@@ -1614,7 +1742,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 break;
                                             }
                                         }
-                                        directory::GotContact::Gone => {}
+                                        directory::GotContact::Gone => missing.push(id.clone()),
                                         directory::GotContact::Failed => {
                                             hole = true;
                                             whole = false;
@@ -1650,7 +1778,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, out_of_room, hole))
+        Ok((out, whole, out_of_room, hole, missing))
     }
 
     /// One calendar's events in `from..to`: the series themselves (their rules, and the days
@@ -2049,41 +2177,39 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            // (Whether this batch's answer names its items out of place — see
-            // [`directory::GetCalendarItems::misaligned`].)
-            let mis = std::cell::Cell::new(false);
-            match self
-                .ask(&get.element(), &|reply| {
-                    mis.set(get.misaligned(reply));
-                    get.answer(reply)
-                })
-                .await
-            {
+            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
                 Ok(mut items) => {
-                    // (An out-of-order answer settles nothing per item — not even a "not
-                    // found", which could name a living item's neighbour. The rows the read
-                    // depends on most, the ones asked about by name, are read again one at a
-                    // time, where an answer can't be mispaired; the rest stay unread and keep
-                    // the read from claiming to be whole (#1270 review).)
-                    if mis.get() {
-                        log::info!("ews calendar: a batch answered out of order; its by-name items read one at a time");
-                        // (A row that already came back as an item is the server's word the
-                        // series stands, recorded before the one-at-a-time confirmations below
-                        // can stop the retry: a 401 behind it must not leave the caller's older
-                        // removal of this id in force just because `took` never ran
-                        // (#1270 review round 20 follow-up).)
-                        for (id, item) in get.ids().iter().zip(items.iter()) {
-                            if expected.iter().any(|k| k == id)
-                                && !answered.contains(id)
-                                && let directory::Got::Item(event) = item
-                                && wanted(event)
-                            {
-                                answered.push(id.clone());
-                            }
+                    // (A row that already came back as an item is the server's word the
+                    // series stands, recorded before the one-at-a-time confirmations below
+                    // can stop the retry: a 401 behind it must not leave the caller's older
+                    // removal of this id in force just because `took` never ran
+                    // (#1270 review round 20 follow-up).)
+                    for (id, item) in get.ids().iter().zip(items.iter()) {
+                        if expected.iter().any(|k| k == id)
+                            && !answered.contains(id)
+                            && let directory::Got::Item(event) = item
+                            && wanted(event)
+                        {
+                            answered.push(id.clone());
                         }
+                    }
+                    // (An answer settles nothing it can't pair: no row it failed, and no
+                    // "not found" among several rows — the successes prove their own places,
+                    // never an error's, and the server may answer errors out of step with the
+                    // request. The rows the read depends on most, the ones asked about by
+                    // name, are read again one at a time, where an answer can't be mispaired:
+                    // the confirmation's own "not found" says the removal, as an out-of-order
+                    // answer once did through its whole batch; the rest stay unread and keep
+                    // the read from claiming to be whole (#1270 review, round 21).)
+                    let mut asked_one = false;
+                    if get.ids().len() > 1 {
                         for (id, item) in get.ids().iter().zip(items.iter_mut()) {
                             if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
                                 continue;
+                            }
+                            if !asked_one {
+                                log::info!("ews calendar: a batch settled nothing per row; its by-name items read one at a time");
+                                asked_one = true;
                             }
                             // (Past what is asked so in a run: the row stays unread.)
                             let Some(left) = self.one_at_a_time.checked_sub(1) else { break };

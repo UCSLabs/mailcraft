@@ -297,9 +297,22 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         }
     }
     for (id, owner) in foreign {
-        let Some(folder) = mb.ensure_main_contact_folder(owner) else { continue };
-        if let Ok(c) = mb.contact_mut(id) {
-            c.folder = folder;
+        match mb.ensure_main_contact_folder(owner) {
+            Some(folder) => {
+                if let Ok(c) = mb.contact_mut(id) {
+                    c.folder = folder;
+                }
+            }
+            // (Nowhere to move it to — that account is gone, or can take no folder now: the
+            // contact stays here as its own local one, rather than sitting on the id of a book
+            // that is about to be removed and being cut loose from its server at the next load
+            // (#1270 review round 21).)
+            None => {
+                if let Ok(c) = mb.contact_mut(id) {
+                    c.folder = 0;
+                    c.origin = mailcraft_model::Origin::default();
+                }
+            }
         }
     }
     mb.contact_folders.retain(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == id));

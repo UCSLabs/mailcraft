@@ -830,8 +830,14 @@ impl HttpExchange for PublicServer {
             ))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"s-gone\"") {
             // (The batch reads the listed event and asks the known series by name: the server has
-            // it no longer and says so.)
-            Some(response("GetItem", &(event_whole() + &error_message("GetItem", "ErrorItemNotFound"))))
+            // it no longer and says so. Asked on its own — as a mixed batch's error row is after
+            // round 21 — it says so with the one row that stands for that id alone.)
+            let answer = if body.contains("Id=\"ev-1\"") {
+                event_whole() + &error_message("GetItem", "ErrorItemNotFound")
+            } else {
+                error_message("GetItem", "ErrorItemNotFound")
+            };
+            Some(response("GetItem", &answer))
         } else if body.contains("<m:GetItem") && body.contains("Id=\"ev-1\"") {
             Some(response("GetItem", &event_whole()))
         } else if find_item && self.shares && body.contains("Id=\"pf-big\"") {
@@ -2999,7 +3005,7 @@ fn a_held_contact_listed_again_at_a_newer_version_goes_on_the_reread_list() {
     // contact on the reread list here — an unknown held version would already queue it from the
     // first page and hide the overlap path (#1365 review).)
     let seen = std::collections::HashMap::from([("c-h-1".to_owned(), "K1".to_owned()), ("c-h-2".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, _listing, changed))) =
+    let Some(Ok((contacts, complete, _retry, _listing, changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &seen, false))
     else {
         panic!("the book wasn't read");
@@ -3018,7 +3024,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
     let server = ShortTotal { ids: &["c-a"], total: "bad" };
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, _retry, listing, _changed))) = crate::standin::block_on(run.read_public_contacts(
+    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
         &short_total_folder("pf-bad-first"),
         &mut room,
         1,
@@ -3033,7 +3039,7 @@ fn an_unreadable_total_on_a_contacts_page_withholds_completeness_and_deletion_ev
     let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((_c, _complete, _retry, listing, _changed))) =
+    let Some(Ok((_c, _complete, _retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-bad-again"), &mut room, 1, &seen, true))
     else {
         panic!("the book wasn't listed");
@@ -3139,7 +3145,7 @@ fn an_unreadable_total_on_an_early_contacts_page_withholds_completeness() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &BadFirst);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, _retry, listing, _changed))) = crate::standin::block_on(run.read_public_contacts(
+    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) = crate::standin::block_on(run.read_public_contacts(
         &short_total_folder("pf-bad-early"),
         &mut room,
         1,
@@ -3295,7 +3301,7 @@ fn a_contacts_page_silent_about_its_total_is_held_to_the_first_pages_count() {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, &SilentEnd);
     let mut room = crate::directory_run::ContactsRoom::new(10);
-    let Some(Ok((contacts, complete, _retry, listing, _changed))) =
+    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-silent"), &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3356,7 +3362,7 @@ fn a_short_count_over_a_held_contact_finishes_nothing_on_a_retry() {
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-held".to_owned(), "K1".to_owned())]);
-    let Some(Ok((contacts, complete, _retry, listing, _changed))) =
+    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-retry"), &mut room, 1, &seen, false))
     else {
         panic!("the book wasn't read");
@@ -3376,12 +3382,66 @@ fn a_short_count_finishes_no_reconciliation() {
     let mut run = public_run(&client, &server);
     let mut room = crate::directory_run::ContactsRoom::new(0);
     let seen = std::collections::HashMap::from([("c-a".to_owned(), "K1".to_owned()), ("c-b".to_owned(), "K1".to_owned())]);
-    let Some(Ok((_contacts, _complete, _retry, listing, _changed))) =
+    let Some(Ok((_contacts, _complete, _retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-reconcile"), &mut room, 1, &seen, true))
     else {
         panic!("the book wasn't listed");
     };
     assert!(listing.is_none(), "a count under the contacts listed is no whole listing, so no deletion credit follows from it");
+}
+
+/// Two pages that count the same book differently: the first says three, exactly what the walk
+/// reaches, and reads as whole as such; the terminal one says four. One of them is wrong about
+/// what the walk was shown — the server counts entries the listing never named — and no terminal
+/// check may take either for the book's word: the contacts stand, the book isn't whole, and the
+/// listing proves nothing of what the book holds. The first count stands at the walk's reach on
+/// purpose: a larger one would already break the terminal check on its own, and the test would
+/// say nothing about the clash (#1270 review round 21).
+#[test]
+fn pages_that_count_the_same_book_differently_finish_nothing() {
+    struct ClashingTotals;
+    impl HttpExchange for ClashingTotals {
+        fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+            let body = String::from_utf8_lossy(request.body()).into_owned();
+            let answer = if body.contains("<m:FindItem") {
+                let off: usize = body.split("Offset=\"").nth(1).and_then(|r| r.split('"').next().and_then(|n| n.parse().ok())).unwrap_or(0);
+                if off == 0 {
+                    items_raw_text(
+                        "<t:Contact><t:ItemId Id=\"c-1\" ChangeKey=\"K1\"/></t:Contact><t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"K1\"/></t:Contact>",
+                        "3",
+                        false,
+                    )
+                } else {
+                    items_raw_text(
+                        "<t:Contact><t:ItemId Id=\"c-2\" ChangeKey=\"K1\"/></t:Contact><t:Contact><t:ItemId Id=\"c-3\" ChangeKey=\"K1\"/></t:Contact>",
+                        "4",
+                        true,
+                    )
+                }
+            } else if body.contains("<m:GetItem") {
+                let xml: Vec<String> = ["c-1", "c-2", "c-3"]
+                    .iter()
+                    .filter(|id| body.contains(&format!("Id=\"{id}\"")))
+                    .map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"K1\"/><t:DisplayName>Person {id}</t:DisplayName></t:Contact>"))
+                    .collect();
+                contacts_whole(&xml)
+            } else {
+                panic!("only a folder listing or an item read is asked for here");
+            };
+            std::future::ready(Ok(HttpResponse::new(200, answer.into_bytes())))
+        }
+    }
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, &ClashingTotals);
+    let mut room = crate::directory_run::ContactsRoom::new(0);
+    let Some(Ok((contacts, complete, _retry, listing, _changed, _gone))) =
+        crate::standin::block_on(run.read_public_contacts(&short_total_folder("pf-clash"), &mut room, 1, &std::collections::HashMap::new(), false))
+    else {
+        panic!("the book wasn't read");
+    };
+    assert_eq!(contacts.len(), 3, "the contacts the pages named stand: {contacts:?}");
+    assert!(!complete, "two pages counting one book differently settle nothing: {complete}");
+    assert!(listing.is_none(), "and neither count is the book's word about what it holds");
 }
 
 /// A stable listing longer than one walk may read: the walk ran out of pages, not room — every
@@ -3434,7 +3494,7 @@ fn a_walk_that_runs_out_of_pages_is_not_relisted() {
     };
     let mut run = public_run(&client, &PageCap);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let Some(Ok((contacts, complete, retry, listing, _changed))) =
+    let Some(Ok((contacts, complete, retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3496,7 +3556,7 @@ fn a_page_capped_walk_whose_fetch_ran_out_of_room_is_relisted() {
     // cut short, the fetch is.)
     let base = crate::directory_run::kept_bytes(&mailcraft_model::remote::RemoteContact::default());
     let mut room = crate::directory_run::ContactsRoom::sized(10_000, 4 * base + 100);
-    let Some(Ok((contacts, complete, retry, listing, _changed))) =
+    let Some(Ok((contacts, complete, retry, listing, _changed, _gone))) =
         crate::standin::block_on(run.read_public_contacts(&folder, &mut room, 1, &std::collections::HashMap::new(), false))
     else {
         panic!("the book wasn't read");
@@ -3772,7 +3832,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     let mut run = public_run(&client, &server);
     let ids: Vec<(String, String)> = (0..26).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole) =
+    let (kept, whole, out_of_room, hole, _missing) =
         crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the room's places are filled");
     assert!(!whole && out_of_room && !hole, "capacity stopped it at the batch boundary: {whole} {out_of_room} {hole}");
@@ -3785,7 +3845,7 @@ fn a_contacts_read_cut_at_a_batch_boundary_says_the_room_is_out() {
     assert!(!asked_26th, "the id past the room's places is never asked for");
     let exact: Vec<(String, String)> = (0..25).map(|i| (format!("c-b2-{i}"), "K1".to_owned())).collect();
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole) =
+    let (kept, whole, out_of_room, hole, _missing) =
         crate::standin::block_on(run.read_contacts_whole(&exact, &mut room, false, false, 25, usize::MAX)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 25, "the last batch filled the room exactly");
     assert!(whole && !out_of_room && !hole, "a read that ends with its last batch is whole: {whole} {out_of_room} {hole}");
@@ -3811,7 +3871,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     };
     let share = crate::directory_run::kept_bytes(&first);
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, hole) =
+    let (kept, whole, out_of_room, hole, _missing) =
         crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share)).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the first contact fills the book's share");
     assert!(!whole && out_of_room && !hole, "a capacity stop, not a fetch hole: {whole} {out_of_room} {hole}");
@@ -3826,7 +3886,7 @@ fn a_fallback_read_with_the_share_full_sends_no_further_request() {
     // (A byte left in the share is no room for a contact either: the smallest one wouldn't
     // fit, so the next id isn't asked for.)
     let mut room = crate::directory_run::ContactsRoom::new(0);
-    let (kept, whole, out_of_room, _hole) =
+    let (kept, whole, out_of_room, _hole, _missing) =
         crate::standin::block_on(run.read_contacts_whole(&ids, &mut room, false, false, usize::MAX, share.saturating_add(1))).unwrap().ok().unwrap();
     assert_eq!(kept.len(), 1, "the byte left over holds no contact");
     assert!(!whole && out_of_room, "a share with less than the smallest contact left is out of room: {whole} {out_of_room}");
@@ -4216,6 +4276,22 @@ fn the_routing_lookups_are_optional_and_the_content_reads_are_not() {
     assert!(!lookup.is_empty() && lookup.iter().all(|o| *o), "the replica GetFolder is optional like the lookups beside it: {lookup:?}");
     let ews = flags(&|b| b.contains("<m:FindFolder") || b.contains("<m:FindItem"));
     assert!(!ews.is_empty() && ews.iter().all(|o| !*o), "the EWS requests stay required: {ews:?}");
+    // (Nothing else travels as optional: a `GetItem` that became optional would hide its
+    // failure's sign-in diagnostic on desktop, and an ordinary `GetFolder` likewise. Both are
+    // required, and the fixture must have sent each — an assertion over nothing proves
+    // nothing (#1270 review round 21).)
+    let ordinary_folder = flags(&|b| b.contains("<m:GetFolder") && !b.contains("0x6698"));
+    let whole_read = flags(&|b| b.contains("<m:GetItem"));
+    assert!(
+        !ordinary_folder.is_empty() && ordinary_folder.iter().all(|o| !*o),
+        "the ordinary GetFolder is required and was sent: {ordinary_folder:?}"
+    );
+    assert!(!whole_read.is_empty() && whole_read.iter().all(|o| !*o), "the whole read is required and was sent: {whole_read:?}");
+    // (And no captured request outside the three routing lookups is optional.)
+    let known_optional =
+        |b: &str| b.contains("GetUserSettingsRequestMessage") || b.contains("<EMailAddress>") || (b.contains("<m:GetFolder") && b.contains("0x6698"));
+    let rest: Vec<bool> = sent.iter().zip(&optional).filter(|((_, body, ..), _)| !known_optional(body)).map(|(_, o)| *o).collect();
+    assert!(!rest.is_empty() && rest.iter().all(|o| !*o), "every request outside the routing lookups is required: {rest:?}");
 }
 
 #[test]
@@ -4543,6 +4619,10 @@ fn a_walk_cut_by_a_failing_last_request_still_distincts_its_labels() {
     let mut run = public_run(&client, &server);
     let Some(Ok((found, cut))) = crate::standin::block_on(run.list_public()) else { panic!("the folders weren't listed") };
     assert!(cut, "the failing last request cut the walk short");
+    // (The walk spent its whole budget: the refused request was the last one it made — the
+    // labels were finalized by the failing-request exit, not by an earlier stop that would
+    // leave this test's name true without exercising it (#1270 review round 21).)
+    assert_eq!(server.asks.load(std::sync::atomic::Ordering::Relaxed), MAX_REQUESTS, "the failure was reached");
     let ids: Vec<&str> = found.iter().map(|f| f.id.as_str()).collect();
     assert_eq!(ids, ["pf-h1", "pf-h2"], "what the walk read stands: {ids:?}");
     assert_ne!(found[0].name, found[1].name, "the failing last request mustn't skip the label finalizer");
@@ -4649,6 +4729,77 @@ fn a_wider_mark_colliding_with_a_named_folder_is_checked_before_the_loop_rests()
     for row in &found {
         assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
     }
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
+/// Two different paths whose marks read alike at eight digits: marking both at that width
+/// changes nothing, and the loop grows the mark to sixteen digits, which tells them apart.
+/// What the grown pass produces is checked like every other: a root folder the server named
+/// with one row's wide-marked label is drawn into a collision of its own and takes its own
+/// path's mark (#1270 review round 21).
+#[test]
+fn the_mark_grows_to_sixteen_digits_when_two_paths_share_its_short_form() {
+    let ancestor = "x".repeat(240);
+    let under = |mid: &str| vec![ancestor.clone(), mid.to_owned(), "Operations".to_owned()];
+    let whole_of = |mid: &str| {
+        let mut parts = under(mid);
+        parts.push("Holidays".to_owned());
+        parts
+    };
+    // (The search for two middle components whose marks share their first eight digits: every
+    // candidate is two hundred thirty-two characters — a differing eight-character counter up
+    // front, then the same fill. The capped label of a path keeps its end: the last 240
+    // characters of "mid / Operations / Holidays" hold no counter, and the whole-path cap keeps
+    // its first 120 (the ancestor) and last 119 (the shared tail) — so the pair shares both
+    // cuts, and the difference stands inside the mark alone. By the birthday bound a shared
+    // short mark falls out after a few tens of thousands of candidates; four million would
+    // leave that bound far behind, and the search walks the same order every run.)
+    let mut seen: std::collections::HashMap<String, String> = Default::default();
+    let mut pair: Option<(String, String)> = None;
+    let mut t = 0u32;
+    while pair.is_none() && t < 4_000_000 {
+        let mid = format!("{t:08x}{}{}", "z".repeat(129), "y".repeat(95));
+        let short: String = path_mark(&whole_of(&mid)).chars().take(8).collect();
+        if let Some(other) = seen.get(&short) {
+            pair = Some((other.clone(), mid));
+        } else {
+            seen.insert(short, mid);
+        }
+        t = t.saturating_add(1);
+    }
+    let (mid_a, mid_b) = pair.expect("two paths whose short marks read alike turn up by the birthday bound");
+    let cut = path_label(&under(&mid_a), "Holidays");
+    assert_eq!(cut, path_label(&under(&mid_b), "Holidays"), "both paths carry the same short label");
+    let fallback = whole_path_label(&under(&mid_a), "Holidays");
+    assert_eq!(fallback, whole_path_label(&under(&mid_b), "Holidays"), "and the same capped one");
+    let mark_a = path_mark(&whole_of(&mid_a));
+    let mark_b = path_mark(&whole_of(&mid_b));
+    assert_eq!(mark_a.get(..8), mark_b.get(..8), "the pair was found for its short mark");
+    assert_ne!(mark_a.get(..16), mark_b.get(..16), "the wide marks read apart");
+    // (What the grown pass hands a row: the capped label's front and the wide mark inside the
+    // bound. The server named a root calendar with what it hands the pair's first row.)
+    let base: String = fallback.chars().take(222).collect();
+    let marked16_a = format!("{base} #{}", mark_a.get(..16).unwrap_or(mark_a.as_str()));
+    let marked16_b = format!("{base} #{}", mark_b.get(..16).unwrap_or(mark_b.as_str()));
+    assert_ne!(marked16_a, marked16_b, "the two wide labels read apart");
+    let paths = vec![(under(&mid_a), "Holidays".to_owned()), (under(&mid_b), "Holidays".to_owned()), (Vec::new(), marked16_a.clone())];
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut.clone(), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut, kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-c".to_owned(), name: marked16_a.clone(), kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut found, &paths);
+    // (The pair stands on marks that grew to sixteen digits — a short one told them apart
+    // nowhere — and the pre-named folder, drawn into a collision by the grown pass, carries
+    // its own path's mark now.)
+    assert_eq!(found[0].name, marked16_a, "the first row rests on its wide mark");
+    assert_eq!(found[1].name, marked16_b, "the second row rests on its wide mark");
+    let mark_c = path_mark(std::slice::from_ref(&marked16_a));
+    assert_ne!(mark_c.get(..16), mark_b.get(..16), "the pre-named folder's mark reads apart from the pair's");
+    let expect_c = format!("{base} #{}", mark_c.get(..16).unwrap_or(mark_c.as_str()));
+    assert_ne!(found[2].name, marked16_a, "no row keeps a label another folder was named with");
+    assert_eq!(found[2].name, expect_c, "the pre-named folder took its own path's wide mark");
     let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
     result.check().expect("the listing is one the engine will take in");
 }

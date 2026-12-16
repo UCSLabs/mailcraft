@@ -4890,6 +4890,9 @@ impl Mailbox {
             // is the folder of the local contacts, and no stale row may empty it (#1270, #1365
             // reviews).)
             let kept_ids: HashSet<(Id, Id)> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
+            // (The numbers alone, for the contacts that name no owner: the pair set cannot be
+            // asked that way without walking every book (#1270 review round 21).)
+            let kept_any: HashSet<Id> = kept_ids.iter().map(|(id, _)| *id).collect();
             let gone_ids: HashSet<Id> = gone.iter().map(|(id, _)| *id).collect();
             // (A contact naming an account none of the books gone under that id belongs to is
             // not their cached row — a damaged folder link says where it was saved, not whose it
@@ -4906,7 +4909,7 @@ impl Mailbox {
                 .filter(|(_, c)| {
                     !kept_contacts.contains(&c.id) && c.folder != 0 && gone_ids.contains(&c.folder) && {
                         let owner = meant(c.origin.account, at_old_contacts.contains(&c.id));
-                        (c.origin.account == 0 && !kept_ids.iter().any(|(id, _)| *id == c.folder))
+                        (c.origin.account == 0 && !kept_any.contains(&c.folder))
                             || (gone_accts.get(&c.folder).is_some_and(|s| s.contains(&owner)) && !kept_ids.contains(&(c.folder, owner)))
                     }
                 })
@@ -5158,6 +5161,10 @@ impl Mailbox {
         // may be an ordinary book's damaged id as much as the mirror's — so its contacts go to
         // the fallback for recovery rather than to deletion (#1270 review).)
         if !dropped_mirrors.is_empty() {
+            // (Which books stand under which account, indexed once: walking the surviving books
+            // for every candidate is quadratic in a mailbox with many books and many affected
+            // contacts (#1270 review round 21).)
+            let surviving_accts: HashSet<(Id, Id)> = self.contact_folders.iter().map(|f| (f.id, f.account)).collect();
             let mirrored: Vec<Id> = self
                 .contacts
                 .iter()
@@ -5185,10 +5192,10 @@ impl Mailbox {
                         // — Ada's cached mirror row must not take up residence in Bob's own book
                         // — while an ownerless contact stays as long as any book stands under
                         // the number (#1270 review, round 19).)
-                        && !self.contact_folders.iter().any(|g| {
-                            g.id == c.folder
-                                && (c.origin.account == 0
-                                    || g.account == meant(c.origin.account, at_old_contacts.contains(&c.id)))
+                        && !(if c.origin.account == 0 {
+                            folders.contains(&c.folder)
+                        } else {
+                            surviving_accts.contains(&(c.folder, meant(c.origin.account, at_old_contacts.contains(&c.id))))
                         })
                 })
                 .map(|(id, _)| *id)
@@ -6952,7 +6959,12 @@ impl Mailbox {
             // that keyed events anew can leave the number of an absent event a deletion still
             // waits for under one of the mirror's, and that deletion is somebody else's
             // (#1270 review).)
-            let gone_names: HashMap<Id, String> = doomed.iter().filter_map(|id| self.events.get(id).map(|e| (*id, e.origin.id.clone()))).collect();
+            // (The account rides with the server's name: a local event number and a server item
+            // id are two accounts' marks, not one's word — a queued change of another account
+            // that only shares the number is not the mirror's own deletion (#1270 review
+            // round 21).)
+            let gone_names: HashMap<Id, (String, Id)> =
+                doomed.iter().filter_map(|id| self.events.get(id).map(|e| (*id, (e.origin.id.clone(), e.origin.account)))).collect();
             for id in &doomed {
                 let _ = self.remove_event(*id);
             }
@@ -6972,7 +6984,7 @@ impl Mailbox {
             // #1365 reviews).)
             let names_gone = |c: &crate::remote::EventChange| {
                 let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
-                gone_names.get(&c.event).is_some_and(|n| named.is_empty() || n == named)
+                gone_names.get(&c.event).is_some_and(|(n, owner)| *owner == c.account && (named.is_empty() || n == named))
             };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
                 let owner = if b.origin.account == 0 { acc } else { b.origin.account };
@@ -7013,7 +7025,9 @@ impl Mailbox {
             let gone: Vec<Id> = self.events.iter().filter(|(_, e)| e.calendar == 0 && going.contains(&e.origin.account)).map(|(id, _)| *id).collect();
             // (As above: a change leaves with the mirror's events by the server's name of the
             // event too, not by the event number alone (#1270 review).)
-            let gone_names: HashMap<Id, String> = gone.iter().filter_map(|id| self.events.get(id).map(|e| (*id, e.origin.id.clone()))).collect();
+            // (As above: the account rides with the server's name (#1270 review round 21).)
+            let gone_names: HashMap<Id, (String, Id)> =
+                gone.iter().filter_map(|id| self.events.get(id).map(|e| (*id, (e.origin.id.clone(), e.origin.account)))).collect();
             for id in &gone {
                 let _ = self.remove_event(*id);
             }
@@ -7026,7 +7040,7 @@ impl Mailbox {
             // somebody else's (#1270, #1365 reviews).)
             let names_gone = |c: &crate::remote::EventChange| {
                 let named = if c.remote.is_empty() { c.series.as_str() } else { c.remote.as_str() };
-                gone_names.get(&c.event).is_some_and(|n| named.is_empty() || n == named)
+                gone_names.get(&c.event).is_some_and(|(n, owner)| *owner == c.account && (named.is_empty() || n == named))
             };
             let names_mirror = |acc: Id, b: &crate::calendar::Event| {
                 b.calendar == 0 && (if b.origin.account == 0 { going.contains(&acc) } else { going.contains(&b.origin.account) })
@@ -7495,11 +7509,20 @@ impl Mailbox {
             }
         };
         let mut owners: HashMap<Id, Vec<Id>> = HashMap::new();
+        // (The events a split can never settle onto one of the shared rows: the unresolved and
+        // the mailbox's own appointments. The all-mirror branch recovers those, and indexing
+        // them once here keeps that recovery from walking the whole event map for every shared
+        // number (#1270 review round 21).)
+        let mut unsettled: HashMap<Id, Vec<Id>> = HashMap::new();
         for e in self.events.values() {
-            if cal_count.get(&e.calendar).is_some_and(|n| *n > 1)
-                && let Some(owner) = split_meant(e)
-            {
-                owners.entry(e.calendar).or_default().push(owner);
+            if cal_count.get(&e.calendar).is_some_and(|n| *n > 1) {
+                let owner = split_meant(e);
+                if let Some(owner) = owner {
+                    owners.entry(e.calendar).or_default().push(owner);
+                }
+                if owner.is_none_or(|owner| owner == 0) {
+                    unsettled.entry(e.calendar).or_default().push(e.id);
+                }
             }
         }
         let mut split: HashMap<(Id, Id), Id> = HashMap::new();
@@ -7508,7 +7531,12 @@ impl Mailbox {
         for number in shared {
             let Some(cals) = places.get(&number) else { continue };
             let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
-            let told_apart = accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| accounts.contains(a)));
+            // (The mailbox's own appointment is nobody's mirror's resident: it neither settles
+            // the split nor stops it — under a number only mirrors stand under, the recovery
+            // below gives it a calendar of its own, and where an ordinary row stands under the
+            // number, that row keeps it (#1270 review round 21).)
+            let told_apart =
+                accounts.len() == cals.len() && owners.get(&number).is_none_or(|accs| accs.iter().all(|a| *a == 0 || accounts.contains(a)));
             if !told_apart {
                 continue;
             }
@@ -7531,11 +7559,12 @@ impl Mailbox {
                 rows.swap(0, at);
             }
             // (Where every row under the number is a mirror, no row outlives the closing of a
-            // pick — and an appointment whose owner the split could not settle rides whichever
-            // mirror keeps the number. Those appointments get a calendar of their own, an
-            // ordinary row no pick's closing empties (#1270 review round 20).)
+            // pick — and an appointment the split cannot settle onto one of them, unresolved or
+            // the mailbox's own, rides whichever mirror keeps the number. Those appointments get
+            // a calendar of their own, an ordinary row no pick's closing empties (#1270 review
+            // round 20, round 21).)
             if ordinary.is_none() {
-                let homeless: Vec<Id> = self.events.values().filter(|e| e.calendar == number && split_meant(e).is_none()).map(|e| e.id).collect();
+                let homeless: Vec<Id> = unsettled.get(&number).cloned().unwrap_or_default();
                 if !homeless.is_empty() {
                     while self.next_id < Id::MAX
                         && (used.contains(&self.next_id) || bad_of.get(&self.next_id).is_some_and(|n| *n > 1) || orphan_refs.contains(&self.next_id))

@@ -1441,6 +1441,47 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
     );
 }
 
+/// The ordinary group isn't only on the list: a kept download names the group its ask came in
+/// under, and a calendar the spent room left unread comes back in the retry list under it — so
+/// the engine answers both where a mirror of the same server id can't take the retry's days
+/// (#1270 review round 21).
+#[test]
+fn a_generated_cut_and_its_kept_downloads_carry_the_ordinary_group() {
+    let exchange = CalendarReads::new(false, false);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    // (Room for exactly the one appointment of the first calendar: the second is cut before its
+    // read and waits in the retry list.)
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let mut cut = Vec::new();
+    let mut unlisted = Vec::new();
+    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+        panic!("the calendars weren't read")
+    };
+    assert_eq!(cut.len(), 1, "the second calendar waits for its read: {:?}", cut.iter().map(|c| &c.calendar).collect::<Vec<_>>());
+    assert!(!out.events.is_empty(), "the first calendar keeps its download");
+    assert!(
+        out.events.iter().all(|d| d.group == "My Calendars"),
+        "a kept download names the group its ask came in under: {:?}",
+        out.events.iter().map(|d| (&d.calendar, d.group.as_str())).collect::<Vec<_>>()
+    );
+    assert!(
+        cut.iter().all(|c| c.group == "My Calendars"),
+        "the retry ask goes out under the ordinary group, not groupless where a mirror could answer: {:?}",
+        cut.iter().map(|c| (&c.calendar, c.group.as_str())).collect::<Vec<_>>()
+    );
+}
+
 /// One day of the series `uid-1`, read whole, with no body: the test sizes the room by it.
 fn view_occurrence(id: &str) -> String {
     format!(
@@ -2319,6 +2360,37 @@ fn a_single_page_continuation_confirms_the_contact_its_listing_left_out() {
     assert!(!denied.complete, "what the confirmation can't answer keeps the book not whole: {denied:?}");
 }
 
+/// A contact the second listing still names and the server's own row then disowns: the batch
+/// re-asked one-at-a-time says it has the contact no longer, and that one-item answer settles
+/// the removal on its own — the download carries the id in `gone` for the merge, and the book
+/// still reads whole (#1270 review round 21).
+#[test]
+fn a_continuation_row_that_disowns_a_listed_contact_names_it_gone() {
+    let client = calendar_client();
+    let mut run = directory_run(&client, &SlippedBetweenPages { single: true, gone: "c-2", deny: "" });
+    let request = mailcraft_model::sync::EwsDirectoryRequest { account: 1, email: "ada@example.org".into(), contacts: true, ..Default::default() };
+    let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+    out.contacts.push(mailcraft_model::remote::ContactsDownload {
+        account: 1,
+        email: "ada@example.org".into(),
+        folder: Some(mailcraft_model::contact_sync::RemoteContactFolder { id: String::new(), name: "Contacts".into(), ..Default::default() }),
+        ..Default::default()
+    });
+    let mut room = ContactsRoom::new(0);
+    let mut listed = std::collections::HashMap::new();
+    listed.insert(String::new(), Some(["c-1", "c-2", "c-3"].iter().map(|id| (id.to_string(), "k".to_owned())).collect::<Vec<_>>()));
+    let short = vec![String::new()];
+    let Some(Ok(())) = crate::standin::block_on(run.read_own_continuation(&request, None, &mut out, &mut room, &short, Some("people-1"), &listed))
+    else {
+        panic!("the continuation didn't answer")
+    };
+    let book = out.contacts.into_iter().next().expect("the own book is told");
+    assert!(book.gone.iter().any(|g| g == "c-2"), "the row that disowned the listed contact names its removal: {:?}", book.gone);
+    assert!(book.contacts.iter().all(|c| c.id != "c-2"), "and carries no copy of it: {:?}", book.contacts);
+    assert!(book.contacts.iter().any(|c| c.id == "c-3"), "the rest of the book was read: {:?}", book.contacts);
+    assert!(book.complete, "a disowned contact's one-item answer settles itself; the book stands whole: {book:?}");
+}
+
 /// [`SlippedBetweenPages`] with the Deleted Items lookup denied: the run names the books it
 /// stands on but can't say the mailbox holds no others (#1270 review, round 19).
 struct InventoryBlind;
@@ -2382,27 +2454,70 @@ fn a_confirmation_asks_about_a_gone_contact_though_the_room_is_spent() {
     let mut run = directory_run(&client, &server);
     let mut room = ContactsRoom::sized(0, 0);
     // (An ordinary read against the spent room: not asked for, and the read says it was cut.)
-    let Some(Ok((found, whole, out_of_room, _hole))) =
+    let Some(Ok((found, whole, out_of_room, _hole, _missing))) =
         crate::standin::block_on(run.read_contacts_whole(&[("c-1".into(), "k".into())], &mut room, true, false, usize::MAX, usize::MAX))
     else {
         panic!("the read didn't answer")
     };
     assert!(found.is_empty() && !whole && out_of_room, "an ordinary read stops at the spent room: {found:?}");
     // (The same room before a confirmation: the gone answer needs no slot.)
-    let Some(Ok((found, whole, out_of_room, _hole))) =
+    let Some(Ok((found, whole, out_of_room, _hole, missing))) =
         crate::standin::block_on(run.read_contacts_whole(&[("c-9".into(), "k".into())], &mut room, true, true, usize::MAX, usize::MAX))
     else {
         panic!("the confirmation didn't answer")
     };
     assert!(found.is_empty() && whole && !out_of_room, "the confirmed Gone costs no slot: {found:?} whole {whole} cut {out_of_room}");
+    assert_eq!(missing, ["c-9".to_owned()], "the server's own gone answer names the id for the merge: {missing:?}");
     // (A live answer that can't be kept is no authorized removal: nothing comes in, and the
     // read says the room cut it.)
-    let Some(Ok((found, _whole, out_of_room, _hole))) =
+    let Some(Ok((found, _whole, out_of_room, _hole, _missing))) =
         crate::standin::block_on(run.read_contacts_whole(&[("c-1".into(), "k".into())], &mut room, true, true, usize::MAX, usize::MAX))
     else {
         panic!("the confirmation didn't answer")
     };
     assert!(found.is_empty() && out_of_room, "a live contact that doesn't fit is not kept: {found:?}");
+}
+
+/// A batch whose rows say "not found" for one contact and refuse the other identifies neither
+/// row; re-read alone, the first says the server no longer has it — and that word is named to
+/// the caller by id even though the sibling's refusal leaves the read a hole. With all its
+/// siblings standing, the re-read "not found" costs the read nothing at all: the matched
+/// success stays and the read stays whole (#1270 review round 21).
+#[test]
+fn a_confirmed_gone_stands_in_the_answer_though_its_batch_sibling_refused() {
+    let client = calendar_client();
+    let server = SlippedBetweenPages { single: true, gone: "c-9", deny: "c-1" };
+    let mut run = directory_run(&client, &server);
+    let mut room = ContactsRoom::new(0);
+    let Some(Ok((found, whole, _cut, hole, missing))) = crate::standin::block_on(run.read_contacts_whole(
+        &[("c-9".into(), "k".into()), ("c-1".into(), "k".into())],
+        &mut room,
+        true,
+        true,
+        usize::MAX,
+        usize::MAX,
+    )) else {
+        panic!("the read didn't answer")
+    };
+    assert!(found.is_empty(), "neither contact came: {found:?}");
+    assert!(!whole && hole, "the refused contact leaves a hole: whole {whole} hole {hole}");
+    assert_eq!(missing, ["c-9".to_owned()], "the re-read gone is named for the merge: {missing:?}");
+    // (With the batch's other row standing, the settled "not found" is the server's own word:
+    // the success stands, the id is named, and the read stays whole.)
+    let mut room = ContactsRoom::new(0);
+    let Some(Ok((found, whole, _cut, hole, missing))) = crate::standin::block_on(run.read_contacts_whole(
+        &[("c-9".into(), "k".into()), ("c-2".into(), "k".into())],
+        &mut room,
+        true,
+        true,
+        usize::MAX,
+        usize::MAX,
+    )) else {
+        panic!("the read didn't answer")
+    };
+    assert_eq!(found.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c-2"], "the matched success stands: {found:?}");
+    assert!(whole && !hole, "a settled not-found is the server's own word, not a hole: whole {whole} hole {hole}");
+    assert_eq!(missing, ["c-9".to_owned()], "and the gone id is still named: {missing:?}");
 }
 
 /// A contact the first pass brought that the continuation's listings then step over is asked for
@@ -2671,11 +2786,12 @@ impl crate::http::HttpExchange for ManyGoneBook {
     }
 }
 
-/// More deletions to confirm than one run asks about: the first `MAX_GONE_CONFIRMED` candidates
-/// are asked about on their own, the ones the server disowns are named gone one by one, and the
-/// book stays not whole while a candidate stands unverified — the next refresh finds fewer of
-/// them. A first-pass book of several pages and its continuation both go forward this way
-/// (#1270 review round 20).
+/// More deletions to confirm than one run settles: the first `MAX_GONE_CONFIRMED` candidates are
+/// asked about, but an answer of nothing but errors can't pair its rows with ids, so each row is
+/// only settled by its own one-item answer — and one run settles no more than the one-at-a-time
+/// budget. The named ones ride on those own answers, the book stays not whole while candidates
+/// stand unverified, and the next refresh finds fewer of them. A first-pass book of several
+/// pages and its continuation both go forward this way (#1270 review rounds 20 and 21).
 #[test]
 fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time() {
     let client = calendar_client();
@@ -2695,9 +2811,14 @@ fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time()
         panic!("the book wasn't read")
     };
     let book = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the default book was told");
+    let settled = crate::run::ONE_AT_A_TIME as usize;
     assert_eq!(book.contacts.len(), 3, "the live contacts came: {:?}", book.contacts);
-    assert_eq!(book.gone.len(), 1000, "the first thousand candidates were asked about and named: {:?}", book.gone.len());
-    assert!(book.gone.contains(&"gone-1".to_owned()) && book.gone.contains(&"gone-1000".to_owned()), "the asked ones the server disowned are named");
+    assert_eq!(book.gone.len(), settled, "as many candidates as the run could ask about one at a time were named: {:?}", book.gone.len());
+    assert!(
+        book.gone.contains(&"gone-1".to_owned()) && book.gone.contains(&format!("gone-{settled}")),
+        "the asked ones the server disowned are named on their own answers"
+    );
+    assert!(!book.gone.contains(&format!("gone-{}", settled + 1)), "a candidate whose own answer didn't come isn't named");
     assert!(!book.gone.contains(&"gone-1001".to_owned()), "the candidate nobody asked about is not named");
     assert!(!book.complete, "with a candidate unverified the book isn't whole: {:?}", book.complete);
     // (The continuation pass: the same book read again with the same holdings.)
@@ -2720,7 +2841,7 @@ fn more_deletions_than_one_run_confirms_go_forward_one_bounded_batch_at_a_time()
         panic!("the continuation didn't answer")
     };
     let book = out.contacts.into_iter().next().expect("the own book is told");
-    assert_eq!(book.gone.len(), 1000, "the continuation asks about its first thousand too: {:?}", book.gone.len());
+    assert_eq!(book.gone.len(), settled, "the continuation settles its own first budget of candidates too: {:?}", book.gone.len());
     assert!(!book.gone.contains(&"gone-1001".to_owned()), "and names no candidate it left unasked");
     assert!(!book.complete, "the book waits for the candidate that stands unverified: {:?}", book.complete);
 }

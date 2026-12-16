@@ -301,7 +301,13 @@ impl GetCalendarItems {
                     // whole (#1365 review).)
                     .filter(|event| event.id == *asked)
                     .map_or(Got::Failed, |event| Got::Item(Box::new(event))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered => Got::Gone,
+                // (A "not found" only settles the item it stands alone for: in an answer of
+                // several rows the successes prove their own places, never an error row's —
+                // the server may answer errors out of step with the request, and one row's
+                // "not found" would take a living item away on another id's account. The row
+                // fails, and the read asks it again on its own, where an answer can't be
+                // mispaired (#1270 review round 21).)
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered && self.ids.len() == 1 => Got::Gone,
                 Err(_) => Got::Failed,
             })
             .collect();
@@ -562,7 +568,10 @@ impl GetContactItems {
                     // the copy held on the strength of it (#1365 review).)
                     .filter(|contact| contact.id == *asked)
                     .map_or(GotContact::Failed, |contact| GotContact::Item(Box::new(contact))),
-                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered => GotContact::Gone,
+                // (As the calendar's read: a "not found" only settles the contact it stands
+                // alone for; in an answer of several rows the error rows fail and are asked
+                // again one at a time (#1270 review round 21).)
+                Err(Error::Server(crate::error::ResponseCode::ItemNotFound)) if ordered && self.ids.len() == 1 => GotContact::Gone,
                 Err(_) => GotContact::Failed,
             })
             .collect();

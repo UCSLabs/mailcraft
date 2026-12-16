@@ -325,8 +325,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // (The picked public calendars: an address book picked under an id says nothing of a
     // calendar of that id, and an ordinary download for it must not wait for a descriptor
     // the pick can never bring (#1270 review).)
+    // (Server ids meet the picks and the downloads trimmed: a padded id from either side is the
+    // same folder, and a comparison on the raw text would have a closed pick's events come back
+    // or an open one's be passed over (#1270 review round 21).)
     let opened: Vec<String> =
-        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect();
+        a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.trim().to_owned()).collect();
     let book_picks: Vec<String> =
         a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Contacts).map(|o| o.id.clone()).collect();
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| c.group == mailcraft_model::PUBLIC_GROUP;
@@ -335,8 +338,8 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         .calendars
         .iter()
         .flat_map(|list| list.calendars.iter())
-        .filter(|c| is_public(c) && stale_public(&c.id))
-        .map(|c| c.id.clone())
+        .filter(|c| is_public(c) && stale_public(c.id.trim()))
+        .map(|c| c.id.trim().to_owned())
         .collect();
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
@@ -369,9 +372,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (The calendars of folders closed meanwhile are left out: they aren't on the server's
         // list for this account any more, and what was there of them is already removed.)
         let kept;
-        let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(&c.id)) {
+        let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(c.id.trim())) {
             kept = mailcraft_model::remote::CalendarsDownload {
-                calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(&c.id))).cloned().collect(),
+                calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(c.id.trim()))).cloned().collect(),
                 // (A list with a descriptor pulled out of it says nothing about the rest: left
                 // complete, its sweep would read the ordinary calendar of the same server id as
                 // deleted, when the dropped descriptor was the only word about it (#1270
@@ -401,14 +404,15 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // public and wait; one that names the server's ordinary group stands on its own even
         // before an ordinary row is cached — `calendar_for` makes that row just as it would
         // without the late descriptor, whose id is nobody's word (#1270 review).)
+        let wanted = download.calendar.trim();
         let stored_ordinary = s
             .mailbox
             .calendars
             .iter()
-            .any(|c| c.origin.account == account && c.origin.id == download.calendar && c.group != mailcraft_model::PUBLIC_GROUP);
+            .any(|c| c.origin.account == account && c.origin.id.trim() == wanted && c.group != mailcraft_model::PUBLIC_GROUP);
         let says_ordinary = !download.group.is_empty() && download.group != mailcraft_model::PUBLIC_GROUP;
-        if (closed_public.contains(&download.calendar) && !says_ordinary && !stored_ordinary)
-            || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.contains(&download.calendar))
+        if (closed_public.iter().any(|id| id == wanted) && !says_ordinary && !stored_ordinary)
+            || (download.group == mailcraft_model::PUBLIC_GROUP && !opened.iter().any(|o| o.as_str() == wanted))
         {
             continue;
         }
@@ -419,9 +423,17 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // folder's events, whatever else is picked under that id: `calendar_for` gives it an
         // ordinary row with ordinary rights, and a Calendar-kind pick standing without a cached
         // row must not refuse it whole (#1270 review, round 19).)
-        if opened.contains(&download.calendar)
+        // (The row this download's own kind answers to decides whether it waits: a download
+        // naming no group is refused while only the read-only mirror of the id stands — taken
+        // in, its appointments would join the mirror, whose sweep answers for days it never
+        // read — and a public download waits while only an ordinary row of the id stands,
+        // because its descriptor hasn't come (#1270 review round 21).)
+        let can_have_public = s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+        let wants_public = download.group == mailcraft_model::PUBLIC_GROUP && can_have_public;
+        let of_its_kind = |c: &mailcraft_model::Calendar| (c.group == mailcraft_model::PUBLIC_GROUP && can_have_public) == wants_public;
+        if opened.iter().any(|o| o.as_str() == wanted)
             && !says_ordinary
-            && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == download.calendar)
+            && !s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.trim() == wanted && of_its_kind(c))
         {
             refused = refused.saturating_add(1);
             continue;

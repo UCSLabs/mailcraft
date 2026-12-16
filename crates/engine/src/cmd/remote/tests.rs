@@ -3177,3 +3177,22 @@ fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
     super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
     assert!(s.mailbox.event(made).is_some_and(|kept| kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some()));
 }
+
+/// The Graph server lists a group of the very name the label reserves for public folders: its
+/// row is an ordinary calendar, made once — a repeated download reuses it instead of adding a
+/// calendar on every refresh (#1270 review round 21).
+#[test]
+fn a_group_named_like_the_public_ones_reuses_its_row_across_downloads() {
+    let (mut s, account) = session();
+    let download = EventsDownload {
+        calendar: "cal-shared".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        events: vec![remote("e-one", "Shared", at(2026, 10, 12, 13, 0), 30)],
+        ..october(account, Vec::new())
+    };
+    apply_events(&mut s, &download).unwrap();
+    apply_events(&mut s, &download).unwrap();
+    let rows: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == "cal-shared").map(|c| c.id).collect();
+    assert_eq!(rows.len(), 1, "the second download reused the row: {rows:?}");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.origin.id == "e-one").count(), 1, "and did not double the appointment");
+}

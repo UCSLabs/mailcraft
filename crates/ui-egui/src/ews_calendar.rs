@@ -124,6 +124,11 @@ pub(crate) struct EwsCalendar {
     /// The caches (pick, mirror calendar) each account's picks had when last looked at: one that
     /// is gone takes the reads, waits and failures of its pick with it.
     caches: HashMap<Id, Vec<(String, Id)>>,
+    /// The picked calendars each account had when last looked at: a pick that is gone takes its
+    /// waits with it even when it never had a cache to lose — closing an undownloaded folder and
+    /// opening it again restores the very selection a failure was keyed by, and that failure must
+    /// not hold the reopened folder back (#1270 review round 21).
+    picks: HashMap<Id, Vec<String>>,
 }
 
 impl MailApp {
@@ -201,11 +206,21 @@ impl MailApp {
     /// calendar and events away, and opening it again restores the selection without them — takes
     /// the reads, the waits and the failures that name it with it: they were about a cache that
     /// isn't there, and holding the reopened folder back for them would delay rebuilding it
-    /// (#1270 review). The caches that stand keep theirs.
+    /// (#1270 review). A pick that left the selection does the same whether or not it ever had a
+    /// cache: an undownloaded folder the owner closed and reopened restores the very selection a
+    /// failure was keyed by, and that failure is about the closed selection, not the reopened
+    /// one (#1270 review round 21). The caches that stand keep theirs.
     fn ews_calendar_sweep(&mut self, account: Id) {
         let now = self.ews_calendar_caches(account);
         let before = self.ews_calendar.caches.insert(account, now.clone()).unwrap_or_default();
-        let gone: Vec<String> = before.iter().filter(|cache| !now.contains(cache)).map(|(pick, _)| pick.clone()).collect();
+        let mut gone: Vec<String> = before.iter().filter(|cache| !now.contains(cache)).map(|(pick, _)| pick.clone()).collect();
+        let now_picks = self.ews_calendar_picks(account);
+        let before_picks = self.ews_calendar.picks.insert(account, now_picks.clone()).unwrap_or_default();
+        for pick in before_picks.iter().filter(|pick| !now_picks.contains(pick)) {
+            if !gone.contains(pick) {
+                gone.push(pick.clone());
+            }
+        }
         if gone.is_empty() {
             return;
         }

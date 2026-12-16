@@ -3354,3 +3354,109 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
     assert_ne!(home.group, PUBLIC_GROUP, "the appointment no mirror could answer for stays off both mirrors: {:?}", home.group);
     assert_eq!(home.origin.account, 0, "and its calendar belongs to no account's folder");
 }
+
+/// A queued deletion from another account that names the stale mirror's cached row by number and
+/// by server id: a local event number and a server item id are two accounts' marks, not one's
+/// word — the deletion answers for its own account, and waits for its own calendar to speak.
+/// The stale purge speaks where a number out of range stands under two unpicked mirrors — the
+/// shape that sends the mirror's cached events out of the file (#1270 review round 21).
+#[test]
+fn a_queued_deletion_of_another_account_waits_out_the_stale_mirror_purge() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "bob@example.org".into(), ..Default::default() });
+    // (No pick: both mirrors are stale, and every calendar under the shared out-of-range number
+    // is one the repair removes — that's the shape whose cached events the purge sends out.)
+    for pf in ["pf-holidays", "pf-second"] {
+        mb.calendars.push(Calendar {
+            id: OUT_OF_RANGE,
+            name: "Public Holidays".into(),
+            group: PUBLIC_GROUP.into(),
+            origin: Origin { account: 7, id: pf.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let event = mb
+        .add_event(Event { calendar: OUT_OF_RANGE, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() })
+        .unwrap();
+    // (Bob's own deletion: his account's queue and his own item — by coincidence under the same
+    // server id and the number the mirror's copy stands at.)
+    mb.event_changes.push(EventChange { account: 8, kind: EventChangeKind::Delete, event, remote: "e-9".into(), ..Default::default() });
+    mb.repair();
+    assert!(mb.event(event).is_none(), "the stale mirror's cached copy goes");
+    assert!(
+        mb.event_changes.iter().any(|c| c.account == 8 && c.event == event),
+        "Bob's deletion is not the mirror's own: the account it names answers for neither: {:?}",
+        mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
+    );
+}
+
+/// The same for the mirror saved under 0 — the number of the appointments kept on this computer:
+/// the account the queue carries is the only mark a record under 0 has, and it answers for the
+/// queue's own account, not for the mirror's (#1270 review round 21).
+#[test]
+fn a_queued_deletion_of_another_account_waits_out_the_zero_mirror_purge() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "bob@example.org".into(), ..Default::default() });
+    // (The unpicked mirror under 0: every calendar account 7 stands under 0 with is one the
+    // repair removes, and its cached appointments under 0 go with it.)
+    mb.calendars.push(Calendar {
+        id: 0,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let event =
+        mb.add_event(Event { calendar: 0, origin: Origin { account: 7, id: "e-9".into(), ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(EventChange { account: 8, kind: EventChangeKind::Delete, event, remote: "e-9".into(), ..Default::default() });
+    mb.repair();
+    assert!(mb.event(event).is_none(), "the mirror's appointment under 0 goes with it");
+    assert!(
+        mb.event_changes.iter().any(|c| c.account == 8 && c.event == event),
+        "Bob's deletion under 0 is no mirror's word on his account: {:?}",
+        mb.event_changes.iter().map(|c| (c.account, c.event)).collect::<Vec<_>>()
+    );
+}
+
+/// Two picked mirrors of two accounts share a local number and the mailbox's own appointment
+/// names it too: the appointment recovers onto an ordinary calendar of its own — a mirror's
+/// number does not outlive the closing of a pick, and closing the second mirror used to delete
+/// an appointment no mirror ever owned (#1270 review round 21).
+#[test]
+fn a_local_appointment_under_two_shared_mirrors_gets_a_calendar_of_its_own() {
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-a".into(), name: "A".into(), kind: PublicFolderKind::Calendar });
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-b".into(), name: "B".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.accounts.push(bob);
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "A".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-a".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "B".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 8, id: "pf-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    // (The mailbox's own appointment — it names no account — under the shared number.)
+    let appt = mb.add_event(Event { calendar: 46, title: "Birthday".into(), ..Default::default() }).unwrap();
+    mb.repair();
+    let held = mb.event(appt).expect("the local appointment stands");
+    assert_ne!(held.calendar, 46, "it no longer rides a mirror's number");
+    let home = mb.calendars.iter().find(|c| c.id == held.calendar).expect("its calendar stands");
+    assert_ne!(home.group, PUBLIC_GROUP, "it lives on an ordinary row no closing empties: {:?}", home.group);
+    let a = mb.calendars.iter().find(|c| c.origin.account == 7 && c.origin.id == "pf-a").expect("Ada's mirror stands");
+    let b = mb.calendars.iter().find(|c| c.origin.account == 8 && c.origin.id == "pf-b").expect("Bob's mirror stands");
+    assert_ne!(a.id, b.id, "and the two mirrors are told apart: {} vs {}", a.id, b.id);
+}
