@@ -4315,6 +4315,47 @@ fn colliding_labels_whose_difference_fell_in_the_dropped_middle_get_it_back() {
     result.check().expect("the listing is one the engine will take in");
 }
 
+/// A shared ancestor longer than the label's bound buries the differing character behind what
+/// both ends of a cut label keep — no cut can show it. Those rows read apart by a stable mark
+/// of their path, inside the bound; a folder the server named twice under one parent carries
+/// the same mark and keeps the one label no label could tell apart (#1270 review round 19
+/// follow-up).
+#[test]
+fn a_difference_the_bound_buried_behind_both_ends_of_the_label_still_divides_them() {
+    let ancestor = "x".repeat(240);
+    let deep_a = format!("{}A{}", "x".repeat(130), "x".repeat(109));
+    let deep_b = format!("{}B{}", "x".repeat(130), "x".repeat(109));
+    let wide_a = format!("{}A{}", "y".repeat(130), "y".repeat(109));
+    let wide_b = format!("{}B{}", "y".repeat(130), "y".repeat(109));
+    let under = |deep: &str| vec![ancestor.clone(), deep.to_owned(), "Operations".to_owned()];
+    let cut = |deep: &str| path_label(&under(deep), "Holidays");
+    assert_eq!(cut(&deep_a), cut(&deep_b), "the short label hides the first pair: {} vs {}", cut(&deep_a), cut(&deep_b));
+    assert_eq!(cut(&wide_a), cut(&wide_b), "… as it hides the wide one: {} vs {}", cut(&wide_a), cut(&wide_b));
+    let paths = vec![
+        (under(&deep_a), "Holidays".to_owned()),
+        (under(&deep_b), "Holidays".to_owned()),
+        (under(&wide_a), "Holidays".to_owned()),
+        (under(&wide_b), "Holidays".to_owned()),
+        (under(&deep_a), "Holidays".to_owned()),
+    ];
+    let mut found = vec![
+        PublicFolder { id: "pf-a".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".to_owned(), name: cut(&deep_b), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-c".to_owned(), name: cut(&wide_a), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-d".to_owned(), name: cut(&wide_b), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-e".to_owned(), name: cut(&deep_a), kind: PublicFolderKind::Calendar },
+    ];
+    distinct_labels(&mut found, &paths);
+    for row in &found {
+        assert!(row.name.chars().count() <= mailcraft_model::MAX_PUBLIC_NAME, "{} chars: {}", row.name.chars().count(), row.name);
+    }
+    assert_ne!(found[0].name, found[1].name, "the buried pair reads apart: {} vs {}", found[0].name, found[1].name);
+    assert_ne!(found[2].name, found[3].name, "the wide pair reads apart too: {} vs {}", found[2].name, found[3].name);
+    assert_eq!(found[0].name, found[4].name, "a folder named twice under one parent keeps the one label no label could tell apart");
+    let result = mailcraft_model::sync::EwsDirectoryResult { public_listing: Some(found), ..Default::default() };
+    result.check().expect("the listing is one the engine will take in");
+}
+
 /// A walk cut short by its last request failing must finalize the labels like every other cut:
 /// whether the picker can tell two rows apart may not depend on how the last request ended.
 /// Two books under different parents share the label the cap leaves them; the listing must

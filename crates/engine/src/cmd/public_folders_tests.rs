@@ -4907,3 +4907,23 @@ fn a_picked_address_book_does_not_block_an_ordinary_download_under_its_id() {
     assert_eq!(applied["refused"], 0, "{applied}");
     assert!(plain.mailbox.events.values().any(|e| e.origin.account == account && e.origin.id == "ev-9"));
 }
+
+/// The take-in keeps the labels the run told apart: the deep pair whose cut labels matched
+/// arrives marked, shows under those marks, and opens by id though the names differ only in
+/// the mark (#1270 review round 19 follow-up).
+#[test]
+fn the_applied_listing_shows_the_labels_the_run_told_apart() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    let marked = |mark: &str| format!("{}… / Operations / Holidays #{mark}", "x".repeat(196));
+    let rows = vec![
+        PublicFolder { id: "pf-a".into(), name: marked("00000001"), kind: PublicFolderKind::Calendar },
+        PublicFolder { id: "pf-b".into(), name: marked("00000002"), kind: PublicFolderKind::Calendar },
+    ];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, Some(rows), false)).unwrap();
+    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
+    assert_eq!(listed["folders"][0]["name"], marked("00000001"), "{listed}");
+    assert_eq!(listed["folders"][1]["name"], marked("00000002"), "{listed}");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-b"})).unwrap();
+    assert!(s.mailbox.account(account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == "pf-b")), "the pick opens by id, not by name");
+}

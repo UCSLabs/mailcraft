@@ -121,6 +121,19 @@ pub(crate) fn path_label(path: &[String], name: &str) -> String {
     if head.is_empty() { leaf } else { format!("{head} / {leaf}") }
 }
 
+/// The stable mark of a listing row's whole path: shown behind a label when no cut of the
+/// path puts what tells two rows apart inside the bound (#1270 review round 19 follow-up).
+fn path_mark(whole: &[char]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for c in whole {
+        for b in u32::from(*c).to_le_bytes() {
+            hash ^= u64::from(b);
+            hash = hash.wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
+}
+
 /// The whole path of a listing row, capped like [`path_label`]: the last thing a label can be
 /// when a shortened one reads the same for two folders. Two parents that differ only at their
 /// far ends — `A` + two hundred `x` + `/Operations` and `B` + two hundred `x` + `/Operations` —
@@ -149,8 +162,10 @@ fn whole_path_label(path: &[String], name: &str) -> String {
 
 /// Listing rows whose labels read the same get the whole path behind their own: a capped label
 /// can hide what tells two deep folders apart, and the picker shows nothing else (#1270
-/// review). Rows the whole path still can't tell apart are folders the server named twice
-/// under one parent — no label could, and they keep the one they have.
+/// review). A difference behind what the bound drops at both ends — under a shared ancestor
+/// longer than the bound — gets a stable mark of the path; rows whose whole paths are the same
+/// are folders the server named twice under one parent — no label could tell them apart, and
+/// they keep the one they have.
 fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) {
     let mut counts: std::collections::HashMap<String, usize> = Default::default();
     for row in found.iter() {
@@ -216,6 +231,48 @@ fn distinct_labels(found: &mut [PublicFolder], paths: &[(Vec<String>, String)]) 
             if let Some(row) = found.get_mut(i) {
                 row.name = label;
             }
+        }
+    }
+    // (What no cut of the path can show — a difference behind what the bound drops at both
+    // ends, as under a shared ancestor longer than the bound — a stable mark tells apart:
+    // rows still sharing a label behind different whole paths get the mark of their path
+    // appended, inside the bound. Rows whose whole paths are the same — a server that named
+    // a folder twice under one parent — carry the same mark and keep the one label no label
+    // could tell apart (#1270 review round 19 follow-up).)
+    let marks: Vec<String> = wholes.iter().map(|w| path_mark(w)).collect();
+    let bases: Vec<String> = found.iter().map(|row| row.name.clone()).collect();
+    let mut groups: std::collections::HashMap<String, Vec<usize>> = Default::default();
+    for (i, row) in found.iter().enumerate() {
+        groups.entry(row.name.clone()).or_default().push(i);
+    }
+    for rows in groups.values() {
+        if rows.len() < 2 {
+            continue;
+        }
+        let mut width = 8usize;
+        loop {
+            let still_colliding = rows.iter().enumerate().any(|(a, &i)| {
+                rows.iter().skip(a.saturating_add(1)).any(|&j| {
+                    let same_label = found.get(i).zip(found.get(j)).is_some_and(|(x, y)| x.name == y.name);
+                    same_label && wholes.get(i) != wholes.get(j)
+                })
+            });
+            if !still_colliding {
+                break;
+            }
+            for &i in rows {
+                let Some(mark) = marks.get(i).and_then(|m| m.get(..width)) else { continue };
+                let suffix = format!(" #{mark}");
+                let bound = MAX_PUBLIC_NAME.saturating_sub(suffix.chars().count());
+                let base: String = bases.get(i).map(|b| b.chars().take(bound).collect()).unwrap_or_default();
+                if let Some(row) = found.get_mut(i) {
+                    row.name = format!("{base}{suffix}");
+                }
+            }
+            if width >= 16 {
+                break;
+            }
+            width = width.saturating_mul(2);
         }
     }
 }
