@@ -317,3 +317,13 @@ fn an_address_over_the_link_limit_is_refused_before_it_is_written_out() {
     }
     assert!(normalised("mailto:noor@example.org?subject=100%").is_some_and(|u| u.ends_with("100%")));
 }
+
+#[test]
+fn a_phone_or_mail_address_goes_to_the_desktop_not_to_the_browser() {
+    for url in ["tel:+15555550123", "mailto:avery@lumen.example"] {
+        let commands = unix_commands(url, Some("firefox"));
+        assert_eq!(commands.len(), 6, "{url}");
+        assert_eq!(commands[0].get_program(), "xdg-open", "{url}");
+    }
+    assert_eq!(unix_commands("https://a.example/", Some("firefox"))[0].get_program(), "firefox");
+}

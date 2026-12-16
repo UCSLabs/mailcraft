@@ -315,14 +315,19 @@ pub fn macos_command(url: &str) -> Option<std::process::Command> {
 
 /// The commands that open a page on the other systems, in the order they are tried: what
 /// `$BROWSER` names (a list of programs divided by `:`, each with an optional `%s` for the
-/// address, split at spaces and never through a shell), then the desktops' own openers.
+/// address, split at spaces and never through a shell) for a web page, then the desktops' own
+/// openers.
 pub fn unix_commands(url: &str, browser: Option<&str>) -> Vec<std::process::Command> {
     use std::process::{Command, Stdio};
     if !plain_argument(url) {
         return Vec::new();
     }
     let mut commands = Vec::new();
-    for entry in browser.unwrap_or("").split(':').take(8) {
+    // `$BROWSER` is the owner's choice of a program for web pages. A `tel:` or `mailto:` address
+    // goes to the desktop's openers, which know the phone or mail program set for it; a browser
+    // would only show its own dialog asking what to do with one.
+    let web = url.starts_with("http:") || url.starts_with("https:");
+    for entry in browser.filter(|_| web).unwrap_or("").split(':').take(8) {
         let mut words = entry.split_whitespace();
         let Some(program) = words.next() else { continue };
         let mut command = Command::new(program);
