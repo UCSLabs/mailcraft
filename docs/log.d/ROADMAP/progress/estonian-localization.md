@@ -1,0 +1,1 @@
+| 2026-12-17 | Estonian as a preview language: every interface text translated and marked fuzzy for further review, Eesti (eelvaade) in File › Options, Automatic following `et-EE`, dates day first with a 24-hour clock and Monday first; after beta item 15 and M7 name eighteen preview languages |
