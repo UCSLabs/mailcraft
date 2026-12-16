@@ -35,14 +35,16 @@ fn folder_kind(owner: &FolderOwner) -> &'static str {
         FolderOwner::Own => "own",
         FolderOwner::Mailbox(_) => "mailbox",
         FolderOwner::Person(_) => "person",
+        FolderOwner::Public => "public",
     }
 }
 
 /// What the card calls a contacts folder of `account` named `name`: with whose it is in brackets
-/// (the account's address, or the shared mailbox's); one a person shared goes by its own name.
+/// (the account's address, or the shared mailbox's — a public folder's with the account it was
+/// opened under, since two accounts can open one alike); one a person shared goes by its own name.
 fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) -> String {
     let whose = match owner {
-        FolderOwner::Own => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
+        FolderOwner::Own | FolderOwner::Public => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
         FolderOwner::Mailbox(address) => address,
         FolderOwner::Person(_) => "",
     };

@@ -660,3 +660,109 @@ fn a_calendar_left_out_at_the_cap_is_not_taken() {
     // The same list with nothing to add is taken whole.
     assert_eq!(apply_ews_directory(&mut s, &a_result(account)).unwrap()["calendarsTaken"], true);
 }
+
+/// The picked public calendars ask about their series first: the cache can hold more calendars
+/// than one run asks about — own calendars a read left out of its list keep their place there —
+/// and such an own calendar must not use up the room a picked one asks with (#1270 review).
+#[test]
+fn a_picked_public_calendar_keeps_its_place_in_the_series_ask() {
+    let (mut s, account) = session();
+    let start = 1_791_795_600; // Daily from Monday 2026-10-12 09:00 UTC.
+    let series = |n: usize| RemoteEvent {
+        id: format!("series-{n}"),
+        change_key: format!("sk-{n}"),
+        uid: format!("uid-{n}"),
+        title: format!("Stand-up {n}"),
+        start,
+        end: start + 900,
+        kind: RemoteEventKind::SeriesMaster,
+        recurrence: Some(mailcraft_model::Recurrence { freq: mailcraft_model::Freq::Daily, interval: 1, ..Default::default() }),
+        ..Default::default()
+    };
+    // (No main calendar in the lists: the engine takes no own calendar list from one of those,
+    // and the events below name their calendar by id, which is what makes it.)
+    let own_calendar = |n: usize| RemoteCalendar { id: format!("cal-{n}"), rights: Rights::Edit, ..Default::default() };
+    let own_download = |n: usize| EventsDownload {
+        account,
+        email: ME.into(),
+        calendar: format!("cal-{n}"),
+        from: start - DAY,
+        to: start + 10 * DAY,
+        complete: true,
+        events: vec![series(n)],
+        ..Default::default()
+    };
+    // One read of an account with as many calendars as one run lists: all of them whole.
+    let first = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        calendars: Some(CalendarsDownload {
+            account,
+            email: ME.into(),
+            complete: true,
+            calendars: (0..mailcraft_model::remote::MAX_REMOTE_CALENDARS).map(own_calendar).collect(),
+            ..Default::default()
+        }),
+        events: (0..mailcraft_model::remote::MAX_REMOTE_CALENDARS).map(own_download).collect(),
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &first).unwrap();
+    // The owner picks a public calendar. The next read makes room for it and leaves one own
+    // calendar out of its list — the one it left out keeps its place in the cache, and the
+    // cache now holds more calendars than one run asks about.
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![mailcraft_model::PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: mailcraft_model::PublicFolderKind::Calendar,
+    }];
+    let second = EwsDirectoryResult {
+        account,
+        email: ME.into(),
+        url: URL.into(),
+        calendars: Some(CalendarsDownload {
+            account,
+            email: ME.into(),
+            complete: false,
+            calendars: (0..mailcraft_model::remote::MAX_REMOTE_CALENDARS - 1)
+                .map(own_calendar)
+                .chain(std::iter::once(RemoteCalendar {
+                    id: "pf-holidays".into(),
+                    name: "Team / Holidays".into(),
+                    group: mailcraft_model::PUBLIC_GROUP.into(),
+                    rights: Rights::Read,
+                    ..Default::default()
+                }))
+                .collect(),
+            ..Default::default()
+        }),
+        events: vec![EventsDownload {
+            account,
+            email: ME.into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            calendar: "pf-holidays".into(),
+            from: start - DAY,
+            to: start + 10 * DAY,
+            complete: true,
+            events: vec![series(1_000)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &second).unwrap();
+    assert_eq!(s.mailbox.calendars.iter().filter(|c| c.origin.account == account).count(), mailcraft_model::remote::MAX_REMOTE_CALENDARS + 1);
+    let request = ews_directory_request(&s, account, Some(start - DAY), Some(start + 10 * DAY), Part::Whole, true).unwrap();
+    assert_eq!(request.series.len(), mailcraft_model::remote::MAX_REMOTE_CALENDARS, "as many asks as one run makes");
+    assert!(
+        request.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.contains(&"series-1000".to_owned())),
+        "the picked calendar keeps its place among the many own ones"
+    );
+    // A calendar-only read — the one that reads the picked calendar's series alone — keeps
+    // that place too (#1365 review).
+    let only = ews_directory_request(&s, account, Some(start - DAY), Some(start + 10 * DAY), Part::Calendar, true).unwrap();
+    assert_eq!(only.series.len(), mailcraft_model::remote::MAX_REMOTE_CALENDARS, "as many asks as one run makes, calendar-only too");
+    assert!(
+        only.series.iter().any(|ask| ask.calendar == "pf-holidays" && ask.series.contains(&"series-1000".to_owned())),
+        "the picked calendar keeps its place in a calendar-only read as well"
+    );
+}

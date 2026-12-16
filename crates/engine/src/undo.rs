@@ -87,6 +87,10 @@ pub(crate) struct Touched {
     changed_events: BTreeSet<Id>,
     /// The calendars it made, took away, or gave to or took from a server (#209).
     changed_calendars: BTreeSet<Id>,
+    /// The calendars it took away, each known by the account and the server id it came from: an
+    /// undo brings one back empty as well as with its events, and the trim that makes room for a
+    /// public calendar must not evict what the undo is restoring (#1270 review).
+    removed_calendars: HashSet<(Id, String)>,
 }
 
 /// What a change did to one account's own list of categories (#661): each category it made,
@@ -101,6 +105,35 @@ struct CategoryStep {
 }
 
 impl Touched {
+    /// Whether the step made, changed or took away this event, or its queued change: an undo
+    /// puts it back, so the step's after-image may not give up the calendar it sits on (#1270).
+    pub(crate) fn holds_event(&self, id: Id) -> bool {
+        self.changed_events.contains(&id)
+    }
+
+    /// Whether the step took this server's calendar away: the undo brings it back empty as well
+    /// as with its events, and it may not be the one to give up its place for another (#1270
+    /// review).
+    pub(crate) fn holds_calendar(&self, account: Id, id: &str) -> bool {
+        self.removed_calendars.contains(&(account, id.to_string()))
+    }
+
+    /// A step that changed exactly these events, for tests of what an undo puts back.
+    #[cfg(test)]
+    pub(crate) fn with_events(events: &[Id]) -> Touched {
+        let mut t = Touched::default();
+        t.changed_events.extend(events.iter().copied());
+        t
+    }
+
+    /// A step that took exactly these calendars away, for the same.
+    #[cfg(test)]
+    pub(crate) fn with_calendars(calendars: &[(Id, &str)]) -> Touched {
+        let mut t = Touched::default();
+        t.removed_calendars.extend(calendars.iter().map(|(account, id)| (*account, (*id).to_string())));
+        t
+    }
+
     /// The message `id` as the change left it, when it noted one, for updating its stored content.
     pub(crate) fn message_mut(&mut self, id: Id) -> Option<&mut Arc<Message>> {
         self.messages.get_mut(&id).and_then(Option::as_mut)
@@ -314,6 +347,16 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
         let told = |id: &Id| after.events.get(id).is_some_and(|e| waiting.contains(&(*id, e.origin.id.as_str())));
         t.told_events = t.event_categories.keys().filter(|id| told(id)).copied().collect();
     }
+    // The calendars it took away, each known by the account and the server id it came from (the
+    // local number a damaged file gave twice is no identity): the undo brings each one back,
+    // empty as well as with its events, and the trim must not evict it for another's room.
+    let kept_cals: HashSet<(Id, String)> = after.calendars.iter().map(|c| (c.origin.account, c.origin.id.clone())).collect();
+    t.removed_calendars = before
+        .calendars
+        .iter()
+        .filter(|c| !kept_cals.contains(&(c.origin.account, c.origin.id.clone())))
+        .map(|c| (c.origin.account, c.origin.id.clone()))
+        .collect();
     for b in &before.folders {
         match after.folder(b.id) {
             Some(a) if a == b => {}
@@ -409,6 +452,9 @@ struct Said {
     queued: Vec<Queued>,
     /// Categories the undo would have put back, which a full list had no room for (#661).
     no_room: Vec<String>,
+    /// Public calendars the undo kept the pick for but not the cached calendar: the subscriptions
+    /// that came since the step filled the calendar table (#1270 review).
+    waiting: Vec<String>,
     /// An IMAP account's messages the change moved that aren't moved back (#1884): the server has
     /// moved or removed them since, or the folder they were to go to is gone ([`imap_back`]).
     not_back: Vec<String>,
@@ -487,6 +533,17 @@ impl Said {
                 n(&self.not_back),
                 "{n} message isn't moved: its mail server has moved or removed it since, or the folder it was to go to is gone or won't take it.",
                 "{n} messages aren't moved: their mail server has moved or removed them since, or the folders they were to go to are gone or won't take them.",
+            ),
+        );
+        said_of(
+            &mut lines,
+            &self.waiting,
+            "name",
+            lang.t("The public calendar '{name}' came back without its appointments: the calendar list is full. It is read again once a calendar slot is free."),
+            lang.tn(
+                n(&self.waiting),
+                "{n} public calendar came back without its appointments: the calendar list is full. They are read again once a calendar slot is free.",
+                "{n} public calendars came back without their appointments: the calendar list is full. They are read again once a calendar slot is free.",
             ),
         );
         lines
@@ -582,8 +639,43 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     returned(&mut out, now);
     dav_books_stay(&mut out, now);
     dav_stay(&mut out, touched, now);
+    // (A run's calendar of a public folder still shown here came after the step's snapshot: it
+    // stays, and its events with it — undoing an unrelated edit must not leave the open folder
+    // without its calendar (#1270 review).)
+    // (A pick whose calendar this wouldn't take names itself: it waits for a later read, the
+    // owner hears it rather than finding the open folder silently without one (#1270 review).)
+    let mut waiting: Vec<String> = crate::cmd::public_folders::run_public_stay(&mut out, now, touched);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
+    // (The calendar table's limit counts the merge's whole result, and both sides just took
+    // from it: when the subscriptions that came since the step filled the table, a public pick
+    // gives up its cached calendar — the pick stays on the account, so a later read brings the
+    // calendar back into whatever room there is then, and the owner hears why it isn't here
+    // (#1270 review).)
+    while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
+        let victim = out
+            .calendars
+            .iter()
+            .filter(|c| {
+                c.group == mailcraft_model::PUBLIC_GROUP
+                    && out.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
+            })
+            // (One whose number no other row shares gives up its place first: sweeping by the
+            // number alone would take a sharing ordinary calendar and its queued edits with the
+            // mirror (#1270, #1365 reviews).)
+            .min_by_key(|c| usize::from(out.calendars.iter().filter(|o| o.id == c.id).count() > 1))
+            .map(|c| (c.id, c.origin.account, c.origin.id.clone(), c.name.clone()));
+        let Some((id, account, origin, name)) = victim else { break };
+        waiting.push(name);
+        let exclusive = out.calendars.iter().filter(|c| c.id == id).count() == 1;
+        if exclusive {
+            crate::cmd::remote::forget_calendars(&mut out, &[id]);
+        } else {
+            // (A shared number leaves the chosen row and nothing else: events naming it may be
+            // the sharer's, and an ambiguous owner is no licence to delete (#1270 review).)
+            out.calendars.retain(|c| !(c.id == id && c.origin.account == account && c.origin.id == origin));
+        }
+    }
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     for m in now.messages.values().filter(|m| m.sending) {
@@ -591,7 +683,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     }
     let g: BTreeSet<Id> = graph_accounts(now).intersection(&graph_accounts(&out)).copied().collect();
     leave_alone(&mut out, touched, now, &g);
-    let mut said = Said { not_back: imap_back(&mut out, touched, now, &g), ..Said::default() };
+    let mut said = Said { not_back: imap_back(&mut out, touched, now, &g), waiting, ..Said::default() };
     if g.is_empty() {
         // A message on its way onto another account's server now still is (a rule's move of mail
         // that came since the change, #566).
@@ -824,7 +916,13 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     if out.zone != now.zone {
-        return;
+        // (A mailbox whose clock had not been set yet has no times of its own to keep apart:
+        // what the run between brought comes over with the clock they were stamped in — the one
+        // way of keeping them without times by two clocks (#1270 review).)
+        if !(out.zone.is_empty() && out.events.is_empty()) {
+            return;
+        }
+        out.zone.clone_from(&now.zone);
     }
     let mine = |id: &Id| touched.changed_events.contains(id);
     // (One walk of both maps, as `touched` makes: an event the two share is as now already.)
@@ -968,17 +1066,37 @@ pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<
 /// one back from `now`. This says nothing of its times: after a move of the clock, the settle that
 /// follows the undo moves them again (#1709). Of the others, an event a download brought, changed
 /// or took away since the change is as now; one the change touched, or one in a calendar that
-/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it. For
-/// the question asked of an agent's undo (#494): what it would take away.
+/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it —
+/// except where the undo merge keeps it: with `then`'s clock never set, and with a shown public
+/// folder's calendar `then` never had (#1270 review). For the question asked of an agent's undo
+/// (#494): what it would take away.
 pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id: Id) -> bool {
     let Some(e) = now.event(id) else { return true };
     let subscribed = |m: &Mailbox| m.calendar(e.calendar).map(Calendar::is_subscribed);
     if subscribed(now) == Some(true) {
         return false;
     }
-    // (One a calendar server listed since stays with its events.)
-    let stays = || dav_staying(then, touched, now).iter().any(|c| c.id == e.calendar);
-    then.zone != now.zone || touched.changed_events.contains(&id) || subscribed(then).unwrap_or_else(|| !stays())
+    // (The clock rule of #1674, with the one case that can't mix clocks: a `then` whose clock was
+    // never set has no times of its own, and [`events_stay`] brings the event over together with
+    // the clock it came in on (#1270 review).)
+    let clock_open = then.zone.is_empty() && then.events.is_empty();
+    if then.zone != now.zone && !clock_open {
+        return true;
+    }
+    // (What a shown public folder brought stays with it: `then` shows the folder too — the undo
+    // doesn't close it — and `run_public_stay` restores its calendar when `then` never had it, so
+    // [`events_stay`] keeps the event with it (#1270 review).)
+    // (One a calendar server listed since stays with its events, the same way (#209).)
+    if !touched.changed_events.contains(&id)
+        && then.calendar(e.calendar).is_none()
+        && (crate::cmd::public_folders::staying_calendars(then, now, touched)
+            .iter()
+            .chain(dav_staying(then, touched, now).iter())
+            .any(|c| c.id == e.calendar))
+    {
+        return false;
+    }
+    touched.changed_events.contains(&id) || subscribed(then).is_none_or(|was| was)
 }
 
 /// `list` by the event each is about, in its order.
