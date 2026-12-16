@@ -7954,7 +7954,10 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
-        self.set_title(&ctx, format!("{} - MailCraft", self.title_stem()));
+        // While a screen is shared the title names no account on any monitor: the taskbar shows it
+        // on the streamed one too.
+        let title = if self.streamer_casting { "MailCraft".to_string() } else { format!("{} - MailCraft", self.title_stem()) };
+        self.set_title(&ctx, title);
         // Pictures are kept as textures only while something on screen shows them.
         reading::images::Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).release_unseen(&ctx);
         self.frame_ms = now_ms() - t0;

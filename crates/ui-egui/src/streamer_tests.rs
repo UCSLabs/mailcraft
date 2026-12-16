@@ -76,4 +76,12 @@ fn hiding_shows_no_account_and_a_bare_title() {
     h.run_steps(3);
     assert!(h.query_by_label("Streamer mode is on").is_none());
     assert!(h.state().sent_title.ends_with(" - MailCraft"));
+    // Shown on another monitor while a screen is shared: the mail, under a bare title.
+    h.state_mut().streamer_casting = true;
+    h.run_steps(3);
+    assert_eq!(h.state().sent_title, "MailCraft");
+    assert!(h.query_by_label("Streamer mode is on").is_none());
+    h.state_mut().streamer_casting = false;
+    h.run_steps(3);
+    assert!(h.state().sent_title.ends_with(" - MailCraft"));
 }
